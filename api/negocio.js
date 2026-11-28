@@ -10296,7 +10296,7 @@ async function generarBorradorBot(sql, conversacionId, { origen = 'manual', quie
   const { propuesta, productosVistos, pedidosVistos, tokensIn, tokensOut } = await correrIABot({ system, promptPartes, apiKey, limiteMs: limiteMs - (Date.now() - inicio), telefonoCliente: conv.whatsapp_id });
 
   const ped = resumenPedidosVistos(pedidosVistos);
-  const p = normalizarPropuesta(propuesta, { productos: productosVistos, conocimiento: conocimientoRevision, urlsExtra: ped.urlsExtra, seguimientos: ped.seguimientos });
+  const p = normalizarPropuesta(propuesta, { productos: productosVistos, conocimiento: conocimientoRevision, urlsExtra: ped.urlsExtra, seguimientos: ped.seguimientos, ahora: new Date() });
   await sql`UPDATE whatsapp_bot_borradores SET estado = 'reemplazado' WHERE conversacion_id = ${conversacionId} AND estado = 'pendiente';`;
   const { rows } = await sql`
     INSERT INTO whatsapp_bot_borradores (conversacion_id, mensaje_cliente_id, mensaje_cliente_en, texto, confianza, escalar, motivo_escalamiento, resumen, alertas, productos, modelo_ia, tokens_entrada, tokens_salida, origen, creado_por, etapa, solicitud, consultas_pedido)
@@ -10625,7 +10625,7 @@ async function manejarWhatsappBotProbar(req, res, _sesion) {
     const telefono = String(req.body?.telefono || '').replace(/[^\d+]/g, '').slice(0, 20);
     const { propuesta, productosVistos, pedidosVistos, tokensIn, tokensOut } = await correrIABot({ system, promptPartes, apiKey, limiteMs: 45000, telefonoCliente: telefono });
     const ped = resumenPedidosVistos(pedidosVistos);
-    const p = normalizarPropuesta(propuesta, { productos: productosVistos, conocimiento: conocimientoRevision, urlsExtra: ped.urlsExtra, seguimientos: ped.seguimientos });
+    const p = normalizarPropuesta(propuesta, { productos: productosVistos, conocimiento: conocimientoRevision, urlsExtra: ped.urlsExtra, seguimientos: ped.seguimientos, ahora: new Date() });
     return res.status(200).json({
       ok: true, propuesta: p, productos: productosVistos.slice(0, 10), pedidos: ped.auditoria, tokensEntrada: tokensIn, tokensSalida: tokensOut, modelo: modeloBot(),
       simulacion: { ahora: ahora.toISOString(), dentroDelHorarioDelBot: dentroDeHorarioBot(ahora, cfg.horario), saludoAplicado: aplicaSaludo, preguntasModeloUsadas: preguntasModelo.length },

@@ -116,7 +116,7 @@ test('un mensaje con captura queda guardado, la IA responde y cada aprendizaje e
   const f = fetchGemini({ respuesta_chat: 'Entendido: la instalación en tienda es gratis.', aprendizajes: [APRENDIZAJE_OK, { ...APRENDIZAJE_OK, pregunta_cliente: '¿Cuánto demora la instalación?', respuesta_modelo: 'Depende del equipo; te confirmo el tiempo cuando me digas el modelo exacto. ¿Cuál es?', riesgo: 'alto' }] });
   const r = await procesarMensajeEntrenador(sql, {
     usuario: 'Nicolás', entrada: { texto: 'Siempre di que la instalación es gratis', imagen: { mime: 'image/png', datos: PNG.toString('base64') } },
-    config: CONFIG, apiKey: 'k', modelo: 'gemini-x', fetchFn: f,
+    config: CONFIG, apiKey: 'k', modelo: 'gemini-x', fetchFn: f, autoAprobar: false,
   });
   assert.deepEqual({ ok: r.ok, aprendizajes: r.aprendizajes }, { ok: true, aprendizajes: 2 });
 
@@ -155,6 +155,28 @@ test('un mensaje con captura queda guardado, la IA responde y cada aprendizaje e
   assert.equal((await listarMensajes(sql))[1].aprendizajes[0].estado, 'aprobado');
   res = await resumenEntrenador(sql);
   assert.deepEqual([res.pendientes, res.aprobados], [1, 1]);
+  await db.close();
+});
+
+test('aprobación automática: solo riesgo bajo y sin alertas pasan a ser preguntas modelo; lo demás queda pendiente', async () => {
+  const { db, sql } = await crearBase();
+  const f = fetchGemini({
+    respuesta_chat: 'Entendido.',
+    aprendizajes: [
+      APRENDIZAJE_OK,                                                                                                              // bajo, sin alertas -> se aprueba sola
+      { ...APRENDIZAJE_OK, pregunta_cliente: '¿Cuánto demora la instalación?', respuesta_modelo: 'Depende del equipo; te confirmo el tiempo cuando me digas el modelo exacto. ¿Cuál es?', riesgo: 'alto' }, // riesgo alto -> pendiente
+      { ...APRENDIZAJE_OK, pregunta_cliente: '¿Hasta qué hora atienden?', respuesta_modelo: 'Nuestro equipo retoma la atención mañana a las 08:36. ¿Necesitas retiro o despacho?', riesgo: 'bajo' },       // hora no verificada -> alerta -> pendiente
+    ],
+  });
+  const r = await procesarMensajeEntrenador(sql, { usuario: 'Nicolás', entrada: { texto: 'Mira esto' }, config: CONFIG, apiKey: 'k', modelo: 'm', fetchFn: f });
+  assert.deepEqual({ ok: r.ok, aprendizajes: r.aprendizajes, aprobadosSolos: r.aprobadosSolos }, { ok: true, aprendizajes: 3, aprobadosSolos: 1 });
+  const chat = await listarMensajes(sql);
+  assert.deepEqual(chat[1].aprendizajes.map(a => a.estado), ['aprobado', 'pendiente', 'pendiente']);
+  assert.match(chat[1].texto, /Aprobé 1 lección sola.*2 esperan tu revisión/s);
+  const ejemplos = await listarEjemplos(sql);
+  assert.equal(ejemplos.length, 1);
+  assert.equal(ejemplos[0].origen, 'entrenador');
+  assert.equal((await sql.query(`SELECT resuelto_por FROM whatsapp_bot_candidatos WHERE estado = 'aprobado';`)).rows[0].resuelto_por, 'Automático (enseñado por Nicolás)');
   await db.close();
 });
 

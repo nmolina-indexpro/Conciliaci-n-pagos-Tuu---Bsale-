@@ -9,6 +9,7 @@ import {
   construirSystemBot, elegirPreguntasModelo, momentoDentroDeHorario, dentroDeHorarioBot, normalizarPropuesta, limpiarSaltosDeLinea,
   HORARIO_BOT_DEFECTO, SALUDO_DEFECTO, CONOCIMIENTO_DEFECTO,
   ETAPAS_COMERCIALES, CLAVES_ETAPA, HERRAMIENTAS_BOT, sanitizarSolicitud, fusionarSolicitud, solicitudTieneDatos, finVentanaActual,
+  proximaAperturaEquipo,
 } from '../../lib/whatsapp-bot.js';
 import {
   asegurarTablaEjemplosBot, listarEjemplos, crearEjemplo, actualizarEjemplo, cambiarActivoEjemplo, eliminarEjemplo,
@@ -131,7 +132,47 @@ test('finVentanaActual informa el minuto exacto en que vuelve el equipo, sin imp
   const raro = [{ dias: [1, 2, 3, 4, 5], desde: '19:35', hasta: '08:32' }];
   assert.equal(finVentanaActual(new Date('2026-11-26T01:03:00Z'), raro).hora, '08:32');
   // y el prompt lo dice igual
-  assert.match(construirSystemBot({ ...base, ahora: new Date('2026-11-26T01:03:00Z') }), /vuelve mañana a las 08:30\./);
+  // y el prompt dice cuándo vuelve el EQUIPO (horario de la tienda: 09:30), no cuándo termina la ventana del bot (08:30)
+  assert.match(construirSystemBot({ ...base, ahora: new Date('2026-11-26T01:03:00Z') }), /vuelve mañana \(jueves\) a las 09:30\./);
+});
+
+test('proximaAperturaEquipo usa el horario de la tienda: sábado por la tarde vuelve el lunes a las 09:30 (caso real del 28-nov-2026)', () => {
+  assert.deepEqual(proximaAperturaEquipo(new Date('2026-11-28T19:14:00Z')), { hora: '09:30', dia: 'el lunes', diaSemana: 1 }, 'sábado 16:14');
+  assert.deepEqual(proximaAperturaEquipo(new Date('2026-11-28T11:00:00Z')), { hora: '10:00', dia: 'hoy', diaSemana: 6 }, 'sábado 08:00');
+  assert.deepEqual(proximaAperturaEquipo(new Date('2026-11-29T15:00:00Z')), { hora: '09:30', dia: 'mañana', diaSemana: 1 }, 'domingo 12:00 → mañana lunes');
+  assert.deepEqual(proximaAperturaEquipo(new Date('2026-11-28T01:07:00Z')), { hora: '10:00', dia: 'mañana', diaSemana: 6 }, 'viernes 22:07 → mañana sábado 10:00');
+  assert.deepEqual(proximaAperturaEquipo(new Date('2026-11-26T01:03:00Z')), { hora: '09:30', dia: 'mañana', diaSemana: 4 }, 'miércoles 22:03');
+  assert.equal(proximaAperturaEquipo(new Date('2026-11-25T15:00:00Z')), null, 'miércoles 12:00: el equipo atiende');
+  assert.equal(proximaAperturaEquipo(new Date('2026-11-28T14:00:00Z')), null, 'sábado 11:00: atiende');
+  assert.match(construirSystemBot({ ...base, ahora: new Date('2026-11-28T19:14:00Z') }), /vuelve el lunes a las 09:30\./);
+  assert.match(construirSystemBot({ ...base, ahora: new Date('2026-11-28T19:14:00Z') }), /AHORA: sábado 2026-11-28 16:14/);
+});
+
+test('la revisión automática frena horas y días de atención falsos (el error del sábado: «mañana lunes a las 08:36»)', () => {
+  const sabado = new Date('2026-11-28T19:16:00Z'); // sábado 16:16, mañana es domingo
+  const revisar = texto => normalizarPropuesta({ texto, confianza: 'alta', escalar: false }, { conocimiento: CONOCIMIENTO_DEFECTO, ahora: sabado });
+  const malos = [
+    'Nuestro equipo retomará la atención mañana a partir de las 08:36.',
+    'Un ejecutivo se pondrá en contacto contigo a partir de mañana, lunes, desde las 08:36 horas.',
+    'Ya dejamos todo registrado para que nuestro equipo lo revise apenas retomen la atención mañana lunes a las 08:36.',
+    'El equipo retoma la atención el martes a las 09:30.',
+    'Te respondemos mañana a las 9:45.',
+  ];
+  for (const m of malos) {
+    const r = revisar(m);
+    assert.equal(r.escalar, true, `debió frenarse: ${m}`);
+    assert.equal(r.confianza, 'baja');
+  }
+  const buenos = [
+    'Nuestro equipo retomará la atención el lunes a las 09:30. ¿Prefieres despacho o retiro?',
+    'Un ejecutivo se pondrá en contacto contigo el lunes desde las 9:30.',
+    'Estamos de lunes y martes 9:30 a 18:30, y los sábados de 10:00 a 14:00.',
+  ];
+  for (const m of buenos) assert.deepEqual(revisar(m).alertas, [], `no debió marcarse: ${m}`);
+  // otro día: viernes 20:00 → mañana sábado 10:00 es correcto, y «mañana lunes» no
+  const viernes = new Date('2026-11-27T23:00:00Z');
+  assert.deepEqual(normalizarPropuesta({ texto: 'Mañana sábado desde las 10:00 retomamos la atención.', confianza: 'alta', escalar: false }, { conocimiento: CONOCIMIENTO_DEFECTO, ahora: viernes }).alertas, []);
+  assert.ok(normalizarPropuesta({ texto: 'Mañana lunes retomamos la atención.', confianza: 'alta', escalar: false }, { conocimiento: CONOCIMIENTO_DEFECTO, ahora: viernes }).alertas.length > 0);
 });
 
 test('lo que escribió el equipo en una respuesta modelo cuenta como respaldado en la revisión de precios y enlaces', () => {
