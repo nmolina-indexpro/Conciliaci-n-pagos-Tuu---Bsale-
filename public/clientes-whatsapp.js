@@ -2668,7 +2668,9 @@ function burbujaMensaje(m, cola, conMenu){
     contenido = escapeHtml(m.texto || '');
   } else if (m.tipo === 'imagen' && m.mediaUrl) {
     const src = '/api/negocio?recurso=whatsapp-media&ref=' + encodeURIComponent(m.mediaUrl);
-    contenido = `<img src="${src}" loading="lazy" alt="Imagen" style="max-width:300px;width:100%;max-height:300px;border-radius:6px;display:block;object-fit:cover;cursor:zoom-in;" onclick="event.stopPropagation(); abrirImagenAmpliada('${src.replace(/'/g, "\\'")}')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'tipo-media',textContent:'📎 [imagen no disponible]'}))">`;
+    contenido = `<img src="${src}" loading="lazy" alt="Imagen" style="max-width:300px;width:100%;max-height:300px;border-radius:6px;display:block;object-fit:cover;cursor:zoom-in;" onclick="event.stopPropagation(); abrirImagenAmpliada('${src.replace(/'/g, "\\'")}')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'tipo-media',textContent:'📎 [imagen no disponible]'}))">`
+      // Pie de foto: el texto que se escribió junto con la imagen (nuestro o del cliente)
+      + (m.texto ? `<span class="pie-imagen">${escapeHtml(m.texto)}</span>` : '');
   } else {
     contenido = `<span class="tipo-media">📎 [${escapeHtml(m.tipo)}]${m.texto ? ' — ' + escapeHtml(m.texto) : ''}</span>`;
   }
