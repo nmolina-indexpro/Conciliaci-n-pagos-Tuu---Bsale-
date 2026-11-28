@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MODOS_BOT, normalizarNumerosPrueba, esNumeroDePrueba, evaluarEnvioAutomatico, normalizarPropuesta, CONOCIMIENTO_DEFECTO,
-  TOPE_DIARIO_DEFECTO, TOPE_POR_HORA_CONVERSACION, SILENCIO_EJECUTIVO_MINUTOS, SILENCIO_EJECUTIVO_PRODUCCION_MINUTOS,
+  TOPE_DIARIO_DEFECTO, TOPE_POR_HORA_CONVERSACION, TOPE_POR_HORA_PRUEBA, SILENCIO_EJECUTIVO_MINUTOS, SILENCIO_EJECUTIVO_PRODUCCION_MINUTOS,
 } from '../../lib/whatsapp-bot.js';
 
 const bueno = { texto: 'Hola, ¿me envías el modelo exacto?', confianza: 'alta', alertas: [] };
@@ -107,9 +107,14 @@ test('ante cualquier duda NO se envía y se explica por qué', () => {
   no({ tipoUltimoMensajeCliente: 'sticker' }, /que el bot no entiende/);
   assert.equal(evaluarEnvioAutomatico({ ...base, tipoUltimoMensajeCliente: 'imagen' }).enviar, true);
   assert.equal(evaluarEnvioAutomatico({ ...base, tipoUltimoMensajeCliente: 'texto' }).enviar, true);
-  no({ enviadosHoy: TOPE_DIARIO_DEFECTO }, /tope diario de 30/);
-  no({ enviadosHoy: 5, topeDiario: 5 }, /tope diario de 5/);
-  no({ enviadosUltimaHora: TOPE_POR_HORA_CONVERSACION }, /en la última hora/);
+  // topes: solo valen para clientes reales (modo activo); un número de prueba tiene 30 por hora y no tiene tope diario
+  const real = { modo: 'activo', esNumeroPrueba: false, dentroDeHorario: true };
+  no({ ...real, enviadosHoy: TOPE_DIARIO_DEFECTO }, /tope diario de 30/);
+  no({ ...real, enviadosHoy: 5, topeDiario: 5 }, /tope diario de 5/);
+  no({ ...real, enviadosUltimaHora: TOPE_POR_HORA_CONVERSACION }, /Ya hubo 6 respuestas.*última hora/);
+  no({ enviadosUltimaHora: TOPE_POR_HORA_PRUEBA }, /Ya hubo 30 respuestas.*última hora/);
+  assert.equal(evaluarEnvioAutomatico({ ...base, enviadosHoy: 500, topeDiario: 5 }).enviar, true, 'el tope diario no se le aplica a un número de prueba');
+  assert.equal(evaluarEnvioAutomatico({ ...base, enviadosUltimaHora: TOPE_POR_HORA_CONVERSACION }).enviar, true, 'ni los 6 por hora de un cliente real');
   no({ borrador: { ...bueno, confianza: 'media' } }, /Confianza media/);
   no({ borrador: { ...bueno, confianza: 'baja' } }, /Confianza baja/);
   no({ borrador: { ...bueno, confianza: undefined } }, /Confianza sin dato/);
@@ -119,9 +124,10 @@ test('ante cualquier duda NO se envía y se explica por qué', () => {
 });
 
 test('bajo el tope todavía se envía, y el tope diario se puede cambiar', () => {
-  assert.equal(evaluarEnvioAutomatico({ ...base, enviadosHoy: TOPE_DIARIO_DEFECTO - 1 }).enviar, true);
-  assert.equal(evaluarEnvioAutomatico({ ...base, enviadosHoy: 100, topeDiario: 200 }).enviar, true);
-  assert.equal(evaluarEnvioAutomatico({ ...base, enviadosUltimaHora: TOPE_POR_HORA_CONVERSACION - 1 }).enviar, true);
+  const real = { ...base, modo: 'activo', esNumeroPrueba: false, dentroDeHorario: true };
+  assert.equal(evaluarEnvioAutomatico({ ...real, enviadosHoy: TOPE_DIARIO_DEFECTO - 1 }).enviar, true);
+  assert.equal(evaluarEnvioAutomatico({ ...real, enviadosHoy: 100, topeDiario: 200 }).enviar, true);
+  assert.equal(evaluarEnvioAutomatico({ ...real, enviadosUltimaHora: TOPE_POR_HORA_CONVERSACION - 1 }).enviar, true);
 });
 
 test('lo que el bot envía solo sigue pasando por la revisión: con alertas el borrador no llega a enviarse', () => {

@@ -10447,7 +10447,13 @@ async function cambiarModoBot(sql, body, sesion) {
 // Lo que ve el panel: la configuración completa, el estado del servidor (clave de IA y credenciales de envío) y la actividad automática reciente.
 async function armarRespuestaConfigBot(sql, sesion) {
   const cfg = await leerConfigBot(sql);
-  const { rows: recientes } = await sql`SELECT id, conversacion_id, estado, confianza, escalar, auto_resultado, creado_en FROM whatsapp_bot_borradores WHERE origen = 'auto' ORDER BY creado_en DESC LIMIT 10;`;
+  // Lo que hizo el bot (borradores automáticos) y las veces que se calló antes de redactar (tope, ejecutivo conversando, audio...), de la más nueva a la más antigua.
+  const { rows: borradoresAuto } = await sql`SELECT id, conversacion_id, estado, confianza, escalar, auto_resultado, creado_en FROM whatsapp_bot_borradores WHERE origen = 'auto' ORDER BY creado_en DESC LIMIT 10;`;
+  const { rows: silencios } = await sql`SELECT id, conversacion_id, detalle, created_at FROM whatsapp_auditoria WHERE accion = 'bot_no_responde' ORDER BY created_at DESC LIMIT 10;`;
+  const recientes = [
+    ...borradoresAuto,
+    ...silencios.map(s => ({ id: `s${s.id}`, conversacion_id: s.conversacion_id, estado: 'no_responde', confianza: null, escalar: false, auto_resultado: s.detalle, creado_en: s.created_at })),
+  ].sort((a, b) => new Date(b.creado_en) - new Date(a.creado_en)).slice(0, 15);
   return {
     ...cfg, esAdmin: sesion.rol === 'admin', apiKeyConfigurada: !!(process.env.GEMINI_API_KEY || '').trim(), modelo: modeloBot(),
     envioConfigurado: !!(process.env.WHATSAPP_ACCESS_TOKEN || '').trim() && !!(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim(),
@@ -10671,14 +10677,23 @@ async function atenderConversacionConBot(sql, conversacionId, cfg) {
 
   const { rows: [m] } = await sql.query(
     `SELECT EXISTS (SELECT 1 FROM whatsapp_mensajes WHERE conversacion_id = $1 AND direccion = 'out' AND COALESCE(origen, '') <> 'bot' AND marca_tiempo > now() - make_interval(mins => $2::int)) AS humano,
-            (SELECT COUNT(*)::int FROM whatsapp_bot_borradores WHERE estado = 'enviado_automatico' AND creado_en > now() - interval '24 hours') AS hoy,
+            (SELECT COUNT(*)::int FROM whatsapp_bot_borradores bb JOIN whatsapp_conversaciones cc ON cc.id = bb.conversacion_id JOIN whatsapp_contactos kk ON kk.id = cc.contacto_id
+              WHERE bb.estado = 'enviado_automatico' AND bb.creado_en > now() - interval '24 hours'
+                AND NOT (right(regexp_replace(kk.whatsapp_id, '\\D', '', 'g'), 9) = ANY($3::text[]))) AS hoy,
             (SELECT COUNT(*)::int FROM whatsapp_bot_borradores WHERE estado = 'enviado_automatico' AND conversacion_id = $1 AND creado_en > now() - interval '1 hour') AS hora,
             (SELECT tipo FROM whatsapp_mensajes WHERE conversacion_id = $1 AND direccion = 'in' ORDER BY marca_tiempo DESC, id DESC LIMIT 1) AS tipo_ultimo;`,
-    [conversacionId, silencioMinutos]);
+    [conversacionId, silencioMinutos, (cfg.numerosPrueba || []).map(n => String(n).replace(/\D/g, '').slice(-9)).filter(Boolean)]); // el tope diario cuenta solo clientes reales, no las pruebas
   const reglas = { tipoUltimoMensajeCliente: m.tipo_ultimo || 'texto', modo: cfg.modo, esNumeroPrueba: esPrueba, enviadosHoy: m.hoy, topeDiario: cfg.topeDiario, enviadosUltimaHora: m.hora, hayRespuestaHumanaReciente: !!m.humano, dentroDeHorario: dentroDeHorarioBot(new Date(), cfg.horario), silencioMinutos };
   // Primero las reglas que no dependen de la IA (así no se gastan tokens si igual no se va a enviar).
   const previo = evaluarEnvioAutomatico({ ...reglas, borrador: { texto: 'x', confianza: 'alta', alertas: [] } });
-  if (!previo.enviar) { console.log(`[whatsapp-bot-auto] conversación ${conversacionId}: no responde. ${previo.motivo}`); return; }
+  if (!previo.enviar) {
+    console.log(`[whatsapp-bot-auto] conversación ${conversacionId}: no responde. ${previo.motivo}`);
+    // Que se vea en el panel (Bot WhatsApp > Configuración > Actividad automática) y no solo en los logs de Vercel. Los motivos normales (otro modo, fuera de horario) no se anotan.
+    if (!/no está en modo|no está en la lista|Fuera del horario del bot/.test(previo.motivo)) {
+      try { await sql`INSERT INTO whatsapp_auditoria (conversacion_id, usuario_email, accion, detalle) VALUES (${conversacionId}, 'Bot automático', 'bot_no_responde', ${`No se envió: ${previo.motivo}`.slice(0, 300)});`; } catch { /* el aviso es secundario */ }
+    }
+    return;
+  }
 
   const r = await generarBorradorBot(sql, conversacionId, { origen: 'auto', quien: 'Bot automático', limiteMs: 40000 });
   if (!r.ok || r.reutilizado) { console.log(`[whatsapp-bot-auto] conversación ${conversacionId}: no hay borrador nuevo (${r.motivo || 'ya existía uno pendiente'}).`); return; }

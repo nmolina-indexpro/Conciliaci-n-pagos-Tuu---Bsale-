@@ -801,7 +801,7 @@ function renderEstado(){
     ? `<thead><tr><th>Fecha</th><th>Conversación</th><th>Resultado</th><th>Confianza</th></tr></thead><tbody>${filas.map(f => `<tr>
         <td data-valor="${esc(f.creadoEn)}">${esc(fmtFechaHora(f.creadoEn))}</td>
         <td><a href="clientes-whatsapp.html?abrirConversacion=${Number(f.conversacionId)}" target="_blank" rel="noopener">#${Number(f.conversacionId)} ↗</a></td>
-        <td>${f.estado === 'enviado_automatico' ? '<span class="badge verde">Enviado</span> ' : '<span class="badge gris">No enviado</span> '}${esc(f.resultado || '')}</td>
+        <td>${f.estado === 'enviado_automatico' ? '<span class="badge verde">Enviado</span> ' : f.estado === 'no_responde' ? '<span class="badge gris">Se calló</span> ' : '<span class="badge gris">No enviado</span> '}${esc(f.resultado || '')}</td>
         <td>${esc(f.confianza || '—')}${f.escalar ? ' · pide ejecutivo' : ''}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr><td class="empty-note">Todavía no hay actividad automática. Cuando el bot esté activo (o en modo prueba) y llegue un mensaje, aparecerá aquí lo que hizo el bot y por qué.</td></tr></tbody>';
 }
