@@ -14,6 +14,7 @@ import {
   sqlArchivada, sqlNoLeidos, sqlBotEstado, sqlEtiquetasJson, COLORES_ETIQUETA,
 } from '../lib/whatsapp-bandeja.js';
 import { asegurarTablaEntrenador, procesarMensajeEntrenador, listarMensajes as listarMensajesEntrenador, obtenerImagen as obtenerImagenEntrenador, resumenEntrenador } from '../lib/whatsapp-entrenador.js';
+import { asegurarTablaRecordatorios, evaluarRecordatorio, armarMensajeRecordatorio, descripcionProducto, inicioDiaChile, ESPERA_MINUTOS_DEFECTO, UN_RECORDATORIO_CADA_HORAS, VENTANA_HORAS, TEXTO_MAX as RECORDATORIO_TEXTO_MAX } from '../lib/whatsapp-recordatorios.js';
 import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, decodificarImagenBase64, TIPO_META_DESDE_TIPO } from '../lib/whatsapp-mensajes-accion.js';
 
 import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCotizacionesCorreos, asegurarTablaCotizacionesContactos, asegurarTablaLlamadasFonoip, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaIdentificacionModelosPantalla, asegurarTablaProductosNuevos, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil, asegurarTablaComprasDMExcluidos, asegurarTablaComparadorCompras, asegurarTablaRecomendacionCompraExcluidos, asegurarTablaProductosTransito, asegurarTablaPreferenciasUsuario, asegurarTablaComprasIntcomexExcluidos, asegurarTablaIndexscale, asegurarTablaIndexscaleLeadsWeb, asegurarTablaUsuarios, asegurarTablaNotificaciones, asegurarTablaWhatsappBot, asegurarTablaBuscadorIa, asegurarTablaEnvioConsultas, asegurarTablaEnvioEmbudo, asegurarTablaDescuentosWeb, BUSCADOR_IA_RETENCION_DIAS } from '../lib/db.js';
@@ -459,6 +460,7 @@ export default async function handler(req, res) {
   if (recurso === 'whatsapp-nota-interna') return manejarWhatsappNotaInterna(req, res, sesion);
   if (recurso === 'whatsapp-mensaje-accion') return manejarWhatsappMensajeAccion(req, res, sesion);
   if (recurso === 'whatsapp-enviar-imagen') return manejarWhatsappEnviarImagen(req, res, sesion);
+  if (recurso === 'whatsapp-recordatorios') return manejarWhatsappRecordatorios(req, res, sesion);
   if (recurso === 'whatsapp-sugerir-respuesta') return manejarWhatsappSugerirRespuesta(req, res, sesion);
   if (recurso === 'whatsapp-bot-config') return manejarWhatsappBotConfig(req, res, sesion);
   if (recurso === 'whatsapp-bot-resumen') return manejarWhatsappBotResumen(req, res, sesion);
@@ -11397,6 +11399,109 @@ async function registrarSalidaWhatsapp(sql, sesion, conv, { whatsappMessageId, t
       updated_at = now()
     WHERE id = ${conv.id};`;
   await sql`INSERT INTO whatsapp_auditoria (conversacion_id, usuario_email, accion, detalle) VALUES (${conv.id}, ${sesion.nombre || sesion.email}, 'mensaje_enviado', ${auditoria});`;
+}
+
+// ---- Recordatorios de hoy (reglas puras y mensaje preparado: lib/whatsapp-recordatorios.js) ----
+// Clientes de hoy a quienes les dijimos que tenemos el producto, cuyo último mensaje es nuestro y que no han vuelto a escribir. El equipo revisa el mensaje y lo
+// envía uno por uno; nada sale solo. soloConversacionId sirve para volver a comprobar una conversación justo antes de enviarle el recordatorio.
+async function candidatosRecordatorio(sql, { soloConversacionId = null, esperaMinutos = ESPERA_MINUTOS_DEFECTO } = {}) {
+  const ahora = Date.now();
+  const inicioDia = inicioDiaChile(ahora);
+  const params = [new Date(inicioDia).toISOString()];
+  if (soloConversacionId) params.push(soloConversacionId);
+  const { rows: convs } = await sql.query(`
+    WITH base AS (
+      SELECT c.id, c.estado, c.producto, c.marca, c.modelo, c.venta_detectada, ${sqlArchivada('c')} AS archivada,
+             EXISTS (SELECT 1 FROM whatsapp_ventas v WHERE v.conversacion_id = c.id) AS con_venta,
+             ct.nombre, ct.telefono,
+             (SELECT m.direccion FROM whatsapp_mensajes m WHERE m.conversacion_id = c.id ORDER BY m.marca_tiempo DESC, m.id DESC LIMIT 1) AS ultimo_dir,
+             (SELECT MAX(m.marca_tiempo) FROM whatsapp_mensajes m WHERE m.conversacion_id = c.id AND m.direccion = 'in') AS ultimo_cliente_t,
+             EXISTS (SELECT 1 FROM whatsapp_recordatorios r WHERE r.conversacion_id = c.id AND r.creado_en > now() - interval '${Number(UN_RECORDATORIO_CADA_HORAS)} hours') AS ya_recordada
+      FROM whatsapp_conversaciones c JOIN whatsapp_contactos ct ON ct.id = c.contacto_id
+      WHERE c.updated_at >= $1::timestamptz ${soloConversacionId ? 'AND c.id = $2' : ''}
+    ) SELECT * FROM base WHERE ultimo_dir = 'out';`, params);
+  const candidatos = [];
+  const descartados = { esperando: 0, fuera_de_ventana: 0 };
+  if (convs.length) {
+    const { rows: msgs } = await sql.query(`
+      SELECT conversacion_id, direccion, contenido_texto, marca_tiempo FROM (
+        SELECT m.conversacion_id, m.direccion, m.contenido_texto, m.marca_tiempo,
+               row_number() OVER (PARTITION BY m.conversacion_id ORDER BY m.marca_tiempo DESC, m.id DESC) AS rn
+        FROM whatsapp_mensajes m WHERE m.conversacion_id = ANY($1::int[])
+      ) t WHERE rn <= 10 ORDER BY conversacion_id, rn;`, [convs.map(c => c.id)]);
+    const porConv = new Map();
+    for (const m of msgs) {
+      if (!porConv.has(m.conversacion_id)) porConv.set(m.conversacion_id, []);
+      porConv.get(m.conversacion_id).push({ direccion: m.direccion, texto: m.contenido_texto, t: new Date(m.marca_tiempo).getTime() });
+    }
+    for (const c of convs) {
+      const ultimoClienteT = c.ultimo_cliente_t ? new Date(c.ultimo_cliente_t).getTime() : null;
+      const r = evaluarRecordatorio({
+        mensajes: porConv.get(c.id) || [], ahora, inicioDia, ultimoClienteT, esperaMinutos,
+        yaRecordada: !!c.ya_recordada, cerrada: c.estado === 'cerrada', archivada: !!c.archivada, vendida: !!(c.venta_detectada || c.con_venta),
+      });
+      if (!r.entra) { if (r.motivo in descartados) descartados[r.motivo]++; continue; }
+      candidatos.push({
+        conversacionId: c.id, nombre: c.nombre || null, telefono: c.telefono || null,
+        producto: descripcionProducto(c), minutosDesdeUltimo: Math.round((ahora - r.ultimo.t) / 60000),
+        ofertaTexto: String(r.ultimo.texto || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+        ventanaExpiraEn: new Date(ultimoClienteT + VENTANA_HORAS * 3600000).toISOString(),
+        mensaje: armarMensajeRecordatorio({ nombre: c.nombre, producto: c.producto, marca: c.marca, modelo: c.modelo }),
+      });
+    }
+  }
+  candidatos.sort((a, b) => new Date(a.ventanaExpiraEn) - new Date(b.ventanaExpiraEn)); // primero a los que se les cierra antes la ventana de 24 h
+  return { candidatos: candidatos.slice(0, 60), resumen: { total: candidatos.length, esperando: descartados.esperando, fueraDeVentana: descartados.fuera_de_ventana }, esperaMinutos };
+}
+
+async function manejarWhatsappRecordatorios(req, res, sesion) {
+  try {
+    const sql = await getSql();
+    await asegurarTablaWhatsapp(sql);
+    await asegurarTablaRecordatorios(sql);
+    if (req.method === 'GET') return res.status(200).json({ ok: true, ...(await candidatosRecordatorio(sql)) });
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    const { accion } = req.body || {};
+    const conversacionId = Number(req.body?.conversacionId) || 0;
+    if (!['enviar', 'descartar'].includes(accion) || !conversacionId) return res.status(400).json({ error: 'Falta la acción o la conversación.' });
+    const quien = sesion.nombre || sesion.email;
+
+    if (accion === 'descartar') {
+      await sql`INSERT INTO whatsapp_recordatorios (conversacion_id, estado, usuario) VALUES (${conversacionId}, 'descartado', ${quien});`;
+      return res.status(200).json({ ok: true });
+    }
+
+    const texto = String(req.body?.texto || '').trim().slice(0, RECORDATORIO_TEXTO_MAX);
+    if (!texto) return res.status(400).json({ error: 'Escribe el mensaje del recordatorio.' });
+    if (!(process.env.WHATSAPP_ACCESS_TOKEN || '').trim() || !(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim()) return res.status(200).json({ error: 'WHATSAPP_ACCESS_TOKEN o WHATSAPP_PHONE_NUMBER_ID no están configurados en el servidor' });
+
+    // Se vuelve a comprobar justo antes de enviar: el cliente pudo escribir, otra persona pudo recordarle, o la ventana de 24 h pudo cerrarse.
+    const { candidatos } = await candidatosRecordatorio(sql, { soloConversacionId: conversacionId });
+    if (!candidatos.length) return res.status(409).json({ error: 'Esta conversación ya no necesita recordatorio: el cliente escribió, alguien ya le recordó, se cerró o pasaron las 24 h.' });
+
+    // Se reserva el recordatorio de forma atómica: si dos personas lo envían a la vez, solo una pasa
+    const { rows: reserva } = await sql`
+      INSERT INTO whatsapp_recordatorios (conversacion_id, estado, texto, usuario)
+      SELECT ${conversacionId}, 'enviado', ${texto}, ${quien}
+      WHERE NOT EXISTS (SELECT 1 FROM whatsapp_recordatorios r WHERE r.conversacion_id = ${conversacionId} AND r.creado_en > now() - make_interval(hours => ${Number(UN_RECORDATORIO_CADA_HORAS)}::int))
+      RETURNING id;`;
+    if (!reserva.length) return res.status(409).json({ error: 'Alguien acaba de enviarle un recordatorio a este cliente.' });
+
+    const { rows: convRows } = await sql`
+      SELECT c.id, c.primer_mensaje_cliente_en, c.primera_respuesta_empresa_en, ct.whatsapp_id
+      FROM whatsapp_conversaciones c JOIN whatsapp_contactos ct ON ct.id = c.contacto_id WHERE c.id = ${conversacionId};`;
+    const conv = convRows[0];
+    const env = conv ? await postMensajeMetaWhatsapp(armarCuerpoMensaje({ para: conv.whatsapp_id, tipo: 'texto', texto })) : { ok: false, error: 'Conversación no encontrada' };
+    if (!env.ok) {
+      await sql`DELETE FROM whatsapp_recordatorios WHERE id = ${reserva[0].id};`; // no salió: se libera para poder reintentar
+      return res.status(502).json({ error: env.error });
+    }
+    await registrarSalidaWhatsapp(sql, sesion, conv, { whatsappMessageId: env.id, tipo: 'texto', texto, auditoria: `Envió un recordatorio: "${texto.slice(0, 80)}${texto.length > 80 ? '…' : ''}"` });
+    return res.status(200).json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: 'No se pudo completar la acción de recordatorios', detail: String(err.message || err).slice(0, 300) });
+  }
 }
 
 // Enviar una imagen desde el ERP (pegada desde el portapapeles o elegida con el clip). El navegador la achica y la manda como data URL en base64; acá se valida por sus

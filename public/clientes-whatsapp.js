@@ -1497,6 +1497,7 @@ function renderListaIndicadores(contadores){
   $('listaIndicadores').innerHTML = `
     <button class="wa-chip" onclick="filtrarSinAsignar()" title="Conversaciones sin responsable asignado">Sin asignar <span class="n">${fmtNum(c.sinAsignar)}</span></button>
     <button class="wa-chip ${et ? 'activo' : ''}" id="chipEtiquetas" onclick="abrirMenuFiltroEtiquetas(event)" title="Filtrar por etiqueta">${et ? `<span class="punto-etiqueta" style="background:${et.color};"></span>${escapeHtml(et.nombre)}` : `${WA_ICONO.etiqueta} Etiquetas`}</button>
+    <button class="wa-chip" id="chipRecordatorios" onclick="abrirRecordatorios()" title="Clientes de hoy a quienes les dijimos que tenemos el producto y no han vuelto a escribir">Recordatorios${recordatorios.n ? ` <span class="n">${fmtNum(recordatorios.n)}</span>` : ''}</button>
   `;
 }
 function renderListaTabs(contadores){
@@ -1603,6 +1604,7 @@ function abrirArchivadas(){ convState.archivadas = true; convState.page = 1; car
 function cerrarArchivadas(){ convState.archivadas = false; convState.page = 1; cargarConversaciones(); }
 function actualizarListaBandeja(data){
   renderListaIndicadores(data.contadores);
+  refrescarConteoRecordatorios(false); // cuántos recordatorios hay hoy (se consulta como mucho cada 3 minutos)
   renderListaTabs(data.contadores);
   actualizarCabeceraLista();
   const lista = data.conversaciones || [];
@@ -1940,6 +1942,99 @@ async function enviarImagenesBandeja(id, texto){
   await cargarDetalleBandeja(id, { forzarScroll: true });
   cargarConversaciones();
 }
+// ---------------- Recordatorios de hoy ----------------
+// Clientes de hoy a quienes les dijimos que tenemos el producto, cuyo último mensaje es nuestro y que no han vuelto a escribir (reglas en
+// lib/whatsapp-recordatorios.js). Cada tarjeta trae un mensaje preparado y editable; se envía de a uno con el botón. Nada sale solo.
+const recordatorios = { n: null, ts: 0, cargando: false, datos: null };
+async function pedirRecordatorios(){
+  const res = await fetch('/api/negocio?recurso=whatsapp-recordatorios');
+  const d = await res.json();
+  if (!res.ok || d.error) throw new Error(d.error || 'No se pudieron cargar los recordatorios.');
+  recordatorios.datos = d; recordatorios.n = d.resumen.total; recordatorios.ts = Date.now();
+  return d;
+}
+function refrescarConteoRecordatorios(forzar){
+  if (recordatorios.cargando || (!forzar && Date.now() - recordatorios.ts < 180000)) return;
+  recordatorios.cargando = true;
+  pedirRecordatorios().then(() => renderListaIndicadores(convState.contadores)).catch(() => { /* sin conteo: el botón se muestra igual */ }).finally(() => { recordatorios.cargando = false; });
+}
+const duracionCorta = min => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h} h${m ? ' ' + m + ' min' : ''}` : `${m} min`; };
+function tarjetaRecordatorioHtml(c){
+  const quedan = Math.max(0, Math.round((new Date(c.ventanaExpiraEn).getTime() - Date.now()) / 60000));
+  const nombre = c.nombre || fmtTelefonoLista(c.telefono) || 'Sin nombre';
+  return `<div class="rec-tarjeta" id="recTarjeta${c.conversacionId}">
+    <div class="rec-cab"><b>${escapeHtml(nombre)}</b><span class="rec-sub">${escapeHtml(c.nombre ? fmtTelefonoLista(c.telefono) : '')}${c.producto ? ' · ' + escapeHtml(c.producto) : ''}</span></div>
+    <div class="rec-meta">Les escribimos hace ${duracionCorta(c.minutosDesdeUltimo)} · la ventana de 24 h se cierra en ${duracionCorta(quedan)}</div>
+    <div class="rec-oferta"><span>Les dijimos:</span> ${escapeHtml(c.ofertaTexto)}</div>
+    <textarea id="recTexto${c.conversacionId}" rows="3" aria-label="Mensaje del recordatorio">${escapeHtml(c.mensaje)}</textarea>
+    <div class="rec-acciones">
+      <button class="btn-primary btn-compact" id="recEnviar${c.conversacionId}" onclick="enviarRecordatorio(${c.conversacionId})">Enviar recordatorio</button>
+      <button class="btn-ghost btn-compact" onclick="abrirChatDesdeRecordatorio(${c.conversacionId})">Abrir chat</button>
+      <button class="btn-ghost btn-compact" onclick="descartarRecordatorio(${c.conversacionId})" title="No volver a mostrarlo hoy">Descartar</button>
+      <span class="rec-error" id="recError${c.conversacionId}"></span>
+    </div>
+  </div>`;
+}
+function pintarRecordatorios(d){
+  const lista = $('recLista'), resumen = $('recResumen');
+  if (!lista || !resumen) return;
+  const r = d.resumen || {};
+  const partes = [`${fmtNum(r.total)} listo${r.total === 1 ? '' : 's'} para recordar`];
+  if (r.esperando) partes.push(`${fmtNum(r.esperando)} todavía dentro de las ${duracionCorta(d.esperaMinutos)} de espera`);
+  if (r.fueraDeVentana) partes.push(`${fmtNum(r.fueraDeVentana)} fuera de las 24 h (WhatsApp ya no permite escribirles)`);
+  resumen.textContent = partes.join(' · ');
+  lista.innerHTML = d.candidatos.length ? d.candidatos.map(tarjetaRecordatorioHtml).join('') : '<div class="rec-vacio">No hay clientes para recordar por ahora.</div>';
+}
+async function abrirRecordatorios(){
+  cerrarRecordatorios();
+  const el = document.createElement('div');
+  el.id = 'modalRecordatorios';
+  el.innerHTML = `<div class="caja" role="dialog" aria-label="Recordatorios de hoy">
+    <div class="cab"><span>Recordatorios de hoy</span><button onclick="cerrarRecordatorios()" aria-label="Cerrar">×</button></div>
+    <div class="rec-intro">Clientes de hoy a quienes les dijimos que tenemos el producto y no han vuelto a escribir. Revisa el mensaje, cámbialo si quieres y envíalo. Nada se envía solo.</div>
+    <div class="rec-resumen" id="recResumen">Buscando…</div>
+    <div class="rec-lista" id="recLista"></div>
+  </div>`;
+  el.addEventListener('mousedown', e => { if (e.target === el) cerrarRecordatorios(); });
+  document.body.appendChild(el);
+  try{ pintarRecordatorios(await pedirRecordatorios()); renderListaIndicadores(convState.contadores); }
+  catch(err){ if ($('recLista')) $('recLista').innerHTML = `<div class="rec-vacio">${escapeHtml(err.message)}</div>`; }
+}
+function cerrarRecordatorios(){ const el = document.getElementById('modalRecordatorios'); if (el) el.remove(); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarRecordatorios(); });
+function quitarTarjetaRecordatorio(id){
+  const t = $('recTarjeta' + id); if (t) t.remove();
+  if (recordatorios.datos) recordatorios.datos.candidatos = recordatorios.datos.candidatos.filter(c => c.conversacionId !== id);
+  recordatorios.n = Math.max(0, (recordatorios.n || 1) - 1);
+  if (recordatorios.datos) recordatorios.datos.resumen.total = recordatorios.n;
+  renderListaIndicadores(convState.contadores);
+  if ($('recResumen') && recordatorios.datos) pintarRecordatorios(recordatorios.datos);
+}
+async function postRecordatorio(cuerpo){
+  const res = await fetch('/api/negocio?recurso=whatsapp-recordatorios', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const d = await res.json().catch(() => ({ error: 'No se pudo leer la respuesta del servidor.' }));
+  if (!res.ok || d.error) throw new Error(d.error || 'No se pudo completar la acción.');
+  return d;
+}
+async function enviarRecordatorio(id){
+  const ta = $('recTexto' + id), btn = $('recEnviar' + id), err = $('recError' + id);
+  if (!ta || !btn) return;
+  const texto = ta.value.trim();
+  if (!texto) { err.textContent = 'Escribe el mensaje.'; return; }
+  err.textContent = ''; btn.disabled = true; btn.textContent = 'Enviando…';
+  try{
+    await postRecordatorio({ accion: 'enviar', conversacionId: id, texto });
+    quitarTarjetaRecordatorio(id);
+    cargarConversaciones();
+    if (id === conversacionSeleccionadaId) cargarDetalleBandeja(id, { forzarScroll: true });
+  }catch(e){ err.textContent = e.message; btn.disabled = false; btn.textContent = 'Enviar recordatorio'; }
+}
+async function descartarRecordatorio(id){
+  const err = $('recError' + id);
+  try{ await postRecordatorio({ accion: 'descartar', conversacionId: id }); quitarTarjetaRecordatorio(id); }
+  catch(e){ if (err) err.textContent = e.message; }
+}
+function abrirChatDesdeRecordatorio(id){ cerrarRecordatorios(); seleccionarConversacionBandeja(id); }
 async function guardarCampoConvBandeja(id, campo, valor){
   try{
     const body = { id }; body[campo] = valor;
