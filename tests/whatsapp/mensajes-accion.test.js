@@ -3,7 +3,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMOJIS_REACCION, validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, extensionDeMime, nombreArchivoDescarga,
+  detectarMimeImagen, decodificarImagenBase64, IMAGEN_MAX_BYTES,
 } from '../../lib/whatsapp-mensajes-accion.js';
+
+// Cabeceras mínimas de cada formato (suficientes para que se reconozcan por sus primeros bytes)
+const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46, 0, 1, 1, 0]);
+const PNG = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52]);
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 ')]);
+
+test('imagen pegada: se reconoce por los bytes, no por lo que diga el navegador', () => {
+  assert.equal(detectarMimeImagen(JPEG), 'image/jpeg');
+  assert.equal(detectarMimeImagen(PNG), 'image/png');
+  assert.equal(detectarMimeImagen(WEBP), 'image/webp');
+  assert.equal(detectarMimeImagen(Buffer.from('GIF89a......')), null);
+  assert.equal(detectarMimeImagen(Buffer.from('<html>no soy una imagen</html>')), null);
+  assert.equal(detectarMimeImagen(Buffer.alloc(3)), null);
+  assert.equal(detectarMimeImagen(null), null);
+});
+
+test('imagen pegada: acepta data URL o base64 solo, y rechaza lo que no sirve', () => {
+  const b64 = JPEG.toString('base64');
+  assert.equal(decodificarImagenBase64(`data:image/jpeg;base64,${b64}`).mime, 'image/jpeg');
+  assert.equal(decodificarImagenBase64(b64).buffer.length, JPEG.length);
+  assert.equal(decodificarImagenBase64(`data:image/png;base64,${PNG.toString('base64')}`).mime, 'image/png');
+  // un archivo que dice ser imagen pero es otra cosa (p. ej. un ejecutable o un html) no pasa
+  assert.throws(() => decodificarImagenBase64(`data:image/png;base64,${Buffer.from('MZ-ejecutable-falso').toString('base64')}`), /JPG, PNG o WebP/);
+  assert.throws(() => decodificarImagenBase64(''), /Falta la imagen/);
+  assert.throws(() => decodificarImagenBase64('data:image/png;base64,'), /Falta la imagen/);
+  assert.throws(() => decodificarImagenBase64(`data:image/jpeg;base64,${Buffer.concat([JPEG, Buffer.alloc(IMAGEN_MAX_BYTES)]).toString('base64')}`), /pesa más de 4 MB/);
+});
 
 test('reacciones: solo los seis emojis del menú; vacío quita la reacción', () => {
   assert.equal(EMOJIS_REACCION.length, 6);

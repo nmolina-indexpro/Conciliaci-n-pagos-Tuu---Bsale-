@@ -1750,7 +1750,7 @@ function renderChatBandeja(data, opts){
   // La "nota interna" (nunca se manda al cliente) es el ícono de nota; al activarlo la barra se pone amarilla.
   const btnNota = `<button class="wa-icono ${modo === 'nota' ? 'nota-activa' : ''}" onclick="cambiarComposerModo(${c.id}, '${modo === 'nota' ? 'responder' : 'nota'}')" title="${modo === 'nota' ? 'Volver a responder al cliente' : 'Nota interna: solo la ve el equipo, no se envía al cliente'}" aria-label="Nota interna">${WA_ICONO.nota}</button>`;
   const btnEnviar = textoBtn => `<button class="wa-icono verde composer-enviar" id="btnComposerBandeja${c.id}" onclick="accionComposerBandeja(${c.id})" title="${textoBtn}" aria-label="${textoBtn}">${WA_ICONO.enviar}</button>`;
-  const cajaTexto = (placeholder, clave) => `<div class="composer-caja"><textarea id="composerBandeja${c.id}" rows="1" ${clave === 'nota' ? 'data-nota="1"' : ''} placeholder="${placeholder}" oninput="guardarBorradorComposer(${c.id}); autoAltoComposer(this); revisarMenuRapidas(this)" onkeydown="if(teclaRapidas(event,this)) return; if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); accionComposerBandeja(${c.id});}">${escapeHtml(borradoresComposer[c.id + ':' + clave] || '')}</textarea></div>`;
+  const cajaTexto = (placeholder, clave) => `<div class="composer-caja"><textarea id="composerBandeja${c.id}" rows="1" ${clave === 'nota' ? 'data-nota="1"' : `onpaste="pegarEnComposer(event, ${c.id})"`} placeholder="${placeholder}" oninput="guardarBorradorComposer(${c.id}); autoAltoComposer(this); revisarMenuRapidas(this)" onkeydown="if(teclaRapidas(event,this)) return; if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); accionComposerBandeja(${c.id});}">${escapeHtml(borradoresComposer[c.id + ':' + clave] || '')}</textarea></div>`;
 
   let composerClase = '', composerHtml;
   if (modo === 'nota') {
@@ -1759,13 +1759,13 @@ function renderChatBandeja(data, opts){
   } else if (data.ventanaAbierta) {
     composerHtml = `
       <div class="composer-herramientas">
-        <button class="wa-icono" disabled title="Los adjuntos de salida todavía no están disponibles en este sistema -- solo se reciben, no se envían" aria-label="Adjuntar">${WA_ICONO.adjuntar}</button>
+        <button class="wa-icono" onclick="elegirImagenesConClip(${c.id})" title="Adjuntar imágenes (también puedes pegar una con Ctrl+V en la caja de texto)" aria-label="Adjuntar imágenes">${WA_ICONO.adjuntar}</button>
         <button class="wa-icono btn-rapidas-wa" onclick="abrirRapidasDesdeBoton(${c.id})" title="Respuestas rápidas (también puedes escribir / en la caja de texto)" aria-label="Respuestas rápidas">${WA_ICONO.rapidas}</button>
         <button class="wa-icono" onclick="pedirSugerenciaIA(${c.id})" id="btnSugerirIA${c.id}" title="Sugerir respuesta con IA (tú la revisas antes de enviar)" aria-label="Sugerir respuesta">${WA_ICONO.sugerir}</button>
         ${botModo && botModo !== 'apagado' ? `<button class="wa-icono" onclick="prepararRespuestaBot(${c.id}, false)" id="btnBot${c.id}" title="Preparar con bot: busca el producto en el catálogo (precio, stock, enlace) y redacta la respuesta" aria-label="Preparar con bot">${WA_ICONO.bot}</button>` : ''}
         ${btnNota}
       </div>
-      ${cajaTexto('Escribe un mensaje', 'responder')}${btnEnviar('Enviar')}`;
+      ${cajaTexto('Escribe un mensaje o pega una imagen', 'responder')}${btnEnviar('Enviar')}`;
   } else {
     composerClase = 'cerrado';
     composerHtml = `<div class="composer-cerrado">🔒 Pasaron más de 24h desde el último mensaje del cliente — WhatsApp ya no permite texto libre acá (se necesita una plantilla pre-aprobada, no disponible todavía).<br><button class="btn-ghost btn-compact" style="margin-top:8px;" onclick="cambiarComposerModo(${c.id}, 'nota')">Escribir una nota interna</button></div>`;
@@ -1796,6 +1796,7 @@ function renderChatBandeja(data, opts){
     ${botBorradorHtml(c.id)}
     ${sugerenciaHtml}
     ${data.ventanaAbierta ? barraRespuestaHtml(c.id, modo) : ''}
+    ${data.ventanaAbierta ? barraAdjuntosHtml(c.id, modo) : ''}
     <div class="chat-composer-wrap ${composerClase}">${composerHtml}</div>
   `;
   const taNueva = $('composerBandeja' + c.id);
@@ -1832,9 +1833,11 @@ async function accionComposerBandeja(id){
   const el = $('composerBandeja' + id);
   const btn = $('btnComposerBandeja' + id);
   const texto = (el?.value || '').trim();
-  if (!texto || !el) return;
+  const imagenes = modo === 'nota' ? [] : (adjuntosComposer[id] || []); // imágenes pegadas o elegidas con el clip, pendientes de enviar
+  if ((!texto && !imagenes.length) || !el) return;
   el.disabled = true; if (btn) btn.disabled = true;
   try{
+    if (imagenes.length) { await enviarImagenesBandeja(id, texto); return; }
     const recurso = modo === 'nota' ? 'whatsapp-nota-interna' : 'whatsapp-enviar-mensaje';
     const cuerpo = { conversacionId: id, texto };
     if (modo !== 'nota' && respondiendoA[id]) cuerpo.responderAMensajeId = respondiendoA[id].id; // "Responder" del menú del mensaje: sale citando ese mensaje
@@ -1854,6 +1857,88 @@ async function accionComposerBandeja(id){
     const el2 = $('composerBandeja' + id); if (el2) el2.disabled = false;
     const btn2 = $('btnComposerBandeja' + id); if (btn2) btn2.disabled = false;
   }
+}
+// ---------------- Imágenes en el compositor (portapapeles y clip) ----------------
+// Ctrl+V sobre la caja de texto con una imagen copiada (captura de pantalla, "Copiar imagen" de una página, una foto del explorador) la deja como miniatura
+// sobre la caja; se pueden juntar varias y salen una tras otra (lo que esté escrito va de pie de foto en la primera). El navegador la achica antes de subirla.
+const adjuntosComposer = {}; // {[conversacionId]: [{ dataUrl }]}
+const IMAGENES_POR_ENVIO_MAX = 5;
+const LADO_MAX_IMAGEN = 1600; // píxeles del lado más largo: sobra para ver un producto o una etiqueta y mantiene la foto liviana
+const MAX_CARACTERES_BASE64 = 3 * 1024 * 1024; // ~2,2 MB reales: bajo el límite de 4 MB del servidor
+async function prepararImagenParaEnviar(archivo){
+  const bmp = await createImageBitmap(archivo);
+  let escala = Math.min(1, LADO_MAX_IMAGEN / Math.max(bmp.width, bmp.height));
+  for (let intento = 0; intento < 4; intento++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bmp.width * escala)); canvas.height = Math.max(1, Math.round(bmp.height * escala));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); // fondo blanco: un PNG transparente no queda negro al pasar a JPG
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    for (const calidad of [0.88, 0.75, 0.6]) {
+      const dataUrl = canvas.toDataURL('image/jpeg', calidad);
+      if (dataUrl.length <= MAX_CARACTERES_BASE64) { if (bmp.close) bmp.close(); return dataUrl; }
+    }
+    escala *= 0.75; // sigue pesando mucho: se achica un poco más y se reintenta
+  }
+  if (bmp.close) bmp.close();
+  throw new Error('La imagen es demasiado pesada incluso achicada.');
+}
+async function agregarImagenesAlComposer(id, archivos){
+  const lista = adjuntosComposer[id] || (adjuntosComposer[id] = []);
+  const libres = IMAGENES_POR_ENVIO_MAX - lista.length;
+  if (libres <= 0) { alert(`Se pueden enviar hasta ${IMAGENES_POR_ENVIO_MAX} imágenes juntas.`); return; }
+  if (archivos.length > libres) alert(`Solo caben ${libres} imagen(es) más: se agregan las primeras.`);
+  for (const f of archivos.slice(0, libres)) {
+    try{ lista.push({ dataUrl: await prepararImagenParaEnviar(f) }); }
+    catch(err){ alert('No se pudo usar la imagen: ' + err.message); }
+  }
+  if (detalleBandejaActual && detalleBandejaActual.conversacion.id === id) renderChatBandeja(detalleBandejaActual, {});
+  const ta = $('composerBandeja' + id); if (ta) ta.focus();
+}
+// Ctrl+V en la caja de texto: si lo copiado es una imagen (y no un texto), se agrega como adjunto; un texto se pega normal
+function pegarEnComposer(ev, id){
+  const items = Array.from((ev.clipboardData && ev.clipboardData.items) || []);
+  if (items.some(i => i.kind === 'string' && i.type === 'text/plain')) return; // trae texto (p. ej. celdas de Excel con su imagen): se pega el texto
+  const imagenes = items.filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
+  if (!imagenes.length) return;
+  ev.preventDefault();
+  agregarImagenesAlComposer(id, imagenes);
+}
+function elegirImagenesConClip(id){
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/jpeg,image/png,image/webp'; inp.multiple = true;
+  inp.onchange = () => { const f = Array.from(inp.files || []).filter(a => /^image\//.test(a.type)); if (f.length) agregarImagenesAlComposer(id, f); };
+  inp.click();
+}
+function quitarImagenDelComposer(id, i){
+  if (adjuntosComposer[id]) adjuntosComposer[id].splice(i, 1);
+  if (adjuntosComposer[id] && !adjuntosComposer[id].length) delete adjuntosComposer[id];
+  if (detalleBandejaActual && detalleBandejaActual.conversacion.id === id) renderChatBandeja(detalleBandejaActual, {});
+}
+function barraAdjuntosHtml(id, modo){
+  const lista = adjuntosComposer[id];
+  if (!lista || !lista.length || modo === 'nota') return '';
+  return `<div class="barra-adjuntos">${lista.map((a, i) => `<div class="miniatura"><img src="${a.dataUrl}" alt="Imagen ${i + 1} para enviar"><button onclick="quitarImagenDelComposer(${id}, ${i})" title="Quitar esta imagen" aria-label="Quitar esta imagen">×</button></div>`).join('')}<span class="leyenda">${lista.length === 1 ? '1 imagen lista para enviar' : lista.length + ' imágenes listas para enviar'}${lista.length > 1 ? ' (el texto va en la primera)' : ''}</span></div>`;
+}
+// Envía las imágenes pendientes una tras otra; si una falla se detiene y quedan las que faltan en la barra
+async function enviarImagenesBandeja(id, texto){
+  let primera = true;
+  while ((adjuntosComposer[id] || []).length) {
+    const cuerpo = { conversacionId: id, imagen: adjuntosComposer[id][0].dataUrl, texto: primera ? texto : '' };
+    if (primera && respondiendoA[id]) cuerpo.responderAMensajeId = respondiendoA[id].id;
+    let data;
+    try{
+      const res = await fetch('/api/negocio?recurso=whatsapp-enviar-imagen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+      data = await res.json().catch(() => ({ error: 'La respuesta del servidor no se pudo leer (¿la imagen es muy pesada?).' }));
+      if (!res.ok && !data.error) data.error = 'No se pudo enviar la imagen.';
+    }catch(err){ data = { error: err.message }; }
+    if (data.error) { alert(data.error); break; }
+    adjuntosComposer[id].shift();
+    if (primera) { borradoresComposer[id + ':responder'] = ''; delete respondiendoA[id]; primera = false; } // el pie de foto y la cita ya salieron con la primera
+  }
+  if (adjuntosComposer[id] && !adjuntosComposer[id].length) delete adjuntosComposer[id];
+  await cargarDetalleBandeja(id, { forzarScroll: true });
+  cargarConversaciones();
 }
 async function guardarCampoConvBandeja(id, campo, valor){
   try{

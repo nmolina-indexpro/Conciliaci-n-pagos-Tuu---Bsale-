@@ -14,7 +14,7 @@ import {
   sqlArchivada, sqlNoLeidos, sqlBotEstado, sqlEtiquetasJson, COLORES_ETIQUETA,
 } from '../lib/whatsapp-bandeja.js';
 import { asegurarTablaEntrenador, procesarMensajeEntrenador, listarMensajes as listarMensajesEntrenador, obtenerImagen as obtenerImagenEntrenador, resumenEntrenador } from '../lib/whatsapp-entrenador.js';
-import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, TIPO_META_DESDE_TIPO } from '../lib/whatsapp-mensajes-accion.js';
+import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, decodificarImagenBase64, TIPO_META_DESDE_TIPO } from '../lib/whatsapp-mensajes-accion.js';
 
 import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCotizacionesCorreos, asegurarTablaCotizacionesContactos, asegurarTablaLlamadasFonoip, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaIdentificacionModelosPantalla, asegurarTablaProductosNuevos, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil, asegurarTablaComprasDMExcluidos, asegurarTablaComparadorCompras, asegurarTablaRecomendacionCompraExcluidos, asegurarTablaProductosTransito, asegurarTablaPreferenciasUsuario, asegurarTablaComprasIntcomexExcluidos, asegurarTablaIndexscale, asegurarTablaIndexscaleLeadsWeb, asegurarTablaUsuarios, asegurarTablaNotificaciones, asegurarTablaWhatsappBot, asegurarTablaBuscadorIa, asegurarTablaEnvioConsultas, asegurarTablaEnvioEmbudo, asegurarTablaDescuentosWeb, BUSCADOR_IA_RETENCION_DIAS } from '../lib/db.js';
 import { validarRegistro as validarRegistroBuscadorIa, validarEvento as validarEventoBuscadorIa, validarEnvio as validarEnvioBuscadorIa, validarEmbudo as validarEmbudoBuscadorIa, validarDescuentoEvento as validarDescuentoEventoBuscadorIa, REGIONES_ENVIO, claveValida as claveBuscadorIaValida, clasificarVisitante, ORIGEN_ETIQUETA, UMBRAL_RAFAGA } from '../lib/buscador-ia.js';
@@ -458,6 +458,7 @@ export default async function handler(req, res) {
   if (recurso === 'whatsapp-enviar-mensaje') return manejarWhatsappEnviarMensaje(req, res, sesion);
   if (recurso === 'whatsapp-nota-interna') return manejarWhatsappNotaInterna(req, res, sesion);
   if (recurso === 'whatsapp-mensaje-accion') return manejarWhatsappMensajeAccion(req, res, sesion);
+  if (recurso === 'whatsapp-enviar-imagen') return manejarWhatsappEnviarImagen(req, res, sesion);
   if (recurso === 'whatsapp-sugerir-respuesta') return manejarWhatsappSugerirRespuesta(req, res, sesion);
   if (recurso === 'whatsapp-bot-config') return manejarWhatsappBotConfig(req, res, sesion);
   if (recurso === 'whatsapp-bot-resumen') return manejarWhatsappBotResumen(req, res, sesion);
@@ -11375,6 +11376,68 @@ async function subirMediaWhatsapp({ buffer, mime }) {
   } catch (err) { console.error('[subirMediaWhatsapp] error', err); return null; }
 }
 
+// Deja registrado en el ERP un mensaje que acaba de salir por la API (reenvío o imagen): el mensaje, la primera respuesta del equipo, el responsable y la auditoría.
+// Es lo mismo que hace manejarWhatsappEnviarMensaje para un texto. conv necesita id, primer_mensaje_cliente_en y primera_respuesta_empresa_en.
+async function registrarSalidaWhatsapp(sql, sesion, conv, { whatsappMessageId, tipo, texto, mediaRef, respuestaAWaId, auditoria }) {
+  const ahora = new Date();
+  await sql`
+    INSERT INTO whatsapp_mensajes (conversacion_id, whatsapp_message_id, marca_tiempo, direccion, origen, tipo, contenido_texto, media_url, autor_usuario_id, respuesta_a_wa_id)
+    VALUES (${conv.id}, ${whatsappMessageId || null}, ${ahora.toISOString()}, 'out', 'api', ${tipo}, ${texto || null}, ${mediaRef || null}, ${sesion.uid || null}, ${respuestaAWaId || null})
+    ON CONFLICT (whatsapp_message_id) DO NOTHING;`;
+  if (conv.primer_mensaje_cliente_en && !conv.primera_respuesta_empresa_en) {
+    const segundos = Math.max(0, Math.round((ahora.getTime() - new Date(conv.primer_mensaje_cliente_en).getTime()) / 1000));
+    await sql`UPDATE whatsapp_conversaciones SET primera_respuesta_empresa_en = ${ahora.toISOString()}, primera_respuesta_segundos = ${segundos} WHERE id = ${conv.id};`;
+  }
+  await sql`
+    UPDATE whatsapp_conversaciones SET
+      cantidad_mensajes = cantidad_mensajes + 1,
+      ultimo_mensaje_resumen = ${(texto || `[${tipo}]`).slice(0, 140)},
+      estado = CASE WHEN estado = 'nueva' THEN 'abierta' ELSE estado END,
+      responsable_id = COALESCE(responsable_id, ${sesion.uid || null}),
+      updated_at = now()
+    WHERE id = ${conv.id};`;
+  await sql`INSERT INTO whatsapp_auditoria (conversacion_id, usuario_email, accion, detalle) VALUES (${conv.id}, ${sesion.nombre || sesion.email}, 'mensaje_enviado', ${auditoria});`;
+}
+
+// Enviar una imagen desde el ERP (pegada desde el portapapeles o elegida con el clip). El navegador la achica y la manda como data URL en base64; acá se valida por sus
+// bytes, se sube a Meta y se envía (con el texto como pie de foto y, si se pide, citando un mensaje). Igual que un texto: solo con la ventana de 24 h abierta.
+async function manejarWhatsappEnviarImagen(req, res, sesion) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const conversacionId = Number(req.body?.conversacionId) || 0;
+  if (!conversacionId || !req.body?.imagen) return res.status(400).json({ error: 'Falta la conversación o la imagen.' });
+  if (!(process.env.WHATSAPP_ACCESS_TOKEN || '').trim() || !(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim()) return res.status(200).json({ error: 'WHATSAPP_ACCESS_TOKEN o WHATSAPP_PHONE_NUMBER_ID no están configurados en el servidor' });
+  let imagen; try { imagen = decodificarImagenBase64(req.body.imagen); } catch (e) { return res.status(400).json({ error: e.message }); }
+  const pie = String(req.body?.texto || '').trim().slice(0, 1024);
+  try {
+    const sql = await getSql();
+    await asegurarTablaWhatsapp(sql);
+    const { rows: convRows } = await sql`
+      SELECT c.id, c.primer_mensaje_cliente_en, c.primera_respuesta_empresa_en, ct.whatsapp_id
+      FROM whatsapp_conversaciones c JOIN whatsapp_contactos ct ON ct.id = c.contacto_id WHERE c.id = ${conversacionId};`;
+    const conv = convRows[0];
+    if (!conv) return res.status(404).json({ error: 'Conversación no encontrada' });
+    if (!(await conversacionConVentanaAbierta(sql, conv.id))) return res.status(400).json({ error: 'Pasaron más de 24 h desde el último mensaje del cliente: WhatsApp ya no permite mandarle una imagen libre (se necesita una plantilla aprobada, no disponible todavía).' });
+
+    let respuestaAWaId = null;
+    const citadoId = Number(req.body?.responderAMensajeId) || 0;
+    if (citadoId) {
+      const { rows: citado } = await sql`SELECT whatsapp_message_id FROM whatsapp_mensajes WHERE id = ${citadoId} AND conversacion_id = ${conv.id};`;
+      respuestaAWaId = citado[0]?.whatsapp_message_id || null;
+    }
+    const mediaId = await subirMediaWhatsapp(imagen);
+    if (!mediaId) return res.status(502).json({ error: 'WhatsApp no aceptó la imagen. Prueba con otra o con una más liviana.' });
+    const env = await postMensajeMetaWhatsapp(armarCuerpoMensaje({ para: conv.whatsapp_id, tipo: 'imagen', mediaId, texto: pie, respuestaAWaId }));
+    if (!env.ok) return res.status(502).json({ error: env.error });
+    await registrarSalidaWhatsapp(sql, sesion, conv, {
+      whatsappMessageId: env.id, tipo: 'imagen', texto: pie, mediaRef: `whatsapp-media-id:${mediaId}`, respuestaAWaId,
+      auditoria: `Envió una imagen${pie ? `: "${pie.slice(0, 80)}${pie.length > 80 ? '…' : ''}"` : ''}`,
+    });
+    return res.status(200).json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: 'No se pudo enviar la imagen', detail: String(err.message || err).slice(0, 300) });
+  }
+}
+
 async function manejarWhatsappMensajeAccion(req, res, sesion) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const { accion } = req.body || {};
@@ -11430,26 +11493,11 @@ async function manejarWhatsappMensajeAccion(req, res, sesion) {
     const env = await postMensajeMetaWhatsapp(cuerpo);
     if (!env.ok) return res.status(502).json({ error: env.error });
 
-    // Se registra como cualquier mensaje enviado desde el ERP (ver manejarWhatsappEnviarMensaje): primera respuesta, responsable y auditoría
     const textoGuardado = String(msg.contenido_texto || '').trim().slice(0, tipo === 'texto' ? 4096 : 1024) || null;
-    const ahora = new Date();
-    await sql`
-      INSERT INTO whatsapp_mensajes (conversacion_id, whatsapp_message_id, marca_tiempo, direccion, origen, tipo, contenido_texto, media_url, autor_usuario_id)
-      VALUES (${destino.id}, ${env.id}, ${ahora.toISOString()}, 'out', 'api', ${tipo}, ${textoGuardado}, ${mediaRefNuevo}, ${sesion.uid || null})
-      ON CONFLICT (whatsapp_message_id) DO NOTHING;`;
-    if (destino.primer_mensaje_cliente_en && !destino.primera_respuesta_empresa_en) {
-      const segundos = Math.max(0, Math.round((ahora.getTime() - new Date(destino.primer_mensaje_cliente_en).getTime()) / 1000));
-      await sql`UPDATE whatsapp_conversaciones SET primera_respuesta_empresa_en = ${ahora.toISOString()}, primera_respuesta_segundos = ${segundos} WHERE id = ${destino.id};`;
-    }
-    await sql`
-      UPDATE whatsapp_conversaciones SET
-        cantidad_mensajes = cantidad_mensajes + 1,
-        ultimo_mensaje_resumen = ${(textoGuardado || `[${tipo}]`).slice(0, 140)},
-        estado = CASE WHEN estado = 'nueva' THEN 'abierta' ELSE estado END,
-        responsable_id = COALESCE(responsable_id, ${sesion.uid || null}),
-        updated_at = now()
-      WHERE id = ${destino.id};`;
-    await sql`INSERT INTO whatsapp_auditoria (conversacion_id, usuario_email, accion, detalle) VALUES (${destino.id}, ${quien}, 'mensaje_enviado', ${`Reenvió ${tipo === 'texto' ? `"${(textoGuardado || '').slice(0, 80)}${(textoGuardado || '').length > 80 ? '…' : ''}"` : `un archivo (${tipo})`} desde la conversación #${msg.conversacion_id}`});`;
+    await registrarSalidaWhatsapp(sql, sesion, destino, {
+      whatsappMessageId: env.id, tipo, texto: textoGuardado, mediaRef: mediaRefNuevo,
+      auditoria: `Reenvió ${tipo === 'texto' ? `"${(textoGuardado || '').slice(0, 80)}${(textoGuardado || '').length > 80 ? '…' : ''}"` : `un archivo (${tipo})`} desde la conversación #${msg.conversacion_id}`,
+    });
     return res.status(200).json({ ok: true, conversacionId: destino.id });
   } catch (err) {
     return res.status(500).json({ error: 'No se pudo completar la acción', detail: String(err.message || err).slice(0, 300) });
