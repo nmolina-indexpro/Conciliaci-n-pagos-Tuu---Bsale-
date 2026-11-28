@@ -13,6 +13,7 @@ import {
   asegurarBandejaWhatsapp, listarEtiquetas, crearEtiqueta, actualizarEtiqueta, eliminarEtiqueta, asignarEtiqueta, marcarLeidaYSincronizar, accionConversacion,
   sqlArchivada, sqlNoLeidos, sqlBotEstado, sqlEtiquetasJson, COLORES_ETIQUETA,
 } from '../lib/whatsapp-bandeja.js';
+import { construirConsultasCatalogo, describirNodoCatalogo } from '../lib/whatsapp-catalogo.js';
 import { asegurarTablaEntrenador, procesarMensajeEntrenador, listarMensajes as listarMensajesEntrenador, obtenerImagen as obtenerImagenEntrenador, resumenEntrenador } from '../lib/whatsapp-entrenador.js';
 import { asegurarTablaRecordatorios, evaluarRecordatorio, armarMensajeRecordatorio, descripcionProducto, inicioDiaChile, ESPERA_MINUTOS_DEFECTO, UN_RECORDATORIO_CADA_HORAS, VENTANA_HORAS, TEXTO_MAX as RECORDATORIO_TEXTO_MAX } from '../lib/whatsapp-recordatorios.js';
 import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, decodificarImagenBase64, TIPO_META_DESDE_TIPO } from '../lib/whatsapp-mensajes-accion.js';
@@ -10122,33 +10123,28 @@ async function stockBsaleDeSku(sku) {
 
 // Herramienta buscar_productos: catálogo de Shopify (título, precio, enlace) + stock de Bsale por SKU.
 async function buscarProductosBot(consulta) {
-  const palabras = palabrasBuscables(String(consulta || '').replace(/["*\\]/g, ' ').slice(0, 120)).slice(0, 8);
-  if (!palabras.length) return { productos: [], aviso: 'La consulta está vacía.' };
+  // De lo más estricto a lo más amplio (ver lib/whatsapp-catalogo.js): «limpiezas de notebook» termina encontrando «Limpieza interna ...».
+  const consultas = construirConsultasCatalogo(String(consulta || '').slice(0, 120));
+  if (!consultas.length) return { productos: [], aviso: 'La consulta está vacía.' };
   let acceso = null;
   try { acceso = await obtenerAccesoShopify(); } catch { /* sigue abajo */ }
   if (!acceso) return { productos: [], aviso: 'El catálogo no está disponible ahora: no afirmes precio ni disponibilidad y escala.' };
-  const query = `query($q: String!) { products(first: 6, query: $q) { edges { node { title description(truncateAt: 280) status onlineStoreUrl variants(first: 3) { edges { node { sku price title } } } } } } }`;
-  const buscar = async ps => {
-    const body = await shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, query, { q: ps.map(p => `title:*${p}*`).join(' AND ') });
-    return (body.data?.products?.edges || []).map(e => e.node);
-  };
-  let nodos;
+  const query = `query($q: String!) { products(first: 8, query: $q) { edges { node { title description(truncateAt: 280) status productType tags onlineStoreUrl variants(first: 5) { edges { node { sku price title } } } } } } }`;
+  let nodos = [];
   try {
-    nodos = await buscar(palabras);
-    if (!nodos.length && palabras.length > 3) nodos = await buscar(palabras.slice(0, 3));
+    for (const q of consultas) {
+      const body = await shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, query, { q });
+      nodos = (body.data?.products?.edges || []).map(e => e.node);
+      if (nodos.length) break;
+    }
   } catch (err) {
     return { productos: [], aviso: 'Falló la búsqueda en el catálogo: no afirmes precio ni disponibilidad y escala.' };
   }
-  const productos = await Promise.all(nodos.slice(0, 5).map(async n => {
-    const v = n.variants?.edges?.[0]?.node || {};
-    const publicado = n.status === 'ACTIVE' && !!n.onlineStoreUrl;
-    const stock = await stockBsaleDeSku(v.sku);
-    return {
-      titulo: n.title, descripcion: String(n.description || '').replace(/\s+/g, ' ').trim().slice(0, 280) || null,
-      sku: v.sku || null, precio: v.price != null ? Math.round(Number(v.price)) : null,
-      variantes: n.variants?.edges?.length || 1, publicado, url: publicado ? n.onlineStoreUrl : null,
-      stock: stock == null ? 'sin dato' : stock,
-    };
+  const productos = await Promise.all(nodos.slice(0, 6).map(async n => {
+    const d = describirNodoCatalogo(n);
+    // Un servicio (limpieza, reparación de bisagra...) no tiene stock: no se consulta Bsale.
+    const stock = d.esServicio ? 'no aplica (es un servicio)' : await stockBsaleDeSku(d.sku);
+    return { ...d, stock: stock == null ? 'sin dato' : stock };
   }));
   return { productos, aviso: productos.length ? null : 'No se encontró ningún producto con esas palabras.' };
 }
