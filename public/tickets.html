@@ -568,6 +568,7 @@
 <script src="restriccion-usuario.js"></script>
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
+<script src="sondeo-activo.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -1714,7 +1715,8 @@ async function guardarPlantillasConfig(){
 // ---------- Inicio ----------
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ cerrarNuevo(); cerrarCanal(); cerrarOS(); cerrarCatalogo(); } });
 // Actualización suave cada minuto, solo con la pestaña visible
-setInterval(() => { if(!document.hidden && !$('modalNuevo').classList.contains('abierto')) cargarLista(); }, 60000);
+// Cada consulta despierta la base de datos (Neon cobra horas de cómputo): solo con la pestaña a la vista y si alguien usó la página en los últimos 15 minutos.
+sondeoActivo(() => { if(!$('modalNuevo').classList.contains('abierto')) cargarLista(); }, { ms: 60000, inactividadMin: 15 });
 document.addEventListener('visibilitychange', () => { if(!document.hidden) cargarLista(); });
 cargarSesion();
 cargarLista();

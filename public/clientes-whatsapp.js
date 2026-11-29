@@ -1664,7 +1664,7 @@ async function cargarDetalleBandeja(id, opts){
 }
 
 // ---------------- Actualización automática (la bandeja se mantiene al día sin recargar la página) ----------------
-// Cada 10 s se pide una "huella" liviana; solo si cambió (mensaje nuevo, edición, lectura) se recarga la lista y, si hay un mensaje nuevo en la
+// Cada 15 s se pide una "huella" liviana; solo si cambió (mensaje nuevo, edición, lectura) se recarga la lista y, si hay un mensaje nuevo en la
 // conversación abierta, esa conversación. Se pausa con la pestaña oculta, en otra vista del módulo o en la vista Tabla.
 let huellaConversaciones = null, actualizandoEnVivo = false;
 async function actualizarConversacionesEnVivo(){
@@ -1690,7 +1690,11 @@ async function actualizarConversacionesEnVivo(){
 }
 function iniciarActualizacionEnVivo(){
   if (window.__waEnVivo) return;
-  window.__waEnVivo = setInterval(actualizarConversacionesEnVivo, 10000);
+  // Cada consulta despierta la base de datos (Neon cobra horas de cómputo): con sondeoActivo solo se consulta con la pestaña a la vista y si alguien usó
+  // el chat en los últimos 10 minutos, así una pantalla olvidada abierta no mantiene la base encendida. Al volver a usarla se refresca de inmediato.
+  window.__waEnVivo = typeof window.sondeoActivo === 'function'
+    ? window.sondeoActivo(actualizarConversacionesEnVivo, { ms: 15000, inactividadMin: 10 })
+    : setInterval(actualizarConversacionesEnVivo, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { actualizarConversacionesEnVivo(); revisarLeidaAbierta(); } });
 }
 // Mezcla mensajes reales + notas internas en un solo hilo cronológico --
