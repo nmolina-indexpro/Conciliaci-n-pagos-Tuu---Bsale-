@@ -518,8 +518,18 @@ async function api(recurso, { method = 'GET', body = null, query = '' } = {}){
   });
   let d = {};
   try{ d = await res.json(); }catch(_){ /* respuesta sin JSON */ }
-  if(!res.ok || d.error) throw new Error(d.error || d.detail || ('Error ' + res.status));
+  if(!res.ok || d.error){
+    // El servidor manda el motivo técnico en "detail": se muestra junto al mensaje para poder diagnosticar (antes quedaba escondido).
+    const det = d.detail ? ` (${String(d.detail).replace(/^Error:\s*/, '').slice(0, 220)})` : '';
+    throw new Error((d.error || ('Error ' + res.status)) + det);
+  }
   return d;
+}
+// Un fallo pasajero de la base de datos (reinicio de conexión, pico de consultas) no debe dejar el panel sin el interruptor del bot:
+// se reintenta una vez antes de rendirse.
+async function apiConReintento(recurso, opciones){
+  try{ return await api(recurso, opciones); }
+  catch(err){ await new Promise(r => setTimeout(r, 1200)); return api(recurso, opciones); }
 }
 
 async function cargarSesionUsuario(){
@@ -551,14 +561,17 @@ async function cargarTodo(){
   const dias = $('selDias').value;
   $('avisos').innerHTML = '';
   try{
+    let falloEjemplos = null;
     const [cfg, resumen, ej] = await Promise.all([
-      api('whatsapp-bot-config'),
+      apiConReintento('whatsapp-bot-config'),
       api('whatsapp-bot-resumen', { query: '&dias=' + encodeURIComponent(dias) }).catch(() => null),
-      api('whatsapp-bot-ejemplos'),
+      // Las preguntas modelo no bloquean el panel: si fallan, igual se puede activar o apagar el bot.
+      apiConReintento('whatsapp-bot-ejemplos').catch(err => { falloEjemplos = err.message; return { ejemplos: [] }; }),
     ]);
     E.cfg = cfg; E.resumen = resumen; E.ejemplos = ej.ejemplos || []; E.esAdmin = !!cfg.esAdmin;
     E.horario = JSON.parse(JSON.stringify(cfg.horario));
     renderAvisos(); renderKpis(); renderConfig(); renderEjemplos(); renderRendimiento(); renderChat();
+    if(falloEjemplos) $('avisos').innerHTML += `<div class="note-box err">No se pudieron cargar las preguntas y respuestas modelo: ${esc(falloEjemplos)}. El resto del panel funciona; recarga la página para reintentar.</div>`;
     cargarAprendizaje();
   }catch(err){
     $('avisos').innerHTML = `<div class="note-box err">No se pudo cargar el panel del bot: ${esc(err.message)}</div>`;
