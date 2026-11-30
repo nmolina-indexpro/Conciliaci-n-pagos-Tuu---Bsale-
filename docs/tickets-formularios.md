@@ -27,6 +27,7 @@ La forma más simple es el script que ya trae el campo trampa, el tiempo mínimo
 |---|---|---|
 | `pantallas` | lead | landing_pantallas |
 | `cargadores` | lead | landing_cargadores |
+| `baterias` | lead | landing_baterias |
 | `nas` | lead | nas |
 | `postventa` | postventa (valida el pedido en Shopify) | sitio_postventa |
 

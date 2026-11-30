@@ -1,7 +1,7 @@
 /* Conecta un formulario HTML al módulo de Tickets del ERP (reemplaza a Zoho Forms).
  * Uso: <script src="https://URL-DEL-ERP/tickets-formulario.js" defer></script>
  *      <form data-erp-ticket="pantallas"> ... campos con name="nombre", "telefono", "email", "producto", "mensaje" ... </form>
- * Valores de data-erp-ticket: pantallas | cargadores | nas | postventa.
+ * Valores de data-erp-ticket: pantallas | cargadores | baterias | nas | postventa.
  * Campos reconocidos (name): nombre, telefono, email, producto (o modelo), marca, cantidad, empresa, mensaje, rut;
  *   y para postventa: pedido (obligatorio), motivo, tipo_producto.
  * Opcional dentro del formulario: un elemento con data-erp-exito (se muestra al enviar bien) y otro con data-erp-error (recibe el mensaje de error).
