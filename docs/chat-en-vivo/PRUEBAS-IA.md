@@ -74,6 +74,15 @@ Cambia la línea por `data-porcentaje="10"` (el 10% de los visitantes, fijo por 
 
 `data-modo="todos"`. Antes de cancelar la licencia de SalesIQ: exportar su historial de chats (54,7 mil) para archivo; no se importa al ERP.
 
+## Avisos por correo y conversación al cliente
+
+- **Aviso de chat sin tomar:** cuando un cliente lleva 45 segundos en la cola y nadie lo toma, sale un correo al equipo (una sola vez por conversación; el chat pasa a pedir contacto a los 120 s).
+  Es la notificación **«Chat en vivo: un cliente espera a un ejecutivo…»** de Usuarios > Notificaciones: por defecto parte solo con el administrador; hay que agregar ahí a quienes atienden el chat
+  y probarla con el botón «Enviar prueba». No lleva montos. Como no hay cron frecuente, el reloj es el propio sondeo del visitante: si se va de la página antes de los 45 s, no hay aviso (queda como chat perdido en las métricas).
+- **Conversación al cliente:** al cerrar un chat, el ejecutivo ve la casilla «Enviar la conversación por correo al cliente» (marcada si el cliente dejó su correo) y en el panel de contexto
+  hay un botón para enviarla o reenviarla. Si el cliente dejó su correo al empezar, el widget le ofrece «Enviarme la conversación por correo» cuando el chat termina. Solo va al correo que dejó el cliente,
+  nunca lleva notas internas, no se repite dentro de 10 minutos y el widget tiene tope de 5 pedidos por hora por IP.
+
 ## Plan B y topes de seguridad
 
 - **Apagar la IA:** el interruptor deja el chat con el flujo guiado al instante (también a mitad de una conversación: pasa a una persona, no queda muda).

@@ -304,10 +304,10 @@
         <select id="selEstado" onchange="cambiarMiEstado()">
           <option value="disponible">Disponible</option><option value="ocupado">Ocupado</option><option value="descanso">Descanso</option><option value="desconectado">Desconectado</option>
         </select></label>
-      <button class="btn-ghost btn-compact" id="btnSonido" onclick="alternarSonido()">🔔 Avisos: sí</button>
+      <button class="btn-ghost btn-compact" id="btnSonido" onclick="alternarSonido()">Avisos: sí</button>
       <button class="btn-ghost btn-compact" onclick="abrirRapidas()">Respuestas rápidas</button>
       <button class="btn-ghost btn-compact" id="btnIA" onclick="abrirIA()" title="Asistente con IA del chat: interruptor, probador y uso">Asistente IA</button>
-      <button class="btn-ghost btn-compact" id="btnMetricas" onclick="alternarMetricas()">📊 Métricas</button>
+      <button class="btn-ghost btn-compact" id="btnMetricas" onclick="alternarMetricas()">Métricas</button>
     </div>
   </div>
 
@@ -342,6 +342,7 @@
 <div class="modal-fondo" id="mdCerrar"><div class="modal" style="width:440px"><h2>Cerrar chat</h2>
   <p style="font-size:13.5px;margin:0 0 12px">El cliente verá que la conversación terminó.</p>
   <label style="font-size:13px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="chkTicket" style="margin-top:3px"> <span>Crear también un ticket de seguimiento en Tickets (si el cliente dejó teléfono o correo)</span></label>
+  <label style="font-size:13px;display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="chkTranscripcion" style="margin-top:3px"> <span>Enviar la conversación por correo al cliente <span class="sub" id="txtCorreoCliente"></span></span></label>
   <div class="pie"><button class="btn-ghost" onclick="cerrarModal('mdCerrar')">Cancelar</button><button class="btn-primary" onclick="confirmarCerrar()">Cerrar chat</button></div></div></div>
 <div class="modal-fondo" id="mdContacto"><div class="modal" style="width:440px"><h2>Datos de contacto</h2>
   <div class="campo"><label>Nombre</label><input id="ctNombre" maxlength="80"></div>
@@ -444,14 +445,14 @@ function alerta(titulo, cuerpo, fuerte){
   if(!document.hidden) return;
   try{ if('Notification' in window && Notification.permission === 'granted') new Notification(titulo, { body: cuerpo || '', tag: 'chat-' + (fuerte ? 'cola' : 'msg') }); }catch(e){}
   clearInterval(E._pt); let on = false;
-  E._pt = setInterval(() => { document.title = on ? TITULO : '🔔 ' + titulo; on = !on; }, 1000);
+  E._pt = setInterval(() => { document.title = on ? TITULO : '(1) ' + titulo; on = !on; }, 1000);
 }
 document.addEventListener('visibilitychange', () => { if(!document.hidden){ clearInterval(E._pt); document.title = TITULO; cargarLista(); refrescarConv(); } });
 document.addEventListener('click', () => { if(E.audio && E.audio.state === 'suspended') E.audio.resume(); });
 function alternarSonido(){
   E.sonido = !E.sonido; try{ localStorage.setItem('chat_sonido', E.sonido ? 'si' : 'no'); }catch(e){}
   if(E.sonido){ pitido(false); try{ if('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); }catch(e){} }
-  $('btnSonido').textContent = '🔔 Avisos: ' + (E.sonido ? 'sí' : 'no');
+  $('btnSonido').textContent = 'Avisos: ' + (E.sonido ? 'sí' : 'no');
 }
 
 // ---------- Mi estado ----------
@@ -481,7 +482,7 @@ function renderVistas(){
 }
 function preview(s){
   if(!s.ultimo_texto) return '';
-  return (s.ultimo_autor === 'bot' ? '🤖 ' : s.ultimo_autor === 'agente' ? 'Equipo: ' : '') + String(s.ultimo_texto).replace(/\*/g, '');
+  return (s.ultimo_autor === 'bot' ? 'Asistente: ' : s.ultimo_autor === 'agente' ? 'Equipo: ' : '') + String(s.ultimo_texto).replace(/\*/g, '');
 }
 function renderLista(){
   renderVistas();
@@ -492,7 +493,7 @@ function renderLista(){
     const t = s.estado === 'cola' && s.cola_desde ? `<span class="hora alerta">⏱ ${hace(s.cola_desde)}</span>` : `<span class="hora">${s.estado === 'cerrado' || s.estado === 'perdido' ? fechaHora(s.cerrado_en || s.ultimo_mensaje_en) : hace(s.ultimo_mensaje_en)}</span>`;
     return `<div class="ch-card ${s.estado === 'cola' ? 'cola' : ''} ${E.sel === s.id ? 'sel' : ''}" onclick="abrir(${s.id})">
       <div class="f1"><span class="nombre">${esc(s.nombre || 'Visitante')}</span>${t}</div>
-      <div class="meta">${badgeEstado(s.estado)}${s.dispositivo === 'movil' ? '<span title="Desde celular">📱</span>' : '<span title="Desde computador">🖥️</span>'}${det ? `<span>${esc(det)}</span>` : ''}</div>
+      <div class="meta">${badgeEstado(s.estado)}${s.dispositivo === 'movil' ? '<span title="Desde celular">Celular</span>' : '<span title="Desde computador">Computador</span>'}${det ? `<span>${esc(det)}</span>` : ''}</div>
       <div class="prev ${s.ultimo_autor === 'bot' ? 'bot' : ''}">${esc(preview(s))}</div>
       <div class="pie"><span>${s.sin_leer > 0 ? `<span class="badge rojo">${s.sin_leer} sin leer</span>` : ''}</span>${avatar(s.agente_nombre)}</div>
     </div>`;
@@ -605,11 +606,11 @@ function htmlMensaje(m){
   if(m.autor === 'sistema') return `<div class="msg sistema">${esc(m.texto)} · ${hhmm(m.creado_en)}</div>`;
   const img = m.tipo === 'imagen' && m.adjunto_id ? `<a href="${API}&adjunto=${m.adjunto_id}" target="_blank" rel="noopener"><img src="${API}&adjunto=${m.adjunto_id}" alt="Foto enviada" loading="lazy"></a>` : '';
   const imgBot = m.imagen_url && /^https:\/\//.test(m.imagen_url) ? `<img src="${esc(m.imagen_url)}" alt="" loading="lazy">` : '';
-  if(m.autor === 'nota') return `<div class="msg nota"><div class="quien">📝 Nota interna · ${esc(m.autor_nombre || '')}</div>${linkificar(esc(m.texto))}${h}</div>`;
+  if(m.autor === 'nota') return `<div class="msg nota"><div class="quien">Nota interna ·${esc(m.autor_nombre || '')}</div>${linkificar(esc(m.texto))}${h}</div>`;
   if(m.autor === 'bot'){
     const t = linkificar(esc(m.texto)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
     const ops = m.opciones && m.opciones.length ? `<div class="ops">Opciones: ${m.opciones.map(o => esc(o.etiqueta)).join(' · ')}</div>` : '';
-    return `<div class="msg bot"><div class="quien">🤖 Asistente</div>${t}${imgBot}${ops}${h}</div>`;
+    return `<div class="msg bot"><div class="quien">Asistente</div>${t}${imgBot}${ops}${h}</div>`;
   }
   if(m.autor === 'agente') return `<div class="msg agente"><div class="quien">${esc(m.autor_nombre || 'Ejecutivo')}</div>${m.tipo === 'imagen' ? img : linkificar(esc(m.texto))}${h}</div>`;
   return `<div class="msg visitante"><div class="quien">${esc(E.ses?.nombre || 'Cliente')}</div>${m.tipo === 'imagen' ? img : linkificar(esc(m.texto))}${h}</div>`;
@@ -706,12 +707,19 @@ async function transferir(agenteId){
   try{ await post({ accion:'transferir', id:E.sel, agente_id:agenteId }); cerrarModal('mdTransferir'); toast('Chat transferido'); await refrescarConv(); await cargarLista(); }
   catch(err){ toast(err.message, true); }
 }
-function abrirCerrar(){ $('chkTicket').checked = false; abrirModal('mdCerrar'); }
+function abrirCerrar(){
+  $('chkTicket').checked = false;
+  const tieneCorreo = !!(E.ses && E.ses.email);
+  $('chkTranscripcion').disabled = !tieneCorreo; $('chkTranscripcion').checked = tieneCorreo; // si dejó su correo, por defecto se le envía la conversación
+  $('txtCorreoCliente').textContent = tieneCorreo ? `(${E.ses.email})` : '(el cliente no dejó un correo)';
+  abrirModal('mdCerrar');
+}
 async function confirmarCerrar(){
   try{
-    const r = await post({ accion:'cerrar', id:E.sel, crear_ticket: $('chkTicket').checked });
+    const r = await post({ accion:'cerrar', id:E.sel, crear_ticket: $('chkTicket').checked, transcripcion: $('chkTranscripcion').checked && !$('chkTranscripcion').disabled });
     cerrarModal('mdCerrar');
-    toast(r.ticket?.creado ? 'Chat cerrado. Ticket N° ' + r.ticket.creado + ' creado' : r.ticket?.omitido === 'sin_contacto' ? 'Chat cerrado (sin teléfono ni correo no se creó ticket)' : 'Chat cerrado');
+    const base = r.ticket?.creado ? 'Chat cerrado. Ticket N° ' + r.ticket.creado + ' creado' : r.ticket?.omitido === 'sin_contacto' ? 'Chat cerrado (sin teléfono ni correo no se creó ticket)' : 'Chat cerrado';
+    toast(r.transcripcion ? (r.transcripcion.ok ? base + '. Conversación enviada al cliente' : base + '. No se envió la conversación: ' + (r.transcripcion.error || 'error')) : base, !!(r.transcripcion && !r.transcripcion.ok));
     await refrescarConv(); await cargarLista();
   }catch(err){ toast(err.message, true); }
 }
@@ -767,7 +775,14 @@ function renderContexto(){
       <input placeholder="Agregar etiqueta y Enter" maxlength="30" onkeydown="agregarEtiqueta(event)" style="width:100%;margin-top:6px"></div>
     <div class="ctx-panel"><h3>Ticket</h3>
       ${s.ticket_id ? `<div class="kv"><span>Seguimiento</span><span><a href="tickets.html#t=${s.ticket_id}">Ticket N° ${esc(s.ticket_numero)}</a></span></div>` : '<div class="sub" style="margin-bottom:8px">Este chat aún no tiene ticket.</div>'}
-      ${s.ticket_id ? '' : '<button class="btn-ghost btn-compact" onclick="crearTicket()">Crear ticket de seguimiento</button>'}</div>`;
+      ${s.ticket_id ? '' : '<button class="btn-ghost btn-compact" onclick="crearTicket()">Crear ticket de seguimiento</button>'}</div>
+    <div class="ctx-panel"><h3>Conversación por correo</h3>
+      ${s.email ? `<div class="sub" style="margin-bottom:8px">${s.transcripcion_enviada_en ? 'Enviada a ' + esc(s.email) + ' el ' + esc(fechaHora(s.transcripcion_enviada_en)) + '.' : 'Se le puede enviar la conversación a ' + esc(s.email) + '.'}</div>
+        <button class="btn-ghost btn-compact" onclick="enviarTranscripcionManual()">${s.transcripcion_enviada_en ? 'Volver a enviar al cliente' : 'Enviar al cliente'}</button>` : '<div class="sub">El cliente no dejó un correo. Si lo pides y lo anotas en "Editar" del cliente, podrás enviársela.</div>'}</div>`;
+}
+async function enviarTranscripcionManual(){
+  try{ const r = await post({ accion:'transcripcion', id:E.sel }); toast('Conversación enviada a ' + r.para); await refrescarConv(); }
+  catch(err){ toast(err.message, true); }
 }
 
 // ---------- Respuestas rápidas ----------
@@ -787,7 +802,7 @@ async function borrarRapida(id){
 function alternarMetricas(){
   E.metricas = !E.metricas;
   $('vistaChat').style.display = E.metricas ? 'none' : ''; $('vistaMetricas').style.display = E.metricas ? '' : 'none';
-  $('btnMetricas').textContent = E.metricas ? '💬 Volver al chat' : '📊 Métricas';
+  $('btnMetricas').textContent = E.metricas ? 'Volver al chat' : 'Métricas';
   if(E.metricas){
     if(!$('metHasta').value){ const h = new Date(); const d = new Date(h.getTime() - 29 * 86400000); const f = x => x.toLocaleDateString('en-CA', { timeZone:'America/Santiago' }); $('metHasta').value = f(h); $('metDesde').value = f(d); }
     cargarMetricas();
@@ -891,7 +906,7 @@ function renderDetalleIA(r){
 
 // ---------- Inicio ----------
 window.addEventListener('resize', () => { const vb = $('btnVolver'); if(vb) vb.style.display = window.innerWidth <= 1100 ? '' : 'none'; });
-$('btnSonido').textContent = '🔔 Avisos: ' + (E.sonido ? 'sí' : 'no');
+$('btnSonido').textContent = 'Avisos: ' + (E.sonido ? 'sí' : 'no');
 cargarSesion();
 cargarLista();
 </script>

@@ -144,7 +144,9 @@
     '.pre .legal{font-size:11px;color:#6b7280}.pre .legal a{color:#6b7280}',
     '.err{color:#b91c1c;font-size:13px}',
     '.fin-chat{padding:12px;text-align:center;background:#fff;border-top:1px solid #e5e7eb}',
-    '.fin-chat button{border:none;background:' + CFG.color + ';color:#fff;border-radius:10px;padding:10px 16px;font-weight:700}',
+    '.fin-chat button{border:none;background:' + CFG.color + ';color:#fff;border-radius:10px;padding:10px 16px;font-weight:700;margin:2px 3px}',
+    '.fin-chat .corr{background:#fff;color:' + CFG.color + ';border:1.5px solid ' + CFG.color + '}.fin-chat .corr:disabled{opacity:.6;cursor:default}',
+    '.corr-msg{font-size:13px;color:#374151;margin:6px 0 4px}',
     '@keyframes sube{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}',
     '@keyframes pulso{0%,60%,100%{opacity:.3}30%{opacity:1}}',
     '@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}',
@@ -173,13 +175,15 @@
       '</div>' +
       '<div class="comp" hidden><input class="archivo" type="file" accept="image/*" hidden><button class="foto" type="button" title="Enviar una foto" aria-label="Enviar una foto">📷</button>' +
         '<textarea rows="1" maxlength="1000" placeholder="Escribe tu mensaje…" aria-label="Mensaje"></textarea><button class="env" type="button" aria-label="Enviar">Enviar</button></div>' +
-      '<div class="fin-chat" hidden><div style="margin-bottom:8px;color:#4b5563">Este chat terminó.</div><button type="button" class="nuevo">Iniciar un nuevo chat</button></div>' +
+      '<div class="fin-chat" hidden><div style="margin-bottom:8px;color:#4b5563">Este chat terminó.</div>' +
+        '<button type="button" class="corr" hidden>Enviarme la conversación por correo</button><div class="corr-msg" role="status" hidden></div>' +
+        '<button type="button" class="nuevo">Iniciar un nuevo chat</button></div>' +
     '</section>' +
     '<button class="burbuja" type="button" aria-label="Abrir el chat">' + ICONO + '<span class="badge" hidden></span></button>' +
   '</div>';
   var q = function (s) { return sh.querySelector(s); };
   var el = { globo: q('.globo'), gt: q('.gt'), panel: q('.panel'), t: q('.cab .t'), s: q('.cab .s'), fin: q('.fin'), min: q('.min'), pre: q('.pre'), msgs: q('.msgs'), chips: q('.chips'),
-             comp: q('.comp'), txt: q('.comp textarea'), env: q('.env'), foto: q('.foto'), archivo: q('.archivo'), finChat: q('.fin-chat'), nuevo: q('.nuevo'), burbuja: q('.burbuja'), badge: q('.badge'),
+             comp: q('.comp'), txt: q('.comp textarea'), env: q('.env'), foto: q('.foto'), archivo: q('.archivo'), finChat: q('.fin-chat'), nuevo: q('.nuevo'), corr: q('.corr'), corrMsg: q('.corr-msg'), burbuja: q('.burbuja'), badge: q('.badge'),
              pn: q('#pn'), pc: q('#pc'), err: q('.pre .err'), ok: q('.pre .ok'), trampa: q('.pre .trampa'), pol: q('.pol') };
   el.t.textContent = CFG.titulo; el.gt.textContent = CFG.globo;
   if (CFG.politica) { var a = document.createElement('a'); a.href = CFG.politica; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Ver política de privacidad.'; el.pol.appendChild(a); }
@@ -225,6 +229,7 @@
     var sinSesion = !S.token && !S.cerrado;    // todavía no empieza: se ve el formulario con el nombre
     el.pre.hidden = !sinSesion; el.msgs.hidden = sinSesion;
     el.comp.hidden = !enChat; el.finChat.hidden = !S.cerrado; el.fin.hidden = !enChat;
+    el.corr.hidden = !(S.cerrado && S.token && LS.get('erp_chat_correo') === '1' && !S.correoEnviado); // solo si dejó su correo al empezar
     pintarEstado(); pintarChips();
   }
   function pintarEstado() {
@@ -341,6 +346,8 @@
     if (nombre.length < 2) { el.err.textContent = 'Cuéntanos tu nombre para empezar'; el.pn.focus(); return; }
     var c = el.pc.value.trim(), cuerpo = { nombre: nombre, t: Date.now() - S.t0, web: el.trampa.value, dispositivo: dispositivo(), referrer: (document.referrer || '').slice(0, 300) };
     if (c) { if (c.indexOf('@') >= 0) cuerpo.email = c; else cuerpo.telefono = c; }
+    if (cuerpo.email) LS.set('erp_chat_correo', '1'); else LS.del('erp_chat_correo');
+    S.correoEnviado = false; el.corrMsg.hidden = true;
     var p = datosPagina(); for (var k in p) cuerpo[k] = p[k]; var at = atribucion(); for (var k2 in at) cuerpo[k2] = at[k2];
     el.ok.disabled = true; el.ok.textContent = 'Conectando…';
     llamar('iniciar', cuerpo).then(function (r) {
@@ -420,7 +427,15 @@
   el.txt.addEventListener('input', ajustar);
   el.foto.addEventListener('click', function () { el.archivo.click(); });
   el.archivo.addEventListener('change', subirFoto);
-  el.nuevo.addEventListener('click', function () { S.token = null; S.cerrado = false; S.estado = null; S.paso = null; S.ultimoMsg = null; el.msgs.textContent = ''; S.t0 = Date.now(); vista(); setTimeout(function () { el.pn.focus(); }, 60); });
+  el.corr.addEventListener('click', function () {
+    if (!S.token) return;
+    el.corr.disabled = true; el.corrMsg.hidden = false; el.corrMsg.textContent = 'Enviando…';
+    llamar('transcripcion', { token: S.token }, 25000).then(function (r) {
+      if (r.ok && !r.j.error) { S.correoEnviado = true; el.corr.hidden = true; el.corrMsg.textContent = 'Listo, te enviamos la conversación a tu correo.'; return; }
+      el.corr.disabled = false; el.corrMsg.textContent = (r.j && r.j.error) || 'No pudimos enviarla. Intenta de nuevo.';
+    }).catch(function () { el.corr.disabled = false; el.corrMsg.textContent = 'No pudimos enviarla. Revisa tu conexión.'; });
+  });
+  el.nuevo.addEventListener('click', function () { S.token = null; S.cerrado = false; S.correoEnviado = false; el.corrMsg.hidden = true; S.estado = null; S.paso = null; S.ultimoMsg = null; el.msgs.textContent = ''; S.t0 = Date.now(); vista(); setTimeout(function () { el.pn.focus(); }, 60); });
   q('.globo .x').addEventListener('click', function (e) { e.stopPropagation(); el.globo.hidden = true; LS.set('erp_chat_globo', '1'); });
   el.globo.addEventListener('click', abrir);
   sh.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.abierto) { minimizar(); el.burbuja.focus(); } });

@@ -34,6 +34,7 @@ import { manejarTickets } from '../lib/tickets.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarChatPublico, manejarChatAdmin } from '../lib/chat.js';
+import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } from '../lib/correo-chat.js';
 import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicket } from '../lib/formularios.js';
 import { manejarTicketsPostventa } from '../lib/tickets-postventa.js';
 import { manejarTicketsMetricas } from '../lib/tickets-metricas.js';
@@ -283,7 +284,7 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'tickets-correo') return manejarTicketsCorreo(req, res, { getSql, notificar: notificarTicketTI });
   // Chat en vivo: lo llama el widget del sitio (navegador del visitante, sin sesión). Seguridad: origen permitido, campo trampa, tiempo mínimo, tope por IP
   // (lib/seguridad.js) y token aleatorio por conversación. Ver lib/chat.js y middleware.ts (esChatPublico).
-  if (req.query.recurso === 'chat-publico') return manejarChatPublico(req, res, { getSql, ia: iaChat });
+  if (req.query.recurso === 'chat-publico') return manejarChatPublico(req, res, { getSql, ia: iaChat, avisos: avisosChat });
   if (req.query.recurso === 'auth-recuperar-password') return manejarAuthRecuperarPassword(req, res);
   if (req.query.recurso === 'auth-resetear-password') return manejarAuthResetearPassword(req, res);
 
@@ -340,7 +341,7 @@ export default async function handler(req, res) {
     return manejarTicketsMetricas(req, res, sesion, { getSql, gql: descuentosWebGql, bsaleGet: bsaleGetM });
   }
   // Chat en vivo (reemplazo de SalesIQ): bandeja de los ejecutivos. Ver lib/chat.js.
-  if (recurso === 'chat') return manejarChatAdmin(req, res, sesion, getSql, iaChat);
+  if (recurso === 'chat') return manejarChatAdmin(req, res, sesion, getSql, iaChat, avisosChat);
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
   if (recurso === 'tickets-postventa') {
@@ -5876,6 +5877,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'ventas-resumen-viernes': (rq, rs) => manejarVentasResumenSemanal({ ...rq, query: { ...rq.query, tipo: 'viernes' } }, rs),
       'transito-envio-nuevo': manejarTransitoEnvioNuevoPrueba,
       'cotizacion-web-nueva': manejarCotizacionWebNuevaPrueba,
+      'chat-sin-tomar': manejarChatSinTomarPrueba,
       'pedido-pantalla-nuevo': manejarPedidoPantallaPrueba,
       'tickets-soporte-ti': manejarTicketTIPrueba,
       'producto-consulta-precio': manejarConsultaPrecioPrueba,
@@ -10343,6 +10345,12 @@ const iaChat = {
   }),
 };
 
+// Correos del chat (lib/correo-chat.js): aviso al equipo cuando nadie toma un chat en cola (notificación 'chat-sin-tomar') y la conversación para el cliente.
+const avisosChat = {
+  sinTomar: (sql, s) => avisarChatSinTomar({ sql, enviarCorreo }, s),
+  transcripcion: (_sql, datos) => enviarTranscripcionChat({ enviarCorreo }, datos),
+};
+
 async function generarBorradorBot(sql, conversacionId, { origen = 'manual', quien = 'sistema', forzar = false, limiteMs = 45000 } = {}) {
   const inicio = Date.now();
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
@@ -11949,6 +11957,21 @@ async function manejarCotizacionWebNuevaPrueba(req, res) {
     const f = rows[0] || { bsale_numero: '9999', razon_social: 'Empresa de ejemplo SpA', nombre: 'Cliente de ejemplo', email: 'cliente@ejemplo.cl', telefono: '+56 9 1234 5678', rut: '76.123.456-7', comuna: 'Providencia', envio_nombre: 'Retiro en tienda', vence_en: new Date(Date.now() + 3 * 86400000).toISOString(),
       items: [{ sku: 'BAT-0001', titulo: 'Batería de ejemplo', cantidad: 1 }, { sku: 'CAR-0002', titulo: 'Cargador de ejemplo', cantidad: 2 }] };
     const { asunto, html } = armarCorreoCotizacionWebNueva(f, f.items, { urlBase: URL_BASE_APP, ejemplo: !rows[0] });
+    const r = await enviarCorreo({ para: String(req.query.para || ''), asunto: '[PRUEBA] ' + asunto, html });
+    return res.status(200).json({ ok: true, enviado: !!(r && r.enviado), motivo: r && r.motivo });
+  } catch (e) {
+    return res.status(200).json({ error: 'No se pudo armar el correo de prueba', detail: String(e.message || e).slice(0, 200) });
+  }
+}
+
+// Botón "Enviar prueba" de la notificación 'chat-sin-tomar' (Usuarios > Notificaciones): el correo con datos de ejemplo, solo a quien apretó el botón.
+async function manejarChatSinTomarPrueba(req, res) {
+  const secretoEsperado = process.env.CRON_SECRET;
+  if (!secretoEsperado || (req.headers.authorization || '') !== `Bearer ${secretoEsperado}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const ejemplo = { nombre: 'Marta Díaz', telefono: '+56 9 1234 5678', dispositivo: 'movil', cola_desde: new Date(Date.now() - 50000).toISOString(), pagina_actual: 'https://www.indexstore.cl/products/bateria-asus-x571gd',
+      producto_titulo: 'Batería Asus X571GD A32N1332', producto_url: 'https://www.indexstore.cl/products/bateria-asus-x571gd', datos: { tipo: 'bateria', modelo: 'Asus X571GD', detalle: 'Quiere una batería para su Asus X571GD' } };
+    const { asunto, html } = armarCorreoChatSinTomar(ejemplo, { urlBase: URL_BASE_APP, ejemplo: true });
     const r = await enviarCorreo({ para: String(req.query.para || ''), asunto: '[PRUEBA] ' + asunto, html });
     return res.status(200).json({ ok: true, enviado: !!(r && r.enviado), motivo: r && r.motivo });
   } catch (e) {
