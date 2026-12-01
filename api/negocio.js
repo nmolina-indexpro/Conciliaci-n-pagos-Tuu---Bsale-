@@ -116,6 +116,7 @@ import { armarVentasVsAds, normalizarParametros as normalizarParametrosVVA, rang
 import { validarClic as validarClicWaAds, guardarClic as guardarClicWaAds, asegurarTablaWaClicsAds, vincularMensajes as vincularMensajesWaAds, subirConversiones as subirConversionesWaAds, detalleWaClics, numeroConectado as numeroConectadoWaAds, asegurarWaClicsAdsUnaVez as asegurarWaClicsAdsUnaVezWaAds, sqlOrigenGoogleAds, atribuirClics as atribuirClicsWaAds, borrarClicsDePrueba as borrarClicsDePruebaWaAds, faltanVariablesConversion as faltanVariablesConversionWaAds, RETENCION_DIAS as RETENCION_WA_ADS } from '../lib/whatsapp-ads-conversiones.js';
 import { MODOS_BOT, HORARIO_BOT_DEFECTO, CONOCIMIENTO_DEFECTO, validarHorario, dentroDeHorarioBot, huecosDelHorario, construirSystemBot, HERRAMIENTAS_BOT, normalizarPropuesta, mismoTexto, elegirPreguntasModelo, momentoDentroDeHorario, SALUDO_CUANDO, SALUDO_DEFECTO, LIMITES_BOT, REGLAS_NO_PROMETER, PROTOCOLO_COMERCIAL, revisarPropuesta, limpiarSaltosDeLinea, normalizarNumerosPrueba, esNumeroDePrueba, evaluarEnvioAutomatico, TOPE_DIARIO_DEFECTO, TOPE_DIARIO_MAX, SILENCIO_EJECUTIVO_MINUTOS, SILENCIO_EJECUTIVO_PRODUCCION_MINUTOS, fusionarSolicitud, solicitudTieneDatos, sanitizarSolicitud, ETAPAS_COMERCIALES } from '../lib/whatsapp-bot.js';
 import { consultarPedidoParaCliente } from '../lib/whatsapp-pedidos.js';
+import { consultarPedidoParaVisitante, hayIdentidad as hayIdentidadChat, INSTRUCCION_TOPE as INSTRUCCION_TOPE_PEDIDOS_CHAT } from '../lib/chat-pedidos.js';
 import { asegurarTablaCandidatosBot, crearCandidatoCorreccion, crearCandidatoConversacion, listarCandidatos, resumenCandidatos, aprobarCandidato, rechazarCandidato, extraerIntercambio, anonimizarTexto, CATEGORIAS_KB, RIESGOS_CANDIDATO } from '../lib/whatsapp-bot-aprendizaje.js';
 import { asegurarTablaEjemplosBot, listarEjemplos, crearEjemplo, actualizarEjemplo, cambiarActivoEjemplo, eliminarEjemplo, importarEjemplos } from '../lib/whatsapp-bot-ejemplos.js';
 import { PATRON_RESENA, hayResena } from '../lib/whatsapp-resena.js';
@@ -10326,6 +10327,20 @@ async function buscarPedidoBot(numero, telefonoCliente) {
   }
 }
 
+// Pedido para el CHAT web: se entrega solo si el número de pedido calza con el correo o el teléfono que el visitante escribió en la conversación (lib/chat-pedidos.js).
+// Esos datos los pone el servidor (`identidad`), nunca la IA. Sin ellos no se llama a Shopify.
+async function buscarPedidoChatBot(numero, identidad) {
+  try {
+    if (!hayIdentidadChat(identidad)) return await consultarPedidoParaVisitante(null, numero, identidad);
+    const acceso = await obtenerAccesoShopify();
+    if (!acceso) return { ...PEDIDO_NO_DISPONIBLE };
+    return await consultarPedidoParaVisitante((q, v) => shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, q, v), numero, identidad);
+  } catch (err) {
+    console.warn('[chat-ia] no se pudo consultar el pedido', String(err.message || err).slice(0, 200));
+    return { ...PEDIDO_NO_DISPONIBLE };
+  }
+}
+
 // De los pedidos consultados: los enlaces y números que sí vinieron de Shopify (para la revisión determinista del texto) y la auditoría (sin datos personales).
 const resumenPedidosVistos = pv => ({
   urlsExtra: pv.flatMap(p => (p.envios || []).map(e => e.enlace)).filter(Boolean),
@@ -10333,8 +10348,9 @@ const resumenPedidosVistos = pv => ({
   auditoria: pv.map(p => ({ numero: p.numero_pedido || null, verificado: !!p.verificado, seguimiento: !!p.tiene_seguimiento })),
 });
 
-// `herramientas`: por defecto todas las del bot de WhatsApp; el chat web usa un subconjunto (sin buscar_pedido: en el sitio no se puede verificar quién es el cliente).
-async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCliente = '', herramientas = HERRAMIENTAS_BOT_GEMINI }) {
+// `herramientas`: por defecto todas las del bot de WhatsApp. Con `identidadChat` (chat web) buscar_pedido verifica con el correo o teléfono que el visitante escribió en vez del teléfono
+// del WhatsApp, y `maxPedidos` limita las consultas de pedidos de esta respuesta.
+async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCliente = '', herramientas = HERRAMIENTAS_BOT_GEMINI, identidadChat = null, maxPedidos = 2 }) {
   const inicio = Date.now();
   const contenidos = [{ role: 'user', parts: mapearContenidoAGemini(promptPartes) }];
   const productosVistos = [];
@@ -10371,11 +10387,11 @@ async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCli
         productosVistos.push(...out.productos);
         respuestas.push({ functionResponse: { name, response: out } });
       } else if (name === 'buscar_pedido') {
-        // Máximo 2 consultas por respuesta: la IA no puede recorrer números de pedido.
-        const out = pedidosVistos.length >= 2
-          ? { verificado: false, instruccion: 'Ya consultaste dos pedidos en esta respuesta: no consultes más; di que revisaremos internamente el caso.' }
-          : await buscarPedidoBot(args?.numero_pedido, telefonoCliente);
-        if (pedidosVistos.length < 2) pedidosVistos.push({ ...out, numero_pedido: out.numero_pedido || String(args?.numero_pedido || '').replace(/\D/g, '').slice(0, 9) || null });
+        // Máximo 2 consultas por respuesta (en el chat, además el tope de la conversación): la IA no puede recorrer números de pedido.
+        const out = pedidosVistos.length >= maxPedidos
+          ? { verificado: false, instruccion: identidadChat ? INSTRUCCION_TOPE_PEDIDOS_CHAT : 'Ya consultaste dos pedidos en esta respuesta: no consultes más; di que revisaremos internamente el caso.' }
+          : identidadChat ? await buscarPedidoChatBot(args?.numero_pedido, identidadChat) : await buscarPedidoBot(args?.numero_pedido, telefonoCliente);
+        if (pedidosVistos.length < maxPedidos) pedidosVistos.push({ ...out, numero_pedido: out.numero_pedido || String(args?.numero_pedido || '').replace(/\D/g, '').slice(0, 9) || null });
         respuestas.push({ functionResponse: { name, response: out } });
       } else respuestas.push({ functionResponse: { name, response: { error: 'Herramienta desconocida.' } } });
     }
@@ -10392,11 +10408,13 @@ const iaChat = {
   modelo: modeloBot,
   leerConfig: leerConfigBot,
   ejemplos: async (sql) => { await asegurarTablaEjemplosBot(sql); return listarEjemplos(sql, { soloActivos: true }); },
-  correr: ({ system, promptPartes, limiteMs }) => correrIABot({
-    system, promptPartes, limiteMs, apiKey: (process.env.GEMINI_API_KEY || '').trim(),
-    herramientas: HERRAMIENTAS_BOT_GEMINI.filter(t => t.name !== 'buscar_pedido'),
+  // `identidad` (correos y teléfonos que dio el visitante) y `maxPedidos` los pone el chat: la consulta de pedidos se verifica con ellos (lib/chat-pedidos.js).
+  correr: ({ system, promptPartes, limiteMs, identidad = { emails: [], telefonos: [] }, maxPedidos = 2 }) => correrIABot({
+    system, promptPartes, limiteMs, apiKey: (process.env.GEMINI_API_KEY || '').trim(), identidadChat: identidad, maxPedidos,
+    herramientas: HERRAMIENTAS_BOT_GEMINI.map(t => t.name === 'buscar_pedido' ? { ...t, description: DESCRIPCION_BUSCAR_PEDIDO_CHAT } : t),
   }),
 };
+const DESCRIPCION_BUSCAR_PEDIDO_CHAT = 'Consulta un pedido de la tienda web (Shopify) por su número. Solo devuelve datos si el pedido es de esta misma persona: el sistema compara el pedido con el correo o el teléfono que el cliente escribió en el chat (tú no los pasas). Si todavía no los dio, la respuesta te lo dice (falta_identidad) y debes pedírselos. Si verificado=true trae estado de pago y de despacho y, si existe, el courier, el número de seguimiento y el enlace. Úsala solo cuando el cliente dio un número de pedido; máximo 2 veces por respuesta.';
 
 // Correos del chat (lib/correo-chat.js): aviso al equipo cuando nadie toma un chat en cola (notificación 'chat-sin-tomar') y la conversación para el cliente.
 const avisosChat = {

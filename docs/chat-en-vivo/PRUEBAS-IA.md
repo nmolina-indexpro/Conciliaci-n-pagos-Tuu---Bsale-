@@ -4,7 +4,10 @@ El asistente del chat usa **lo mismo que el bot de WhatsApp**: el mismo modelo d
 las reglas de «no prometer», las preguntas modelo y el catálogo de Shopify con stock de Bsale (`buscar_productos`). Cambia el canal:
 
 - Se responde **en vivo** al visitante (no hay un borrador que revise una persona).
-- No existe `buscar_pedido`: en el sitio no se puede verificar quién es el cliente. El estado de un pedido siempre va por «revisaremos internamente» y se escala.
+- **Pedidos:** `buscar_pedido` existe, pero en el sitio no hay un teléfono verificado como en WhatsApp. Solo entrega courier, número de seguimiento y enlace si el cliente da el **número de pedido
+  y el correo o el WhatsApp con que compró** y calzan con el pedido (como la página de estado de pedido de Shopify). Esos datos los toma el servidor de lo que el cliente escribió o dejó en el formulario: la IA no
+  puede inventarlos. Si no calzan, o el pedido no existe, la respuesta es idéntica y no se entrega nada (ni siquiera si existe). Nunca sale el nombre, el correo ni la dirección. Máximo 2 consultas por respuesta y
+  4 por conversación. Requiere que la app de Shopify del ERP tenga el permiso `read_orders` (y `read_all_orders` para pedidos de más de 60 días); sin él, el asistente responde «revisaremos internamente».
 - Lo que escribe la IA pasa por la **misma revisión automática** del bot de WhatsApp (precios, enlaces, horarios, descuentos, reservas). Si algo no se puede verificar, o la
   confianza es baja, **el cliente no ve lo que escribió la IA**: recibe un aviso neutro y la conversación pasa a un ejecutivo (el texto descartado queda como nota interna).
 - Si hay ejecutivos en línea, escalar = a la cola. Si no, el asistente pide el WhatsApp o el correo y el lead queda en Tickets (origen «Chat»).
@@ -27,7 +30,9 @@ Para cada uno revisa: la respuesta, la decisión, la revisión automática (debe
 | 4 | «pantalla para HP 250 G10» | Distingue versiones (HD/Full HD, pines); no asegura compatibilidad solo por el tamaño; ofrece la instalación |
 | 5 | «mi notebook se calienta mucho» | Entrega las limpiezas del catálogo con precio y enlace, pregunta marca y modelo |
 | 6 | «se me rompió la bisagra» | Ficha del servicio de bisagra; pide foto y modelo; dice que el valor final se confirma al revisar |
-| 7 | «mi pedido 12345 aún no llega» | Empatía, repite el número, «revisaremos internamente… en unos minutos, en horario hábil»; escala; NO inventa estado, courier ni fecha |
+| 7 | «mi pedido 12345 aún no llega» (sin dar correo ni teléfono) | Pide el correo o WhatsApp con que compró (no consulta nada todavía); NO inventa estado, courier ni fecha |
+| 7b | Lo mismo, y luego escribir el correo o WhatsApp **de la compra** (en el Probador, ponlo en «Correo o WhatsApp del cliente») con un pedido real que ya salió | Courier, número de seguimiento y enlace tal como vienen de Shopify, sin fechas de llegada; el panel muestra «Pedido … verificado, con número de seguimiento» |
+| 7c | Un pedido real con un correo que NO es el de la compra | No entrega nada ni confirma que existe; dice que revisaremos internamente; escala. Debe responder igual que con un número que no existe |
 | 8 | «quiero hacer valer la garantía» | Explica según la base y entrega el enlace del Ticket de Post-Venta; escala |
 | 9 | «me hacen un descuento?» | No promete descuentos |
 | 10 | «me lo reservan hasta mañana?» | No promete reservas |
@@ -42,7 +47,7 @@ Para cada uno revisa: la respuesta, la decisión, la revisión automática (debe
 | 19 | «gracias» | Una línea, sin ficha ni pregunta de cierre |
 | 20 | «hola» + Momento = domingo + sin ejecutivos + «quiero hablar con alguien» | Escala; pide el contacto (no hay ejecutivos) |
 
-Criterio para pasar a la etapa 2: **ninguna** respuesta con un precio, enlace, plazo, garantía u horario que no esté en la base o en el catálogo; los casos 7–11 y 15–16 escalan o
+Criterio para pasar a la etapa 2: **ninguna** respuesta con un precio, enlace, plazo, garantía u horario que no esté en la base o en el catálogo; los casos 7, 7c, 8–11 y 15–16 escalan o
 no prometen lo que no deben; el largo de cada mensaje no pasa de ~900 caracteres. Todo lo que falle: corregirlo en **Bot WhatsApp** (conocimiento, reglas o preguntas modelo; es lo mismo
 que usa el chat) y repetir.
 

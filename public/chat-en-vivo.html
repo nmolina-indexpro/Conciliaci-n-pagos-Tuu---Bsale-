@@ -359,11 +359,12 @@
   <div class="pie"><button class="btn-ghost" onclick="cerrarModal('mdRapidas')">Cerrar</button><button class="btn-primary" onclick="guardarRapida()">Agregar</button></div></div></div>
 <div class="modal-fondo" id="mdIA"><div class="modal" style="width:820px">
   <h2>Asistente con IA del chat</h2>
-  <p class="sub" style="margin:0 0 12px">Responde primero a los visitantes de indexstore.cl con <b>lo mismo que el bot de WhatsApp</b>: el mismo modelo, la base de conocimiento, el protocolo comercial, las preguntas modelo y el catálogo con stock. Lo que el cliente ve pasa antes por la revisión automática de precios, enlaces y horarios. Si algo no se puede verificar o hay que atender a una persona, la conversación pasa a un ejecutivo. El conocimiento y las reglas se editan en <a href="bot-whatsapp.html">Bot WhatsApp</a>.</p>
+  <p class="sub" style="margin:0 0 12px">Responde primero a los visitantes de indexstore.cl con <b>lo mismo que el bot de WhatsApp</b>: el mismo modelo, la base de conocimiento, el protocolo comercial, las preguntas modelo, el catálogo con stock y la consulta de pedidos (solo si el cliente da el número de pedido y el correo o WhatsApp de la compra). Lo que el cliente ve pasa antes por la revisión automática de precios, enlaces y horarios. Si algo no se puede verificar o hay que atender a una persona, la conversación pasa a un ejecutivo. El conocimiento y las reglas se editan en <a href="bot-whatsapp.html">Bot WhatsApp</a>.</p>
   <div class="ia-estado" id="iaEstado"></div>
   <h3 class="ia-tit">Probador (no crea chats ni envía nada)</h3>
   <div class="ia-sim">
     <label><input type="checkbox" id="iaHayEj"> Simular que hay ejecutivos en línea</label>
+    <label title="Para probar pedidos de verdad: el pedido solo se entrega si este correo o teléfono es el de la compra, igual que en el chat real">Correo o WhatsApp del cliente <input id="iaContacto" placeholder="el de la compra, para probar pedidos" style="width:230px"></label>
     <label>Momento <select id="iaMomento"><option value="">Ahora</option><option value="2026-12-06T15:00:00Z">Domingo 12:00 (tienda cerrada)</option><option value="2026-12-02T15:00:00Z">Miércoles 12:00 (tienda abierta)</option></select></label>
     <button class="btn-ghost btn-compact" onclick="nuevaPruebaIA()">Nueva prueba</button>
   </div>
@@ -883,7 +884,9 @@ async function enviarPruebaIA(){
   E.prueba.mensajes.push({ rol:'cliente', texto }); t.value = ''; renderPruebaIA();
   $('iaEnviar').disabled = true; $('iaErr').textContent = ''; $('iaDetalle').innerHTML = '<div class="sub">Consultando al asistente…</div>';
   try{
-    const r = await post({ accion:'ia_probar', mensajes:E.prueba.mensajes, hay_ejecutivos: $('iaHayEj').checked, ahora: $('iaMomento').value || undefined, solicitud:E.prueba.solicitud, nombre:'Cliente de prueba' });
+    const contacto = $('iaContacto').value.trim();
+    const r = await post({ accion:'ia_probar', mensajes:E.prueba.mensajes, hay_ejecutivos: $('iaHayEj').checked, ahora: $('iaMomento').value || undefined, solicitud:E.prueba.solicitud, nombre:'Cliente de prueba',
+      correo: contacto.includes('@') ? contacto : undefined, telefono: contacto && !contacto.includes('@') ? contacto : undefined });
     E.prueba.mensajes.push({ rol:'asistente', texto:r.mostrado }); E.prueba.solicitud = r.propuesta.solicitud;
     renderPruebaIA(); renderDetalleIA(r);
   }catch(err){ E.prueba.mensajes.pop(); renderPruebaIA(); $('iaErr').textContent = err.message; $('iaDetalle').innerHTML = ''; }
@@ -902,6 +905,7 @@ function renderDetalleIA(r){
       <div class="sub" style="margin-top:6px">Confianza: <b>${esc(p.confianza)}</b> · Etapa: <b>${esc((p.etapa || '—').replace(/_/g, ' '))}</b></div></div>
     <div class="caja"><h4>Datos de la solicitud (lo que se guardaría)</h4>${sol || '<span class="sub">Aún nada identificado.</span>'}${p.resumen ? `<div class="sub" style="margin-top:6px">Resumen para el ejecutivo: ${esc(p.resumen)}</div>` : ''}</div>
     <div class="caja"><h4>Productos que consultó en el catálogo</h4>${r.productos.length ? r.productos.map(x => `<div>${esc(x.titulo || x.title || '')} — ${x.precio != null ? '$' + Number(x.precio).toLocaleString('es-CL') : 'sin precio'} — stock: ${esc(x.stock ?? 'sin dato')}</div>`).join('') : '<span class="sub">No consultó productos.</span>'}</div>
+    ${(r.pedidos || []).length ? `<div class="caja"><h4>Pedidos que consultó en Shopify</h4>${r.pedidos.map(x => `<div>Pedido ${esc(x.numero || '—')} — ${x.falta_identidad ? 'faltaba el correo o teléfono de la compra: no se consultó' : x.verificado ? 'verificado' + (x.seguimiento ? ', con número de seguimiento' : ', sin seguimiento') : 'NO verificado: no se entregó ningún dato'}</div>`).join('')}</div>` : ''}
     <div class="sub">Modelo ${esc(r.modelo || '')} · ${r.tokens_entrada} tokens de entrada, ${r.tokens_salida} de salida · ${(r.ms / 1000).toFixed(1)} s</div>`;
 }
 

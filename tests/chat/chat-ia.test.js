@@ -70,7 +70,7 @@ test('el prompt del chat reutiliza lo del bot de WhatsApp y se adapta al canal',
   const con = IA.construirSystemChat({ conocimiento: 'BASE-DE-PRUEBA', ahora, hayEjecutivos: true, nombre: 'Marta', tono: 'Cercano', reglasExtra: 'REGLA-EXTRA', preguntasModelo: [{ pregunta: '¿Hacen envíos?', respuesta: 'Sí, a todo Chile.' }] });
   assert.match(con, /PROTOCOLO COMERCIAL/); assert.match(con, /NUNCA prometas ni afirmes/); assert.match(con, /BASE-DE-PRUEBA/); assert.match(con, /REGLA-EXTRA/); assert.match(con, /¿Hacen envíos\?/);
   assert.match(con, /EN VIVO por el chat de indexstore\.cl/); assert.doesNotMatch(con, /BORRADOR de respuesta/);
-  assert.match(con, /NO tienes la herramienta buscar_pedido/); assert.match(con, /AHORA HAY ejecutivos en línea/); assert.match(con, /primer nombre/);
+  assert.match(con, /tienes la herramienta buscar_pedido/); assert.match(con, /AHORA HAY ejecutivos en línea/); assert.match(con, /primer nombre/);
   const sin = IA.construirSystemChat({ conocimiento: 'x', ahora: new Date('2026-12-06T15:00:00Z'), hayEjecutivos: false }); // domingo
   assert.match(sin, /AHORA NO HAY ejecutivos en línea/); assert.match(sin, /la tienda está fuera de su horario/); assert.match(sin, /vuelve el lunes a las 09:30|vuelve mañana \(lunes\) a las 09:30/);
 });
