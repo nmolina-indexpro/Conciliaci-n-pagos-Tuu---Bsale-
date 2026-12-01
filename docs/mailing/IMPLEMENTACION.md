@@ -17,6 +17,7 @@ Complementa `MAILING_MODULE.md` (especificación) y `schema.sql` (esquema de ref
 | Plantillas con el diseño y los mensajes reales de IndexStore (4 correos de noviembre de 2026) y botón «Cargar plantillas» | `lib/mailing/plantillas-indexstore.js`, acción `sembrar` de `mk-plantillas` |
 | Pestaña «Referencia Zoho»: lo que había en Zoho Campaigns (campañas por año, series, listas, audiencia, estructura y tono de los correos, diseño) | `lib/mailing/zoho-referencia.js` (datos fijos al 1-dic-2026) |
 | Lista de campañas e informe al estilo de Zoho (Entregado / Abierto / Seleccionado, Sin abrir, Cancelaciones, No deseado) | `public/mailing.html` |
+| **Panel «Diseño con IA»** (Gemini): replica un correo anterior o parte en blanco, genera 3 asuntos + preheader + bloques, vista previa, editor de bloques, guardado como plantilla y creación de una campaña por lista | `lib/mailing/ia.js`, `bloques.js`, recurso `mk-diseno` (acciones cargar, generar, vista, guardar), pestaña «Diseño con IA» |
 | Campañas programadas (cron cada hora, 11–23 UTC) | `mk-programadas-cron` en `lib/mailing/manejar.js` + `vercel.json` |
 | Pruebas | `tests/mailing/*.test.js` (`npm test`, 50 pruebas) |
 
@@ -44,6 +45,15 @@ Todo `mk-*` con sesión exige rol admin en el servidor (el envío masivo no est�
 - **Pausa automática** (rebotes > 5 % o quejas > 0,1 %): se evalúa solo con **≥ 200 envíos**, para que un rebote en una campaña chica no la pause. Es un supuesto mío; ajustar en `UMBRALES_PAUSA` (`eventos-ses.js`).
 - **Pie de baja automático:** si la plantilla no trae `{{unsubscribe_url}}`, se agrega un pie con remitente, aviso de publicidad y enlace de baja (Ley 19.496).
 - **Segmentos dinámicos:** no están (fase 4). Una campaña con `audience.segments` no vacío se rechaza con un mensaje claro; hoy la audiencia son listas (`lists` − `exclude_lists`).
+
+## Panel de diseño con IA
+
+- **La IA no escribe HTML:** Gemini devuelve *bloques* (título, párrafo, destacado, tarjetas, WhatsApp, aviso, lista, botón, cierre). El servidor los valida (tipos conocidos, largos máximos, máximo 20 bloques) y los dibuja con el diseño de IndexStore, con todo el texto escapado. Los enlaces solo pueden ser `https` hacia indexstore.cl, indexpro.cl o WhatsApp; cualquier otro vuelve a `https://indexstore.cl/`.
+- **Sin precios inventados:** la IA recibe una regla de usar solo los datos entregados y, después, el servidor marca como alerta toda cifra (precio con `$`, monto con separador de miles, porcentaje) que no esté en el objetivo, los datos, la instrucción o el correo base. No marca plazos ni garantías sin signo de precio (por ejemplo «12 meses»): esos hay que revisarlos a mano.
+- **Replicar correos anteriores:** las 4 plantillas de IndexStore y toda plantilla guardada desde el panel guardan sus bloques (`mk_templates.bloques`) y sirven de base: la IA conserva estructura y estilo y lo adapta al nuevo objetivo. Las plantillas escritas como HTML no sirven de base.
+- **Enviar a cada lista:** «Crear campaña(s)» deja borradores, una por lista elegida (o una sola con todas). El envío sigue el flujo de siempre: prueba, estimación de audiencia y lanzamiento manual. La IA nunca envía.
+- **Configuración:** `GEMINI_API_KEY` (ya usada por el resto del ERP). Modelo: `GEMINI_MODEL_MAILING` (por defecto `gemini-3.1-flash-lite`) y, si hay cupo agotado o el modelo no existe, `GEMINI_MODEL_RESPALDO`. Tope de uso: 40 llamadas cada 5 minutos por usuario.
+- **Pendiente:** traer productos y precios reales desde Shopify en vez de escribirlos a mano; pruebas A/B de asunto (los 3 asuntos hoy son para elegir uno); probar con el Gemini real (las pruebas usan uno simulado).
 
 ## Qué se descubrió en Zoho Campaigns (1-dic-2026)
 

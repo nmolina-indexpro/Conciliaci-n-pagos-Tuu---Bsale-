@@ -139,6 +139,13 @@
   .mbox b{display:block;font-family:'Space Grotesk',sans-serif;font-size:15px;} .mbox small{display:block;font-size:10.5px;color:var(--muted);} .mbox i{display:block;height:4px;border-radius:999px;background:var(--surface-2);margin-top:4px;overflow:hidden;} .mbox i u{display:block;height:100%;background:var(--green);}
   .mbox.ab i u{background:var(--primary);} .mbox.cl i u{background:var(--blue);}
   .tabla-ref td:first-child{font-weight:600;}
+  .diseno-grid{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:16px;align-items:start;} @media (max-width:980px){.diseno-grid{grid-template-columns:1fr;}}
+  .diseno-grid textarea{width:100%;} .diseno-grid select,.diseno-grid input[type=text],.diseno-grid input[type=email],.diseno-grid input[type=search]{width:100%;}
+  .bloque{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin-bottom:8px;background:var(--surface);} .bloque summary{cursor:pointer;font-weight:600;font-size:13px;display:flex;gap:8px;align-items:center;}
+  .bloque summary small{color:var(--muted);font-weight:400;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .bloque .campo{margin:8px 0 0;} .bloque .sub-item{border-left:3px solid var(--line);padding-left:10px;margin-top:10px;}
+  .alerta-ia{background:var(--amber-dim);border:1px solid var(--amber);border-radius:8px;padding:8px 12px;font-size:12.5px;margin:6px 0;}
+  .asunto-op{display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 0;} .asunto-op input[type=text]{flex:1;}
+  .generando{color:var(--primary);font-weight:600;font-size:13px;}
   .ref-lista{margin:0;padding-left:18px;font-size:13px;line-height:1.7;} .ref-codigo{font-family:'IBM Plex Mono',monospace;font-size:12px;background:var(--surface-2);padding:1px 6px;border-radius:5px;}
   .muestra-color{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line);vertical-align:-2px;margin-right:4px;}
 </style>
@@ -266,6 +273,7 @@
     <button type="button" class="tab" data-tab="campanas">Campañas</button>
     <button type="button" class="tab" data-tab="contactos">Contactos y listas</button>
     <button type="button" class="tab" data-tab="plantillas">Plantillas</button>
+    <button type="button" class="tab" data-tab="diseno">Diseño con IA</button>
     <button type="button" class="tab" data-tab="zoho">Referencia Zoho</button>
   </div>
 
@@ -273,6 +281,7 @@
   <section id="vista-campanas" class="oculto"></section>
   <section id="vista-contactos" class="oculto"></section>
   <section id="vista-plantillas" class="oculto"></section>
+  <section id="vista-diseno" class="oculto"></section>
   <section id="vista-zoho" class="oculto"></section>
   </div>
 </div>
@@ -338,7 +347,7 @@ function confirmar(titulo, cuerpoHtml, textoOk, peligro){
 }
 
 // ---------- Pestañas ----------
-const TABS = ['resumen', 'campanas', 'contactos', 'plantillas', 'zoho'];
+const TABS = ['resumen', 'campanas', 'contactos', 'plantillas', 'diseno', 'zoho'];
 function verTab(t){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
   TABS.forEach(x => $('vista-' + x).classList.toggle('oculto', x !== t));
@@ -350,7 +359,7 @@ document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () =>
 let sinAcceso = '';
 async function recargar(){
   try{ P = await api('mk-panel'); }catch(e){ if(e.estado === 403){ sinAcceso = e.message; return; } aviso(e.message, 'err'); return; }
-  pintarResumen(); pintarCampanas(); pintarContactos(); pintarPlantillas(); pintarZoho();
+  pintarResumen(); pintarCampanas(); pintarContactos(); pintarPlantillas(); pintarZoho(); pintarDiseno();
 }
 
 // ---------- Resumen ----------
@@ -377,6 +386,7 @@ function pintarResumen(){
       ${item(c.cola, 'Cola de lotes (QStash)', c.cola ? 'Lista' : 'Faltan QSTASH_TOKEN, QSTASH_CURRENT_SIGNING_KEY y QSTASH_NEXT_SIGNING_KEY. Sin cola no se puede lanzar una campaña.')}
       ${item(c.eventos, 'Eventos de SES (entregas, rebotes, aperturas, clics)', c.eventos ? 'Tópico de SNS configurado' : 'Falta MK_SNS_TOPIC_ARN: sin él no se valida que los eventos vengan de tu tópico.')}
       ${item(c.baja, 'Enlace de baja', c.baja ? 'Los correos llevan un enlace de baja firmado en <b>' + escapeHtml(c.base_publica) + '/u/…</b>' : 'Falta MK_UNSUB_SECRET. Sin él no se pueden armar los enlaces de baja.')}
+      ${item(c.ia, 'Diseño con IA (Gemini)', c.ia ? 'Listo: el panel «Diseño con IA» puede generar correos con la marca de IndexStore' : 'Falta GEMINI_API_KEY en Vercel: sin ella no se puede generar con IA (sí editar y guardar plantillas).')}
       ${item(c.programadas, 'Campañas programadas', c.programadas ? 'Se revisan cada hora (Vercel Cron puede demorar hasta una hora dentro de la hora indicada).' : 'Falta CRON_SECRET: las campañas programadas no se lanzarían solas.')}
       ${item(c.dominios_remitente.length > 0, 'Dominios de remitente', c.dominios_remitente.length ? 'Solo se puede enviar desde: ' + c.dominios_remitente.map(escapeHtml).join(', ') : 'Sin restricción (MK_FROM_DOMAINS vacío). Conviene limitarlo a los subdominios verificados en SES.')}
     </div>
@@ -707,6 +717,171 @@ function pintarPlantillas(){
     '<p class="nota">Cada correo lleva automáticamente el aviso de publicidad, el remitente y el enlace de baja si la plantilla no incluye <code>{{unsubscribe_url}}</code>. Variables: {{first_name}}, {{last_name}}, {{company_name}}, {{email}}; con valor por defecto así: {{first_name|cliente}}.</p>';
   if(window.__ordenarTablas) window.__ordenarTablas();
 }
+// ---------- Diseño con IA ----------
+// La IA (Gemini) propone BLOQUES de contenido; el servidor los valida y los dibuja con el diseño de IndexStore. Nunca escribe HTML ni envía nada: tú revisas, guardas y lanzas.
+const D = { baseId: '', briefing: '', datos: '', instruccion: '', bloques: [], asuntos: [], asunto: '', preheader: '', alertas: [], html: '', templateId: null, modelo: '',
+  nombre: '', deNombre: 'IndexStore', deCorreo: 'tienda@indexstore.cl', listas: [], excluir: [], porLista: true, ocupado: '', errorVista: '' };
+const ETIQUETA_BLOQUE = { titulo: 'Título', parrafo: 'Párrafo', nota: 'Nota', pasos: 'Pasos', destacado: 'Destacado', tarjetas: 'Tarjetas', whatsapp: 'WhatsApp', aviso: 'Aviso', lista: 'Lista', boton: 'Botón', cierre: 'Cierre' };
+const CAMPOS_BLOQUE = {
+  titulo: [['texto', 'Texto']], parrafo: [['texto', 'Texto', 'area']], nota: [['texto', 'Texto', 'area']],
+  pasos: [['titulo', 'Título'], ['items', 'Pasos (uno por línea)', 'lineas']], lista: [['items', 'Líneas (una por línea)', 'lineas']],
+  destacado: [['etiqueta', 'Etiqueta'], ['titulo', 'Título'], ['texto', 'Texto', 'area'], ['nota', 'Nota'], ['precio', 'Precio'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón']],
+  tarjetas: [['titulo', 'Título'], ['subtitulo', 'Subtítulo'], ['cta.texto', 'Botón final (texto)'], ['cta.url', 'Botón final (enlace)']],
+  whatsapp: [['titulo', 'Título'], ['texto', 'Texto', 'area'], ['url', 'Enlace de WhatsApp']], aviso: [['superior', 'Línea superior'], ['titulo', 'Título'], ['inferior', 'Línea inferior']],
+  boton: [['texto', 'Texto'], ['url', 'Enlace']], cierre: [],
+};
+const CAMPOS_TARJETA = [['nombre', 'Nombre'], ['detalle', 'Detalle', 'area'], ['precio', 'Precio'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón']];
+const BLOQUE_NUEVO = { titulo: { texto: '' }, parrafo: { texto: '' }, nota: { texto: '' }, pasos: { titulo: 'Así funciona:', items: [''] }, lista: { items: [''] }, destacado: { etiqueta: 'DESTACADO', titulo: '', texto: '' },
+  tarjetas: { titulo: '', items: [{ nombre: '', detalle: '', precio: '' }] }, whatsapp: { titulo: '¿Tienes dudas?', texto: 'Escríbenos por WhatsApp y te ayudamos.', url: 'https://wa.me/' }, aviso: { superior: '', titulo: '', inferior: '' }, boton: { texto: '', url: 'https://indexstore.cl' } };
+const getRuta = (o, ruta) => ruta.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
+function setRuta(o, ruta, v){
+  const ks = ruta.split('.'); let a = o;
+  for(let n = 0; n < ks.length - 1; n++){ const k = ks[n]; if(a[k] == null || typeof a[k] !== 'object') a[k] = /^\d+$/.test(ks[n + 1]) ? [] : {}; a = a[k]; }
+  a[ks[ks.length - 1]] = v;
+}
+function campoDiseno(ruta, [clave, etiqueta, modo]){
+  const r = ruta + '.' + clave; let v = getRuta(D.bloques, r);
+  if(modo === 'lineas') v = (v || []).join('\n');
+  const attrs = `data-r="${escapeHtml(r)}" ${modo === 'lineas' ? 'data-lineas="1"' : ''} oninput="dEditar(this)"`;
+  const ctl = modo === 'area' || modo === 'lineas' ? `<textarea rows="${modo === 'lineas' ? 4 : 3}" ${attrs}>${escapeHtml(v ?? '')}</textarea>` : `<input type="text" ${attrs} value="${escapeHtml(v ?? '')}">`;
+  return `<div class="campo"><label class="l">${etiqueta}</label>${ctl}</div>`;
+}
+function resumenBloque(b){ return escapeHtml(String(b.texto || b.titulo || b.superior || (b.items && b.items.length ? (b.items[0].nombre || b.items[0]) : '') || '').slice(0, 70)); }
+function bloqueDiseno(b, i){
+  const botones = `<span style="margin-left:auto;display:flex;gap:4px;"><button type="button" class="btn-ghost btn-compact" onclick="event.preventDefault();dMover(${i},-1)" title="Subir">↑</button><button type="button" class="btn-ghost btn-compact" onclick="event.preventDefault();dMover(${i},1)" title="Bajar">↓</button>` +
+    (b.tipo !== 'cierre' ? `<button type="button" class="btn-peligro btn-compact" onclick="event.preventDefault();dQuitar(${i})">Quitar</button>` : '') + '</span>';
+  const campos = (CAMPOS_BLOQUE[b.tipo] || []).map(c => campoDiseno(String(i), c)).join('');
+  const tarjetas = b.tipo === 'tarjetas' ? (b.items || []).map((it, j) => `<div class="sub-item"><b style="font-size:12px;">Tarjeta ${j + 1}</b> <button type="button" class="btn-peligro btn-compact" onclick="dQuitarTarjeta(${i},${j})">Quitar</button>${CAMPOS_TARJETA.map(c => campoDiseno(`${i}.items.${j}`, c)).join('')}</div>`).join('') +
+    `<div style="margin-top:8px;"><button type="button" class="btn-ghost btn-compact" onclick="dAgregarTarjeta(${i})">Agregar tarjeta</button></div>` : '';
+  return `<details class="bloque"><summary>${ETIQUETA_BLOQUE[b.tipo] || b.tipo}<small>${resumenBloque(b)}</small>${botones}</summary>${campos}${tarjetas}</details>`;
+}
+function pintarDiseno(){
+  if(!P || !$('vista-diseno')) return;
+  const bases = P.plantillas.filter(t => t.tiene_bloques);
+  const hay = D.bloques.length > 0;
+  const checks = (nombre, sel) => P.listas.map(l => `<label><input type="checkbox" name="${nombre}" value="${l.id}" ${sel.includes(l.id) ? 'checked' : ''} onchange="dListas()"> ${escapeHtml(l.name)} <small>${fmtNum(l.suscritos)} suscritos</small></label>`).join('') || '<span class="nota">Aún no hay listas: créalas en «Contactos y listas».</span>';
+  $('vista-diseno').innerHTML = `
+    ${P.config.ia ? '' : '<div class="alerta-ia">La IA no está configurada: falta <b>GEMINI_API_KEY</b> en Vercel. Puedes cargar y editar plantillas a mano, pero no generar con Gemini.</div>'}
+    <div class="diseno-grid">
+      <div>
+        <div class="panel"><h3>1. Punto de partida</h3>
+          <div class="campo"><label class="l">Replicar un correo anterior</label>
+            <select id="dBase" onchange="D.baseId = this.value"><option value="">Estructura estándar de IndexStore (en blanco)</option>${bases.map(t => `<option value="${t.id}" ${t.id === D.baseId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}</select>
+            <div class="nota">Las plantillas de IndexStore y las que guardes desde este panel sirven de base: la IA conserva su estructura y estilo y lo adapta al nuevo objetivo.</div></div>
+          <button type="button" class="btn-ghost btn-compact d-btn" onclick="dCargarBase()">Cargar sin IA para editarlo a mano</button></div>
+        <div class="panel"><h3>2. Objetivo de la campaña</h3>
+          <div class="campo"><textarea id="dBriefing" rows="4" placeholder="Ej: Promoción de cargadores Dell originales para clientes que compraron notebook Dell. Destacar garantía y que despachamos a todo Chile." oninput="D.briefing = this.value">${escapeHtml(D.briefing)}</textarea></div>
+          <h3 style="margin-top:6px;">3. Datos reales</h3>
+          <div class="campo"><textarea id="dDatos" rows="6" placeholder="Productos, precios, plazos, garantía, condiciones y enlaces. Ej:&#10;Cargador Dell 65W punta delgada — $29.990 — https://indexstore.cl/..." oninput="D.datos = this.value">${escapeHtml(D.datos)}</textarea>
+            <div class="nota">La IA solo usa estos datos. Si escribe una cifra que no está aquí, te la marca para revisar.</div></div>
+          <button type="button" class="btn-primary d-btn" onclick="dGenerar(false)" ${P.config.ia ? '' : 'disabled'}>Generar con IA</button>
+          <div id="dEstado" class="generando" style="margin-top:8px;">${escapeHtml(D.ocupado)}</div></div>
+      </div>
+      <div>
+        ${hay ? `
+        <div class="panel"><h3>Vista previa</h3>
+          <iframe class="vista" id="dVista" sandbox srcdoc="${escapeHtml(D.html)}"></iframe>
+          <div class="nota" id="dErrorVista" style="color:var(--red)">${escapeHtml(D.errorVista)}</div>
+          <div class="nota">Vista con datos de muestra. En las imágenes solo carga el CDN de Shopify; el logo y el pie salen como en el correo real.${D.modelo ? ' Generado con ' + escapeHtml(D.modelo) + '.' : ''}</div>
+          ${D.alertas.length ? D.alertas.map(a => `<div class="alerta-ia">${escapeHtml(a)}</div>`).join('') : ''}</div>
+        <div class="panel"><h3>Asunto y texto de vista previa</h3>
+          ${(D.asuntos.length ? D.asuntos : [D.asunto]).map((a, k) => `<label class="asunto-op"><input type="radio" name="dAsunto" ${a === D.asunto ? 'checked' : ''} onchange="D.asunto = ${JSON.stringify(a).replace(/"/g, '&quot;')};$('dAsuntoLibre').value = D.asunto"> ${escapeHtml(a)}</label>`).join('')}
+          <div class="campo" style="margin-top:8px;"><label class="l">Asunto elegido (puedes editarlo)</label><input type="text" id="dAsuntoLibre" maxlength="200" value="${escapeHtml(D.asunto)}" oninput="D.asunto = this.value"></div>
+          <div class="campo"><label class="l">Preheader (lo que se ve junto al asunto)</label><input type="text" maxlength="200" value="${escapeHtml(D.preheader)}" oninput="D.preheader = this.value;dProgramarVista()"></div>
+          <div class="nota">Se envía el asunto elegido. Las pruebas A/B de asunto que hacías en Zoho todavía no están en este módulo.</div></div>
+        <div class="panel"><h3>Pedir un cambio a la IA</h3>
+          <div class="campo"><input type="text" id="dInstruccion" placeholder="Ej: hazlo más corto, destaca el envío gratis, agrega un párrafo sobre la garantía" value="${escapeHtml(D.instruccion)}" oninput="D.instruccion = this.value" onkeydown="if(event.key==='Enter') dGenerar(true)"></div>
+          <button type="button" class="btn-ghost btn-compact d-btn" onclick="dGenerar(true)" ${P.config.ia ? '' : 'disabled'}>Aplicar el cambio</button></div>
+        <div class="panel"><h3>Editar el contenido</h3>
+          ${D.bloques.map(bloqueDiseno).join('')}
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center;"><select id="dNuevoBloque" style="max-width:220px;">${Object.keys(BLOQUE_NUEVO).map(k => `<option value="${k}">${ETIQUETA_BLOQUE[k]}</option>`).join('')}</select><button type="button" class="btn-ghost btn-compact" onclick="dAgregarBloque()">Agregar bloque</button></div></div>
+        <div class="panel"><h3>Guardar y enviar</h3>
+          <div class="fila2"><div class="campo"><label class="l">Nombre de la plantilla y de la campaña</label><input type="text" maxlength="120" id="dNombre" value="${escapeHtml(D.nombre)}" placeholder="Ej: Cargadores Dell diciembre" oninput="D.nombre = this.value"></div>
+            <div class="campo"><label class="l">&nbsp;</label><button type="button" class="btn-ghost d-btn" onclick="dGuardar()">${D.templateId ? 'Actualizar plantilla guardada' : 'Guardar como plantilla'}</button></div></div>
+          <div class="fila2"><div class="campo"><label class="l">Nombre del remitente</label><input type="text" maxlength="80" value="${escapeHtml(D.deNombre)}" oninput="D.deNombre = this.value"></div>
+            <div class="campo"><label class="l">Correo del remitente</label><input type="email" value="${escapeHtml(D.deCorreo)}" oninput="D.deCorreo = this.value"></div></div>
+          <div class="fila2"><div class="campo"><label class="l">Enviar a (listas)</label><div class="lista-checks">${checks('dListas', D.listas)}</div></div>
+            <div class="campo"><label class="l">Excluir (listas)</label><div class="lista-checks">${checks('dExcluir', D.excluir)}</div></div></div>
+          <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 10px;"><input type="checkbox" ${D.porLista ? 'checked' : ''} onchange="D.porLista = this.checked"> Crear una campaña por cada lista (así ves el resultado de cada una por separado)</label>
+          <button type="button" class="btn-primary d-btn" onclick="dCrearCampanas()">Crear campaña(s) en borrador</button>
+          <div class="nota">Quedan en borrador: desde Campañas envías la prueba, ves a cuántas personas llega y recién ahí la lanzas. La IA nunca envía por su cuenta.</div></div>
+        ` : `<div class="panel"><h3>Tu correo aparecerá aquí</h3><p class="nota">Elige un correo anterior como punto de partida (o la estructura estándar), cuéntale a la IA el objetivo y los datos reales, y pulsa «Generar con IA». Después puedes pedirle cambios, editar cada bloque, guardarlo como plantilla y crear una campaña por cada lista.</p></div>`}
+      </div>
+    </div>`;
+}
+function dEstado(){ const e = $('dEstado'); if(e) e.textContent = D.ocupado; if(D.ocupado) document.querySelectorAll('#vista-diseno .d-btn, #vista-diseno button').forEach(b => { b.disabled = true; }); }
+function dListas(){ D.listas = [...document.querySelectorAll('input[name=dListas]:checked')].map(x => x.value); D.excluir = [...document.querySelectorAll('input[name=dExcluir]:checked')].map(x => x.value); }
+function dEditar(el){
+  let v = el.value; if(el.dataset.lineas) v = v.split('\n').filter(x => x.trim());
+  setRuta(D.bloques, el.dataset.r, v); dProgramarVista();
+}
+function dProgramarVista(){ clearTimeout(dTimer); dTimer = setTimeout(dVista, 600); }
+let dTimer = null;
+async function dVista(){
+  try{
+    const r = await api('mk-diseno', { metodo: 'POST', body: { accion: 'vista', bloques: D.bloques, preheader: D.preheader } });
+    D.html = r.html; D.errorVista = ''; if($('dVista')) $('dVista').srcdoc = r.html;
+  }catch(e){ D.errorVista = e.message; }
+  if($('dErrorVista')) $('dErrorVista').textContent = D.errorVista;
+}
+function dMover(i, d){ const j = i + d; if(j < 0 || j >= D.bloques.length) return; [D.bloques[i], D.bloques[j]] = [D.bloques[j], D.bloques[i]]; pintarDiseno(); dProgramarVista(); }
+function dQuitar(i){ D.bloques.splice(i, 1); pintarDiseno(); dProgramarVista(); }
+function dAgregarBloque(){
+  const tipo = $('dNuevoBloque').value; const nuevo = { tipo, ...JSON.parse(JSON.stringify(BLOQUE_NUEVO[tipo])) };
+  const fin = D.bloques.findIndex(b => b.tipo === 'cierre'); D.bloques.splice(fin < 0 ? D.bloques.length : fin, 0, nuevo); pintarDiseno();
+}
+function dAgregarTarjeta(i){ (D.bloques[i].items = D.bloques[i].items || []).push({ nombre: '', detalle: '', precio: '' }); pintarDiseno(); }
+function dQuitarTarjeta(i, j){ D.bloques[i].items.splice(j, 1); pintarDiseno(); dProgramarVista(); }
+async function dCargarBase(){
+  if(!D.baseId) return aviso('Elige primero un correo anterior', 'err');
+  try{
+    const r = await api('mk-diseno', { metodo: 'POST', body: { accion: 'cargar', template_id: D.baseId } });
+    D.bloques = r.bloques; D.asuntos = r.asuntos; D.asunto = r.asuntos[0] || ''; D.preheader = r.preheader || ''; D.alertas = []; D.templateId = null; D.modelo = ''; D.nombre = D.nombre || r.nombre;
+    await dVista(); pintarDiseno(); aviso('Correo cargado: edítalo o pídele cambios a la IA', 'ok');
+  }catch(e){ aviso(e.message, 'err'); }
+}
+async function dGenerar(ajuste){
+  if(!ajuste && !D.briefing.trim() && !D.baseId) return aviso('Cuéntale a la IA el objetivo de la campaña', 'err');
+  if(ajuste && !D.instruccion.trim()) return aviso('Escribe qué quieres cambiar', 'err');
+  D.ocupado = ajuste ? 'Aplicando el cambio…' : 'Generando el correo con Gemini (puede tardar hasta 30 segundos)…'; dEstado();
+  try{
+    const r = await api('mk-diseno', { metodo: 'POST', body: { accion: 'generar', briefing: D.briefing, datos: D.datos,
+      ...(ajuste ? { bloques_actuales: D.bloques, instruccion: D.instruccion } : { template_id: D.baseId || undefined }) } });
+    D.bloques = r.bloques; D.html = r.html; D.alertas = r.alertas || []; D.modelo = r.modelo || ''; D.errorVista = '';
+    if(r.asuntos && r.asuntos.length){ D.asuntos = r.asuntos; D.asunto = r.asuntos[0]; }
+    if(r.preheader) D.preheader = r.preheader;
+    if(!ajuste){ D.templateId = null; D.nombre = D.nombre || D.briefing.slice(0, 50); } else D.instruccion = '';
+    D.ocupado = ''; pintarDiseno();
+    if(r.descartados) aviso(`${r.descartados} bloque(s) de la IA se descartaron por no ser válidos`, '');
+  }catch(e){ D.ocupado = ''; pintarDiseno(); aviso(e.message, 'err'); }
+}
+async function dGuardarPlantilla(){
+  const nombre = D.nombre.trim(); if(!nombre) throw new Error('Ponle un nombre a la plantilla');
+  if(!D.asunto.trim()) throw new Error('Elige o escribe el asunto');
+  const r = await api('mk-diseno', { metodo: 'POST', body: { accion: 'guardar', template_id: D.templateId || undefined, name: nombre, subject: D.asunto, preheader: D.preheader, bloques: D.bloques } });
+  D.templateId = r.id; return r.id;
+}
+async function dGuardar(){
+  try{ await dGuardarPlantilla(); await recargar(); aviso('Plantilla guardada: ya sirve de base para futuras campañas', 'ok'); }catch(e){ aviso(e.message, 'err'); }
+}
+async function dCrearCampanas(){
+  dListas();
+  if(!D.listas.length) return aviso('Elige al menos una lista a la que enviar', 'err');
+  if(D.listas.some(id => D.excluir.includes(id))) return aviso('Una lista no puede estar en «Enviar a» y en «Excluir»', 'err');
+  try{
+    const plantilla = await dGuardarPlantilla();
+    const objetivos = D.porLista && D.listas.length > 1 ? D.listas.map(id => [id, ' · ' + (P.listas.find(l => l.id === id) || {}).name]) : [[null, '']];
+    const ids = [];
+    for(const [lista, sufijo] of objetivos){
+      const r = await api('mk-campanas', { metodo: 'POST', body: { accion: 'guardar', name: D.nombre.trim() + sufijo, template_id: plantilla, subject: D.asunto, from_name: D.deNombre, from_email: D.deCorreo, reply_to: '', rate_per_sec: 14, lists: lista ? [lista] : D.listas, exclude_lists: D.excluir } });
+      ids.push(r.id);
+    }
+    await recargar(); verTab('campanas');
+    aviso(`${ids.length} campaña(s) creadas en borrador`, 'ok');
+    if(ids.length === 1) abrirCampana(ids[0]);
+  }catch(e){ aviso(e.message, 'err'); }
+}
+
 // ---------- Referencia de Zoho Campaigns ----------
 let campanasZoho = null;
 async function cargarCampanasZoho(){
