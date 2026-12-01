@@ -9,8 +9,9 @@
  *   - data-porcentaje="10": además, el 10% de los visitantes (fijo por navegador).
  *   - data-modo="todos": todos los visitantes.
  *
- * Atributos opcionales: data-color (#0F766E), data-lado (derecha | izquierda), data-offset-x / data-offset-y (px desde el borde, 20 por defecto; sirven
- * para esquivar el botón de WhatsApp), data-titulo (IndexStore), data-globo (texto del globo; se muestra una sola vez por visitante),
+ * El botón es una píldora abajo a la izquierda con el texto «Chat en línea» (escritorio) o «Chat» (celular), a la misma altura que el botón de WhatsApp de la tienda.
+ * Atributos opcionales: data-color (#0F766E), data-lado (izquierda por defecto | derecha), data-margen-x / data-margen-y (px desde el borde; 10 y 33 por defecto), data-etiqueta y
+ * data-etiqueta-movil (texto del botón). Los antiguos data-offset-x/y ya no hacen nada (eran de cuando el botón estaba a la derecha), data-titulo (IndexStore), data-globo (texto del globo; se muestra una sola vez por visitante),
  * data-whatsapp (número sin +, para el enlace de respaldo si el chat falla), data-politica (enlace a la política de privacidad),
  * data-ocultar-salesiq="si" (oculta el botón de SalesIQ mientras este chat esté activo en ese navegador).
  * Cualquier elemento con el atributo data-erp-chat abre el chat al hacer clic.
@@ -28,7 +29,10 @@
   function num(v, d) { var n = Number(v); return isFinite(n) && v !== undefined && v !== '' ? n : d; }
   var CFG = {
     modo: D.modo || 'piloto', porcentaje: num(D.porcentaje, 0), color: /^#[0-9a-f]{3,8}$/i.test(D.color || '') ? D.color : '#0F766E',
-    lado: D.lado === 'izquierda' ? 'izq' : 'der', offX: num(D.offsetX, 20), offY: num(D.offsetY, 20), titulo: D.titulo || 'IndexStore',
+    // El botón es una píldora (ícono + texto) abajo a la IZQUIERDA, centrada a la misma altura que el botón de WhatsApp de la tienda (40 px de alto, a 30 px del borde: su centro queda a 50 px
+    // desde abajo, en escritorio y en celular). margenY es la distancia del borde inferior al borde de la píldora (50 - 34/2 = 33). Los antiguos data-offset-x/y ya no se usan.
+    lado: D.lado === 'derecha' ? 'der' : 'izq', offX: num(D.margenX, 10), offY: num(D.margenY, 33), titulo: D.titulo || 'IndexStore',
+    etiqueta: D.etiqueta || 'Chat en línea', etiquetaMovil: D.etiquetaMovil || 'Chat',
     globo: D.globo || '¿Necesitas ayuda? Escríbenos 👋', whatsapp: String(D.whatsapp || '').replace(/\D/g, ''), politica: /^https?:\/\//.test(D.politica || '') ? D.politica : '',
     ocultarSalesiq: D.ocultarSalesiq === 'si',
   };
@@ -100,13 +104,16 @@
     '.raiz{position:fixed;bottom:' + CFG.offY + 'px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':' + CFG.offX + 'px;z-index:2147483000;font-size:14px;line-height:1.4;color:#1f2937;letter-spacing:normal;word-spacing:normal;text-transform:none;text-indent:0;text-align:left;font-style:normal;font-weight:400}', // lo heredable se fija aquí: así el tema del sitio no se filtra por la herencia del elemento anfitrión
     '[hidden]{display:none!important}',
     'button{font:inherit;cursor:pointer}',
-    '.burbuja{position:relative;width:58px;height:58px;border-radius:50%;border:none;background:' + CFG.color + ';color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;padding:0;transition:transform .15s}',
-    '.burbuja:hover{transform:scale(1.06)}',
+    // Píldora tipo «Chat en línea» de SalesIQ: 34 px de alto, ícono + texto; el texto corto se usa en celular.
+    '.burbuja{position:relative;height:34px;border-radius:17px;border:none;background:' + CFG.color + ';color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.28);display:flex;align-items:center;gap:7px;padding:0 14px 0 11px;font-size:13px;font-weight:700;white-space:nowrap;transition:transform .15s}',
+    '.burbuja svg{width:16px;height:16px;flex-shrink:0}.burbuja .t-m{display:none}',
+    '@media (max-width:749px){.burbuja .t-d{display:none}.burbuja .t-m{display:inline}}',
+    '.burbuja:hover{transform:translateY(-1px)}',
     '.burbuja:focus-visible,.min:focus-visible,.fin:focus-visible,.env:focus-visible,.foto:focus-visible,.chip:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
     '.badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}',
-    '.globo{position:absolute;bottom:68px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:max-content;max-width:240px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px 30px 12px 14px;cursor:pointer;animation:sube .3s ease-out}',
+    '.globo{position:absolute;bottom:44px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:max-content;max-width:240px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px 30px 12px 14px;cursor:pointer;animation:sube .3s ease-out}',
     '.globo .x{position:absolute;top:4px;right:6px;border:none;background:none;font-size:18px;color:#6b7280;padding:2px 6px;line-height:1}',
-    '.panel{position:absolute;bottom:70px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:361px;height:min(440px,calc(100vh - ' + (CFG.offY + 90) + 'px));background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden;animation:sube .2s ease-out}',
+    '.panel{position:absolute;bottom:46px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:361px;height:min(440px,calc(100vh - ' + (CFG.offY + 70) + 'px));background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden;animation:sube .2s ease-out}',
     '.cab{background:' + CFG.color + ';color:#fff;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}',
     '.cab .t{font-weight:700;font-size:15px}.cab .s{font-size:12px;opacity:.9}',
     '.cab .acc{display:flex;gap:2px}',
@@ -154,8 +161,8 @@
     '@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}',
     // En celular se respetan los márgenes configurados (sirven para esquivar el botón de WhatsApp); el panel es una tarjeta que no tapa toda la pantalla.
     '@media (max-width:600px){.raiz{bottom:' + CFG.offY + 'px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':' + Math.min(CFG.offX, 24) + 'px}',
-    '.panel{position:fixed;left:12px;right:12px;bottom:' + (CFG.offY + 66) + 'px;width:auto;height:min(62vh,470px);height:min(62dvh,470px)}',
-    '.burbuja{width:52px;height:52px}.comp textarea{font-size:16px}.pre input[type=text]{font-size:16px}}',
+    '.panel{position:fixed;left:12px;right:12px;bottom:' + (CFG.offY + 46) + 'px;width:auto;height:min(62vh,470px);height:min(62dvh,470px)}',
+    '.comp textarea{font-size:16px}.pre input[type=text]{font-size:16px}}',
   ].join('\n') + '</style>' +
   '<div class="raiz">' +
     '<div class="globo" hidden><button class="x" aria-label="Cerrar aviso">×</button><span class="gt"></span></div>' +
@@ -181,13 +188,14 @@
         '<button type="button" class="corr" hidden>Enviarme la conversación por correo</button><div class="corr-msg" role="status" hidden></div>' +
         '<button type="button" class="nuevo">Iniciar un nuevo chat</button></div>' +
     '</section>' +
-    '<button class="burbuja" type="button" aria-label="Abrir el chat">' + ICONO + '<span class="badge" hidden></span></button>' +
+    '<button class="burbuja" type="button" aria-label="Abrir el chat">' + ICONO + '<span class="t-d"></span><span class="t-m"></span><span class="badge" hidden></span></button>' +
   '</div>';
   var q = function (s) { return sh.querySelector(s); };
   var el = { globo: q('.globo'), gt: q('.gt'), panel: q('.panel'), t: q('.cab .t'), s: q('.cab .s'), fin: q('.fin'), min: q('.min'), pre: q('.pre'), msgs: q('.msgs'), chips: q('.chips'),
              comp: q('.comp'), txt: q('.comp textarea'), env: q('.env'), foto: q('.foto'), archivo: q('.archivo'), finChat: q('.fin-chat'), nuevo: q('.nuevo'), corr: q('.corr'), corrMsg: q('.corr-msg'), burbuja: q('.burbuja'), badge: q('.badge'),
              pn: q('#pn'), pc: q('#pc'), err: q('.pre .err'), ok: q('.pre .ok'), trampa: q('.pre .trampa'), pol: q('.pol') };
   el.t.textContent = CFG.titulo; el.gt.textContent = CFG.globo;
+  q('.burbuja .t-d').textContent = CFG.etiqueta; q('.burbuja .t-m').textContent = CFG.etiquetaMovil;
   if (CFG.politica) { var a = document.createElement('a'); a.href = CFG.politica; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Ver política de privacidad.'; el.pol.appendChild(a); }
   if (CFG.ocultarSalesiq) {
     var st = document.createElement('style'); st.setAttribute('data-erp-chat', '');
