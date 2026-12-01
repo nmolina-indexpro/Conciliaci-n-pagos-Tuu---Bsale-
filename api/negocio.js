@@ -47,7 +47,7 @@ import { extraerVentasEfectivo, armarCorreoVentasEfectivo, leerDocumentos as lee
 import { seleccionarRecepciones, armarCorreoRecepciones, leerRecepcionesRecientes, leerInfoVariantes, leerMiniaturas, recepcionesYaAvisadas, marcarRecepcionesAvisadas, ayerChile, sumarDias } from '../lib/recepciones-stock.js';
 import { GRUPOS_TRASPASO, todosLosSkus, evaluarTodos, resumirPendientes, decidirAvisos, armarCorreoTraspasoStock } from '../lib/traspaso-stock.js';
 import { armarCorreoAlertasSitioWeb, armarCorreoProductosEstancados, armarCorreoLeadWeb } from '../lib/correos-notificaciones.js';
-import { asegurarTablaVentasDetalle, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV } from '../lib/detalle-ventas.js';
+import { asegurarTablaVentasDetalle, clasificarDocumento as clasificarDocumentoLib, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV } from '../lib/detalle-ventas.js';
 import { SISTEMA_PRONOSTICO_IA, HERRAMIENTA_PRONOSTICO_IA, armarEntradaPronostico, textoParaIA as textoParaIAPronostico, normalizarAnalisisPronostico } from '../lib/detalle-ventas-pronostico-ia.js';
 import { conciliarDocumentos } from '../lib/ventas-conciliar.js';
 import { armarResumenSemanal, mesesParaActualizar as mesesResumenVentas, rangoNecesario as rangoResumenVentas, prepararLineasResumen, TIPOS_RESUMEN as TIPOS_RESUMEN_VENTAS } from '../lib/ventas-resumen-correo.js';
@@ -19967,11 +19967,8 @@ async function manejarPedidosPantallaRecordatorio(req, res) {
 // POST ?recurso=ventas-detalle-sync&mes=AAAA-MM[&refrescar=1]      -> lee de Bsale ese mes por tandas (catálogo, documentos, costos); se repite hasta completo (con %).
 const DETALLE_PESO = { catalogo: 10, docs: 60, costos: 30 }; // para el % de avance de la lectura de un mes
 // Qué es cada documento para el Detalle de ventas: 'venta' (boleta, factura...), 'nc' (nota de crédito: RESTA de la venta, es la venta real) o null (cotización: no cuenta).
-const clasificarDocumentoDV = (tipo) => {
-  const nombre = (tipo && tipo.name) || '';
-  if (/cotizaci[oó]n/i.test(nombre)) return null;
-  return (tipo && tipo.isCreditNote === 1) || /nota de cr[eé]dito/i.test(nombre) ? 'nc' : 'venta';
-};
+// Tampoco cuentan los prepedidos (notas de venta y pedidos como "Pedido ML"): ver clasificarDocumento en lib/detalle-ventas.js.
+const clasificarDocumentoDV = clasificarDocumentoLib;
 
 async function manejarVentasDetalle(req, res, sesion) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
