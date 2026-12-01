@@ -35,5 +35,6 @@ La página está en `PAGINAS_DISPONIBLES` (`api/usuarios.js`) y `GRUPOS_PAGINAS`
 - Nunca se probó con la tienda real: falta pegar el script en el tema y verificar un formulario de punta a punta (el comportamiento se probó con un sitio simulado con CSS agresivo).
 - Zoho Forms: no hay forma de saber cuántos envíos tuvo desde el iframe (solo vistas e inicios).
 - Destinos de la respuesta: solo ERP, ticket de venta (origen elegible) o ticket de postventa (N° de pedido + motivo, verifica el pedido en Shopify).
-- Sin archivos adjuntos, lógica condicional ni varias páginas; sin importar los formularios actuales de Zoho.
+- Fotos: campo "Foto o imagen" (máx. 2 por formulario). El navegador reduce la foto a ≤1,5 MB (JPEG, 1600 px); el servidor acepta ≤2 MB y solo imágenes reales (JPG, PNG, WebP, GIF, por bytes). Se guardan en `fm_adjuntos`, se ven en Respuestas y se adjuntan al ticket. Otros archivos (PDF, etc.) no.
+- Sin lógica condicional ni varias páginas; sin importar los formularios actuales de Zoho.
 - La medición de las landings parte cuando carguen el `tickets-formulario.js` nuevo (se carga desde el ERP, no hay que tocar las landings).

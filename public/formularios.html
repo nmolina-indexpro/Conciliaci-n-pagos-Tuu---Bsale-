@@ -333,7 +333,7 @@ function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','
 const API = '/api/negocio?recurso=formularios';
 const ORIGEN = location.origin;
 const E = { admin:false, lista:null, estado:'activo', detalle:null, tab:'resumen', edit:null, sucio:false, resp:null };
-const TIPOS_CAMPO = [['texto','Texto corto'],['parrafo','Texto largo'],['email','Correo'],['telefono','Teléfono'],['numero','Número'],['fecha','Fecha'],['seleccion','Lista desplegable'],['opcion','Opción única'],['casillas','Varias opciones'],['aceptacion','Aceptación (casilla obligatoria)']];
+const TIPOS_CAMPO = [['texto','Texto corto'],['parrafo','Texto largo'],['email','Correo'],['telefono','Teléfono'],['numero','Número'],['fecha','Fecha'],['seleccion','Lista desplegable'],['opcion','Opción única'],['casillas','Varias opciones'],['aceptacion','Aceptación (casilla obligatoria)'],['archivo','Foto o imagen (se adjunta al ticket)']];
 const MAPAS = [['','— no va al ticket —'],['nombre','Nombre del cliente'],['telefono','Teléfono del cliente'],['email','Correo del cliente'],['rut','RUT del cliente'],['producto','Producto de interés'],['mensaje','Mensaje o consulta'],['empresa','Empresa'],['pedido','N° de pedido, boleta o factura (postventa)'],['motivo','Motivo del contacto (postventa)']];
 const ORIGENES_TICKET = [['formulario_web','Formulario del ERP'],['landing_pantallas','Landing pantallas'],['landing_cargadores','Landing cargadores'],['landing_baterias','Landing baterías'],['landing_bisagras','Landing bisagras'],['nas','Formulario NAS'],['otro','Otro']];
 const ESTADO_BADGE = { activo:['Activo','verde'], borrador:['Borrador','gris'], pausado:['Pausado','ambar'], archivado:['Archivado','gris'] };
@@ -566,7 +566,7 @@ async function cargarRespuestas(){
     $('tbodyResp').innerHTML = r.respuestas.length ? r.respuestas.map((x, i) => `
       <tr class="fila" data-act="resp" data-i="${i}">
         <td style="white-space:nowrap" data-valor="${esc(x.creado_en)}">${fechaHora(x.creado_en)}</td>
-        <td><div class="compacto">${x.datos.filter(d => d.valor).slice(0, 4).map(d => `<div><span class="muted">${esc(d.etiqueta)}:</span> ${esc(d.valor)}</div>`).join('')}</div></td>
+        <td><div class="compacto">${(x.adjuntos || []).length ? `<div><span class="badge azul">${x.adjuntos.length} foto${x.adjuntos.length === 1 ? '' : 's'}</span></div>` : ''}${x.datos.filter(d => d.valor).slice(0, 4).map(d => `<div><span class="muted">${esc(d.etiqueta)}:</span> ${esc(d.valor)}</div>`).join('')}</div></td>
         <td><div class="compacto">${x.pagina ? enlaceSeguro(x.pagina) : '<span class="muted">—</span>'}<div class="muted">${esc([(x.atribucion || {}).utm_source, (x.atribucion || {}).utm_campaign].filter(Boolean).join(' · ') || 'directo / sin dato')}</div></div></td>
         <td>${x.ticket_numero ? `<a class="enlace" href="tickets.html" onclick="event.stopPropagation()">N° ${esc(x.ticket_numero)}</a>` : x.nota ? `<span class="badge ambar" title="${esc(x.nota)}">Sin ticket</span>` : '<span class="muted">—</span>'}</td>
       </tr>`).join('') : `<tr><td colspan="4" class="empty-note">No hay respuestas en este período${q ? ' con esa búsqueda' : ''}.</td></tr>`;
@@ -577,6 +577,7 @@ function verRespuesta(i){
   $('rpTitulo').textContent = 'Respuesta del ' + fechaHora(x.creado_en);
   const at = x.atribucion || {};
   $('rpCuerpo').innerHTML = x.datos.map(d => `<div class="resp-dato"><span>${esc(d.etiqueta)}</span><span>${d.valor ? esc(d.valor) : '<span class="muted">(vacío)</span>'}</span></div>`).join('')
+    + ((x.adjuntos || []).length ? `<div class="resp-dato"><span>Fotos</span><span style="display:flex;gap:8px;flex-wrap:wrap">${x.adjuntos.map(a => `<a href="${API}&adjunto=${Number(a.id)}" target="_blank" rel="noopener" title="${esc(a.nombre)}"><img src="${API}&adjunto=${Number(a.id)}" alt="${esc(a.nombre)}" style="max-width:150px;max-height:150px;border-radius:8px;border:1px solid var(--line);background:#fff"></a>`).join('')}</span></div>` : '')
     + `<div class="resp-dato"><span>Página</span><span>${x.pagina ? enlaceSeguro(x.pagina) : '—'}</span></div>`
     + `<div class="resp-dato"><span>Fuente</span><span>${esc([at.utm_source, at.utm_medium, at.utm_campaign].filter(Boolean).join(' / ') || (at.gclid ? 'Google Ads' : 'directo / sin dato'))}</span></div>`
     + `<div class="resp-dato"><span>Dispositivo</span><span>${esc(({ movil:'Celular', tablet:'Tablet', escritorio:'Computador' })[x.dispositivo] || '—')}</span></div>`

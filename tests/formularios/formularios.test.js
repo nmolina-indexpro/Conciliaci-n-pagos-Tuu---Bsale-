@@ -333,3 +333,55 @@ test('motivos de postventa y origen elegible del ticket de venta', async () => {
   const x = (await F.listarRespuestas(sql, { clave: c.clave })).respuestas[0];
   assert.equal((await sql.query('SELECT origen FROM tickets WHERE id = $1', [x.ticket_id])).rows[0].origen, 'landing_pantallas');
 });
+
+// PNG de 1x1 y JPEG mínimo reales (para probar la validación por bytes).
+const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+test('fotos: validación por bytes, tope, guardado en la respuesta y adjunto en el ticket', async () => {
+  const { sql } = await crearBase();
+  const c = (await F.crearFormulario(sql, { nombre: 'Asesoría de cargador' }, 'Admin')).formulario;
+  const campos = [
+    { id: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, mapa: 'nombre' },
+    { id: 'telefono', etiqueta: 'WhatsApp', tipo: 'telefono', requerido: true, mapa: 'telefono' },
+    { id: 'foto', etiqueta: 'Foto de la etiqueta', tipo: 'archivo', requerido: false },
+    { id: 'foto2', etiqueta: 'Foto del equipo', tipo: 'archivo', requerido: true },
+  ];
+  assert.ok((await F.guardarFormulario(sql, { id: c.id, campos, config: { destino: 'ticket' } })).ok);
+  assert.match((await F.guardarFormulario(sql, { id: c.id, campos: [...campos, { id: 'f3', etiqueta: 'Otra', tipo: 'archivo' }] })).error, /máximo 2 campos de foto/);
+  await F.cambiarEstado(sql, c.id, 'activo');
+  const ok = { nombre: 'Ana', telefono: '+56 9 8765 4321' };
+  // Obligatoria
+  assert.match((await F.procesarEnvio(sql, envio(c.clave, ok))).error, /Adjunta una imagen/);
+  // No es una imagen (aunque diga serlo)
+  const falsa = Buffer.from('<html><script>alert(1)</script></html>        ').toString('base64');
+  assert.match((await F.procesarEnvio(sql, envio(c.clave, { ...ok, foto2: { nombre: 'x.png', mime: 'image/png', datos: falsa } }))).error, /solo se aceptan imágenes/);
+  // Demasiado pesada
+  const grande = Buffer.concat([Buffer.from(PNG_B64, 'base64'), Buffer.alloc(F.MAX_FOTO_BYTES + 10)]).toString('base64');
+  assert.match((await F.procesarEnvio(sql, envio(c.clave, { ...ok, foto2: { nombre: 'x.png', datos: grande } }))).error, /pesa demasiado/);
+  assert.equal((await F.listarRespuestas(sql, { clave: c.clave })).total, 0);
+  // Bien: una opcional vacía y una obligatoria real
+  const r = await F.procesarEnvio(sql, envio(c.clave, { ...ok, foto2: { nombre: 'etiqueta/trasera.png', datos: 'data:image/png;base64,' + PNG_B64 } }));
+  assert.ok(r.ok);
+  const x = (await F.listarRespuestas(sql, { clave: c.clave })).respuestas[0];
+  assert.equal(x.adjuntos.length, 1);
+  assert.equal(x.adjuntos[0].mime, 'image/png'); assert.equal(x.adjuntos[0].campo_id, 'foto2'); assert.ok(!x.adjuntos[0].nombre.includes('/'));
+  assert.match(x.datos.find((d) => d.id === 'foto2').valor, /^etiqueta_trasera\.png \(\d+ KB\)$/);
+  assert.equal(x.datos.find((d) => d.id === 'foto').valor, '');
+  // La foto también quedó en el ticket.
+  const { rows: tk } = await sql.query('SELECT nombre, mime, bytes FROM tk_adjuntos WHERE ticket_id = $1', [x.ticket_id]);
+  assert.equal(tk.length, 1); assert.equal(tk[0].mime, 'image/png');
+  // Doble envío con la misma foto no se guarda dos veces; otra foto con el mismo nombre sí es otra respuesta.
+  assert.ok((await F.procesarEnvio(sql, envio(c.clave, { ...ok, foto2: { nombre: 'etiqueta/trasera.png', datos: PNG_B64 } }))).duplicado);
+  // Se sirve con la sesión, con el tipo guardado y sin que el navegador adivine.
+  const adm = (q) => new Promise((resolve) => {
+    const h = {};
+    const res = { status(c2) { this.c = c2; return this; }, json(o) { resolve({ c: this.c, o }); }, setHeader(k, v) { h[k] = v; }, send(b) { resolve({ c: this.c, b, h }); } };
+    F.manejarFormulariosAdmin({ method: 'GET', query: q, headers: {} }, res, { nombre: 'Admin' }, { getSql: async () => sql });
+  });
+  const img = await adm({ adjunto: String(x.adjuntos[0].id) });
+  assert.equal(img.c, 200); assert.equal(img.h['Content-Type'], 'image/png'); assert.equal(img.h['X-Content-Type-Options'], 'nosniff'); assert.ok(Buffer.isBuffer(img.b) && img.b.length > 10);
+  assert.equal((await adm({ adjunto: '999999' })).c, 404);
+  // Al eliminar el formulario se van las fotos.
+  await F.cambiarEstado(sql, c.id, 'archivado'); await F.eliminarFormulario(sql, c.id);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM fm_adjuntos')).rows[0].n, 0);
+});

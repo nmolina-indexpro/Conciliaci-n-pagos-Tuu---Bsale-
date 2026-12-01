@@ -79,6 +79,7 @@
     '.c{margin:0 0 14px}label.l,.l{display:block;font-weight:600;font-size:.92em;margin:0 0 5px}.r{color:#b91c1c}' +
     '.a{display:block;font-size:.82em;opacity:.7;margin:4px 0 0}' +
     'input[type=text],input[type=email],input[type=tel],input[type=number],input[type=date],select,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid #c9cfc6;border-radius:8px;background:#fff;color:#111}' +
+    'input[type=file]{width:100%;font:inherit;font-size:14px;padding:8px;border:1px dashed #c9cfc6;border-radius:8px;background:#fafafa;color:inherit}' +
     'textarea{min-height:96px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid var(--c);outline-offset:1px;border-color:var(--c)}' +
     '.o{display:flex;gap:8px;align-items:flex-start;margin:0 0 6px;font-weight:400}.o input{margin-top:4px;flex:none}' +
     'button{font:inherit;font-weight:700;background:var(--c);color:#fff;border:0;border-radius:8px;padding:12px 22px;cursor:pointer;min-width:140px}' +
@@ -93,8 +94,58 @@
     return n;
   }
 
-  function campoControl(c, idForm) {
+  // ---- Fotos: se reducen en el navegador (lado máx. 1600 px, JPEG) para que quepan en el envío y suban rápido incluso con datos móviles ----
+  var MAX_FOTO = 1.5 * 1024 * 1024;
+  function leerBase64(blob) {
+    return new Promise(function (ok, mal) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { mal(new Error('lectura')); }; r.readAsDataURL(blob); });
+  }
+  function cargarImagen(file) {
+    return new Promise(function (ok, mal) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); ok(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('imagen')); };
+      img.src = url;
+    });
+  }
+  function aJpeg(img, lado, calidad) {
+    var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, lado / Math.max(w, h));
+    var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', calidad); });
+  }
+  function reducirImagen(file) {
+    if (!/^image\//.test(file.type || '')) return Promise.reject(new Error('Solo se aceptan imágenes (JPG, PNG o WebP).'));
+    var nombre = ((file.name || 'foto').replace(/\.[^.]+$/, '') || 'foto').slice(0, 60) + '.jpg';
+    return cargarImagen(file)
+      .then(function (img) { return aJpeg(img, 1600, 0.82).then(function (b) { return b && b.size > MAX_FOTO ? aJpeg(img, 1200, 0.65) : b; }); })
+      .then(function (b) {
+        if (!b || b.size > MAX_FOTO) throw new Error('grande');
+        return leerBase64(b).then(function (d) { return { nombre: nombre, datos: d, kb: Math.round(b.size / 1024) }; });
+      })
+      .catch(function () {
+        // Formato que el navegador no sabe dibujar (por ejemplo HEIC en Chrome): se manda tal cual solo si ya es liviano.
+        if (file.size <= MAX_FOTO && /^image\/(jpeg|png|webp|gif)$/.test(file.type)) return leerBase64(file).then(function (d) { return { nombre: file.name || 'foto', datos: d, kb: Math.round(file.size / 1024) }; });
+        throw new Error('No pudimos leer esa imagen. Prueba con otra foto (JPG o PNG).');
+      });
+  }
+
+  function campoControl(c, idForm, archivos) {
     var id = idForm + '_' + c.id, ctl;
+    if (c.tipo === 'archivo') {
+      ctl = el('input', { type: 'file', id: id, name: c.id, accept: 'image/*' });
+      var estado = el('small', { class: 'a', role: 'status' });
+      ctl.addEventListener('change', function () {
+        var f = ctl.files && ctl.files[0];
+        delete archivos[c.id]; estado.style.color = '';
+        if (!f) { estado.textContent = ''; return; }
+        estado.textContent = 'Preparando la imagen…'; archivos.__cargando = (archivos.__cargando || 0) + 1;
+        reducirImagen(f).then(function (r) { archivos[c.id] = r; estado.textContent = 'Lista: ' + r.nombre + ' (' + r.kb + ' KB)'; })
+          .catch(function (e) { ctl.value = ''; estado.textContent = e.message; estado.style.color = '#b91c1c'; })
+          .then(function () { archivos.__cargando--; });
+      });
+      var caja = el('div', null, [ctl, estado]);
+      return caja;
+    }
     if (c.tipo === 'parrafo') { ctl = el('textarea', { id: id, name: c.id, maxlength: '3000' }); }
     else if (c.tipo === 'seleccion') {
       ctl = el('select', { id: id, name: c.id });
@@ -128,13 +179,14 @@
     while (raiz.firstChild) raiz.removeChild(raiz.firstChild);
     raiz.appendChild(el('style', { text: ESTILO }));
     var idForm = 'erpf_' + slug(def.clave || 'x');
+    var archivos = {}; // fotos ya reducidas por campo
     var form = el('form', { class: 'f', novalidate: '' });
     host.style.setProperty('--c', cfg.color || '#0F766E');
     if (cfg.titulo) form.appendChild(el('h3', { class: 't', text: cfg.titulo }));
     if (cfg.texto_intro) form.appendChild(el('p', { class: 'i', text: cfg.texto_intro }));
     (def.campos || []).forEach(function (c) {
       var caja = el('div', { class: 'c' });
-      var ctl = campoControl(c, idForm);
+      var ctl = campoControl(c, idForm, archivos);
       if (c.tipo !== 'aceptacion') {
         var et = el('label', { class: 'l', 'for': idForm + '_' + c.id, text: c.etiqueta });
         if (c.requerido) et.appendChild(el('span', { class: 'r', text: ' *' }));
@@ -160,8 +212,10 @@
       error.style.display = 'none';
       if (op.vistaPrevia) { mostrarError('Es una vista previa: el formulario no se envía.'); return; }
       var datos = {};
+      if (archivos.__cargando > 0) { mostrarError('Espera un momento: se está preparando la imagen.'); return; }
       (def.campos || []).forEach(function (c) {
-        if (c.tipo === 'casillas') datos[c.id] = Array.prototype.map.call(form.querySelectorAll('input[name="' + c.id + '"]:checked'), function (x) { return x.value; });
+        if (c.tipo === 'archivo') datos[c.id] = archivos[c.id] ? { nombre: archivos[c.id].nombre, datos: archivos[c.id].datos } : '';
+        else if (c.tipo === 'casillas') datos[c.id] = Array.prototype.map.call(form.querySelectorAll('input[name="' + c.id + '"]:checked'), function (x) { return x.value; });
         else if (c.tipo === 'opcion') { var r = form.querySelector('input[name="' + c.id + '"]:checked'); datos[c.id] = r ? r.value : ''; }
         else if (c.tipo === 'aceptacion') datos[c.id] = !!form.querySelector('input[name="' + c.id + '"]').checked;
         else datos[c.id] = form.elements[c.id] ? form.elements[c.id].value : '';
