@@ -54,6 +54,7 @@ import { armarResumenSemanal, mesesParaActualizar as mesesResumenVentas, rangoNe
 import { armarCorreoEnvioTransito, debeAvisarseEnvio } from '../lib/correo-transito.js';
 import { armarCorreoCotizacionWebNueva, avisarCotizacionWebNueva } from '../lib/correo-cotizacion-web.js';
 import { META_LIMPIEZAS_MENSUAL, limpiezasPorVendedor, vincularVendedor as vincularVendedorMeta } from '../lib/metas-servicios.js';
+import { resolverPeriodo as resolverPeriodoMeta, leerConfigsMeta, configDePeriodo, guardarConfigMeta, quitarConfigMes, evaluarBono, META_ACCESORIOS_DEFECTO, META_SERVICIOS_DEFECTO, BONO_DEFECTO, LIMITES_META } from '../lib/metas-ventas.js';
 import { DIAS_ESTIMADOS_DEFECTO as DIAS_PEDIDO_PANTALLA, listarPedidos as listarPedidosPP, leerPedido as leerPedidoPP, resumirPedidos as resumirPedidosPP, aplicarCambios as aplicarCambiosPP, crearPedido as crearPedidoPP, reclamarAviso as reclamarAvisoPP, reclamarAvisoPrecio as reclamarAvisoPrecioPP, asegurarTablaPedidosPantalla, pedidosParaRecordar as pedidosParaRecordarPP, reclamarRecordatorios as reclamarRecordatoriosPP, soltarRecordatorios as soltarRecordatoriosPP } from '../lib/pedidos-pantalla.js';
 import { buscarProductos as buscarProductosCatalogoPP } from '../lib/pedidos-pantalla-catalogo.js';
 import { armarCorreoPedidoPantalla, armarCorreoRecordatorioPedidosPantalla, armarCorreoConsultaPrecio, armarCorreoCambioPedido } from '../lib/correo-pedido-pantalla.js';
@@ -502,6 +503,7 @@ export default async function handler(req, res) {
   if (recurso === 'compra-agil-debug-vinculo') return manejarCompraAgilDebugVinculo(req, res, sesion);
   if (recurso === 'bsale-debug-documento') return manejarBsaleDebugDocumento(req, res, sesion);
   if (recurso === 'accesorios-vendedores') return manejarAccesoriosVendedores(req, res, sesion);
+  if (recurso === 'metas-venta-config') return manejarMetasVentaConfig(req, res, sesion);
   if (recurso === 'sync-compra-agil') return manejarSyncCompraAgil(req, res, sesion);
   return res.status(400).json({ error: 'Falta un ?recurso= válido (ver api/negocio.js)' });
 }
@@ -3733,21 +3735,18 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
   if (!token) return res.status(200).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
 
   try {
-    // Pedido del usuario: poder ver un mes distinto al actual (?mes=YYYY-MM),
-    // no solo el mes en curso -- el resto del cálculo (semanas acumuladas,
-    // meta, etc.) sigue asumiendo que todo el rango cae DENTRO de un mismo
-    // mes calendario (ver construirSemanasAccesorios, que arma las semanas
-    // a partir del día-del-mes), así que el filtro es por mes completo, no
-    // por un rango de fechas arbitrario.
-    const hoyStr = new Date().toISOString().slice(0, 10);
-    const mesActualStr = hoyStr.slice(0, 7);
-    const mesQuery = /^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : null;
-    // Un mes futuro no tiene ventas que mostrar -- se cae al mes actual en
-    // vez de devolver un rango vacío sin explicación.
-    const mes = (mesQuery && mesQuery <= mesActualStr) ? mesQuery : mesActualStr;
-    const esMesActual = mes === mesActualStr;
-    const desdeStr = `${mes}-01`;
-    const hastaStr = esMesActual ? hoyStr : ultimoDiaMes(mes); // reusa el helper existente (ver más arriba) -- funciona igual con un "YYYY-MM" que con una fecha completa
+    // Período a ver: ?desde=AAAA-MM-DD&hasta=AAAA-MM-DD (Hoy, Semana, Mes actual, Mes anterior o fechas a mano) o, como antes, ?mes=AAAA-MM
+    // (lib/metas-ventas.js: nunca pasa de hoy ni de 62 días). Las metas son MENSUALES: si el período toca varios meses se suma la meta de cada uno, y las
+    // tablas por semana y el bono solo existen cuando el período es un mes (desde el día 1).
+    const hoyStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+    const periodo = resolverPeriodoMeta({ desde: req.query.desde, hasta: req.query.hasta, mes: req.query.mes }, hoyStr);
+    const desdeStr = periodo.desde, hastaStr = periodo.hasta;
+    // Metas y bono configurables (Usuarios > Metas de venta); si no se pueden leer, rigen los valores de siempre.
+    let configPeriodo;
+    try { configPeriodo = configDePeriodo(await leerConfigsMeta(await getSql()), periodo); }
+    catch (e) { configPeriodo = { meta_accesorios: ACCESORIOS_META_MENSUAL * periodo.meses.length, meta_servicios: META_LIMPIEZAS_MENSUAL * periodo.meses.length, bono: periodo.unMes ? BONO_DEFECTO : null, origen: null, meses: periodo.meses.length }; }
+    const metaAcc = configPeriodo.meta_accesorios, metaServ = configPeriodo.meta_servicios;
+    const conSemanas = periodo.unMes && desdeStr.endsWith('-01');
     const rangeStart = Math.floor(new Date(`${desdeStr}T00:00:00-04:00`).getTime() / 1000) - 6 * 3600;
     const rangeEnd = Math.floor(new Date(`${hastaStr}T23:59:59-04:00`).getTime() / 1000) + 6 * 3600;
 
@@ -3768,19 +3767,35 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
     const emailVendedorPorId = new Map(usuariosBsale.filter(u => u.email).map(u => [u.id, u.email.trim().toLowerCase()]));
 
     const limit = 50;
-    const topePaginas = 40; // ~2.000 documentos del mes -- de sobra
-    let offset = 0, total = null;
-    const documentos = [];
-    for (let pagina = 0; pagina < topePaginas; pagina++) {
+    const topePaginas = 40 * periodo.meses.length; // ~2.000 documentos por mes -- de sobra
+    const pedirPagina = async (offset) => {
       const url = `${BSALE_BASE}/documents.json?emissiondaterange=[${rangeStart},${rangeEnd}]&expand=[document_type,details,user]&limit=${limit}&offset=${offset}`;
       const r = await fetchConTimeout(url, { headers: { access_token: token } }, 15000);
-      if (!r.ok) break;
-      const data = await r.json();
-      const items = data.items || [];
-      if (typeof data.count === 'number') total = data.count;
-      documentos.push(...items);
-      offset += items.length;
-      if (items.length < limit || (total != null && offset >= total)) break;
+      return r.ok ? r.json() : null;
+    };
+    // Página 1 primero (trae el total) y el resto de a 6 en paralelo: un período de varios meses no cabe en una cadena de consultas una tras otra.
+    const documentos = [];
+    let truncado = false;
+    const primera = await pedirPagina(0);
+    documentos.push(...((primera && primera.items) || []));
+    if (primera && typeof primera.count === 'number') {
+      const paginasTotales = Math.ceil(primera.count / limit);
+      truncado = paginasTotales > topePaginas;
+      const offsets = [];
+      for (let p = 1; p < Math.min(paginasTotales, topePaginas); p++) offsets.push(p * limit);
+      for (let i = 0; i < offsets.length; i += 6) {
+        const lote = await Promise.all(offsets.slice(i, i + 6).map(pedirPagina));
+        for (const d of lote) if (d && d.items) documentos.push(...d.items);
+      }
+    } else if (primera && (primera.items || []).length === limit) { // Bsale no informó el total: se sigue de a una hasta que una página venga incompleta
+      let offset = limit;
+      for (let pagina = 1; pagina < topePaginas; pagina++) {
+        const data = await pedirPagina(offset);
+        const items = (data && data.items) || [];
+        documentos.push(...items);
+        offset += items.length;
+        if (items.length < limit) break;
+      }
     }
 
     const ventas = documentos.filter(d => d.state === 0 && !d.cancellationStatus && esVentaReal(d.document_type));
@@ -3829,9 +3844,9 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
         email: v.email, // solo para el cruce de miVendedorId más abajo -- se saca antes de responder (ver delete)
         totalMes: Math.round(v.totalMes),
         unidades: v.unidades,
-        faltante: Math.max(0, ACCESORIOS_META_MENSUAL - Math.round(v.totalMes)),
-        cumplioMeta: v.totalMes >= ACCESORIOS_META_MENSUAL,
-        semanas: construirSemanasAccesorios(v.porDia, hoyDia, ACCESORIOS_META_MENSUAL),
+        faltante: Math.max(0, metaAcc - Math.round(v.totalMes)),
+        cumplioMeta: v.totalMes >= metaAcc,
+        semanas: conSemanas ? construirSemanasAccesorios(v.porDia, hoyDia, metaAcc) : [], // la tabla por semana solo tiene sentido dentro de un mes desde el día 1
         // Un valor por cada producto de ACCESORIOS_VITRINA_PRODUCTOS, en el
         // mismo orden siempre -- así el frontend arma columnas fijas (Mouse,
         // Funda, etc.) aunque un vendedor no haya vendido alguna de ellas.
@@ -3872,23 +3887,35 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
       .filter(u => ACCESORIOS_VENDEDORES_PERMITIDOS.some(p => normalizarTexto(u.nombre).includes(p)));
     const resServicios = limpiezasPorVendedor(ventas, {
       catalogoPorSku, vendedoresPorId, emailPorId: emailVendedorPorId, base: baseServicios,
-      permitidos: ACCESORIOS_VENDEDORES_PERMITIDOS, normalizar: normalizarTexto, hastaStr, meta: META_LIMPIEZAS_MENSUAL,
+      permitidos: ACCESORIOS_VENDEDORES_PERMITIDOS, normalizar: normalizarTexto, hastaStr, meta: metaServ, conSemanas, prefiere: new Set(porVendedor.keys()),
     });
     const miServiciosId = vincularVendedorMeta(resServicios.vendedores, sesion, normalizarTexto);
     for (const v of resServicios.vendedores) delete v.email; // el correo solo sirve para el cruce de arriba
 
+    // Bono: gana quien cumple las DOS metas (accesorios y servicios) en el mes. Solo se evalúa cuando el período es un mes (desde el día 1).
+    const accesoriosPorId = new Map(vendedores.map(v => [v.vendedorId, v.totalMes]));
+    const bonoDelPeriodo = periodo.esMesCompleto
+      ? evaluarBono(resServicios.vendedores.map(v => ({ vendedorId: v.vendedorId, nombre: v.nombre, accesorios: accesoriosPorId.get(v.vendedorId) || 0, limpiezas: v.unidades })), { metaAcc, metaServ, bono: configPeriodo.bono })
+      : null;
+    const esAdminMeta = sesion.rol === 'admin';
+    const soloMio = (lista) => (esAdminMeta ? lista : lista.filter(v => v.vendedorId === miServiciosId)); // el bono y las limpiezas de los demás solo los ve un administrador
+
     return res.status(200).json({
+      periodo: { desde: desdeStr, hasta: hastaStr, meses: periodo.meses, unMes: periodo.unMes, esMesCompleto: periodo.esMesCompleto, recortado: periodo.recortado, dias: periodo.dias },
+      config: { meta_accesorios: metaAcc, meta_servicios: metaServ, bono: configPeriodo.bono, origen: configPeriodo.origen },
+      bonos: bonoDelPeriodo ? { monto: configPeriodo.bono, metaAccesorios: metaAcc, metaServicios: metaServ, vendedores: soloMio(bonoDelPeriodo) } : null,
+      truncado,
       servicios: {
-        meta: META_LIMPIEZAS_MENSUAL,
-        vendedores: resServicios.vendedores,
+        meta: metaServ,
+        vendedores: soloMio(resServicios.vendedores),
         miVendedorId: miServiciosId,
         limpiezasSinVendedorAsignado: resServicios.sinVendedor,
         // Solo administradores: los servicios vistos este mes y cuáles cuentan como limpieza, para confirmar rápido que se están contando los correctos.
-        diagnostico: sesion.rol === 'admin' ? { serviciosVistosEsteMes: resServicios.vistos.slice(0, 30) } : undefined,
+        diagnostico: esAdminMeta ? { serviciosVistosEsteMes: resServicios.vistos.slice(0, 30) } : undefined,
       },
       mes: hastaStr.slice(0, 7),
       hoyDia,
-      meta: ACCESORIOS_META_MENSUAL,
+      meta: metaAcc,
       productosIncluidos: [...ACCESORIOS_VITRINA_PRODUCTOS],
       vendedores,
       miVendedorId,
@@ -3903,6 +3930,32 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
     });
   } catch (err) {
     return res.status(200).json({ error: 'Error calculando ventas de accesorios por vendedor', detail: String(err) });
+  }
+}
+
+// Configuración de las metas de venta y del bono (Usuarios > Metas de venta, solo administradores).
+//   GET  -> { general, meses: [{ mes, ... }], defecto, limites }   (general y cada mes: valores propios, null = usa el siguiente nivel)
+//   POST { mes: 'general' | 'AAAA-MM', meta_accesorios?, meta_servicios?, bono? }  (número = fija; null o '' = quita el valor propio)
+//   POST { mes: 'AAAA-MM', quitar: true } quita todos los valores propios de ese mes.
+async function manejarMetasVentaConfig(req, res, sesion) {
+  if (sesion.rol !== 'admin') return res.status(403).json({ error: 'Solo los administradores pueden ver o cambiar las metas y el bono' });
+  try {
+    const sql = await getSql();
+    if (req.method === 'POST') {
+      const { mes, quitar, ...campos } = req.body || {};
+      const r = quitar ? await quitarConfigMes(sql, mes) : await guardarConfigMeta(sql, { mes, usuario: sesion.nombre || sesion.email, meta_accesorios: campos.meta_accesorios, meta_servicios: campos.meta_servicios, bono: campos.bono });
+      if (r.error) return res.status(r.status || 400).json({ error: r.error });
+    } else if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+    const c = await leerConfigsMeta(sql);
+    return res.status(200).json({
+      ok: true,
+      general: c.general,
+      meses: Object.entries(c.meses).map(([mes, v]) => ({ mes, ...v })).sort((a, b) => b.mes.localeCompare(a.mes)),
+      defecto: { meta_accesorios: META_ACCESORIOS_DEFECTO, meta_servicios: META_SERVICIOS_DEFECTO, bono: BONO_DEFECTO },
+      limites: LIMITES_META,
+    });
+  } catch (err) {
+    return res.status(200).json({ error: 'No se pudieron leer o guardar las metas', detail: String(err.message || err).slice(0, 200) });
   }
 }
 

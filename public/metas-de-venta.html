@@ -90,6 +90,18 @@
   details.ventas-srv[open] > summary::after{content:' ▴';}
   details.ventas-srv > summary:hover{border-color:var(--primary);color:var(--primary);}
   details.ventas-srv .tabla-ventas{margin-top:8px;min-width:420px;}
+  /* Filtros de fechas (mismo estilo que Servicio Técnico) y tarjetas del bono */
+  .filtro-rango-fechas{display:flex;align-items:center;gap:7px;}
+  .toolbar-fechas{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+  .toolbar-fechas .periodo-txt{font-size:12px;color:var(--muted);margin-left:6px;}
+  .toolbar-fechas select{font-family:'Plus Jakarta Sans',sans-serif;font-size:12.5px;padding:6px 9px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);}
+  .aviso-mv{background:var(--blue-bg);border:1px solid #C3D9FB;border-radius:10px;padding:9px 14px;font-size:12.5px;margin-bottom:10px;}
+  .aviso-mv.alerta{background:var(--amber-dim);border-color:#F2D29B;}
+  .bono-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px;}
+  .bono-card{background:var(--surface-2);border-radius:12px;padding:12px 14px;}
+  .bono-card .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600;}
+  .bono-card .big{font-family:'Space Grotesk',sans-serif;font-size:21px;font-weight:700;margin-top:3px;}
+  .bono-gana{color:var(--green);font-weight:700;}
   tr.fila-total td{border-top:2px solid var(--line);font-weight:700;background:var(--surface-2);}
   .empty-note{color:var(--muted);font-size:12.5px;padding:14px 0;}
   .note-box{background:var(--blue-bg);border:1px solid #C3D9FB;border-radius:10px;padding:8px 12px;font-size:12px;margin-bottom:12px;color:var(--text);}
@@ -348,15 +360,33 @@
     <div class="sub">Avance de cada vendedor hacia sus metas del mes: venta de accesorios y productos de vitrina, y limpiezas de servicio técnico.</div>
   </div>
 
-  <div id="tabAccesorios">
-    <div class="sub" style="margin-top:-4px;">Venta de productos de vitrina (mouse, funda notebook, base notebook, soporte, kit limpiadores, pad mouse). Meta: <b id="accMetaTexto">$200.000</b> por vendedor al mes para ganar el bono — el avance de abajo es acumulado dentro del mes elegido.</div>
+  <div class="toolbar-fechas" style="margin-top:12px;">
+    <div class="filtro-rango-fechas">
+      <div class="date-field"><label for="mvDesde">Desde</label><input type="date" id="mvDesde" onchange="mvCambioManual()"></div>
+      <div class="date-field"><label for="mvHasta">Hasta</label><input type="date" id="mvHasta" onchange="mvCambioManual()"></div>
+    </div>
+    <button class="btn-ghost btn-compact" id="btnMvHoy" onclick="mvAtajo('hoy')">Hoy</button>
+    <button class="btn-ghost btn-compact" id="btnMvSemana" onclick="mvAtajo('semana')">Semana</button>
+    <button class="btn-ghost btn-compact" id="btnMvMes" onclick="mvAtajo('mes')">Mes actual</button>
+    <button class="btn-ghost btn-compact" id="btnMvMesAnterior" onclick="mvAtajo('mes_anterior')">Mes anterior</button>
+    <div class="date-field" id="mvFiltroVendedor" style="display:none;margin-left:10px;"><label for="mvVendedor">Vendedor</label><select id="mvVendedor" onchange="mvCambioVendedor()"><option value="">Todos</option></select></div>
+    <span class="periodo-txt" id="mvPeriodoTxt"></span>
+  </div>
+  <div id="mvAvisos"></div>
 
-    <div class="toolbar" style="margin:12px 0;">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <div class="date-field"><label for="accesoriosMes">Mes</label><input type="month" id="accesoriosMes" onchange="cambiarMesAccesorios()"></div>
-        <button class="btn-ghost btn-compact" id="btnAccMesActual" onclick="cambiarMesAccesorios('actual')">Mes actual</button>
+  <div class="seccion" id="seccionBono" style="display:none;">
+    <div class="seccion-head">
+      <div>
+        <h2>Bono — <span id="bonoMesLabel">este mes</span></h2>
+        <div class="sub" id="bonoSub"></div>
       </div>
     </div>
+    <div id="wrapBono"></div>
+  </div>
+
+  <div id="tabAccesorios">
+    <h1 style="font-size:22px;margin-top:22px;">Metas <span>de accesorios</span></h1>
+    <div class="sub" style="margin-bottom:12px;">Venta de productos de vitrina (mouse, funda notebook, base notebook, soporte, kit limpiadores, pad mouse). Meta: <b id="accMetaTexto">$200.000</b> por vendedor al mes — el avance de abajo es acumulado dentro del período elegido arriba.</div>
 
     <div id="statusAccesorios"></div>
 
@@ -372,7 +402,7 @@
     </div>
 
     <div class="seccion" id="seccionSinDatosAccesorios" style="display:none;">
-      <p class="empty-note">Todavía no tienes ventas de estos productos registradas en Bsale para este mes (o tu nombre de usuario no coincide con tu nombre de vendedor en Bsale — avísale a un administrador si esto no se ve bien).</p>
+      <p class="empty-note">Todavía no tienes ventas de estos productos registradas en Bsale para este período (o tu nombre de usuario no coincide con tu nombre de vendedor en Bsale — avísale a un administrador si esto no se ve bien).</p>
     </div>
 
     <div class="seccion" id="seccionRankingAccesorios" style="display:none;">
@@ -484,24 +514,35 @@ async function cerrarSesion(){
 }
 let accesoriosCargado = false;
 // ---------- Accesorios de vitrina / bono vendedores ----------
-// Pedido del usuario: poder ver un mes distinto al actual, no solo el mes en
-// curso -- el backend sigue asumiendo que todo el cálculo cae dentro de UN
-// mes calendario (ver el comentario en manejarAccesoriosVendedores), así que
-// el filtro es por mes completo (input type="month"), no un rango libre.
-function mesActualStrAcc(){ return new Date().toLocaleDateString('en-CA').slice(0,7); }
-function cambiarMesAccesorios(tipo){
-  if(tipo === 'actual') $('accesoriosMes').value = mesActualStrAcc();
-  $('btnAccMesActual').classList.toggle('active', $('accesoriosMes').value === mesActualStrAcc());
+// Período: Hoy, Semana, Mes actual, Mes anterior o fechas a mano (mismo filtro que Servicio Técnico). Las metas son mensuales: el servidor suma la meta
+// de cada mes que toca el período, y las tablas por semana y el bono solo existen cuando el período es un mes (desde el día 1).
+function mvAtajo(tipo){
+  if(tipo === 'hoy'){ $('mvDesde').value = hoyStrCot; $('mvHasta').value = hoyStrCot; }
+  else if(tipo === 'semana'){ $('mvDesde').value = addDaysStrCot(hoyStrCot, -6); $('mvHasta').value = hoyStrCot; }
+  else if(tipo === 'mes_anterior'){
+    const ultimo = addDaysStrCot(firstDayOfMonthStr(hoyStrCot), -1);
+    $('mvDesde').value = firstDayOfMonthStr(ultimo); $('mvHasta').value = ultimo;
+  } else { $('mvDesde').value = firstDayOfMonthStr(hoyStrCot); $('mvHasta').value = hoyStrCot; }
+  mvMarcar(tipo);
   cargarAccesorios();
 }
+function mvMarcar(tipo){
+  [['hoy','btnMvHoy'],['semana','btnMvSemana'],['mes','btnMvMes'],['mes_anterior','btnMvMesAnterior']].forEach(([t, id]) => $(id).classList.toggle('active', t === tipo));
+}
+function mvCambioManual(){
+  if(!$('mvDesde').value || !$('mvHasta').value) return; // espera a que estén las dos fechas
+  mvMarcar(null);
+  cargarAccesorios();
+}
+function mvCambioVendedor(){ if(ultimosDatosAccesorios) renderAccesorios(ultimosDatosAccesorios); } // solo vuelve a dibujar: los datos ya están
+function mvVendedorElegido(){ const v = $('mvVendedor').value; return v === '' ? null : Number(v); }
 async function cargarAccesorios(){
   accesoriosCargado = true;
-  if(!$('accesoriosMes').value){ $('accesoriosMes').value = mesActualStrAcc(); $('btnAccMesActual').classList.add('active'); }
+  if(!$('mvDesde').value || !$('mvHasta').value){ $('mvDesde').value = firstDayOfMonthStr(hoyStrCot); $('mvHasta').value = hoyStrCot; mvMarcar('mes'); }
   const status = $('statusAccesorios');
   status.innerHTML = '<p class="empty-note">Cargando...</p>';
   try{
-    const mes = $('accesoriosMes').value || mesActualStrAcc();
-    const res = await fetch(`/api/negocio?recurso=accesorios-vendedores&mes=${mes}`);
+    const res = await fetch(`/api/negocio?recurso=accesorios-vendedores&desde=${$('mvDesde').value}&hasta=${$('mvHasta').value}`);
     const data = await res.json();
     if(!res.ok || data.error){ status.innerHTML = `<p class="empty-note">${escapeHtmlCot(data.error || 'No se pudo cargar.')}</p>`; return; }
     status.innerHTML = '';
@@ -538,15 +579,69 @@ function cambiarOrdenRankAccesorios(col){
   renderAccesorios(ultimosDatosAccesorios);
 }
 const MESES_ES_ACC = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-function etiquetaMesAccesorios(mesStr){
-  const [y,m] = mesStr.split('-').map(Number);
-  return `${MESES_ES_ACC[m-1]} ${y}` + (mesStr === mesActualStrAcc() ? ' (mes actual)' : '');
+// «noviembre 2026 (mes actual)» si el período es un mes; si no, «12-11-2026 al 18-11-2026» o la fecha de un solo día.
+function etiquetaPeriodo(p){
+  if(p.esMesCompleto && p.desde !== p.hasta){
+    const [y,m] = p.desde.split('-').map(Number);
+    return `${MESES_ES_ACC[m-1]} ${y}` + (p.desde.slice(0,7) === hoyStrCot.slice(0,7) ? ' (mes actual)' : '');
+  }
+  return p.desde === p.hasta ? fechaCortaSrv(p.desde) : `${fechaCortaSrv(p.desde)} al ${fechaCortaSrv(p.hasta)}`;
+}
+// Avisos de arriba: cuándo la meta mensual no se compara con un mes completo, recortes y datos incompletos.
+function renderAvisosPeriodo(data){
+  const p = data.periodo, avisos = [];
+  $('mvPeriodoTxt').textContent = etiquetaPeriodo(p);
+  if(!p.esMesCompleto) avisos.push(['', `La meta es mensual: en un período que no es un mes completo (${etiquetaPeriodo(p)}), las barras comparan lo vendido en esas fechas contra la meta mensual${p.meses.length > 1 ? ' de cada mes que toca (' + p.meses.length + ' meses, sumadas)' : ''}. El bono se calcula solo por mes: elige «Mes actual» o «Mes anterior» para verlo.`]);
+  if(p.recortado) avisos.push(['alerta', 'El período es muy largo: se muestran solo los últimos 62 días.']);
+  if(data.truncado) avisos.push(['alerta', 'Hay más documentos de los que se pueden leer en este período: las cifras pueden quedar incompletas. Prueba con un período más corto.']);
+  $('mvAvisos').innerHTML = avisos.map(([cls, t]) => `<div class="aviso-mv ${cls}">${escapeHtmlCot(t)}</div>`).join('');
+}
+// Lista de vendedores del filtro (solo administradores): se arma con los de las dos metas y se conserva lo elegido al recargar.
+function llenarFiltroVendedor(data){
+  const cont = $('mvFiltroVendedor');
+  if(!esAdmin){ cont.style.display = 'none'; return; }
+  const vistos = new Map();
+  [...(data.servicios ? data.servicios.vendedores : []), ...data.vendedores].forEach(v => { if(!vistos.has(v.vendedorId)) vistos.set(v.vendedorId, v.nombre); });
+  const actual = $('mvVendedor').value;
+  $('mvVendedor').innerHTML = '<option value="">Todos</option>' + [...vistos.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, nombre]) => `<option value="${id}">${escapeHtmlCot(nombre)}</option>`).join('');
+  if([...vistos.keys()].map(String).includes(actual)) $('mvVendedor').value = actual;
+  cont.style.display = vistos.size > 1 ? '' : 'none';
+}
+// Bono: quien cumple LAS DOS metas (accesorios y servicios) en el mes. Solo se evalúa cuando el período es un mes.
+function renderBono(data){
+  const sec = $('seccionBono'), b = data.bonos;
+  if(!b){ sec.style.display = 'none'; return; }
+  const filtro = mvVendedorElegido();
+  const filas = b.vendedores.filter(v => filtro == null || v.vendedorId === filtro);
+  if(!b.vendedores.length){ sec.style.display = 'none'; return; }
+  sec.style.display = '';
+  $('bonoMesLabel').textContent = etiquetaPeriodo(data.periodo);
+  $('bonoSub').textContent = `Se gana el bono de ${fmtMoneda(b.monto)} líquidos cumpliendo las dos metas del mes: ${fmtMoneda(b.metaAccesorios)} en accesorios y ${nLimpiezas(b.metaServicios)}.`;
+  const celdaMeta = (valor, meta, pct, cumple, formato) => `<div style="display:flex;align-items:center;gap:8px;min-width:210px;"><div style="flex:1;">${barraProgresoAccesorios(valor, meta)}</div><span style="font-size:12px;white-space:nowrap;">${formato(valor)} de ${formato(meta)}${cumple ? ' ✓' : ''}</span></div>`;
+  const estado = v => v.gana ? `<span class="bono-gana">✓ Gana ${fmtMoneda(v.bono)}</span>`
+    : `<span class="empty-note">Falta ${[v.faltaAccesorios > 0 ? fmtMoneda(v.faltaAccesorios) + ' en accesorios' : '', v.faltaServicios > 0 ? nLimpiezas(v.faltaServicios) : ''].filter(Boolean).join(' y ')}</span>`;
+  $('wrapBono').innerHTML = `
+    <div class="bono-cards">
+      <div class="bono-card"><div class="lbl">Meta de accesorios</div><div class="big">${fmtMoneda(b.metaAccesorios)}</div></div>
+      <div class="bono-card"><div class="lbl">Meta de servicios</div><div class="big">${nLimpiezas(b.metaServicios)}</div></div>
+      <div class="bono-card"><div class="lbl">Bono (líquido)</div><div class="big">${fmtMoneda(b.monto)}</div></div>
+      <div class="bono-card"><div class="lbl">Ganan el bono</div><div class="big">${filas.filter(v => v.gana).length} de ${filas.length}</div></div>
+    </div>
+    ${filas.length ? `<div class="tabla-wrap"><table><thead><tr><th>Vendedor</th><th>Accesorios</th><th>Servicios</th><th>Bono</th></tr></thead>
+      <tbody>${filas.map(v => `<tr>
+        <td>${escapeHtmlCot(v.nombre)}</td>
+        <td>${celdaMeta(v.accesorios, b.metaAccesorios, v.pctAccesorios, v.cumpleAccesorios, fmtMoneda)}</td>
+        <td>${celdaMeta(v.limpiezas, b.metaServicios, v.pctServicios, v.cumpleServicios, fmtNum)}</td>
+        <td>${estado(v)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty-note">No hay datos de ese vendedor.</p>'}`;
 }
 function renderAccesorios(data){
   ultimosDatosAccesorios = data;
+  renderAvisosPeriodo(data);
+  llenarFiltroVendedor(data);
+  renderBono(data);
   renderServicios(data); // la misma respuesta trae las dos metas (accesorios y servicios)
   $('accMetaTexto').textContent = fmtMoneda(data.meta);
-  const etiquetaMes = etiquetaMesAccesorios(data.mes);
+  const etiquetaMes = etiquetaPeriodo(data.periodo);
   $('accMesLabelMio').textContent = etiquetaMes;
   $('accMesLabelRanking').textContent = etiquetaMes;
 
@@ -557,18 +652,18 @@ function renderAccesorios(data){
     seccionMio.style.display = '';
     seccionSinDatos.style.display = 'none';
     $('accMiResumen').textContent = mio.cumplioMeta
-      ? `¡Meta cumplida! Llevas ${fmtMoneda(mio.totalMes)} vendidos este mes en accesorios/vitrina (${fmtNum(mio.unidades)} unidades). 🎉`
-      : `Llevas ${fmtMoneda(mio.totalMes)} de ${fmtMoneda(data.meta)} este mes (${fmtNum(mio.unidades)} unidades) — te faltan ${fmtMoneda(mio.faltante)} para el bono.`;
+      ? `¡Meta cumplida! Llevas ${fmtMoneda(mio.totalMes)} vendidos en accesorios/vitrina en este período (${fmtNum(mio.unidades)} unidades). 🎉`
+      : `Llevas ${fmtMoneda(mio.totalMes)} de ${fmtMoneda(data.meta)} en este período (${fmtNum(mio.unidades)} unidades) — te faltan ${fmtMoneda(mio.faltante)} para la meta.`;
     $('accMiBarra').innerHTML = barraProgresoAccesorios(mio.totalMes, data.meta);
     $('wrapMisSemanasAccesorios').innerHTML = `
-      <div class="tabla-wrap"><table><thead><tr><th>Semana</th><th>Hasta el día</th><th>Acumulado en el mes</th><th>Estado</th></tr></thead>
+      ${mio.semanas.length ? `<div class="tabla-wrap"><table><thead><tr><th>Semana</th><th>Hasta el día</th><th>Acumulado en el mes</th><th>Estado</th></tr></thead>
       <tbody>${mio.semanas.map(s => `
         <tr>
           <td>Semana ${s.semana}</td>
           <td>Día ${s.diaHasta}</td>
           <td>${fmtMoneda(s.acumulado)}</td>
           <td>${s.cumplida ? '<span class="badge si">Meta cumplida ✓</span>' : `Faltan ${fmtMoneda(s.faltante)}`}</td>
-        </tr>`).join('')}</tbody></table></div>
+        </tr>`).join('')}</tbody></table></div>` : ''}
       <h4 style="margin:18px 0 8px 0;font-family:'Space Grotesk',sans-serif;font-size:13px;">Por categoría</h4>
       <div class="tabla-wrap"><table><thead><tr>${Object.values(ACCESORIOS_CATEGORIA_LABEL).map(l => `<th>${l}</th>`).join('')}</tr></thead>
       <tbody><tr>${Object.keys(ACCESORIOS_CATEGORIA_LABEL).map(k => `<td>${fmtMoneda(mio.porCategoria?.[k] || 0)}</td>`).join('')}</tr></tbody></table></div>`;
@@ -581,10 +676,11 @@ function renderAccesorios(data){
   if(esAdmin){
     seccionRanking.style.display = '';
     if(data.vendedores.length === 0){
-      $('wrapRankingAccesorios').innerHTML = '<p class="empty-note">Sin ventas de estos productos todavía este mes.</p>';
+      $('wrapRankingAccesorios').innerHTML = '<p class="empty-note">Sin ventas de estos productos en este período.</p>';
     } else {
       const valorRankAcc = { nombre: v => v.nombre, totalMes: v => v.totalMes, unidades: v => v.unidades }[sortColRankAccesorios];
-      const vendedoresOrdenados = [...data.vendedores].sort((a, b) => {
+      const filtroV = mvVendedorElegido();
+      const vendedoresOrdenados = data.vendedores.filter(v => filtroV == null || v.vendedorId === filtroV).sort((a, b) => {
         const av = valorRankAcc(a), bv = valorRankAcc(b);
         const cmp = typeof av === 'string' ? av.localeCompare(bv) : av - bv;
         return sortAscRankAccesorios ? cmp : -cmp;
@@ -634,7 +730,7 @@ function renderServicios(data){
   if(!s){ $('tabServicios').style.display = 'none'; return; }
   $('tabServicios').style.display = '';
   $('srvMetaTexto').textContent = nLimpiezas(s.meta);
-  const etiquetaMes = etiquetaMesAccesorios(data.mes);
+  const etiquetaMes = etiquetaPeriodo(data.periodo);
   $('srvMesLabelMio').textContent = etiquetaMes;
   $('srvMesLabelRanking').textContent = etiquetaMes;
 
@@ -643,14 +739,14 @@ function renderServicios(data){
     $('seccionMiAvanceServicios').style.display = '';
     $('seccionSinDatosServicios').style.display = 'none';
     $('srvMiResumen').textContent = mio.cumplioMeta
-      ? `¡Meta cumplida! Llevas ${nLimpiezas(mio.unidades)} este mes. 🎉`
-      : `Llevas ${fmtNum(mio.unidades)} de ${nLimpiezas(s.meta)} este mes — te ${mio.faltante === 1 ? 'falta 1' : 'faltan ' + fmtNum(mio.faltante)} para la meta.`;
+      ? `¡Meta cumplida! Llevas ${nLimpiezas(mio.unidades)} en este período. 🎉`
+      : `Llevas ${fmtNum(mio.unidades)} de ${nLimpiezas(s.meta)} en este período — te ${mio.faltante === 1 ? 'falta 1' : 'faltan ' + fmtNum(mio.faltante)} para la meta.`;
     $('srvMiBarra').innerHTML = barraProgresoAccesorios(mio.unidades, s.meta);
     $('wrapMisSemanasServicios').innerHTML = `
-      <div class="tabla-wrap"><table><thead><tr><th>Semana</th><th>Hasta el día</th><th>Limpiezas acumuladas en el mes</th><th>Estado</th></tr></thead>
+      ${mio.semanas.length ? `<div class="tabla-wrap"><table><thead><tr><th>Semana</th><th>Hasta el día</th><th>Limpiezas acumuladas en el mes</th><th>Estado</th></tr></thead>
       <tbody>${mio.semanas.map(w => `
         <tr><td>Semana ${w.semana}</td><td>Día ${w.diaHasta}</td><td>${fmtNum(w.acumulado)}</td>
-        <td>${w.cumplida ? '<span class="badge si">Meta cumplida ✓</span>' : `Faltan ${fmtNum(w.faltante)}`}</td></tr>`).join('')}</tbody></table></div>
+        <td>${w.cumplida ? '<span class="badge si">Meta cumplida ✓</span>' : `Faltan ${fmtNum(w.faltante)}`}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${mio.porTipo.length ? `<h4 style="margin:18px 0 8px 0;font-family:'Space Grotesk',sans-serif;font-size:13px;">Por tipo de limpieza</h4>
       <div class="tabla-wrap"><table><thead><tr><th>Tipo</th><th>Cantidad</th></tr></thead><tbody>${mio.porTipo.map(t => `<tr><td>${escapeHtmlCot(t.nombre)}</td><td>${fmtNum(t.unidades)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <div style="margin-top:14px;">${ventasServicioHtml(mio.ventas)}</div>`;
@@ -663,10 +759,11 @@ function renderServicios(data){
   const ranking = $('seccionRankingServicios');
   if(!esAdmin){ ranking.style.display = 'none'; return; }
   ranking.style.display = '';
-  $('wrapRankingServicios').innerHTML = s.vendedores.length === 0
-    ? '<p class="empty-note">No hay vendedores con meta de servicios este mes.</p>'
+  const filtroS = mvVendedorElegido(), vendedoresS = s.vendedores.filter(v => filtroS == null || v.vendedorId === filtroS);
+  $('wrapRankingServicios').innerHTML = vendedoresS.length === 0
+    ? '<p class="empty-note">No hay vendedores con meta de servicios en este período.</p>'
     : `<div class="tabla-wrap"><table><thead><tr><th>Vendedor</th><th>Limpiezas</th><th>Por tipo</th><th>Avance</th><th>Meta</th><th data-sin-orden>Ventas</th></tr></thead>
-      <tbody>${s.vendedores.map(v => `
+      <tbody>${vendedoresS.map(v => `
         <tr>
           <td>${escapeHtmlCot(v.nombre)}</td>
           <td>${fmtNum(v.unidades)}</td>
@@ -679,9 +776,9 @@ function renderServicios(data){
   const vistos = s.diagnostico && s.diagnostico.serviciosVistosEsteMes;
   $('detalleServicios').style.display = vistos ? '' : 'none';
   if(vistos) $('wrapDiagnosticoServicios').innerHTML = vistos.length
-    ? `<div class="tabla-wrap"><table><thead><tr><th>Servicio vendido este mes</th><th>Unidades</th><th>¿Cuenta como limpieza?</th></tr></thead><tbody>${vistos.map(x => `<tr><td>${escapeHtmlCot(x.nombre)}</td><td>${fmtNum(x.unidades)}</td><td>${x.cuenta ? '<span class="badge si">Sí</span>' : 'No'}</td></tr>`).join('')}</tbody></table></div>
+    ? `<div class="tabla-wrap"><table><thead><tr><th>Servicio vendido en este período</th><th>Unidades</th><th>¿Cuenta como limpieza?</th></tr></thead><tbody>${vistos.map(x => `<tr><td>${escapeHtmlCot(x.nombre)}</td><td>${fmtNum(x.unidades)}</td><td>${x.cuenta ? '<span class="badge si">Sí</span>' : 'No'}</td></tr>`).join('')}</tbody></table></div>
       <div class="sub" style="margin-top:6px;">Cuenta como limpieza todo servicio cuyo nombre, descripción o comentario diga «limpi…» (limpieza, limpiar…).</div>`
-    : '<p class="empty-note">No se vendió ningún servicio este mes.</p>';
+    : '<p class="empty-note">No se vendió ningún servicio en este período.</p>';
 }
 
 // ---------- Sesión ----------

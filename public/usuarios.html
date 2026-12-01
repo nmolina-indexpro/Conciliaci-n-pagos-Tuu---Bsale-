@@ -293,6 +293,7 @@
         <button class="tab" data-tab="perfiles" id="tabPerfiles" onclick="cambiarTab('perfiles')" style="display:none;">Perfiles de acceso <span class="cuenta" id="cuentaPerfiles">0</span></button>
         <button class="tab" data-tab="notificaciones" id="tabNotificaciones" onclick="cambiarTab('notificaciones')" style="display:none;">Notificaciones <span class="cuenta" id="cuentaNotificaciones">0</span></button>
         <button class="tab" data-tab="integraciones" id="tabIntegraciones" onclick="cambiarTab('integraciones')" style="display:none;">Integraciones <span class="nueva">nueva</span></button>
+        <button class="tab" data-tab="metas" id="tabMetas" onclick="cambiarTab('metas')" style="display:none;">Metas de venta</button>
 
       </div>
     </div>
@@ -341,6 +342,37 @@
         <div><button class="btn-primary" id="btnGuardarInt" type="button" onclick="guardarIntegraciones()">Guardar</button></div>
       </div>
       <div id="msgInt" style="margin-top:10px;"></div>
+    </div>
+  </section>
+
+  <!-- ===================== Metas de venta (solo administradores) ===================== -->
+  <section class="panel" id="panel-metas">
+    <style>.met-grid{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;}.met-campo{flex:1;min-width:210px;}.met-campo input{width:100%;font-family:'IBM Plex Mono',monospace;font-size:13px;border:1.5px solid var(--line);border-radius:9px;padding:8px 10px;background:var(--surface);color:var(--text);}.met-campo .ayuda{font-size:11px;color:var(--muted);margin-top:3px;}</style>
+    <div class="sub empty-note" style="margin-bottom:10px;">Metas mensuales por vendedor en <b>Comercial &gt; Metas de venta</b>. Si un vendedor cumple <b>las dos metas</b> (accesorios y servicios) en el mes, gana el bono. Los valores generales rigen todos los meses; como el bono cambia de un mes a otro, abajo puedes dejar valores propios para un mes en particular. Solo los ven y los cambian los administradores.</div>
+    <div class="card" style="padding:18px 20px;">
+      <h2 style="margin:0 0 4px 0;">Valores generales (todos los meses)</h2>
+      <p class="empty-note" style="margin:0 0 12px 0;">Si dejas un campo vacío vuelve al valor de siempre ($200.000, 10 limpiezas y bono de $60.000).</p>
+      <div class="met-grid">
+        <div class="met-campo"><label for="metAccGen" class="int-label">Meta de accesorios y vitrina ($)</label><input type="number" id="metAccGen" min="1000" step="1000" placeholder="200000"><div class="ayuda">Venta con IVA, por vendedor, al mes.</div></div>
+        <div class="met-campo"><label for="metServGen" class="int-label">Meta de servicios (limpiezas)</label><input type="number" id="metServGen" min="1" step="1" placeholder="10"><div class="ayuda">Limpiezas de cualquier tipo, por vendedor, al mes.</div></div>
+        <div class="met-campo"><label for="metBonoGen" class="int-label">Bono si cumple las dos metas ($ líquido)</label><input type="number" id="metBonoGen" min="0" step="1000" placeholder="60000"><div class="ayuda">0 = sin bono.</div></div>
+        <div><button class="btn-primary" id="btnMetasGen" type="button" onclick="guardarMetas('general')">Guardar</button></div>
+      </div>
+      <div id="msgMetasGen" style="margin-top:10px;"></div>
+    </div>
+    <div class="card" style="padding:18px 20px;margin-top:14px;">
+      <h2 style="margin:0 0 4px 0;">Un mes distinto</h2>
+      <p class="empty-note" style="margin:0 0 12px 0;">Elige el mes y completa solo lo que sea distinto (por ejemplo, el bono). Lo que dejes vacío usa el valor general.</p>
+      <div class="met-grid">
+        <div class="met-campo" style="max-width:200px;"><label for="metMes" class="int-label">Mes</label><input type="month" id="metMes" onchange="cambioMesMetas()"></div>
+        <div class="met-campo"><label for="metAccMes" class="int-label">Meta de accesorios ($)</label><input type="number" id="metAccMes" min="1000" step="1000"></div>
+        <div class="met-campo"><label for="metServMes" class="int-label">Meta de servicios (limpiezas)</label><input type="number" id="metServMes" min="1" step="1"></div>
+        <div class="met-campo"><label for="metBonoMes" class="int-label">Bono del mes ($ líquido)</label><input type="number" id="metBonoMes" min="0" step="1000"></div>
+        <div><button class="btn-primary" id="btnMetasMes" type="button" onclick="guardarMetas('mes')">Guardar el mes</button></div>
+      </div>
+      <div id="msgMetasMes" style="margin-top:10px;"></div>
+      <h3 style="margin:18px 0 8px 0;font-size:14px;">Meses con valores propios</h3>
+      <div class="tabla-wrap" id="wrapMetasMeses"><p class="empty-note">Cargando...</p></div>
     </div>
   </section>
 
@@ -490,15 +522,17 @@ async function cargarSesion(){
       $('tabPerfiles').style.display = '';
       $('tabNotificaciones').style.display = '';
       $('tabIntegraciones').style.display = '';
+      $('tabMetas').style.display = '';
       $('navActualizaciones').style.display = '';
       $('navMercadoLibre').style.display = '';
       await Promise.all([cargarPerfiles(), cargarNotificaciones()]);
       cargarIntegraciones();
+      cargarMetas();
     }
     cargarUsuarios();
     const inicial = (location.hash || '').replace('#', '');
     if(inicial === 'cambios'){ location.replace('actualizaciones-erp.html#cambios'); return; }
-    if(['usuarios', 'perfiles', 'notificaciones', 'integraciones'].includes(inicial)) cambiarTab(inicial, true);
+    if(['usuarios', 'perfiles', 'notificaciones', 'integraciones', 'metas'].includes(inicial)) cambiarTab(inicial, true);
     // Atrás/Adelante recorren las pestañas por las que se pasó, antes de salir de la página
     Nav.iniciar({
       dimensiones: { tab: { actual: () => (document.querySelector('.tab.activa') || {}).dataset.tab || 'usuarios', aplicar: v => cambiarTab(v, true) } },
@@ -538,6 +572,68 @@ async function guardarIntegraciones(){
     if(d.config){ $('intDatosTransf').value = d.config.datos_transferencia || ''; $('intCorreosAviso').value = (d.config.correos_aviso || []).join(', '); }
   }catch(e){ $('msgInt').innerHTML = `<div class="nota err">No se pudo guardar: ${esc(e.message)}</div>`; }
   $('btnGuardarInt').disabled = false;
+}
+
+// ---------------- Metas de venta (solo administradores) ----------------
+let metasCfg = null; // última respuesta de ?recurso=metas-venta-config
+const fmtPesosMeta = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-CL');
+const MESES_META = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const nombreMesMeta = m => { const [a, n] = String(m).split('-').map(Number); return MESES_META[n - 1] + ' ' + a; };
+async function cargarMetas(){
+  try{
+    const r = await fetch('/api/negocio?recurso=metas-venta-config');
+    const d = await r.json();
+    if(!r.ok || d.error){ $('msgMetasGen').innerHTML = `<div class="nota err">${esc(d.error || 'No se pudo cargar')}</div>`; return; }
+    metasCfg = d;
+    $('metAccGen').value = d.general.meta_accesorios ?? ''; $('metServGen').value = d.general.meta_servicios ?? ''; $('metBonoGen').value = d.general.bono ?? '';
+    if(!$('metMes').value) $('metMes').value = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }).slice(0, 7);
+    cambioMesMetas();
+    renderMesesMetas();
+  }catch(e){ $('msgMetasGen').innerHTML = `<div class="nota err">No se pudo cargar: ${esc(e.message)}</div>`; }
+}
+// Lo que vale por defecto para un mes (su propio valor si lo tiene, si no el general, si no el de siempre) y los campos del mes elegido
+function cambioMesMetas(){
+  if(!metasCfg) return;
+  const g = metasCfg.general, s = metasCfg.defecto, propio = metasCfg.meses.find(x => x.mes === $('metMes').value) || {};
+  $('metAccMes').value = propio.meta_accesorios ?? ''; $('metServMes').value = propio.meta_servicios ?? ''; $('metBonoMes').value = propio.bono ?? '';
+  $('metAccMes').placeholder = 'General: ' + fmtPesosMeta(g.meta_accesorios ?? s.meta_accesorios);
+  $('metServMes').placeholder = 'General: ' + (g.meta_servicios ?? s.meta_servicios);
+  $('metBonoMes').placeholder = 'General: ' + fmtPesosMeta(g.bono ?? s.bono);
+}
+function renderMesesMetas(){
+  const g = metasCfg.general, s = metasCfg.defecto;
+  const celda = (v, general, esPesos) => v != null ? `<b>${esPesos ? fmtPesosMeta(v) : v}</b>` : `<span class="empty-note">general (${esPesos ? fmtPesosMeta(general) : general})</span>`;
+  $('wrapMetasMeses').innerHTML = metasCfg.meses.length
+    ? `<table><thead><tr><th>Mes</th><th>Meta de accesorios</th><th>Meta de servicios</th><th>Bono</th><th>Último cambio</th><th data-sin-orden></th></tr></thead><tbody>${metasCfg.meses.map(m => `<tr>
+        <td>${esc(nombreMesMeta(m.mes))}</td><td>${celda(m.meta_accesorios, g.meta_accesorios ?? s.meta_accesorios, true)}</td><td>${celda(m.meta_servicios, g.meta_servicios ?? s.meta_servicios, false)}</td><td>${celda(m.bono, g.bono ?? s.bono, true)}</td>
+        <td class="empty-note">${esc(m.actualizado_por || '')}${m.actualizado_en ? ' · ' + esc(new Date(m.actualizado_en).toLocaleDateString('es-CL')) : ''}</td>
+        <td style="white-space:nowrap;"><button class="btn-ghost btn-compact" type="button" onclick="editarMesMetas('${esc(m.mes)}')">Editar</button> <button class="btn-ghost btn-compact" type="button" onclick="quitarMesMetas('${esc(m.mes)}')">Quitar</button></td></tr>`).join('')}</tbody></table>`
+    : '<p class="empty-note">Ningún mes tiene valores propios: todos usan los generales.</p>';
+}
+function editarMesMetas(mes){ $('metMes').value = mes; cambioMesMetas(); $('metBonoMes').focus(); }
+const valorOVacioMeta = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+async function guardarMetas(modo){
+  const esMes = modo === 'mes', msg = esMes ? 'msgMetasMes' : 'msgMetasGen', btn = esMes ? 'btnMetasMes' : 'btnMetasGen';
+  const sufijo = esMes ? 'Mes' : 'Gen';
+  const body = { mes: esMes ? $('metMes').value : 'general', meta_accesorios: valorOVacioMeta('metAcc' + sufijo), meta_servicios: valorOVacioMeta('metServ' + sufijo), bono: valorOVacioMeta('metBono' + sufijo) };
+  if(esMes && !body.mes){ $(msg).innerHTML = '<div class="nota err">Elige el mes.</div>'; return; }
+  $(btn).disabled = true;
+  try{
+    const r = await fetch('/api/negocio?recurso=metas-venta-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if(!r.ok || d.error){ $(msg).innerHTML = `<div class="nota err">${esc(d.error || 'No se pudo guardar')}</div>`; }
+    else { metasCfg = d; $(msg).innerHTML = '<div class="nota ok">Guardado' + (esMes ? ' para ' + esc(nombreMesMeta(body.mes)) : '') + '. Ya se ve en Metas de venta.</div>'; cambioMesMetas(); renderMesesMetas(); }
+  }catch(e){ $(msg).innerHTML = `<div class="nota err">No se pudo guardar: ${esc(e.message)}</div>`; }
+  $(btn).disabled = false;
+}
+async function quitarMesMetas(mes){
+  if(!confirm('¿Quitar los valores propios de ' + nombreMesMeta(mes) + '? Ese mes pasará a usar los valores generales.')) return;
+  try{
+    const r = await fetch('/api/negocio?recurso=metas-venta-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mes, quitar: true }) });
+    const d = await r.json();
+    if(!r.ok || d.error){ $('msgMetasMes').innerHTML = `<div class="nota err">${esc(d.error || 'No se pudo quitar')}</div>`; return; }
+    metasCfg = d; $('msgMetasMes').innerHTML = '<div class="nota ok">Listo: ' + esc(nombreMesMeta(mes)) + ' usa los valores generales.</div>'; cambioMesMetas(); renderMesesMetas();
+  }catch(e){ $('msgMetasMes').innerHTML = `<div class="nota err">${esc(e.message)}</div>`; }
 }
 
 // ---------------- Perfiles de acceso ----------------
