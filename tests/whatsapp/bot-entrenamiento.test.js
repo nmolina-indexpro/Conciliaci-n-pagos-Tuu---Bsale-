@@ -90,7 +90,7 @@ test('normalizarPropuesta deja el texto con saltos reales aunque la IA mande \\n
   const p = normalizarPropuesta({ texto: '¡Hola!\\n\\n*Versión HD*\\nhttps://www.indexstore.cl/products/a\\nPrecio: $74.900', confianza: 'alta', escalar: false },
     { productos: [{ titulo: 'a', precio: 74900, url: 'https://www.indexstore.cl/products/a' }], conocimiento: CONOCIMIENTO_DEFECTO });
   assert.ok(!p.texto.includes('\\n'));
-  assert.deepEqual(p.texto.split('\n'), ['¡Hola!', '', '*Versión HD*', 'https://www.indexstore.cl/products/a', 'Precio: $74.900']);
+  assert.deepEqual(p.texto.split('\n'), ['¡Hola!', '', '*Versión HD*', 'https://www.indexstore.cl/products/a?utm_source=whatsapp&utm_medium=bot&utm_campaign=asistente_ia', 'Precio: $74.900']); // el enlace sale con UTM del bot
   assert.deepEqual(p.alertas, []);
 });
 

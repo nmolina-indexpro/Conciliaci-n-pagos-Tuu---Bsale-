@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { construirConsultasCatalogo, describirNodoCatalogo, esServicioCatalogo, troncoDe } from '../../lib/whatsapp-catalogo.js';
-import { normalizarPropuesta, construirSystemBot, HERRAMIENTAS_BOT, CONOCIMIENTO_DEFECTO, HORARIO_BOT_DEFECTO } from '../../lib/whatsapp-bot.js';
+import { normalizarPropuesta, construirSystemBot, HERRAMIENTAS_BOT, CONOCIMIENTO_DEFECTO, HORARIO_BOT_DEFECTO, agregarUtmEnlaces, UTM_BOT } from '../../lib/whatsapp-bot.js';
 
 const nodo = (titulo, extra = {}) => ({
   title: titulo, status: 'ACTIVE', onlineStoreUrl: `https://www.indexstore.cl/products/${titulo.toLowerCase().replace(/\W+/g, '-')}`, productType: '', tags: [], description: 'Ficha',
@@ -81,6 +81,36 @@ test('la revisión de precios acepta el de cada variante y sigue frenando uno in
   const mal = normalizarPropuesta({ texto: 'La limpieza avanzada cuesta $35.000. ¿Qué día te acomoda?', confianza: 'alta', escalar: false }, { productos, conocimiento: CONOCIMIENTO_DEFECTO });
   assert.ok(mal.alertas.some(a => /Precio no verificado: \$35\.000/.test(a)));
   assert.equal(mal.escalar, true);
+});
+
+test('UTM del bot: solo enlaces de indexstore.cl, sin duplicar y respetando puntuación, hash y consulta previa', () => {
+  const U = 'utm_source=whatsapp&utm_medium=bot&utm_campaign=asistente_ia';
+  assert.equal(UTM_BOT.utm_source, 'whatsapp');
+  assert.equal(agregarUtmEnlaces('Mira: https://www.indexstore.cl/products/pantalla-hp'), `Mira: https://www.indexstore.cl/products/pantalla-hp?${U}`);
+  // puntuación y formato de WhatsApp pegados al enlace quedan afuera
+  assert.equal(agregarUtmEnlaces('Aquí (https://www.indexstore.cl/pages/postventa).'), `Aquí (https://www.indexstore.cl/pages/postventa?${U}).`);
+  assert.equal(agregarUtmEnlaces('*https://indexstore.cl/a*'), `*https://indexstore.cl/a?${U}*`);
+  // ya trae consulta: se agrega con &; con hash: antes del hash
+  assert.equal(agregarUtmEnlaces('https://www.indexstore.cl/products/x?variant=123'), `https://www.indexstore.cl/products/x?variant=123&${U}`);
+  assert.equal(agregarUtmEnlaces('https://www.indexstore.cl/products/x#detalle'), `https://www.indexstore.cl/products/x?${U}#detalle`);
+  // no duplica, y no toca otros sitios ni dominios parecidos
+  const conUtm = `https://www.indexstore.cl/products/x?utm_source=google&utm_medium=cpc`;
+  assert.equal(agregarUtmEnlaces(conUtm), conUtm);
+  assert.equal(agregarUtmEnlaces('Reseñas: https://g.page/INDEXSTORE?share'), 'Reseñas: https://g.page/INDEXSTORE?share');
+  assert.equal(agregarUtmEnlaces('https://indexstore.cl.falso.com/x'), 'https://indexstore.cl.falso.com/x');
+  assert.equal(agregarUtmEnlaces('https://miindexstore.cl/x'), 'https://miindexstore.cl/x');
+  // varios enlaces y sin enlaces
+  const dos = agregarUtmEnlaces('A https://www.indexstore.cl/a\nB https://www.indexstore.cl/b');
+  assert.equal(dos.split('utm_campaign=asistente_ia').length - 1, 2);
+  assert.equal(agregarUtmEnlaces('Sin enlaces'), 'Sin enlaces');
+  assert.equal(agregarUtmEnlaces(null), '');
+  // la propuesta normalizada ya sale con UTM, y la revisión de enlaces sigue aceptando el enlace del catálogo (se compara sin la consulta)
+  const productos = [{ titulo: 'Cargador', precio: 29990, url: 'https://www.indexstore.cl/products/cargador-hp' }];
+  const p = normalizarPropuesta({ texto: 'Cargador HP\nhttps://www.indexstore.cl/products/cargador-hp\nPrecio: $29.990', confianza: 'alta', escalar: false }, { productos, conocimiento: CONOCIMIENTO_DEFECTO });
+  assert.deepEqual(p.alertas, []);
+  assert.match(p.texto, /cargador-hp\?utm_source=whatsapp&utm_medium=bot&utm_campaign=asistente_ia/);
+  // un enlace inventado sigue frenado
+  assert.ok(normalizarPropuesta({ texto: 'https://www.indexstore.cl/products/inventado', confianza: 'alta', escalar: false }, { productos, conocimiento: CONOCIMIENTO_DEFECTO }).alertas.some(a => /Enlace no verificado/.test(a)));
 });
 
 test('el prompt manda ofrecer limpiezas, bisagra y cargador con precio y enlace, y la herramienta lo anuncia', () => {

@@ -14,3 +14,14 @@ node_modules/
 # Editor / SO
 .DS_Store
 *.log
+
+# Secretos y archivos locales: nunca deben subirse (un "git add ." los arrastraría)
+settings.local.json
+.claude/settings.local.json
+*token*.txt
+*clave*.txt
+*password*.txt
+*.pem
+*.key
+credentials*.json
+service-account*.json
