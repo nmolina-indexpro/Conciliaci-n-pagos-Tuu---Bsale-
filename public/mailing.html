@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/png" href="/favicon.png">
-<title>Mailing — IndexStore</title>
+<title>Mailing (ex Zoho Campaigns) — IndexStore</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -156,7 +156,6 @@
         <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
         <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
         <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
-        <a href="mailing.html" id="navMailing" style="display:none;">✉️ Mailing</a>
         <a href="reportar-error.html">🆘 Ayuda</a>
         <a href="guia-uso.html">📘 Guía de uso</a>
         <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
@@ -204,11 +203,12 @@
         </div>
       </div>
       <div class="nav-dropdown">
-        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <button type="button" class="nav-dropdown-btn active" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
         <div class="nav-dropdown-menu" id="navSoporte">
           <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
           <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
           <a href="formularios.html">Formularios (ex Zoho Forms)</a>
+          <a class="active" href="mailing.html">Mailing (ex Zoho Campaigns)</a>
           <a href="soporte-indexpro.html">IndexPro</a>
           <a href="reportar-error.html">Reportar error</a>
         </div>
@@ -255,10 +255,10 @@
     <div class="user-box" id="userBox"></div>
   </header>
 
-  <h1>Mailing</h1>
+  <h1>Mailing (ex Zoho Campaigns)</h1>
   <div class="sub">Campañas de correo masivo con Amazon SES, en reemplazo de Zoho Campaigns. Importa contactos, arma listas y plantillas, prueba el correo y lánzalo. Cada correo lleva enlace de baja y quien se da de baja, rebota o reclama queda excluido de todas las campañas.</div>
 
-  <div id="soloAdmin" class="panel oculto">Esta sección es solo para administradores.</div>
+  <div id="soloAdmin" class="panel oculto">No tienes acceso a Mailing.</div>
 
   <div id="contenido">
   <div class="tabs" role="tablist">
@@ -347,8 +347,9 @@ function verTab(t){
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => verTab(b.dataset.tab)));
 
+let sinAcceso = '';
 async function recargar(){
-  try{ P = await api('mk-panel'); }catch(e){ aviso(e.message, 'err'); return; }
+  try{ P = await api('mk-panel'); }catch(e){ if(e.estado === 403){ sinAcceso = e.message; return; } aviso(e.message, 'err'); return; }
   pintarResumen(); pintarCampanas(); pintarContactos(); pintarPlantillas(); pintarZoho();
 }
 
@@ -793,8 +794,8 @@ async function eliminarPlantilla(id){
 // ---------- Inicio ----------
 (async function iniciar(){
   await cargarSesionUsuario();
-  if(rolActual !== 'admin'){ $('contenido').classList.add('oculto'); $('soloAdmin').classList.remove('oculto'); return; }
   await recargar();
+  if(sinAcceso){ $('contenido').classList.add('oculto'); $('soloAdmin').textContent = sinAcceso; $('soloAdmin').classList.remove('oculto'); return; }
   const t = location.hash.replace('#', '');
   verTab(TABS.includes(t) ? t : 'resumen');
 })();

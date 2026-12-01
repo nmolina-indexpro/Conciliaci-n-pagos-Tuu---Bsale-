@@ -282,16 +282,34 @@ function respuesta() {
   return r;
 }
 
-test('HTTP: la pantalla es solo para administradores', async () => {
+test('HTTP: Mailing lo usa un administrador o un perfil que incluya mailing.html (se consulta en vivo)', async () => {
   const { sql, cerrar } = await crearBase();
   const getSql = async () => sql;
-  for (const sesion of [null, { rol: 'usuario' }]) {
-    const res = respuesta();
-    await manejarMailingAdmin({ method: 'GET', query: { recurso: 'mk-panel' }, body: {} }, res, sesion, { getSql });
-    assert.equal(res.estado, 403);
+  // Tablas mínimas de usuarios y perfiles (en el ERP las crea lib/db.js).
+  await sql.query(`CREATE TABLE perfiles (id SERIAL PRIMARY KEY, nombre TEXT UNIQUE NOT NULL, paginas JSONB NOT NULL DEFAULT '[]')`);
+  await sql.query(`CREATE TABLE usuarios (id SERIAL PRIMARY KEY, email TEXT, perfil_id INTEGER REFERENCES perfiles(id))`);
+  const perfil = async (nombre, paginas) => (await sql.query(`INSERT INTO perfiles (nombre, paginas) VALUES ($1, $2::jsonb) RETURNING id`, [nombre, JSON.stringify(paginas)])).rows[0].id;
+  const usuario = async (email, perfilId) => (await sql.query(`INSERT INTO usuarios (email, perfil_id) VALUES ($1, $2) RETURNING id`, [email, perfilId])).rows[0].id;
+  const conMailing = await usuario('a@x.cl', await perfil('Soporte con mailing', ['tickets.html', 'mailing.html']));
+  const sinMailing = await usuario('b@x.cl', await perfil('Solo tickets', ['tickets.html']));
+  const sinPerfil = await usuario('c@x.cl', null);
+  const llamar = async sesion => { const r = respuesta(); await manejarMailingAdmin({ method: 'GET', query: { recurso: 'mk-panel' }, body: {} }, r, sesion, { getSql }); return r; };
+
+  for (const sesion of [null, { rol: 'usuario' }, { rol: 'usuario', uid: sinMailing }, { rol: 'usuario', uid: sinPerfil }, { rol: 'usuario', uid: 9999 }]) {
+    const res = await llamar(sesion);
+    assert.equal(res.estado, 403, JSON.stringify(sesion));
+    if (sesion) assert.match(res.cuerpo.error, /agregue «Mailing \(ex Zoho Campaigns\)» a tu perfil/);
   }
-  const res = respuesta();
-  await manejarMailingAdmin({ method: 'GET', query: { recurso: 'mk-panel' }, body: {} }, res, { rol: 'admin' }, { getSql });
+  assert.equal((await llamar({ rol: 'usuario', uid: conMailing })).estado, 200, 'el perfil con mailing.html entra');
+  // Quitar la página del perfil surte efecto de inmediato, aunque el token siga igual.
+  await sql.query(`UPDATE perfiles SET paginas = '["tickets.html"]'::jsonb WHERE nombre = 'Soporte con mailing'`);
+  assert.equal((await llamar({ rol: 'usuario', uid: conMailing })).estado, 403);
+  // Quien tiene el permiso también puede escribir (crear una lista), no solo leer.
+  await sql.query(`UPDATE perfiles SET paginas = '["mailing.html"]'::jsonb WHERE nombre = 'Soporte con mailing'`);
+  const crear = respuesta();
+  await manejarMailingAdmin({ method: 'POST', query: { recurso: 'mk-listas' }, body: { accion: 'crear', name: 'Desde perfil' } }, crear, { rol: 'usuario', uid: conMailing }, { getSql });
+  assert.equal(crear.estado, 200);
+  const res = await llamar({ rol: 'admin' });
   assert.equal(res.estado, 200);
   const r405 = respuesta();
   await manejarMailingAdmin({ method: 'DELETE', query: { recurso: 'mk-listas' }, body: {} }, r405, { rol: 'admin' }, { getSql });
