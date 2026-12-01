@@ -6,6 +6,7 @@ import { citext } from '@electric-sql/pglite/contrib/citext';
 import { reiniciarUnaVez } from '../../lib/una-vez.js';
 import { asegurarTablaPerfiles, asegurarTablaUsuarios } from '../../lib/db.js';
 import * as F from '../../lib/formularios.js';
+import * as TE from '../../lib/tickets-entrada.js';
 
 async function crearBase() {
   const db = new PGlite({ extensions: { citext } });
@@ -304,7 +305,9 @@ test('postventa: crea ticket de postventa con motivo, N° de pedido y verificaci
   assert.equal(t[0].motivo, 'seguimiento'); assert.equal(t[0].numero_pedido, '54821'); assert.equal(t[0].shopify_order_id, '777');
   assert.match(t[0].asunto, /Postventa pedido 54821 — Ana Lagos/);
   assert.match(t[0].descripcion, /Tipo de problema: Atraso de pedido/); assert.match(t[0].descripcion, /No me llega el despacho/);
-  assert.ok(!/54821/.test(t[0].descripcion), 'el N° de pedido no se repite en la descripción');
+  assert.match(t[0].descripcion, /N° Pedido\/Boleta\/Factura: #54821/, 'el pedido también queda a la vista en el mensaje');
+  assert.match(t[0].descripcion, /Motivo de contacto: Quiero saber mi n° de seguimiento/);
+  assert.match(t[0].descripcion, /Nombre: Ana Lagos[\s\S]*Teléfono: \+56987654321[\s\S]*Correo: ana@ejemplo\.cl/);
   const { rows: ev } = await sql.query(`SELECT contenido FROM tk_eventos WHERE ticket_id = $1 AND tipo = 'actualizacion'`, [x.ticket_id]);
   assert.match(ev[0].contenido, /verificado en Shopify/);
   // Shopify caído: el ticket se crea igual y se deja anotado.
@@ -384,4 +387,53 @@ test('fotos: validación por bytes, tope, guardado en la respuesta y adjunto en 
   // Al eliminar el formulario se van las fotos.
   await F.cambiarEstado(sql, c.id, 'archivado'); await F.eliminarFormulario(sql, c.id);
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM fm_adjuntos')).rows[0].n, 0);
+});
+
+test('mensaje completo del ticket: solicitud, contacto y origen dentro del mismo texto', async () => {
+  const ahora = Date.parse('2026-12-01T22:13:00Z'); // 19:13 en Chile (UTC-3)
+  assert.equal(TE.fechaHoraChile(ahora), '01-12-2026 19:13');
+  // Landing (formulario de cargadores): lo que antes salía como "Lenovo / Cantidad: 1 / Empresa: ..." ahora trae todo.
+  const v = TE.validarFormulario({
+    formulario: 'cargadores', t: 9000, nombre: 'NICOLAS PRUEBA', telefono: '+56 9 8922 8249', email: 'Nico@Prueba.cl', producto: 'hp 240 g6', marca: 'Lenovo', serie: 'ADL65', cantidad: '1', empresa: 'indexpro ltda', mensaje: 'Lo necesito para mañana',
+    pagina: 'https://www.indexstore.cl/pages/cargador-notebook-lenovo-chile?utm_source=google&utm_campaign=cargadores-lenovo', referrer: 'https://www.google.com/search?q=cargador', utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'cargadores-lenovo', utm_term: 'cargador lenovo', gclid: 'abc', dispositivo: 'movil',
+  }, { ahora });
+  assert.ok(v.datos, v.error);
+  const d = v.datos.descripcion;
+  for (const esperado of [
+    '— Solicitud —', 'Formulario: Landing de cargadores', 'Producto / modelo: hp 240 g6', 'Marca: Lenovo', 'Serie o N° de parte: ADL65', 'Cantidad: 1', 'Empresa: indexpro ltda', 'Mensaje: Lo necesito para mañana',
+    '— Contacto —', 'Nombre: NICOLAS PRUEBA', 'Teléfono: +56989228249', 'Correo: nico@prueba.cl',
+    '— Origen —', 'Página: https://www.indexstore.cl/pages/cargador-notebook-lenovo-chile', 'Enviado: 01-12-2026 19:13 (hora de Chile)', 'Campaña: google / cpc / cargadores-lenovo', 'Palabra clave: cargador lenovo', 'Clic de Google Ads: Sí', 'Dispositivo: Celular', 'Venía de: https://www.google.com/search',
+  ]) assert.ok(d.includes(esperado), 'falta: ' + esperado + '\n' + d);
+  assert.ok(!d.includes('utm_source='), 'la página va sin parámetros');
+  assert.equal(v.datos.asunto, 'hp 240 g6 — NICOLAS PRUEBA');
+  // Solo salen las líneas con dato.
+  const poco = TE.validarFormulario({ formulario: 'pantallas', t: 9000, telefono: '+56 9 8922 8249' }, { ahora }).datos.descripcion;
+  assert.ok(!/Correo:|Marca:|Empresa:|Campaña:|Dispositivo:|Página:/.test(poco), poco);
+  assert.match(poco, /Teléfono: \+56989228249/); assert.match(poco, /Enviado: 01-12-2026 19:13/);
+  // Un mensaje de varias líneas se muestra bajo su etiqueta.
+  assert.match(TE.descripcionLead({ campos: [['Mensaje', 'uno\ndos']], ahora }), /Mensaje:\nuno\ndos/);
+});
+
+test('mensaje completo del ticket en formularios del ERP (producto en el asunto, página y campaña)', async () => {
+  const { sql } = await crearBase();
+  const c = (await F.crearFormulario(sql, { nombre: 'Asesoría de cargador' }, 'Admin')).formulario;
+  const campos = [
+    { id: 'nombre', etiqueta: 'Nombre y apellido / Empresa', tipo: 'texto', requerido: true, mapa: 'nombre' },
+    { id: 'telefono', etiqueta: 'WhatsApp', tipo: 'telefono', requerido: true, mapa: 'telefono' },
+    { id: 'email', etiqueta: 'Correo', tipo: 'email', requerido: false, mapa: 'email' },
+    { id: 'modelo', etiqueta: 'Marca y modelo del equipo', tipo: 'texto', requerido: true, mapa: 'producto' },
+  ];
+  assert.ok((await F.guardarFormulario(sql, { id: c.id, campos, config: { destino: 'ticket', origen_ticket: 'landing_cargadores' } })).ok);
+  await F.cambiarEstado(sql, c.id, 'activo');
+  const r = await F.procesarEnvio(sql, envio(c.clave, { nombre: 'Ana Pérez', telefono: '+56 9 8765 4321', email: 'ana@ejemplo.cl', modelo: 'Dell Latitude 3510' }, { referrer: 'https://www.google.com/', pagina: 'https://www.indexstore.cl/pages/cargadores-notebook-originales-daxis?utm_source=google' }));
+  assert.ok(r.ok);
+  const x = (await F.listarRespuestas(sql, { clave: c.clave })).respuestas[0];
+  const { rows: [t] } = await sql.query('SELECT asunto, descripcion FROM tickets WHERE id = $1', [x.ticket_id]);
+  assert.equal(t.asunto, 'Dell Latitude 3510 — Ana Pérez');
+  for (const esperado of ['Formulario: Asesoría de cargador', 'Marca y modelo del equipo: Dell Latitude 3510', 'Nombre: Ana Pérez', 'Teléfono: +56987654321', 'Correo: ana@ejemplo.cl',
+    'Página: https://www.indexstore.cl/pages/cargadores-notebook-originales-daxis', 'Campaña: google / pantallas', 'Dispositivo: Celular', 'Venía de: https://www.google.com/']) {
+    assert.ok(t.descripcion.includes(esperado), 'falta: ' + esperado + '\n' + t.descripcion);
+  }
+  assert.ok(!t.descripcion.includes('Nombre y apellido / Empresa:'), 'el contacto no se repite como pregunta');
+  assert.match(t.descripcion, /Enviado: \d{2}-\d{2}-\d{4} \d{2}:\d{2} \(hora de Chile\)/);
 });
