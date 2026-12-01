@@ -210,6 +210,7 @@
       "path": "/api/negocio?recurso=ventas-resumen-semanal&tipo=viernes",
       "schedule": "0 11 * * 5"
     },
+    { "path": "/api/negocio?recurso=chat-resumen-semanal", "schedule": "0 22 * * 5" },
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 11 * * *" },
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 12 * * *" },
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 13 * * *" },

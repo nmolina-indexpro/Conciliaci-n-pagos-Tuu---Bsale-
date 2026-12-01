@@ -33,7 +33,8 @@ import { calcularMetricasTickets } from '../lib/zoho-metricas.js';
 import { manejarTickets } from '../lib/tickets.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
-import { manejarChatPublico, manejarChatAdmin } from '../lib/chat.js';
+import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
+import { armarResumenChatSemanal, leerDatosResumenChat, ejemploResumenChat, TIPO_RESUMEN_CHAT } from '../lib/chat-resumen-correo.js';
 import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } from '../lib/correo-chat.js';
 import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicket, resumenSemanalFormularios } from '../lib/formularios.js';
 import { armarCorreoFormularios } from '../lib/formularios-correo.js';
@@ -233,6 +234,7 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'recepciones-stock-notificar') return manejarRecepcionesStockNotificar(req, res);
   if (req.query.recurso === 'ventas-efectivo-notificar') return manejarVentasEfectivoNotificar(req, res);
   if (req.query.recurso === 'ventas-resumen-semanal') return manejarVentasResumenSemanal(req, res);
+  if (req.query.recurso === 'chat-resumen-semanal') return manejarChatResumenSemanal(req, res); // cron de los viernes (CRON_SECRET); ver lib/chat-resumen-correo.js
   if (req.query.recurso === 'mercadolibre-sync') return manejarMercadoLibreSyncCron(req, res);
   if (req.query.recurso === 'cambio-imagen') return manejarCambioImagen(req, res);
   if (req.query.recurso === 'bsale-webhook') return manejarBsaleWebhook(req, res);
@@ -5878,6 +5880,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'ventas-efectivo-diario': manejarVentasEfectivoNotificar,
       'ventas-resumen-lunes': (rq, rs) => manejarVentasResumenSemanal({ ...rq, query: { ...rq.query, tipo: 'lunes' } }, rs),
       'ventas-resumen-viernes': (rq, rs) => manejarVentasResumenSemanal({ ...rq, query: { ...rq.query, tipo: 'viernes' } }, rs),
+      'chat-resumen-semanal': manejarChatResumenSemanal,
       'transito-envio-nuevo': manejarTransitoEnvioNuevoPrueba,
       'cotizacion-web-nueva': manejarCotizacionWebNuevaPrueba,
       'chat-sin-tomar': manejarChatSinTomarPrueba,
@@ -20324,6 +20327,35 @@ async function manejarVentasResumenSemanal(req, res) {
   }
 }
 // ===================== RESUMEN SEMANAL DE VENTAS (fin) =====================
+
+// Correo 'chat-resumen-semanal' (lib/chat-resumen-correo.js): los viernes a la tarde (cron de vercel.json, con CRON_SECRET) con los 7 días que terminan hoy (sábado a viernes).
+// ?probar=1&para=... lo manda solo a ese correo ("Enviar prueba"; si la semana no tuvo chats, con datos de ejemplo); ?solo_ver=1 devuelve el correo sin enviarlo.
+async function manejarChatResumenSemanal(req, res) {
+  const secretoEsperado = process.env.CRON_SECRET;
+  if (!secretoEsperado || (req.headers.authorization || '') !== `Bearer ${secretoEsperado}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const hoy = fechaHoyChile();
+    const soloVer = req.query.solo_ver === '1';
+    const probar = esPruebaNotif(req) || soloVer;
+    const sql = await getSql();
+    await asegurarTablaNotificaciones(sql);
+    await asegurarTablasChat(sql);
+    if (!probar && !(await notificacionDebeEnviarse(sql, TIPO_RESUMEN_CHAT))) return res.status(200).json({ ok: true, enviado: false, motivo: 'notificación inactiva' });
+    let datos = await leerDatosResumenChat(sql, hoy), ejemplo = false;
+    if (probar && datos.actual.abiertos === 0) { datos = ejemploResumenChat(hoy); ejemplo = true; } // sin chats esta semana: la prueba muestra el diseño con datos de ejemplo
+    const { asunto, html, resumen } = armarResumenChatSemanal(datos, { urlBase: URL_BASE_APP, ejemplo });
+    if (soloVer) return res.status(200).json({ ok: true, enviado: false, asunto, html, resumen });
+    const destinatarios = destinatariosDePrueba(req) || await obtenerSuscriptoresEmail(sql, TIPO_RESUMEN_CHAT);
+    if (!destinatarios.length) return res.status(200).json({ ok: true, enviado: false, motivo: 'La notificación no tiene destinatarios' });
+    const envios = [];
+    for (const para of destinatarios) envios.push({ para, ...(await enviarCorreo({ para, asunto: asuntoDePrueba(req, asunto), html })) });
+    const enviado = envios.some((e) => e.enviado !== false);
+    if (enviado && !probar) await marcarNotificacionEnviada(sql, TIPO_RESUMEN_CHAT, { asunto, html });
+    return res.status(200).json({ ok: true, enviado, ejemplo, semana: `${resumen.desde} a ${resumen.hasta}`, envios });
+  } catch (err) {
+    return res.status(500).json({ error: 'Error armando el resumen semanal del chat', detail: String(err.message || err).slice(0, 240) });
+  }
+}
 
 async function manejarFiltrosUso(req, res, _sesion) {
   try {
