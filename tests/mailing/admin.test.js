@@ -102,6 +102,24 @@ test('plantillas de IndexStore: se cargan una sola vez, pasan la validación y t
   await cerrar();
 });
 
+test('referencia Zoho: las 267 campañas de los últimos 2 años coinciden con el resumen y el archivo de métricas', async () => {
+  const { sql, cerrar } = await crearBase();
+  const r = await despachar('mk-zoho-campanas', { metodo: 'GET', sql });
+  assert.equal(r.status, 200);
+  const c = r.cuerpo.campanas;
+  assert.equal(c.length, 267);
+  assert.ok(c.every(x => x.fecha >= '2024-12-01' && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) && x.apertura >= 0 && x.apertura <= 100 && x.clic >= 0 && x.nombre));
+  const prom = k => c.reduce((a, x) => a + x[k], 0) / c.length;
+  assert.ok(Math.abs(prom('apertura') - 26.7) < 0.1 && Math.abs(prom('clic') - 0.1) < 0.1);
+  assert.equal((await despachar('mk-zoho-campanas', { metodo: 'POST', body: {}, sql })).status, 405);
+  // El archivo completo (770) está en el repositorio y su parte reciente es la misma que sirve el módulo.
+  const { readFileSync } = await import('node:fs');
+  const completo = JSON.parse(readFileSync(new URL('../../docs/mailing/zoho/zoho-campanas-metricas.json', import.meta.url), 'utf8')).campanas;
+  assert.equal(completo.length, 770);
+  assert.deepEqual(completo.filter(x => x.fecha >= '2024-12-01').map(x => x.nombre), c.map(x => x.nombre));
+  await cerrar();
+});
+
 test('campañas: valida remitente, listas y plantilla; solo se edita en borrador o programada', async () => {
   const { sql, cerrar } = await crearBase();
   const t = await plantillaBase(sql);

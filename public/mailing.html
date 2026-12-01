@@ -343,6 +343,7 @@ function verTab(t){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
   TABS.forEach(x => $('vista-' + x).classList.toggle('oculto', x !== t));
   history.replaceState(null, '', '#' + t);
+  if(t === 'zoho') cargarCampanasZoho();
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => verTab(b.dataset.tab)));
 
@@ -706,6 +707,22 @@ function pintarPlantillas(){
   if(window.__ordenarTablas) window.__ordenarTablas();
 }
 // ---------- Referencia de Zoho Campaigns ----------
+let campanasZoho = null;
+async function cargarCampanasZoho(){
+  if(campanasZoho || !$('zohoCampanas')) return;
+  try{ campanasZoho = (await api('mk-zoho-campanas')).campanas; }catch(e){ $('zohoCampanas').innerHTML = `<p class="nota">${escapeHtml(e.message)}</p>`; return; }
+  pintarCampanasZoho();
+}
+function pintarCampanasZoho(){
+  if(!campanasZoho || !$('zohoCampanas')) return;
+  const q = ($('zohoBuscar') ? $('zohoBuscar').value : '').trim().toLowerCase();
+  const anio = $('zohoAnio') ? $('zohoAnio').value : '';
+  const lista = campanasZoho.filter(c => (!q || c.nombre.toLowerCase().includes(q)) && (!anio || c.fecha.startsWith(anio)));
+  const prom = k => lista.length ? Math.round(lista.reduce((a, c) => a + c[k], 0) / lista.length * 10) / 10 : null;
+  $('zohoCampanasTabla').innerHTML = `<div class="nota" style="margin:6px 0;">${fmtNum(lista.length)} campañas · apertura promedio ${fmtPct(prom('apertura'))} · clic promedio ${fmtPct(prom('clic'))}</div>
+    <div class="tabla-wrap" style="max-height:520px;overflow-y:auto;"><table class="tabla-chica"><thead><tr><th>Fecha</th><th>Campaña</th><th class="amount">Entregado</th><th class="amount">Abierto</th><th class="amount">Seleccionado</th></tr></thead><tbody>` +
+    lista.map(c => `<tr><td data-valor="${c.fecha.replace(/-/g, '')}">${c.fecha.split('-').reverse().join('-')} <span class="nota">${c.hora}</span></td><td>${escapeHtml(c.nombre)}</td><td class="amount" data-valor="${c.entregado}">${fmtPct(c.entregado)}</td><td class="amount" data-valor="${c.apertura}">${fmtPct(c.apertura)}</td><td class="amount" data-valor="${c.clic}">${fmtPct(c.clic)}</td></tr>`).join('') + '</tbody></table></div>';
+}
 function pintarZoho(){
   const z = P.referencia_zoho; if(!z) return;
   const r = z.resumen, d = z.diseno;
@@ -730,6 +747,10 @@ function pintarZoho(){
     <div class="panel"><h3>Qué se enviaba (últimos 2 años)</h3><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Serie</th><th class="amount">Envíos</th><th class="amount">Apertura</th></tr></thead><tbody>${series}</tbody></table></div>
       <p class="nota">Se enviaba ${Object.entries(z.calendario.dias).filter(([, n]) => n > 25).map(([k, n]) => `${k} (${n})`).join(', ')}, con hora punta de ${escapeHtml(z.calendario.horas_punta)}.</p></div>
     <div class="panel"><h3>Correos de noviembre de 2026 (ya cargados como plantillas)</h3><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Campaña</th><th>Asunto</th><th class="amount">Enviados</th><th class="amount">Apertura</th><th>Plantilla</th></tr></thead><tbody>${ej}</tbody></table></div></div>
+    <div class="panel"><h3>Las 267 campañas de los últimos 2 años</h3>
+      <div class="barra"><input type="search" id="zohoBuscar" placeholder="Buscar por nombre (ej: bisagras, rack, express)" style="width:320px;" oninput="pintarCampanasZoho()">
+        <select id="zohoAnio" onchange="pintarCampanasZoho()"><option value="">Todo el período</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024 (desde dic.)</option></select></div>
+      <div id="zohoCampanas"><div id="zohoCampanasTabla"><p class="nota">Cargando…</p></div></div></div>
     <div class="fila2">
       <div class="panel"><h3>Estructura de cada correo</h3><ol class="ref-lista">${z.estructura_correo.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol></div>
       <div class="panel"><h3>Tono y mensajes</h3><ul class="ref-lista">${z.tono.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>
