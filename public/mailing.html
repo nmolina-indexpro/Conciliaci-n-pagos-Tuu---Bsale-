@@ -132,6 +132,15 @@
   .barras{display:flex;align-items:flex-end;gap:2px;height:70px;border-bottom:1px solid var(--line);} .barras div{flex:1;max-width:22px;background:var(--primary);min-width:3px;border-radius:2px 2px 0 0;}
   .tabla-chica td,.tabla-chica th{padding:6px 8px;}
   .oculto{display:none !important;}
+  /* Lista de campañas al estilo de Zoho Campaigns: punto de estado, nombre, y tres cuadros de métricas con barra (entregado, abierto, clic) */
+  .camp-nombre{display:flex;gap:10px;align-items:flex-start;} .camp-nombre b{font-size:14px;} .punto{width:9px;height:9px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted);}
+  .punto.p-sent{background:var(--green);} .punto.p-sending{background:var(--amber);} .punto.p-scheduled{background:var(--blue);} .punto.p-paused,.punto.p-failed{background:var(--red);}
+  .mbox{display:inline-block;min-width:74px;text-align:center;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);}
+  .mbox b{display:block;font-family:'Space Grotesk',sans-serif;font-size:15px;} .mbox small{display:block;font-size:10.5px;color:var(--muted);} .mbox i{display:block;height:4px;border-radius:999px;background:var(--surface-2);margin-top:4px;overflow:hidden;} .mbox i u{display:block;height:100%;background:var(--green);}
+  .mbox.ab i u{background:var(--primary);} .mbox.cl i u{background:var(--blue);}
+  .tabla-ref td:first-child{font-weight:600;}
+  .ref-lista{margin:0;padding-left:18px;font-size:13px;line-height:1.7;} .ref-codigo{font-family:'IBM Plex Mono',monospace;font-size:12px;background:var(--surface-2);padding:1px 6px;border-radius:5px;}
+  .muestra-color{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line);vertical-align:-2px;margin-right:4px;}
 </style>
 <meta name="theme-color" content="#0F766E">
 <link rel="stylesheet" href="responsive.css">
@@ -257,12 +266,14 @@
     <button type="button" class="tab" data-tab="campanas">Campañas</button>
     <button type="button" class="tab" data-tab="contactos">Contactos y listas</button>
     <button type="button" class="tab" data-tab="plantillas">Plantillas</button>
+    <button type="button" class="tab" data-tab="zoho">Referencia Zoho</button>
   </div>
 
   <section id="vista-resumen"></section>
   <section id="vista-campanas" class="oculto"></section>
   <section id="vista-contactos" class="oculto"></section>
   <section id="vista-plantillas" class="oculto"></section>
+  <section id="vista-zoho" class="oculto"></section>
   </div>
 </div>
 
@@ -327,16 +338,17 @@ function confirmar(titulo, cuerpoHtml, textoOk, peligro){
 }
 
 // ---------- Pestañas ----------
+const TABS = ['resumen', 'campanas', 'contactos', 'plantillas', 'zoho'];
 function verTab(t){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
-  ['resumen', 'campanas', 'contactos', 'plantillas'].forEach(x => $('vista-' + x).classList.toggle('oculto', x !== t));
+  TABS.forEach(x => $('vista-' + x).classList.toggle('oculto', x !== t));
   history.replaceState(null, '', '#' + t);
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => verTab(b.dataset.tab)));
 
 async function recargar(){
   try{ P = await api('mk-panel'); }catch(e){ aviso(e.message, 'err'); return; }
-  pintarResumen(); pintarCampanas(); pintarContactos(); pintarPlantillas();
+  pintarResumen(); pintarCampanas(); pintarContactos(); pintarPlantillas(); pintarZoho();
 }
 
 // ---------- Resumen ----------
@@ -371,15 +383,20 @@ function pintarResumen(){
 
 // ---------- Campañas ----------
 const badge = s => `<span class="estado e-${s}">${ESTADOS[s] || s}</span>`;
+// Cuadro de métrica como el de Zoho: porcentaje grande, nombre y barra de avance.
+const caja = (valor, nombre, clase) => `<span class="mbox ${clase || ''}"><b>${valor === null ? '—' : String(valor).replace('.', ',') + '%'}</b><small>${nombre}</small><i><u style="width:${Math.min(100, valor || 0)}%"></u></i></span>`;
 function tablaCampanas(lista){
-  return `<div class="tabla-wrap"><table><thead><tr><th>Campaña</th><th>Estado</th><th>Fecha</th><th class="amount">Destinatarios</th><th class="amount">Entregados</th><th class="amount">Aperturas</th><th class="amount">Clics</th><th class="amount">Rebotes</th><th class="amount">Bajas</th><th data-sin-orden></th></tr></thead><tbody>` +
+  return `<div class="tabla-wrap"><table><thead><tr><th>Campaña</th><th class="amount">Entregado</th><th class="amount">Abierto</th><th class="amount">Seleccionado</th><th class="amount">Destinatarios</th><th class="amount">Bajas</th><th data-sin-orden></th></tr></thead><tbody>` +
     lista.map(c => {
       const fecha = c.finished_at || c.started_at || c.scheduled_at || c.created_at;
-      return `<tr><td><b>${escapeHtml(c.name)}</b><div class="nota">${escapeHtml(c.subject)}</div></td><td data-valor="${c.status}">${badge(c.status)}${c.status === 'paused' && c.pause_reason ? `<div class="nota" style="color:var(--red)">${escapeHtml(c.pause_reason)}</div>` : ''}</td>
-        <td data-valor="${new Date(fecha).getTime()}">${fechaHora(fecha)}</td>
-        <td class="amount" data-valor="${c.total_recipients || 0}">${fmtNum(c.total_recipients)}</td><td class="amount" data-valor="${c.total_delivered || 0}">${fmtNum(c.total_delivered)}</td>
-        <td class="amount" data-valor="${pct(c.unique_opens, c.total_delivered) ?? -1}">${fmtPct(pct(c.unique_opens, c.total_delivered))}</td><td class="amount" data-valor="${pct(c.unique_clicks, c.total_delivered) ?? -1}">${fmtPct(pct(c.unique_clicks, c.total_delivered))}</td>
-        <td class="amount" data-valor="${c.total_bounced || 0}">${fmtNum(c.total_bounced)}</td><td class="amount" data-valor="${c.total_unsubscribes || 0}">${fmtNum(c.total_unsubscribes)}</td>
+      const entrega = pct(c.total_delivered, c.total_sent), apertura = pct(c.unique_opens, c.total_delivered), clic = pct(c.unique_clicks, c.total_delivered);
+      const leyenda = { sent: 'Enviada', sending: 'Enviando', scheduled: 'Programada para', paused: 'Pausada', draft: 'Borrador, creada', cancelled: 'Cancelada', failed: 'Fallida' }[c.status] || c.status;
+      return `<tr><td data-valor="${new Date(fecha).getTime()}"><div class="camp-nombre"><span class="punto p-${c.status}"></span><div><b>${escapeHtml(c.name)}</b>
+          <div class="nota" style="margin-top:2px;">${leyenda} ${fechaHora(fecha)} · ${escapeHtml(c.subject)}</div>${c.status === 'paused' && c.pause_reason ? `<div class="nota" style="color:var(--red)">${escapeHtml(c.pause_reason)}</div>` : ''}</div></div></td>
+        <td class="amount" data-valor="${entrega ?? -1}">${caja(entrega, 'Entregado')}</td>
+        <td class="amount" data-valor="${apertura ?? -1}">${caja(apertura, 'Abierto', 'ab')}</td>
+        <td class="amount" data-valor="${clic ?? -1}">${caja(clic, 'Seleccionado', 'cl')}</td>
+        <td class="amount" data-valor="${c.total_recipients || 0}">${fmtNum(c.total_recipients)}</td><td class="amount" data-valor="${c.total_unsubscribes || 0}">${fmtNum(c.total_unsubscribes)}</td>
         <td><button class="btn-ghost btn-compact" onclick="abrirCampana('${c.id}')">Abrir</button></td></tr>`;
     }).join('') + '</tbody></table></div>';
 }
@@ -469,9 +486,10 @@ async function pintarDetalle(silencioso){
     `<div class="nota" style="margin-top:8px;">Enviar a: ${listasNombres((c.audience || {}).lists)} · Excluir: ${listasNombres((c.audience || {}).exclude_lists)}</div>
     <div class="acciones">${botonesCampana(c)}</div>` +
     (r ? `<div class="kpis">
-      ${kpi('Destinatarios', fmtNum(ts.destinatarios))}${kpi('Enviados', fmtNum(ts.enviados))}${kpi('Entregados', fmtNum(ts.entregados), fmtPct(tasas.entrega))}
-      ${kpi('Aperturas', fmtNum(ts.aperturas), fmtPct(tasas.apertura))}${kpi('Clics', fmtNum(ts.clics), fmtPct(tasas.clic))}
-      ${kpi('Rebotes', fmtNum(ts.rebotes), fmtPct(tasas.rebote))}${kpi('Quejas', fmtNum(ts.quejas), fmtPct(tasas.queja))}${kpi('Bajas', fmtNum(ts.bajas), fmtPct(tasas.baja))}
+      ${kpi('Enviado', fmtNum(ts.enviados), 'de ' + fmtNum(ts.destinatarios) + ' destinatarios')}${kpi('Entregado', fmtNum(ts.entregados), fmtPct(tasas.entrega))}
+      ${kpi('Abierto', fmtNum(ts.aperturas), fmtPct(tasas.apertura))}${kpi('Sin abrir', fmtNum(Math.max(0, (ts.entregados || 0) - (ts.aperturas || 0))))}
+      ${kpi('Seleccionado (clics)', fmtNum(ts.clics), fmtPct(tasas.clic))}${kpi('Cancelaciones de suscripción', fmtNum(ts.bajas), fmtPct(tasas.baja))}
+      ${kpi('Marcado como correo no deseado', fmtNum(ts.quejas), fmtPct(tasas.queja))}${kpi('Rebotes', fmtNum(ts.rebotes), fmtPct(tasas.rebote))}
     </div>
     <div class="nota">Estados de envío: ${Object.entries(r.estados).map(([k, v]) => `${escapeHtml(k)} ${fmtNum(v)}`).join(' · ') || '—'}. Se pausa sola si los rebotes superan 5 % o las quejas 0,1 % (con al menos 200 envíos).</div>
     ${r.curva.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Actividad por hora (aperturas y clics)</h3><div class="barras">${(() => { const max = Math.max(...r.curva.map(x => x.aperturas + x.clics), 1); return r.curva.map(x => `<div style="height:${Math.max(3, (x.aperturas + x.clics) / max * 100)}%" title="${fechaHora(x.hora)}: ${x.aperturas} aperturas, ${x.clics} clics"></div>`).join(''); })()}</div>` : ''}
@@ -671,12 +689,56 @@ const BASE_HTML = `<!DOCTYPE html>
     </table>
   </td></tr></table>
 </body></html>`;
+async function sembrarPlantillas(){
+  try{ const r = await api('mk-plantillas', { metodo: 'POST', body: { accion: 'sembrar' } }); await recargar(); aviso(r.creadas ? `Se cargaron ${r.creadas} plantillas de IndexStore` : 'Las plantillas de IndexStore ya estaban cargadas', 'ok'); }
+  catch(e){ aviso(e.message, 'err'); }
+}
 function pintarPlantillas(){
-  $('vista-plantillas').innerHTML = `<div class="barra"><button class="btn-primary" onclick="formPlantilla()">➕ Nueva plantilla</button></div>` +
+  const ref = P.plantillas_indexstore || [], faltan = ref.filter(x => !x.cargada).length;
+  const panelRef = `<div class="panel"><h3>Plantillas de IndexStore (el diseño y los mensajes que se enviaban desde Zoho)</h3>
+    <div class="nota" style="margin:-4px 0 10px;">Reproducen los correos reales de noviembre de 2026: logo, título directo, bloque destacado en verde, tarjetas con precio, botón de WhatsApp y pie legal. Los precios son de esa fecha: actualízalos antes de enviar.</div>
+    <ul class="ref-lista">${ref.map(x => `<li>${x.cargada ? '<b>Cargada</b> · ' : '<span style="color:var(--muted)">Sin cargar</span> · '}${escapeHtml(x.nombre)} <span class="nota">(${escapeHtml(x.asunto)})</span></li>`).join('')}</ul>
+    <div style="margin-top:10px;">${faltan ? `<button class="btn-primary btn-compact" onclick="sembrarPlantillas()">Cargar ${faltan === ref.length ? 'las ' + faltan + ' plantillas' : 'las ' + faltan + ' que faltan'}</button>` : '<span class="nota">Todas están cargadas; edítalas desde la lista de abajo.</span>'}</div></div>`;
+  $('vista-plantillas').innerHTML = panelRef + `<div class="barra"><button class="btn-primary" onclick="formPlantilla()">➕ Nueva plantilla</button></div>` +
     (P.plantillas.length ? `<div class="tabla-wrap"><table><thead><tr><th>Plantilla</th><th>Asunto</th><th>Modificada</th><th data-sin-orden></th></tr></thead><tbody>${P.plantillas.map(t => `<tr><td><b>${escapeHtml(t.name)}</b></td><td>${escapeHtml(t.subject)}</td><td data-valor="${new Date(t.updated_at).getTime()}">${fechaHora(t.updated_at)}</td>
       <td><button class="btn-ghost btn-compact" onclick="formPlantilla('${t.id}')">Editar</button> <button class="btn-peligro btn-compact" onclick="eliminarPlantilla('${t.id}')">Eliminar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="nota">Aún no hay plantillas.</p>') +
     '<p class="nota">Cada correo lleva automáticamente el aviso de publicidad, el remitente y el enlace de baja si la plantilla no incluye <code>{{unsubscribe_url}}</code>. Variables: {{first_name}}, {{last_name}}, {{company_name}}, {{email}}; con valor por defecto así: {{first_name|cliente}}.</p>';
   if(window.__ordenarTablas) window.__ordenarTablas();
+}
+// ---------- Referencia de Zoho Campaigns ----------
+function pintarZoho(){
+  const z = P.referencia_zoho; if(!z) return;
+  const r = z.resumen, d = z.diseno;
+  const anios = z.por_anio.map(a => `<tr><td data-valor="${a.anio}">${a.anio}</td><td class="amount" data-valor="${a.enviadas}">${fmtNum(a.enviadas)}</td><td class="amount" data-valor="${a.apertura}">${fmtPct(a.apertura)}</td><td class="amount" data-valor="${a.clic}">${fmtPct(a.clic)}</td></tr>`).join('');
+  const series = z.series.map(s => `<tr><td>${escapeHtml(s.serie)}${s.nota ? `<div class="nota">${escapeHtml(s.nota)}</div>` : ''}</td><td class="amount" data-valor="${s.envios}">${fmtNum(s.envios)}</td><td class="amount" data-valor="${s.apertura}">${fmtPct(s.apertura)}</td></tr>`).join('');
+  const listas = z.listas.map(l => `<tr><td>${escapeHtml(l.nombre)}</td><td class="amount" data-valor="${l.contactos}">${fmtNum(l.contactos)}</td><td data-valor="${new Date(l.creada).getTime()}">${l.creada.split('-').reverse().join('-')}</td></tr>`).join('');
+  const ej = z.ejemplos_noviembre_2026.map(e => `<tr><td>${escapeHtml(e.nombre)}<div class="nota">${e.fecha.split('-').reverse().join('-')}${e.ab ? ' · prueba A/B, ganó ' + escapeHtml(e.ganador) : ' · sin prueba A/B'}</div></td><td>${e.asuntos.map(escapeHtml).join('<br>')}</td>
+    <td class="amount">${e.enviados ? fmtNum(e.enviados) : '—'}</td><td class="amount">${e.apertura ? fmtPct(e.apertura) : (e.abiertos ? fmtPct(Math.round(e.abiertos / e.entregados * 1000) / 10) : '—')}</td><td>${escapeHtml(e.plantilla)}</td></tr>`).join('');
+  $('vista-zoho').innerHTML = `
+    <div class="panel"><div class="nota" style="margin:0;">Lo que había en Zoho Campaigns al ${z.extraido.split('-').reverse().join('-')}. Son datos fijos, extraídos a mano: sirven para comparar el rendimiento del nuevo módulo y para escribir los correos con el mismo estilo.</div></div>
+    <div class="kpis">
+      <div class="kpi"><span>Campañas enviadas</span><b>${fmtNum(r.campanas_enviadas)}</b><small>desde 2019</small></div>
+      <div class="kpi"><span>Últimos 2 años</span><b>${fmtNum(r.enviadas_ultimos_2_anios)}</b><small>unas ${r.envios_por_mes} al mes</small></div>
+      <div class="kpi"><span>Por envío</span><b>${fmtNum(r.por_envio)}</b><small>personas</small></div>
+      <div class="kpi"><span>Contactos de marketing</span><b>${fmtNum(r.contactos_marketing)}</b><small>en Zoho</small></div>
+    </div>
+    <div class="panel"><h3>A quién se enviaba</h3><div style="font-size:13.5px;line-height:1.6;">La audiencia era la vista <b>${escapeHtml(z.audiencia.vista)}</b>. ${escapeHtml(z.audiencia.explicacion)}</div>
+      <p class="nota">${escapeHtml(r.nota)} Quien enviaba: ${escapeHtml(r.usuario_que_envia)}.</p></div>
+    <div class="panel"><h3>Listas de Zoho</h3><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Lista</th><th class="amount">Contactos</th><th>Creada</th></tr></thead><tbody>${listas}</tbody></table></div></div>
+    <div class="panel"><h3>Cómo rindió, por año</h3><div class="tabla-wrap"><table class="tabla-chica tabla-ref"><thead><tr><th>Año</th><th class="amount">Enviadas</th><th class="amount">Apertura promedio</th><th class="amount">Clic promedio</th></tr></thead><tbody>${anios}</tbody></table></div>
+      <p class="nota">El clic cayó de cerca de 1,8 % en 2021 a menos de 0,2 % desde 2023. La apertura está inflada por la protección de privacidad de Apple Mail.</p></div>
+    <div class="panel"><h3>Qué se enviaba (últimos 2 años)</h3><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Serie</th><th class="amount">Envíos</th><th class="amount">Apertura</th></tr></thead><tbody>${series}</tbody></table></div>
+      <p class="nota">Se enviaba ${Object.entries(z.calendario.dias).filter(([, n]) => n > 25).map(([k, n]) => `${k} (${n})`).join(', ')}, con hora punta de ${escapeHtml(z.calendario.horas_punta)}.</p></div>
+    <div class="panel"><h3>Correos de noviembre de 2026 (ya cargados como plantillas)</h3><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Campaña</th><th>Asunto</th><th class="amount">Enviados</th><th class="amount">Apertura</th><th>Plantilla</th></tr></thead><tbody>${ej}</tbody></table></div></div>
+    <div class="fila2">
+      <div class="panel"><h3>Estructura de cada correo</h3><ol class="ref-lista">${z.estructura_correo.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol></div>
+      <div class="panel"><h3>Tono y mensajes</h3><ul class="ref-lista">${z.tono.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>
+    </div>
+    <div class="panel"><h3>Diseño y configuración de envío</h3><ul class="ref-lista">
+      <li>Contenedor: ${escapeHtml(d.contenedor)}. Verde de marca <span class="muestra-color" style="background:#0B6B47"></span><span class="ref-codigo">${escapeHtml(d.verde)}</span>. Textos: ${escapeHtml(d.texto)}.</li>
+      <li>Botones: ${escapeHtml(d.boton)}. Imágenes: ${escapeHtml(d.imagenes)}.</li><li>${escapeHtml(d.anuncio_rm)}</li>
+      <li>Remitente: ${escapeHtml(z.configuracion_envio.remitente)}. Responder a: ${escapeHtml(z.configuracion_envio.responder_a)}. Tema: ${escapeHtml(z.configuracion_envio.tema)}.</li>
+      <li>${escapeHtml(z.configuracion_envio.ab)}</li><li>Seguimiento: ${escapeHtml(z.configuracion_envio.seguimiento)}.</li><li>${escapeHtml(z.configuracion_envio.crm)}</li></ul></div>`;
 }
 async function formPlantilla(id){
   let t = { name: '', subject: '', preheader: '', html: BASE_HTML };
@@ -713,7 +775,7 @@ async function eliminarPlantilla(id){
   if(rolActual !== 'admin'){ $('contenido').classList.add('oculto'); $('soloAdmin').classList.remove('oculto'); return; }
   await recargar();
   const t = location.hash.replace('#', '');
-  verTab(['resumen', 'campanas', 'contactos', 'plantillas'].includes(t) ? t : 'resumen');
+  verTab(TABS.includes(t) ? t : 'resumen');
 })();
 </script>
 <script src="tablas-ordenables.js"></script>

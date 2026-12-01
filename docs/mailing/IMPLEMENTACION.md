@@ -14,6 +14,9 @@ Complementa `MAILING_MODULE.md` (especificación) y `schema.sql` (esquema de ref
 | Baja `/u/:token` (GET confirma, POST suprime / one-click) | `lib/mailing/baja.js`, `token-baja.js` |
 | Pantalla del ERP (solo administradores): resumen y estado de la configuración, campañas, contactos y listas, plantillas | `public/mailing.html` (enlace «✉️ Mailing» en el menú ⚙️ de todas las páginas) |
 | Operaciones de la pantalla: listas, plantillas con vista previa, campañas (guardar, programar, pausar, cancelar, duplicar), estimación de audiencia, envío de prueba, reporte, búsqueda de contactos | `lib/mailing/admin.js` |
+| Plantillas con el diseño y los mensajes reales de IndexStore (4 correos de noviembre de 2026) y botón «Cargar plantillas» | `lib/mailing/plantillas-indexstore.js`, acción `sembrar` de `mk-plantillas` |
+| Pestaña «Referencia Zoho»: lo que había en Zoho Campaigns (campañas por año, series, listas, audiencia, estructura y tono de los correos, diseño) | `lib/mailing/zoho-referencia.js` (datos fijos al 1-dic-2026) |
+| Lista de campañas e informe al estilo de Zoho (Entregado / Abierto / Seleccionado, Sin abrir, Cancelaciones, No deseado) | `public/mailing.html` |
 | Campañas programadas (cron cada hora, 11–23 UTC) | `mk-programadas-cron` en `lib/mailing/manejar.js` + `vercel.json` |
 | Pruebas | `tests/mailing/*.test.js` (`npm test`, 50 pruebas) |
 
@@ -41,6 +44,14 @@ Todo `mk-*` con sesión exige rol admin en el servidor (el envío masivo no est�
 - **Pausa automática** (rebotes > 5 % o quejas > 0,1 %): se evalúa solo con **≥ 200 envíos**, para que un rebote en una campaña chica no la pause. Es un supuesto mío; ajustar en `UMBRALES_PAUSA` (`eventos-ses.js`).
 - **Pie de baja automático:** si la plantilla no trae `{{unsubscribe_url}}`, se agrega un pie con remitente, aviso de publicidad y enlace de baja (Ley 19.496).
 - **Segmentos dinámicos:** no están (fase 4). Una campaña con `audience.segments` no vacío se rechaza con un mensaje claro; hoy la audiencia son listas (`lists` − `exclude_lists`).
+
+## Qué se descubrió en Zoho Campaigns (1-dic-2026)
+
+- El listado de campañas de Zoho trae por defecto el filtro «Propietario: Yo» y oculta lo que envían otros usuarios. Con todos los usuarios hay **798 campañas, 770 enviadas desde 2019 y 267 en los últimos 2 años**, todas de Lesly, unas 10 al mes y ~11.600 personas por envío (coincide con el volumen de esta especificación).
+- **La audiencia no es una lista sino la vista de contactos «Activos 90 días»** (de 18.117 contactos de marketing). Las 8 listas de Zoho casi no tienen contactos (PRUEBA 1.090, BASE DE DATOS U 32). Por eso en el ERP las campañas se arman con listas: para reproducir «Activos 90 días» hace falta un segmento por actividad reciente (fase 4: segmentos) o una lista que se refresque con la última apertura o clic.
+- La mayoría de los envíos de 2026 son pruebas A/B de asunto: 10 % recibe A, 10 % recibe B, gana el mayor índice de apertura tras 2 horas y el 80 % restante recibe el ganador. **El módulo aún no tiene pruebas A/B**: es la función de Zoho más usada que falta.
+- El detalle (series, rendimiento por año, estructura y tono de los correos, diseño) está en la pestaña «Referencia Zoho» y en `lib/mailing/zoho-referencia.js`.
+- Pendiente: exportar los 18.117 contactos y las bajas/rebotes/quejas de Zoho (ver «Importar desde Zoho»). Zoho exigirá dominios autenticados desde el 14-dic-2026.
 
 ## Importar desde Zoho
 

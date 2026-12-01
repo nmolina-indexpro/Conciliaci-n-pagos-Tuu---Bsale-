@@ -66,6 +66,42 @@ test('plantillas: valida, detecta variables, vista previa con pie de baja y no s
   await cerrar();
 });
 
+test('plantillas de IndexStore: se cargan una sola vez, pasan la validación y traen el diseño y el pie de baja', async () => {
+  const { sql, cerrar } = await crearBase();
+  const { PLANTILLAS_INDEXSTORE, DISEÑO } = await import('../../lib/mailing/plantillas-indexstore.js');
+  assert.equal(PLANTILLAS_INDEXSTORE.length, 4);
+  const r1 = await call(sql, 'mk-plantillas', { accion: 'sembrar' });
+  assert.deepEqual(r1.cuerpo, { ok: true, creadas: 4, total: 4 });
+  assert.equal((await call(sql, 'mk-plantillas', { accion: 'sembrar' })).cuerpo.creadas, 0, 'repetir no duplica');
+  assert.equal(await escalar(sql, 'SELECT count(*)::int FROM mk_templates'), 4);
+
+  for (const p of PLANTILLAS_INDEXSTORE) {
+    assert.ok(p.html.length < 400_000);
+    assert.ok(p.html.includes('{{unsubscribe_url}}'), 'el pie de baja ya viene incluido: ' + p.nombre);
+    assert.ok(p.html.includes(DISEÑO.logo.url) && p.html.includes(DISEÑO.colores.verde), 'logo y verde de marca');
+    assert.ok(p.html.includes('width="600"'), 'contenedor de 600 px');
+    assert.ok(p.html.includes(DISEÑO.direccion.slice(0, 30)), 'dirección de la casa matriz');
+    assert.ok(!/<script/i.test(p.html));
+    const vista = await call(sql, 'mk-plantillas', { accion: 'vista', html: p.html, preheader: p.preheader, subject: p.asunto });
+    assert.equal(vista.status, 200);
+    assert.ok(!/\{\{/.test(vista.cuerpo.html), 'sin variables sin resolver en la vista previa');
+  }
+  const bisagras = PLANTILLAS_INDEXSTORE[0].html;
+  for (const t of ['Tu notebook tiene arreglo', 'DESTACADO', '$55.000 por soporte', 'Cambio de teclado', 'Escribir por WhatsApp', 'Equipo IndexStore']) assert.ok(bisagras.includes(t), t);
+
+  const panel = (await despachar('mk-panel', { sql })).cuerpo;
+  assert.equal(panel.plantillas_indexstore.filter(x => x.cargada).length, 4);
+  assert.equal(panel.referencia_zoho.resumen.enviadas_ultimos_2_anios, 267);
+  assert.equal(panel.referencia_zoho.audiencia.vista, 'Activos 90 días');
+  assert.equal(panel.referencia_zoho.listas.reduce((a, l) => a + l.contactos, 0), 1122);
+  assert.equal(panel.referencia_zoho.por_anio.reduce((a, x) => a + x.enviadas, 0), 770);
+  // Una plantilla cargada se puede usar en una campaña y salir personalizada.
+  const lista = await crearLista(sql, 'l', []);
+  const t = (await sql.query(`SELECT id FROM mk_templates WHERE name LIKE '%baterías%'`)).rows[0].id;
+  assert.equal((await call(sql, 'mk-campanas', datosCampana(t, [lista]))).status, 200);
+  await cerrar();
+});
+
 test('campañas: valida remitente, listas y plantilla; solo se edita en borrador o programada', async () => {
   const { sql, cerrar } = await crearBase();
   const t = await plantillaBase(sql);
