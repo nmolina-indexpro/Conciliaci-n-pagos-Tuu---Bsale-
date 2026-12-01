@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Formularios — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC; --amber-line:#F3D9A8;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;-webkit-font-smoothing:antialiased;padding:24px 32px 30px 32px;}
+  .wrap{max-width:none;margin:0;}
+  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:20px;gap:16px;}
+  .logo{height:42px;display:block;justify-self:start;}
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:25px;letter-spacing:0.2px;margin:0 0 5px 0;}
+  h1 span{color:var(--primary);}
+  .sub{color:var(--muted);font-size:13px;}
+  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
+  .page-nav::-webkit-scrollbar{display:none;}
+  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:0.1px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;transition:all .15s;white-space:nowrap;flex-shrink:0;}
+  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
+  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
+  .user-box b{color:var(--text);}
+
+  input, select, textarea{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:8px 10px;border-radius:9px;font-size:13px;max-width:100%;}
+  input:focus, select:focus, textarea:focus{outline:none;border-color:var(--primary);}
+  textarea{resize:vertical;width:100%;}
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:9px 16px;cursor:pointer;}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-primary{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .btn-primary:hover:not(:disabled){background:var(--primary-dark);}
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);}
+  .btn-ghost:hover:not(:disabled){border-color:var(--primary);color:var(--primary);}
+  .btn-compact{padding:7px 12px;font-size:12px;}
+  .btn-wa{background:#16A34A;color:#fff;}
+  .btn-wa:hover:not(:disabled){background:#15803D;}
+
+  .toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;}
+  .toolbar-acciones{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  #status{font-size:12px;color:var(--muted);}
+  #status.err{color:var(--red);}
+
+  .lista-scroll{overflow-y:auto;flex:1;min-height:0;background:var(--surface-2);padding:8px;}
+  .avatar{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;color:#fff;flex-shrink:0;}
+  .avatar.sin{background:var(--surface-2)!important;color:var(--muted);border:1.5px dashed var(--line);}
+  .avatar.grande{width:34px;height:34px;font-size:12.5px;}
+  .badge{font-family:'Space Grotesk',sans-serif;font-size:11px;padding:3px 10px;border-radius:999px;font-weight:700;white-space:nowrap;display:inline-block;border:1px solid transparent;}
+  .badge.verde{background:var(--green-bg);color:var(--green);}
+  .badge.gris{background:var(--surface-2);color:var(--muted);border-color:var(--line);}
+  .badge.ambar{background:var(--amber-dim);color:var(--amber);border-color:var(--amber-line);}
+  .badge.azul{background:var(--blue-bg);color:var(--blue);}
+  .badge.teal{background:var(--primary-dim);color:var(--primary-dark);}
+  .badge.rojo{background:var(--red-bg);color:var(--red);}
+  .empty-note{color:var(--muted);font-size:13px;padding:24px 14px;text-align:center;}
+  .props-head{padding:14px 16px;border-bottom:1px solid var(--line);background:var(--surface);font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14.5px;}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px;}
+  .kv:first-of-type{border-top:none;}
+  .kv span:first-child{color:var(--muted);}
+  .kv span:last-child{text-align:right;font-weight:600;}
+  /* ---- Modal ---- */
+  .modal-fondo{position:fixed;inset:0;background:rgba(20,30,25,.45);display:none;align-items:center;justify-content:center;z-index:100;padding:16px;}
+  .modal-fondo.abierto{display:flex;}
+  .modal{background:var(--surface);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.25);width:560px;max-width:100%;max-height:92vh;overflow-y:auto;padding:22px 24px;}
+  .modal h2{font-family:'Space Grotesk',sans-serif;font-size:18px;margin:0 0 14px;}
+  .modal .campo{margin-bottom:12px;}
+  .modal .campo label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:4px;font-weight:600;}
+  .modal .campo input, .modal .campo select, .modal .campo textarea{width:100%;}
+  .modal .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .modal .pie{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;}
+  .err-msg{color:var(--red);font-size:12.5px;margin-top:6px;}
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1F2A24;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:200;display:none;max-width:90vw;}
+  #toast.err{background:var(--red);}
+  .btn-volver{display:none;}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px;}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);}
+  .kpi .v{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;} .kpi .l{font-size:12px;color:var(--muted);margin-top:2px;}
+  .met-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;}
+  .met-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;}
+  .met-card h3{font-family:'Space Grotesk',sans-serif;font-size:14px;margin:0 0 10px;}
+  .met-card table{width:100%;border-collapse:collapse;font-size:13px;}
+  .met-card th{text-align:left;font-size:11.5px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line);}
+  .met-card td{padding:6px 8px;border-bottom:1px solid var(--line);}
+  .met-card td.num, .met-card th.num{text-align:right;font-variant-numeric:tabular-nums;}
+  .barra{height:8px;border-radius:4px;background:var(--primary);min-width:2px;}
+  /* ---- Formularios ---- */
+  .rango{display:flex;align-items:center;gap:6px;}
+  .rango input[type=date]{padding:6px 8px;}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;}
+  .chip{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);padding:6px 12px;font-size:12.5px;border-radius:999px;}
+  .chip.activa{background:var(--primary-dim);border-color:var(--primary);color:var(--primary-dark);}
+  .chip .n{margin-left:5px;font-size:11px;opacity:.8;}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow-x:auto;}
+  table.tabla{width:100%;border-collapse:collapse;font-size:13px;}
+  table.tabla th{text-align:left;font-size:11.5px;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface-2);white-space:nowrap;}
+  table.tabla td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle;}
+  table.tabla td.num,table.tabla th.num{text-align:right;font-variant-numeric:tabular-nums;}
+  table.tabla tbody tr.fila{cursor:pointer;}
+  table.tabla tbody tr.fila:hover{background:var(--primary-dim);}
+  .nombre-f{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;}
+  .clave-f{font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:var(--muted);}
+  .muted{color:var(--muted);}
+  .aviso{background:var(--amber-dim);border:1px solid var(--amber-line);border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:14px;}
+  .nota{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:12.5px;color:var(--muted);margin:10px 0;}
+  .det-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px;}
+  .det-top h2{font-family:'Space Grotesk',sans-serif;font-size:22px;margin:4px 0 4px;}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap;}
+  .tab{background:none;color:var(--muted);border-radius:8px 8px 0 0;padding:9px 16px;font-size:13px;border-bottom:3px solid transparent;}
+  .tab.activa{color:var(--primary-dark);border-bottom-color:var(--primary);}
+  .embudo{display:grid;gap:8px;}
+  .embudo .fila-e{display:grid;grid-template-columns:110px 1fr 90px;gap:10px;align-items:center;font-size:13px;}
+  .embudo .barra-e{height:22px;border-radius:6px;background:var(--primary);min-width:3px;}
+  .grafico{width:100%;height:auto;display:block;}
+  .leyenda{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:6px;}
+  .leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;}
+  .codigo{position:relative;background:#1F2A24;color:#E8EFE9;border-radius:10px;padding:12px 14px;font-family:'IBM Plex Mono',monospace;font-size:12.5px;white-space:pre-wrap;word-break:break-all;margin:6px 0 12px;}
+  .codigo button{position:absolute;top:8px;right:8px;background:#2F3D35;color:#fff;padding:5px 10px;font-size:11.5px;}
+  .paso h3{font-family:'Space Grotesk',sans-serif;font-size:15px;margin:18px 0 4px;}
+  .paso p{margin:0 0 4px;font-size:13px;color:var(--muted);}
+  .ed-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start;}
+  .campo-ed{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;}
+  .campo-ed .fila{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px;margin-bottom:8px;}
+  .campo-ed .fila input,.campo-ed .fila select{width:100%;}
+  .campo-ed .pie-c{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:12.5px;}
+  .campo-ed .pie-c .sp{flex:1;}
+  .campo-ed textarea{margin-top:6px;font-size:12.5px;}
+  .mini{padding:4px 9px;font-size:12px;}
+  .previa{position:sticky;top:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;box-shadow:var(--shadow);}
+  .previa h4{font-family:'Space Grotesk',sans-serif;margin:0 0 10px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .cfg label,.campo-ed label.l{display:block;font-size:11.5px;color:var(--muted);margin:10px 0 3px;font-weight:600;}
+  .cfg input,.cfg select,.cfg textarea{width:100%;}
+  .cfg input[type=color]{width:60px;height:34px;padding:2px;}
+  .resp-dato{display:grid;grid-template-columns:150px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px;}
+  .resp-dato:first-child{border-top:none;}
+  .resp-dato span:first-child{color:var(--muted);}
+  .resp-dato span:last-child{white-space:pre-wrap;word-break:break-word;}
+  .compacto{font-size:12.5px;line-height:1.5;max-width:520px;}
+  .compacto div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  a.enlace{color:var(--primary);text-decoration:none;word-break:break-all;} a.enlace:hover{text-decoration:underline;}
+  @media (max-width:1000px){.ed-grid{grid-template-columns:1fr;}.previa{position:static;}.campo-ed .fila{grid-template-columns:1fr;}}
+</style>
+<meta name="theme-color" content="#0F766E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="responsive.css">
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="header-left">
+      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
+      <div class="menu-herramientas" id="menuHerramientas">
+        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
+        <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
+        <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
+        <a href="mailing.html" id="navMailing" style="display:none;">✉️ Mailing</a>
+        <a href="reportar-error.html">🆘 Ayuda</a>
+        <a href="guia-uso.html">📘 Guía de uso</a>
+        <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
+      </div>
+      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
+    </div>
+    <nav class="page-nav">
+      <a href="home.html">Home</a>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navFinanzas')">Finanzas ▾</button>
+        <div class="nav-dropdown-menu" id="navFinanzas">
+          <a href="index.html">Flujo de Caja</a>
+          <a href="conciliacion.html">Conciliación</a>
+          <a href="contabilidad.html">Contabilidad</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navCompras')">Compras ▾</button>
+        <div class="nav-dropdown-menu" id="navCompras">
+          <a href="compras.html#resumen">Resumen</a>
+          <a href="compras.html#catalogo" data-requiere="compras.html#catalogo">Catálogo completo</a>
+          <a href="compras.html#recomendacion" data-requiere="compras.html#recomendacion">Recomendación con presupuesto</a>
+          <a href="compras.html#daxis" data-requiere="compras.html#daxis">Importación Daxis</a>
+          <a href="compras.html#dm" data-requiere="compras.html#dm">Compras DM</a>
+          <a href="compras.html#intcomex" data-requiere="compras.html#intcomex">Compras Intcomex</a>
+          <a href="compras.html#insumos" data-requiere="insumos-servicio-tecnico.html">Insumos servicio técnico</a>
+          <a href="compras.html#comparador" data-requiere="compras.html#comparador">Comparativa de cotizaciones</a>
+          <a href="alertas-stock.html">Alertas de Stock</a>
+          <a href="productos-en-transito.html">Productos en tránsito</a>
+          <a href="pedidos-pantallas.html">Productos a pedido</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navComercial')">Comercial ▾</button>
+        <div class="nav-dropdown-menu" id="navComercial">
+          <a href="oportunidades-comerciales.html">Ventas</a>
+          <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="cotizaciones-clientes.html">Cotizaciones</a>
+          <a href="compra-agil.html">Compra Ágil</a>
+          <a href="metas-de-venta.html">Metas de venta</a>
+          <a href="clientes-whatsapp.html">WhatsApp</a>
+          <a href="llamadas.html">Llamadas</a>
+          <a href="indexscale.html">IndexScale</a>
+          <a href="modelos-compatibles.html">Modelos compatibles</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn active" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <div class="nav-dropdown-menu" id="navSoporte">
+          <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
+          <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
+          <a href="formularios.html" class="active">Formularios (ex Zoho Forms)</a>
+          <a href="soporte-indexpro.html">IndexPro</a>
+          <a href="reportar-error.html">Reportar error</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navServicioTecnico')">Servicio Técnico ▾</button>
+        <div class="nav-dropdown-menu" id="navServicioTecnico">
+          <a href="servicio-tecnico.html">Servicio Técnico</a>
+          <a href="identificacion-modelos.html">Identificación de Modelos</a>
+          <a href="electronica.html">Electrónica</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSitioWeb')">Sitio Web ▾</button>
+        <div class="nav-dropdown-menu" id="navSitioWeb">
+          <a href="sitio-web.html#resumen">Resumen</a>
+          <a href="sitio-web.html#stock">Stock oculto</a>
+          <a href="sitio-web.html#precios">Precios</a>
+          <a href="sitio-web.html#skus">SKU de referencia</a>
+          <a href="sitio-web.html#envio">Cotizador de envío</a>
+          <a href="sitio-web.html#filtros">Filtros por marca</a>
+          <a href="sitio-web.html#compat">Compatibilidad</a>
+          <a href="sitio-web.html#modelos">Modelos detectados</a>
+          <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
+          <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navAnalisis')">Análisis ▾</button>
+        <div class="nav-dropdown-menu" id="navAnalisis">
+          <a href="analisis.html">Análisis</a>
+          <a href="productos-estancados.html">Productos estancados</a>
+          <a href="frecuencia-precio.html">Frecuencia y precio</a>
+          <a href="google-analytics.html">Google Analytics</a>
+          <a href="google-ads.html">Google Ads</a>
+          <a href="search-console.html">Search Console</a>
+          <a href="instagram.html">Instagram</a>
+          <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="productos-nuevos.html">Productos Nuevos</a>
+          <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
+        </div>
+      </div>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+  </header>
+
+  <div class="toolbar">
+    <div>
+      <h1>Formu<span>larios</span></h1>
+      <div class="sub">Los formularios que estamos usando en la tienda y otras páginas: dónde están, cuánta gente los ve y los llena, y qué responden. Reemplaza a Zoho Forms.</div>
+    </div>
+    <div class="toolbar-acciones">
+      <span id="status"></span>
+      <div class="rango">
+        <select id="selRango" onchange="cambiarRango()">
+          <option value="7">Últimos 7 días</option><option value="30" selected>Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="180">Últimos 180 días</option><option value="x">Personalizado…</option>
+        </select>
+        <span id="rangoPers" style="display:none"><input type="date" id="rDesde" onchange="cambiarRango()"> – <input type="date" id="rHasta" onchange="cambiarRango()"></span>
+      </div>
+      <button class="btn-primary" id="btnNuevo" style="display:none" onclick="abrirNuevo()">+ Nuevo formulario</button>
+    </div>
+  </div>
+
+  <!-- ===== Lista ===== -->
+  <div id="vistaLista">
+    <div class="kpis" id="kpisLista"></div>
+    <div id="avisosLista"></div>
+    <div class="chips" id="chipsEstado"></div>
+    <div class="panel"><table class="tabla"><thead><tr>
+      <th>Formulario</th><th>Estado</th><th class="num" title="Páginas distintas donde se vio en los últimos 14 días">Lugares</th><th class="num">Vistas</th><th class="num">Inicios</th><th class="num">Envíos</th><th class="num">Conversión</th><th>Último envío</th>
+    </tr></thead><tbody id="tbodyLista"><tr><td colspan="8" class="empty-note">Cargando…</td></tr></tbody></table></div>
+    <div class="nota"><b>Cómo se cuenta:</b> <b>vista</b> = el formulario apareció en pantalla; <b>inicio</b> = la persona tocó un campo; <b>envío</b> = lo envió; <b>conversión</b> = envíos ÷ vistas. Los formularios de otros (Zoho incrustado, contacto del tema de Shopify) y los de las landings aparecen solos cuando la página carga <code>erp-formularios.js</code> o <code>tickets-formulario.js</code>.</div>
+  </div>
+
+  <!-- ===== Detalle ===== -->
+  <div id="vistaDetalle" style="display:none">
+    <div class="det-top">
+      <div>
+        <button class="btn-ghost btn-compact" onclick="volverLista()">← Todos los formularios</button>
+        <h2 id="detTitulo"></h2>
+        <div id="detSub" class="sub"></div>
+      </div>
+      <div class="toolbar-acciones" id="detAcciones"></div>
+    </div>
+    <div class="tabs" id="tabsDetalle"></div>
+    <div id="contenidoTab"></div>
+  </div>
+
+</div>
+
+<!-- Nuevo formulario -->
+<div class="modal-fondo" id="mdNuevo"><div class="modal" style="width:460px"><h2>Nuevo formulario</h2>
+  <div class="campo"><label>Nombre</label><input id="nvNombre" maxlength="120" placeholder="Ej.: Cotización de pantallas"></div>
+  <div class="campo"><label>Identificador (opcional)</label><input id="nvClave" maxlength="40" placeholder="cotizacion-pantallas"><div class="muted" style="font-size:11.5px;margin-top:3px">Va en el código que se pega en la tienda. No se puede cambiar después.</div></div>
+  <div class="campo"><label>Descripción (opcional)</label><textarea id="nvDesc" rows="2" maxlength="400"></textarea></div>
+  <div class="err-msg" id="nvErr"></div>
+  <div class="pie"><button class="btn-ghost" onclick="cerrarModal('mdNuevo')">Cancelar</button><button class="btn-primary" onclick="crearNuevo()">Crear y diseñar</button></div></div></div>
+
+<!-- Detalle de una respuesta -->
+<div class="modal-fondo" id="mdResp"><div class="modal" style="width:560px"><h2 id="rpTitulo">Respuesta</h2><div id="rpCuerpo"></div>
+  <div class="pie"><button class="btn-ghost" onclick="cerrarModal('mdResp')">Cerrar</button></div></div></div>
+<div id="toast"></div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script src="menu-herramientas.js"></script>
+<script src="erp-formularios.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const API = '/api/negocio?recurso=formularios';
+const ORIGEN = location.origin;
+const E = { admin:false, lista:null, estado:'activo', detalle:null, tab:'resumen', edit:null, sucio:false, resp:null };
+const TIPOS_CAMPO = [['texto','Texto corto'],['parrafo','Texto largo'],['email','Correo'],['telefono','Teléfono'],['numero','Número'],['fecha','Fecha'],['seleccion','Lista desplegable'],['opcion','Opción única'],['casillas','Varias opciones'],['aceptacion','Aceptación (casilla obligatoria)']];
+const MAPAS = [['','— no va al ticket —'],['nombre','Nombre del cliente'],['telefono','Teléfono del cliente'],['email','Correo del cliente'],['rut','RUT del cliente'],['producto','Producto de interés'],['mensaje','Mensaje o consulta'],['empresa','Empresa']];
+const ESTADO_BADGE = { activo:['Activo','verde'], borrador:['Borrador','gris'], pausado:['Pausado','ambar'], archivado:['Archivado','gris'] };
+const TIPO_BADGE = { erp:['Del ERP','teal'], tickets:['Landing → Tickets','azul'], externo:['Externo','gris'] };
+
+// ---------- Utilidades ----------
+function toast(msg, err){ const t = $('toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', err ? 5000 : 2600); }
+function abrirModal(id){ $(id).classList.add('abierto'); }
+function cerrarModal(id){ $(id).classList.remove('abierto'); }
+const nf = n => (n ?? 0).toLocaleString('es-CL');
+const pct = v => v == null ? '—' : v.toLocaleString('es-CL', { maximumFractionDigits:1 }) + '%';
+function fechaHora(iso){ return iso ? new Date(iso).toLocaleString('es-CL', { timeZone:'America/Santiago', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:false }).replace('.', '') : '—'; }
+function fechaCorta(iso){ return iso ? new Date(iso).toLocaleDateString('es-CL', { timeZone:'America/Santiago', day:'2-digit', month:'short', year:'numeric' }).replace(/\./g, '') : '—'; }
+function hace(iso){
+  if(!iso) return '—'; const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if(s < 90) return 'hace un momento'; const m = s / 60; if(m < 90) return 'hace ' + Math.round(m) + ' min';
+  const h = m / 60; if(h < 36) return 'hace ' + Math.round(h) + ' h'; return 'hace ' + Math.round(h / 24) + ' días';
+}
+function badge(par){ return `<span class="badge ${par[1]}">${esc(par[0])}</span>`; }
+function hoyChile(){ return new Date().toLocaleDateString('en-CA', { timeZone:'America/Santiago' }); }
+function sumarDias(iso, n){ const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function enlaceSeguro(u){ return /^https?:\/\//i.test(u) ? `<a class="enlace" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u.replace(/^https?:\/\/(www\.)?/, ''))}</a>` : esc(u); }
+async function api(url, opciones){
+  const r = await fetch(url, opciones);
+  if(r.status === 401){ location.href = '/login.html'; throw new Error('Sesión vencida'); }
+  const j = await r.json().catch(() => ({}));
+  if(j.error) throw new Error(j.detail ? `${j.error}: ${j.detail}` : j.error);
+  return j;
+}
+function post(cuerpo){ return api(API, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(cuerpo) }); }
+function setStatus(t, err){ const s = $('status'); s.textContent = t || ''; s.className = err ? 'err' : ''; }
+
+// ---------- Sesión ----------
+async function cargarSesion(){
+  try{
+    const res = await fetch('/api/auth-session');
+    if(!res.ok){ location.href = '/login.html'; return; }
+    const u = await res.json();
+    $('userBox').innerHTML = `<span>Hola, <b>${esc(u.nombre || u.email)}</b></span>`;
+    if(u.rol === 'admin'){ ['navUsuarios','navActualizaciones','navMercadoLibre','navMailing'].forEach(i => { const n = $(i); if(n) n.style.display = ''; }); }
+    E.admin = u.rol === 'admin';
+    $('btnNuevo').style.display = E.admin ? '' : 'none';
+    aplicarRestriccionesUsuario(u.rol);
+    aplicarRestriccionPaginas(u.paginas);
+  }catch(e){ /* silencioso */ }
+}
+async function cerrarSesion(){ await fetch('/api/auth-session', { method:'DELETE' }); location.href = '/login.html'; }
+
+// ---------- Rango de fechas ----------
+function rango(){
+  const v = $('selRango').value;
+  if(v === 'x'){ const d = $('rDesde').value, h = $('rHasta').value; if(d && h) return { desde:d, hasta:h }; }
+  const hasta = hoyChile(); return { desde: sumarDias(hasta, -((Number(v) || 30) - 1)), hasta };
+}
+function qRango(){ const r = rango(); return `&desde=${r.desde}&hasta=${r.hasta}`; }
+function cambiarRango(){
+  const x = $('selRango').value === 'x';
+  $('rangoPers').style.display = x ? '' : 'none';
+  if(x && !$('rDesde').value){ $('rHasta').value = hoyChile(); $('rDesde').value = sumarDias(hoyChile(), -29); }
+  if(x && !($('rDesde').value && $('rHasta').value)) return;
+  if(E.detalle) cargarDetalle(E.detalle.formulario.id, true); else cargarLista();
+}
+
+// ---------- Lista ----------
+async function cargarLista(){
+  setStatus('Cargando…');
+  try{
+    E.lista = await api(API + '&estado=todos' + qRango());
+    // El listado oculta los archivados salvo que se pida; se pide aparte solo cuando se elige ese filtro.
+    if(E.estado === 'archivado'){ const a = await api(API + '&estado=archivado' + qRango()); E.archivados = a.formularios; }
+    setStatus('');
+    renderLista();
+  }catch(e){ setStatus(e.message, true); $('tbodyLista').innerHTML = `<tr><td colspan="8" class="empty-note">No se pudo cargar: ${esc(e.message)}</td></tr>`; }
+}
+function renderLista(){
+  const L = E.lista; if(!L) return;
+  const r = L.resumen, todos = L.formularios;
+  $('kpisLista').innerHTML = [
+    ['Formularios activos', nf(r.activos)], ['Vistas', nf(r.vistas)], ['Inicios', nf(r.inicios)], ['Envíos', nf(r.envios)], ['Conversión', pct(r.conversion)],
+  ].map(([l, v]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  const sinVistas = todos.filter(f => f.estado === 'activo' && !f.lugares_14d);
+  $('avisosLista').innerHTML = sinVistas.length
+    ? `<div class="aviso"><b>Sin vistas en los últimos 14 días:</b> ${sinVistas.map(f => esc(f.nombre)).join(', ')}. Puede que el formulario ya no esté en la página o que la página no cargue <code>erp-formularios.js</code> / <code>tickets-formulario.js</code>.</div>` : '';
+  const cuenta = e => e === 'archivado' ? (E.archivados || []).length : todos.filter(f => f.estado === e).length;
+  $('chipsEstado').innerHTML = [['activo','Activos'],['borrador','Borradores'],['pausado','Pausados'],['archivado','Archivados']]
+    .map(([k, n]) => `<button class="chip ${E.estado === k ? 'activa' : ''}" data-act="estado" data-v="${k}">${n}${k !== 'archivado' || E.archivados ? `<span class="n">${cuenta(k)}</span>` : ''}</button>`).join('')
+    + `<button class="chip ${E.estado === 'todos' ? 'activa' : ''}" data-act="estado" data-v="todos">Todos<span class="n">${todos.length}</span></button>`;
+  const orden = { activo:0, pausado:1, borrador:2, archivado:3 };
+  const lista = (E.estado === 'archivado' ? (E.archivados || []) : E.estado === 'todos' ? todos : todos.filter(f => f.estado === E.estado))
+    .slice().sort((a, b) => (orden[a.estado] - orden[b.estado]) || (b.envios - a.envios) || (b.vistas - a.vistas) || a.nombre.localeCompare(b.nombre, 'es'));
+  $('tbodyLista').innerHTML = lista.length ? lista.map(f => `
+    <tr class="fila" data-act="abrir" data-id="${f.id}">
+      <td><div class="nombre-f">${esc(f.nombre)}</div><div class="clave-f">${esc(f.clave)} ${badge(f.detectado ? ['Detectado','gris'] : TIPO_BADGE[f.tipo] || ['', 'gris'])}</div></td>
+      <td>${badge(ESTADO_BADGE[f.estado] || [f.estado, 'gris'])}</td>
+      <td class="num" data-valor="${f.lugares_14d}">${f.lugares_14d ? nf(f.lugares_14d) : '<span class="muted">0</span>'}</td>
+      <td class="num">${nf(f.vistas)}</td><td class="num">${nf(f.inicios)}</td><td class="num"><b>${nf(f.envios)}</b></td>
+      <td class="num" data-valor="${f.conversion ?? -1}">${pct(f.conversion)}</td>
+      <td data-valor="${f.ultimo_envio || ''}">${f.ultimo_envio ? hace(f.ultimo_envio) : '<span class="muted">—</span>'}</td>
+    </tr>`).join('')
+    : `<tr><td colspan="8" class="empty-note">No hay formularios ${E.estado === 'todos' ? '' : 'en este estado'}.${E.admin && E.estado !== 'archivado' ? ' Crea uno con “+ Nuevo formulario”.' : ''}</td></tr>`;
+}
+
+// ---------- Detalle ----------
+function leerHash(){ const h = location.hash.replace(/^#/, ''); const [id, tab] = h.split('/'); return { id: Number(id) || null, tab: tab || null }; }
+function irA(id, tab){ location.hash = id ? '#' + id + (tab ? '/' + tab : '') : ''; }
+function volverLista(){ if(E.sucio && !confirm('Tienes cambios sin guardar en el diseño. ¿Salir sin guardar?')) return; E.sucio = false; irA(null); }
+window.addEventListener('hashchange', mostrarSegunHash);
+async function mostrarSegunHash(){
+  const { id, tab } = leerHash();
+  if(!id){ E.detalle = null; E.edit = null; $('vistaDetalle').style.display = 'none'; $('vistaLista').style.display = ''; cargarLista(); return; }
+  $('vistaLista').style.display = 'none'; $('vistaDetalle').style.display = '';
+  if(!E.detalle || E.detalle.formulario.id !== id) await cargarDetalle(id, false, tab); else { E.tab = tab || E.tab; renderDetalle(); }
+}
+async function cargarDetalle(id, soloMetricas, tab){
+  setStatus('Cargando…');
+  try{
+    const d = await api(API + '&id=' + id + qRango());
+    const primera = !E.detalle || E.detalle.formulario.id !== id;
+    E.detalle = d; E.resp = null;
+    if(primera){ E.edit = null; E.sucio = false; E.tab = tab || 'resumen'; }
+    setStatus(''); renderDetalle();
+  }catch(e){ setStatus(e.message, true); toast(e.message, true); irA(null); }
+}
+function tabsDisponibles(f){
+  const t = [['resumen','Analítica'], ['respuestas','Respuestas'], ['lugares','Dónde está'], ['insertar', f.tipo === 'erp' ? 'Insertar en la tienda' : 'Cómo se mide']];
+  if(E.admin) t.push(['diseno', f.tipo === 'erp' ? 'Diseño' : 'Ajustes']);
+  return t;
+}
+function renderDetalle(){
+  const { formulario: f } = E.detalle;
+  $('detTitulo').innerHTML = esc(f.nombre) + ' ' + badge(ESTADO_BADGE[f.estado] || [f.estado, 'gris']);
+  $('detSub').innerHTML = `${badge(f.detectado ? ['Detectado automáticamente','gris'] : TIPO_BADGE[f.tipo] || ['','gris'])} <span class="clave-f">${esc(f.clave)}</span>${f.descripcion ? ' · ' + esc(f.descripcion) : ''}`;
+  const acc = [];
+  if(f.tipo === 'erp'){ acc.push(`<a class="btn-ghost btn-compact" style="text-decoration:none;display:inline-block;padding:7px 12px;border-radius:9px;border:1.5px solid var(--line);font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:12px;color:var(--muted)" href="formulario.html?f=${encodeURIComponent(f.clave)}" target="_blank" rel="noopener">Abrir página pública ↗</a>`); }
+  if(E.admin){
+    if(f.estado === 'archivado'){
+      acc.push(`<button class="btn-ghost btn-compact" data-act="estado-f" data-v="${f.tipo === 'erp' ? 'pausado' : 'activo'}">Restaurar</button>`);
+      if(f.tipo !== 'tickets') acc.push(`<button class="btn-ghost btn-compact" style="color:var(--red)" data-act="eliminar">Eliminar definitivamente</button>`);
+    } else {
+      if(f.tipo === 'erp') acc.push(f.estado === 'activo' ? `<button class="btn-ghost btn-compact" data-act="estado-f" data-v="pausado">Pausar</button>` : `<button class="btn-primary btn-compact" data-act="estado-f" data-v="activo">Activar</button>`);
+      if(f.tipo === 'erp') acc.push(`<button class="btn-ghost btn-compact" data-act="duplicar">Duplicar</button>`);
+      acc.push(`<button class="btn-ghost btn-compact" data-act="estado-f" data-v="archivado">Archivar</button>`);
+    }
+  }
+  $('detAcciones').innerHTML = acc.join('');
+  const tabs = tabsDisponibles(f);
+  if(!tabs.some(t => t[0] === E.tab)) E.tab = 'resumen';
+  $('tabsDetalle').innerHTML = tabs.map(([k, n]) => `<button class="tab ${E.tab === k ? 'activa' : ''}" data-act="tab" data-v="${k}">${n}</button>`).join('');
+  ({ resumen: tabResumen, respuestas: tabRespuestas, lugares: tabLugares, insertar: tabInsertar, diseno: tabDiseno })[E.tab]();
+}
+function cambiarTab(t){
+  if(E.tab === 'diseno' && t !== 'diseno' && E.sucio && !confirm('Tienes cambios sin guardar en el diseño. ¿Salir sin guardar?')) return;
+  if(E.tab === 'diseno' && t !== 'diseno') { E.sucio = false; E.edit = null; }
+  E.tab = t; history.replaceState(null, '', '#' + E.detalle.formulario.id + '/' + t); renderDetalle();
+}
+
+// ---------- Pestaña: analítica ----------
+function tablaMini(filas, cols){
+  if(!filas.length) return '<div class="empty-note">Sin datos en este período.</div>';
+  return `<table><thead><tr>${cols.map(c => `<th class="${c.num ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr>${cols.map(c => `<td class="${c.num ? 'num' : ''}">${c.f(f)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+function grafico(serie){
+  const W = 860, H = 210, pl = 38, pr = 6, pt = 10, pb = 24, iw = W - pl - pr, ih = H - pt - pb;
+  const maxV = Math.max(1, ...serie.map(d => d.vistas));
+  const paso = maxV <= 4 ? 1 : Math.ceil(maxV / 4), tope = paso * Math.ceil(maxV / paso);
+  const n = serie.length, bw = iw / n, y = v => pt + ih - (v / tope) * ih;
+  let g = '';
+  for(let v = 0; v <= tope; v += paso){ g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${pl - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`; }
+  const cada = Math.max(1, Math.ceil(n / 8));
+  serie.forEach((d, i) => {
+    const x = pl + i * bw, w = Math.max(1.5, bw * 0.74), x0 = x + (bw - w) / 2;
+    const fecha = new Date(d.dia + 'T12:00:00Z').toLocaleDateString('es-CL', { day:'2-digit', month:'short', timeZone:'UTC' }).replace('.', '');
+    g += `<g><title>${fecha}: ${d.vistas} vistas, ${d.envios} envíos</title>`;
+    if(d.vistas) g += `<rect x="${x0}" y="${y(d.vistas)}" width="${w}" height="${Math.max(1, y(0) - y(d.vistas))}" rx="2" fill="#B7DDD8"/>`;
+    if(d.envios) g += `<rect x="${x0 + w * 0.2}" y="${y(d.envios)}" width="${w * 0.6}" height="${Math.max(1, y(0) - y(d.envios))}" rx="2" fill="var(--primary)"/>`;
+    g += `<rect x="${x}" y="${pt}" width="${bw}" height="${ih}" fill="transparent"/></g>`;
+    if(i % cada === 0) g += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${fecha}</text>`;
+  });
+  return `<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vistas y envíos por día">${g}</svg><div class="leyenda"><span><i style="background:#B7DDD8"></i>Vistas</span><span><i style="background:var(--primary)"></i>Envíos</span></div>`;
+}
+function tabResumen(){
+  const { formulario: f, metricas: m } = E.detalle, r = m.resumen;
+  const nombreCampo = id => ((f.campos || []).find(c => c.id === id) || {}).etiqueta || id || '(sin campo)';
+  const max = Math.max(1, r.vistas || 0);
+  const barra = (n, l) => `<div class="fila-e"><span>${l}</span><div><div class="barra-e" style="width:${Math.max(0.5, (n / max) * 100)}%"></div></div><b style="text-align:right">${nf(n)}</b></div>`;
+  const aviso = (r.vistas || 0) === 0 ? `<div class="aviso">Todavía no hay vistas en este período. ${f.tipo === 'erp' ? 'Para medirlo, el formulario debe estar activo y puesto en una página que cargue <code>erp-formularios.js</code> (pestaña “Insertar en la tienda”).' : 'La página donde está debe cargar el script de medición (pestaña “Cómo se mide”).'}</div>` : '';
+  const notaExterno = f.tipo === 'externo' ? `<div class="nota">En los formularios que no son nuestros el <b>envío</b> se cuenta cuando la persona hace clic en Enviar (en Zoho incrustado solo se mide vista e inicio). Las respuestas están en el sistema donde se administra el formulario.</div>` : '';
+  $('contenidoTab').innerHTML = `
+    ${aviso}
+    <div class="kpis">
+      <div class="kpi"><div class="v">${nf(r.vistas)}</div><div class="l">Vistas (${nf(r.visitantes)} visitantes únicos)</div></div>
+      <div class="kpi"><div class="v">${nf(r.inicios)}</div><div class="l">Empezaron a llenarlo (${pct(r.tasa_inicio)} de las vistas)</div></div>
+      <div class="kpi"><div class="v">${nf(r.envios)}</div><div class="l">Envíos</div></div>
+      <div class="kpi"><div class="v">${pct(r.conversion)}</div><div class="l">Conversión (envíos ÷ vistas)</div></div>
+      <div class="kpi"><div class="v">${nf(r.abandonos)}</div><div class="l">Lo dejaron a medias</div></div>
+      <div class="kpi"><div class="v">${r.mediana_seg == null ? '—' : r.mediana_seg < 60 ? r.mediana_seg + ' s' : Math.round(r.mediana_seg / 60) + ' min'}</div><div class="l">Tiempo típico para enviarlo</div></div>
+    </div>
+    ${notaExterno}
+    <div class="met-grid" style="grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);margin-bottom:14px">
+      <div class="met-card"><h3>Vistas y envíos por día</h3>${grafico(m.serie)}</div>
+      <div class="met-card"><h3>Del que lo ve al que envía</h3><div class="embudo">${barra(r.vistas || 0, 'Vieron')}${barra(r.inicios || 0, 'Empezaron')}${barra(r.envios || 0, 'Enviaron')}</div></div>
+    </div>
+    <div class="met-grid">
+      <div class="met-card"><h3>Por fuente de visita</h3>${tablaMini(m.por_fuente, [{ t:'Fuente', f:x => esc(x.fuente) }, { t:'Vistas', num:1, f:x => nf(x.vistas) }, { t:'Envíos', num:1, f:x => nf(x.envios) }, { t:'Conv.', num:1, f:x => pct(x.conversion) }])}</div>
+      <div class="met-card"><h3>Por campaña</h3>${tablaMini(m.por_campana, [{ t:'Campaña', f:x => esc(x.campana) }, { t:'Vistas', num:1, f:x => nf(x.vistas) }, { t:'Envíos', num:1, f:x => nf(x.envios) }, { t:'Conv.', num:1, f:x => pct(x.conversion) }])}</div>
+      <div class="met-card"><h3>Por dispositivo</h3>${tablaMini(m.por_dispositivo, [{ t:'Dispositivo', f:x => esc(({ movil:'Celular', tablet:'Tablet', escritorio:'Computador' })[x.dispositivo] || x.dispositivo) }, { t:'Vistas', num:1, f:x => nf(x.vistas) }, { t:'Envíos', num:1, f:x => nf(x.envios) }, { t:'Conv.', num:1, f:x => pct(x.conversion) }])}</div>
+      <div class="met-card"><h3>Dónde lo dejan a medias</h3>${tablaMini(m.abandono_por_campo, [{ t:'Último campo tocado', f:x => esc(nombreCampo(x.campo)) }, { t:'Abandonos', num:1, f:x => nf(x.abandonos) }])}</div>
+    </div>`;
+}
+
+// ---------- Pestaña: respuestas ----------
+async function tabRespuestas(){
+  const { formulario: f } = E.detalle;
+  if(f.tipo === 'tickets'){ $('contenidoTab').innerHTML = `<div class="nota" style="font-size:13.5px">Las respuestas de este formulario llegan como <b>tickets</b> en <a class="enlace" href="tickets.html">Soporte › Tickets</a> (origen “${esc(f.nombre)}”). Aquí solo se mide cuánta gente lo ve y lo envía.</div>`; return; }
+  if(f.tipo === 'externo'){ $('contenidoTab').innerHTML = `<div class="nota" style="font-size:13.5px">Este formulario no es del ERP: sus respuestas están en el sistema donde se administra${f.url_externa ? ` (<a class="enlace" href="${esc(f.url_externa)}" target="_blank" rel="noopener noreferrer">abrir</a>)` : ''}. Aquí solo se mide cuánta gente lo ve y lo empieza a llenar.</div>`; return; }
+  $('contenidoTab').innerHTML = `
+    <div class="toolbar" style="margin-bottom:10px"><div class="toolbar-acciones"><input id="rsBuscar" placeholder="Buscar en las respuestas…" style="width:260px" oninput="buscarRespuestas()"><span id="rsTotal" class="muted" style="font-size:12.5px"></span></div>
+      <div class="toolbar-acciones"><button class="btn-ghost btn-compact btn-exportar" onclick="exportarCsv()">Exportar CSV</button></div></div>
+    <div class="panel"><table class="tabla"><thead><tr><th>Fecha</th><th>Respuesta</th><th>Dónde / fuente</th><th>Ticket</th></tr></thead><tbody id="tbodyResp"><tr><td colspan="4" class="empty-note">Cargando…</td></tr></tbody></table></div>`;
+  await cargarRespuestas();
+}
+let _buscaT = null;
+function buscarRespuestas(){ clearTimeout(_buscaT); _buscaT = setTimeout(cargarRespuestas, 300); }
+async function cargarRespuestas(){
+  const f = E.detalle.formulario, q = $('rsBuscar') ? $('rsBuscar').value : '';
+  try{
+    const r = await api(API + '&respuestas=1&clave=' + encodeURIComponent(f.clave) + qRango() + '&limite=300&q=' + encodeURIComponent(q));
+    E.resp = r;
+    $('rsTotal').textContent = r.total ? `${nf(r.total)} respuesta${r.total === 1 ? '' : 's'}${r.total > r.respuestas.length ? ' (se muestran las últimas ' + r.respuestas.length + ')' : ''}` : '';
+    $('tbodyResp').innerHTML = r.respuestas.length ? r.respuestas.map((x, i) => `
+      <tr class="fila" data-act="resp" data-i="${i}">
+        <td style="white-space:nowrap" data-valor="${esc(x.creado_en)}">${fechaHora(x.creado_en)}</td>
+        <td><div class="compacto">${x.datos.filter(d => d.valor).slice(0, 4).map(d => `<div><span class="muted">${esc(d.etiqueta)}:</span> ${esc(d.valor)}</div>`).join('')}</div></td>
+        <td><div class="compacto">${x.pagina ? enlaceSeguro(x.pagina) : '<span class="muted">—</span>'}<div class="muted">${esc([(x.atribucion || {}).utm_source, (x.atribucion || {}).utm_campaign].filter(Boolean).join(' · ') || 'directo / sin dato')}</div></div></td>
+        <td>${x.ticket_numero ? `<a class="enlace" href="tickets.html" onclick="event.stopPropagation()">N° ${esc(x.ticket_numero)}</a>` : x.nota ? `<span class="badge ambar" title="${esc(x.nota)}">Sin ticket</span>` : '<span class="muted">—</span>'}</td>
+      </tr>`).join('') : `<tr><td colspan="4" class="empty-note">No hay respuestas en este período${q ? ' con esa búsqueda' : ''}.</td></tr>`;
+  }catch(e){ $('tbodyResp').innerHTML = `<tr><td colspan="4" class="empty-note">${esc(e.message)}</td></tr>`; }
+}
+function verRespuesta(i){
+  const x = E.resp.respuestas[i]; if(!x) return;
+  $('rpTitulo').textContent = 'Respuesta del ' + fechaHora(x.creado_en);
+  const at = x.atribucion || {};
+  $('rpCuerpo').innerHTML = x.datos.map(d => `<div class="resp-dato"><span>${esc(d.etiqueta)}</span><span>${d.valor ? esc(d.valor) : '<span class="muted">(vacío)</span>'}</span></div>`).join('')
+    + `<div class="resp-dato"><span>Página</span><span>${x.pagina ? enlaceSeguro(x.pagina) : '—'}</span></div>`
+    + `<div class="resp-dato"><span>Fuente</span><span>${esc([at.utm_source, at.utm_medium, at.utm_campaign].filter(Boolean).join(' / ') || (at.gclid ? 'Google Ads' : 'directo / sin dato'))}</span></div>`
+    + `<div class="resp-dato"><span>Dispositivo</span><span>${esc(({ movil:'Celular', tablet:'Tablet', escritorio:'Computador' })[x.dispositivo] || '—')}</span></div>`
+    + (x.ticket_numero ? `<div class="resp-dato"><span>Ticket</span><span><a class="enlace" href="tickets.html">N° ${esc(x.ticket_numero)}</a></span></div>` : '')
+    + (x.nota ? `<div class="aviso" style="margin-top:10px">${esc(x.nota)}</div>` : '');
+  abrirModal('mdResp');
+}
+async function exportarCsv(){
+  const f = E.detalle.formulario;
+  try{
+    const r = await api(API + '&respuestas=1&clave=' + encodeURIComponent(f.clave) + qRango() + '&limite=2000');
+    const etiquetas = []; (f.campos || []).forEach(c => etiquetas.push(c.etiqueta));
+    r.respuestas.forEach(x => x.datos.forEach(d => { if(!etiquetas.includes(d.etiqueta)) etiquetas.push(d.etiqueta); }));
+    const cab = ['Fecha', ...etiquetas, 'Página', 'Fuente', 'Campaña', 'Dispositivo', 'Ticket'];
+    const cel = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const filas = r.respuestas.map(x => {
+      const mapa = {}; x.datos.forEach(d => { mapa[d.etiqueta] = d.valor; }); const at = x.atribucion || {};
+      return [new Date(x.creado_en).toLocaleString('es-CL', { timeZone:'America/Santiago' }), ...etiquetas.map(e => mapa[e] ?? ''), x.pagina || '', at.utm_source || '', at.utm_campaign || '', x.dispositivo || '', x.ticket_numero || ''].map(cel).join(';');
+    });
+    const blob = new Blob(['﻿' + [cab.map(cel).join(';'), ...filas].join('\r\n')], { type:'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `respuestas-${f.clave}-${r.desde}-a-${r.hasta}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  }catch(e){ toast(e.message, true); }
+}
+
+// ---------- Pestaña: dónde está ----------
+function tabLugares(){
+  const { formulario: f, metricas: m } = E.detalle;
+  $('contenidoTab').innerHTML = `
+    <div class="panel"><table class="tabla"><thead><tr><th>Página</th><th class="num">Vistas</th><th class="num">Inicios</th><th class="num">Envíos</th><th class="num">Conversión</th><th>Última vez visto</th></tr></thead><tbody>
+    ${m.por_pagina.length ? m.por_pagina.map(p => `<tr><td>${enlaceSeguro(p.pagina)}</td><td class="num">${nf(p.vistas)}</td><td class="num">${nf(p.inicios)}</td><td class="num"><b>${nf(p.envios)}</b></td><td class="num">${pct(p.conversion)}</td><td data-valor="${esc(p.ultima)}">${hace(p.ultima)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="empty-note">Aún no se ha visto en ninguna página en este período.</td></tr>'}
+    </tbody></table></div>
+    <div class="nota">Las páginas se descubren solas: aparecen cuando alguien ve el formulario. Si una página ya no lo muestra, deja de sumar vistas y se nota aquí por la fecha de “Última vez visto”. ${f.url_externa ? '' : ''}</div>`;
+}
+
+// ---------- Pestaña: insertar / cómo se mide ----------
+function bloque(texto){ return `<div class="codigo">${esc(texto)}<button class="btn-copiar" data-act="copiar" data-t="${esc(texto)}">Copiar</button></div>`; }
+function tabInsertar(){
+  const { formulario: f } = E.detalle;
+  const script = `<script src="${ORIGEN}/erp-formularios.js" defer><\/script>`;
+  if(f.tipo === 'erp'){
+    $('contenidoTab').innerHTML = `
+      ${f.estado !== 'activo' ? `<div class="aviso">Este formulario está <b>${esc((ESTADO_BADGE[f.estado] || [f.estado])[0].toLowerCase())}</b>: en la tienda no se muestra ni recibe respuestas hasta que lo actives.</div>` : ''}
+      <div class="paso"><h3>1. Una sola vez en toda la tienda</h3><p>En Shopify: Tienda online › Temas › (tema publicado) › ⋯ › Editar código › <b>layout/theme.liquid</b>. Pega esta línea justo antes de <code>&lt;/body&gt;</code>. Con esto la tienda también empieza a medir sola los formularios de las landings, Zoho incrustado y el formulario de contacto del tema.</p>${bloque(script)}</div>
+      <div class="paso"><h3>2. En cada lugar donde quieras el formulario</h3><p>En el editor del tema agrega un bloque o sección <b>“Liquid personalizado”</b> (Custom Liquid) y pega:</p>${bloque(`<div data-erp-form="${f.clave}"></div>`)}</div>
+      <div class="paso"><h3>Enlace para compartir</h3><p>Página propia del formulario: sirve para WhatsApp, correos, anuncios o un código QR.</p>${bloque(`${ORIGEN}/formulario.html?f=${f.clave}`)}</div>
+      <div class="nota">Los cambios que hagas en el diseño se ven en la tienda en menos de un minuto, sin volver a pegar nada. Al enviarse el formulario se dispara el evento <code>erp_formulario_enviado</code> en dataLayer (para Google Ads / GTM) con el identificador <code>${esc(f.clave)}</code>.</div>`;
+  } else if(f.tipo === 'tickets'){
+    $('contenidoTab').innerHTML = `
+      <div class="paso"><h3>Cómo se mide este formulario</h3><p>Es el formulario HTML de la landing que ya crea tickets con <code>tickets-formulario.js</code> (<code>data-erp-ticket="${esc(f.clave)}"</code>). Ese mismo script cuenta las vistas, inicios y abandonos; el envío lo anota el servidor al crear el ticket. No hay nada que pegar: basta con que la landing cargue <code>tickets-formulario.js</code>.</p></div>
+      <div class="nota">Si la landing se publicó antes de esta función, la medición parte desde que se vuelva a cargar el script (la landing lo pide al ERP cada vez, así que debería empezar sola).</div>`;
+  } else {
+    $('contenidoTab').innerHTML = `
+      <div class="paso"><h3>Cómo se mide este formulario</h3><p>No es un formulario del ERP: se detectó solo porque la página carga <code>erp-formularios.js</code>. Las vistas e inicios se cuentan al aparecer y al tocarlo.</p></div>
+      <div class="paso"><h3>Para medir otro formulario cualquiera</h3><p>Con el script en la tienda (paso 1 de los formularios del ERP), agrega <code>data-erp-medir="Nombre"</code> al <code>&lt;form&gt;</code>:</p>${bloque(`<form data-erp-medir="Nombre del formulario"> … </form>`)}</div>
+      <div class="nota">Reconoce automáticamente: Zoho Forms incrustado con iframe (solo vistas e inicios), el formulario de contacto y el newsletter del tema de Shopify (el envío se cuenta al hacer clic en Enviar).</div>`;
+  }
+}
+
+// ---------- Pestaña: diseño / ajustes (solo admin) ----------
+function clonar(o){ return JSON.parse(JSON.stringify(o)); }
+function prepararEdicion(){
+  const f = E.detalle.formulario;
+  E.edit = { nombre:f.nombre, descripcion:f.descripcion || '', url_externa:f.url_externa || '', campos: clonar(f.campos || []), config: Object.assign({ texto_boton:'Enviar', titulo:'', texto_intro:'', mensaje_exito:'', redirigir_url:'', color:'#0F766E', destino:'erp', avisar_a:[] }, clonar(f.config || {})) };
+}
+function tabDiseno(){
+  const f = E.detalle.formulario;
+  if(!E.edit) prepararEdicion();
+  const ed = E.edit;
+  if(f.tipo !== 'erp'){
+    $('contenidoTab').innerHTML = `<div class="cfg" style="max-width:520px"><label>Nombre</label><input data-ed="raiz" data-p="nombre" value="${esc(ed.nombre)}" maxlength="120">
+      <label>Descripción</label><textarea data-ed="raiz" data-p="descripcion" rows="2" maxlength="400">${esc(ed.descripcion)}</textarea>
+      <label>Dónde se administra (enlace, opcional)</label><input data-ed="raiz" data-p="url_externa" value="${esc(ed.url_externa)}" placeholder="https://forms.zoho.com/…">
+      <div style="margin-top:14px"><button class="btn-primary" data-act="guardar">Guardar</button></div></div>`;
+    return;
+  }
+  $('contenidoTab').innerHTML = `
+    <div class="ed-grid">
+      <div>
+        <h3 style="font-family:'Space Grotesk',sans-serif;margin:0 0 8px;font-size:15px">Campos</h3>
+        <div id="listaCampos"></div>
+        <button class="btn-ghost" data-act="campo-nuevo">+ Agregar campo</button>
+        <div class="cfg" style="margin-top:22px"><h3 style="font-family:'Space Grotesk',sans-serif;margin:0 0 4px;font-size:15px">Ajustes</h3>
+          <label>Nombre (solo para ustedes)</label><input data-ed="raiz" data-p="nombre" value="${esc(ed.nombre)}" maxlength="120">
+          <label>Descripción (solo para ustedes)</label><input data-ed="raiz" data-p="descripcion" value="${esc(ed.descripcion)}" maxlength="400">
+          <label>Título dentro del formulario (opcional)</label><input data-ed="cfg" data-p="titulo" value="${esc(ed.config.titulo)}" maxlength="120">
+          <label>Texto de introducción (opcional)</label><textarea data-ed="cfg" data-p="texto_intro" rows="2" maxlength="400">${esc(ed.config.texto_intro)}</textarea>
+          <label>Texto del botón</label><input data-ed="cfg" data-p="texto_boton" value="${esc(ed.config.texto_boton)}" maxlength="40">
+          <label>Mensaje al enviar</label><textarea data-ed="cfg" data-p="mensaje_exito" rows="2" maxlength="300">${esc(ed.config.mensaje_exito)}</textarea>
+          <label>Ir a otra página después de enviar (opcional, https)</label><input data-ed="cfg" data-p="redirigir_url" value="${esc(ed.config.redirigir_url)}" placeholder="https://indexstore.cl/pages/gracias">
+          <label>Color del botón</label><input type="color" data-ed="cfg" data-p="color" value="${esc(ed.config.color || '#0F766E')}">
+          <label>Qué pasa con cada respuesta</label>
+          <select data-ed="cfg" data-p="destino"><option value="erp" ${ed.config.destino === 'erp' ? 'selected' : ''}>Solo guardarla en el ERP (pestaña Respuestas)</option><option value="ticket" ${ed.config.destino === 'ticket' ? 'selected' : ''}>Guardarla y crear un ticket de venta en Tickets</option></select>
+          <label>Avisar por correo a (opcional, separados por coma)</label><input data-ed="avisar" value="${esc((ed.config.avisar_a || []).join(', '))}" placeholder="ventas@indexstore.cl">
+          <div style="margin-top:16px;display:flex;gap:10px;align-items:center"><button class="btn-primary" data-act="guardar">Guardar cambios</button><span class="muted" id="edEstado" style="font-size:12.5px"></span></div>
+          ${f.estado === 'activo' ? '<div class="nota">Este formulario está activo: lo que guardes se ve en la tienda en menos de un minuto.</div>' : ''}
+        </div>
+      </div>
+      <div class="previa"><h4>Vista previa</h4><div id="previaHost"></div></div>
+    </div>`;
+  renderCampos(); renderPrevia();
+}
+function renderCampos(){
+  const ed = E.edit, esTicket = ed.config.destino === 'ticket', n = ed.campos.length;
+  $('listaCampos').innerHTML = n ? ed.campos.map((c, i) => `
+    <div class="campo-ed">
+      <div class="fila"><input data-ed="campo" data-i="${i}" data-p="etiqueta" value="${esc(c.etiqueta)}" placeholder="Pregunta o etiqueta del campo" maxlength="120">
+        <select data-ed="campo" data-i="${i}" data-p="tipo" data-re="1">${TIPOS_CAMPO.map(([v, t]) => `<option value="${v}" ${c.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      ${['seleccion', 'opcion', 'casillas'].includes(c.tipo) ? `<textarea data-ed="campo" data-i="${i}" data-p="opciones" rows="3" placeholder="Una opción por línea">${esc((c.opciones || []).join('\n'))}</textarea>` : ''}
+      <input data-ed="campo" data-i="${i}" data-p="ayuda" value="${esc(c.ayuda || '')}" placeholder="Texto de ayuda (opcional)" maxlength="200" style="width:100%;margin-top:6px">
+      <div class="pie-c" style="margin-top:8px">
+        ${c.tipo === 'aceptacion' ? '<span class="muted">Obligatorio</span>' : `<label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" data-ed="campo" data-i="${i}" data-p="requerido" ${c.requerido ? 'checked' : ''}> Obligatorio</label>`}
+        ${esTicket ? `<select data-ed="campo" data-i="${i}" data-p="mapa" title="Dónde va este dato en el ticket">${MAPAS.map(([v, t]) => `<option value="${v}" ${(c.mapa || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}
+        <span class="sp"></span>
+        <button class="btn-ghost mini" data-act="campo-subir" data-i="${i}" ${i === 0 ? 'disabled' : ''} title="Subir">↑</button>
+        <button class="btn-ghost mini" data-act="campo-bajar" data-i="${i}" ${i === n - 1 ? 'disabled' : ''} title="Bajar">↓</button>
+        <button class="btn-ghost mini" style="color:var(--red)" data-act="campo-borrar" data-i="${i}" title="Quitar campo">Quitar</button>
+      </div>
+    </div>`).join('') : '<div class="empty-note">Aún no hay campos. Agrega el primero.</div>';
+}
+let _previaT = null;
+function renderPrevia(){
+  const host = $('previaHost'); if(!host) return;
+  const ed = E.edit, f = E.detalle.formulario;
+  const def = { clave:f.clave, nombre:ed.nombre, config:ed.config,
+    campos: ed.campos.map((c, i) => ({ id: c.id || 'c' + i, etiqueta: c.etiqueta || 'Campo sin nombre', tipo:c.tipo, requerido:!!c.requerido || c.tipo === 'aceptacion', ayuda:c.ayuda || '',
+      opciones: (c.opciones || []).map(o => String(o).trim()).filter(Boolean) })) };
+  if(window.erpFormularios) window.erpFormularios.renderizar(host, def, { vistaPrevia:true });
+}
+function marcarSucio(){ E.sucio = true; const s = $('edEstado'); if(s) s.textContent = 'Cambios sin guardar'; clearTimeout(_previaT); _previaT = setTimeout(renderPrevia, 150); }
+function idNuevoCampo(){ return 'f' + Math.random().toString(36).slice(2, 6); }
+async function guardarDiseno(){
+  const ed = E.edit, f = E.detalle.formulario;
+  const cuerpo = { accion:'guardar', id:f.id, nombre:ed.nombre, descripcion:ed.descripcion };
+  if(f.tipo === 'erp'){ cuerpo.campos = ed.campos; cuerpo.config = ed.config; } else cuerpo.url_externa = ed.url_externa;
+  try{
+    const r = await post(cuerpo);
+    E.detalle.formulario = r.formulario; E.sucio = false; E.edit = null;
+    toast('Guardado'); renderDetalle();
+  }catch(e){ toast(e.message, true); }
+}
+
+// ---------- Acciones ----------
+async function cambiarEstadoF(estado){
+  const f = E.detalle.formulario;
+  if(estado === 'archivado' && !confirm(`¿Archivar "${f.nombre}"? Deja de mostrarse en la lista y${f.tipo === 'erp' ? ' en la tienda' : ' de medirse'}.`)) return;
+  try{ const r = await post({ accion:'estado', id:f.id, estado }); E.detalle.formulario = r.formulario; toast('Listo'); renderDetalle(); }catch(e){ toast(e.message, true); }
+}
+async function duplicar(){ try{ const r = await post({ accion:'duplicar', id:E.detalle.formulario.id }); toast('Copia creada como borrador'); E.detalle = null; irA(r.formulario.id, 'diseno'); }catch(e){ toast(e.message, true); } }
+async function eliminar(){
+  const f = E.detalle.formulario;
+  if(!confirm(`¿Eliminar definitivamente "${f.nombre}"?\n\nSe borran sus respuestas y su medición. No se puede deshacer.`)) return;
+  try{ await post({ accion:'eliminar', id:f.id }); toast('Eliminado'); E.detalle = null; irA(null); }catch(e){ toast(e.message, true); }
+}
+function abrirNuevo(){ ['nvNombre','nvClave','nvDesc'].forEach(i => $(i).value = ''); $('nvErr').textContent = ''; abrirModal('mdNuevo'); $('nvNombre').focus(); }
+async function crearNuevo(){
+  try{
+    const r = await post({ accion:'crear', tipo:'erp', nombre:$('nvNombre').value, clave:$('nvClave').value, descripcion:$('nvDesc').value });
+    cerrarModal('mdNuevo'); toast('Formulario creado como borrador'); E.detalle = null; irA(r.formulario.id, 'diseno');
+  }catch(e){ $('nvErr').textContent = e.message; }
+}
+
+// ---------- Eventos (un solo manejador para toda la página) ----------
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]'); if(!b) return;
+  const a = b.dataset.act, i = Number(b.dataset.i);
+  if(a === 'estado'){ E.estado = b.dataset.v; if(E.estado === 'archivado' && !E.archivados) cargarLista(); else renderLista(); }
+  else if(a === 'abrir') irA(Number(b.dataset.id));
+  else if(a === 'tab') cambiarTab(b.dataset.v);
+  else if(a === 'resp') verRespuesta(i);
+  else if(a === 'estado-f') cambiarEstadoF(b.dataset.v);
+  else if(a === 'duplicar') duplicar();
+  else if(a === 'eliminar') eliminar();
+  else if(a === 'guardar') guardarDiseno();
+  else if(a === 'copiar'){ navigator.clipboard.writeText(b.dataset.t).then(() => { b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1600); }).catch(() => toast('No se pudo copiar: selecciona el texto a mano', true)); }
+  else if(a === 'campo-nuevo'){ E.edit.campos.push({ id:idNuevoCampo(), etiqueta:'', tipo:'texto', requerido:false, ayuda:'', opciones:[], mapa:'' }); renderCampos(); marcarSucio(); }
+  else if(a === 'campo-subir' && i > 0){ const c = E.edit.campos; [c[i - 1], c[i]] = [c[i], c[i - 1]]; renderCampos(); marcarSucio(); }
+  else if(a === 'campo-bajar'){ const c = E.edit.campos; if(i < c.length - 1){ [c[i + 1], c[i]] = [c[i], c[i + 1]]; renderCampos(); marcarSucio(); } }
+  else if(a === 'campo-borrar'){ E.edit.campos.splice(i, 1); renderCampos(); marcarSucio(); }
+});
+function alEditar(ev){
+  const t = ev.target, k = t.dataset && t.dataset.ed; if(!k || !E.edit) return;
+  const v = t.type === 'checkbox' ? t.checked : t.value;
+  if(k === 'raiz') E.edit[t.dataset.p] = v;
+  else if(k === 'cfg'){ E.edit.config[t.dataset.p] = v; if(t.dataset.p === 'destino') renderCampos(); }
+  else if(k === 'avisar') E.edit.config.avisar_a = String(v).split(/[\s,;]+/).filter(Boolean);
+  else if(k === 'campo'){
+    const c = E.edit.campos[Number(t.dataset.i)]; if(!c) return;
+    c[t.dataset.p] = t.dataset.p === 'opciones' ? String(v).split('\n') : v;
+    if(t.dataset.re) renderCampos();
+  }
+  marcarSucio();
+}
+document.addEventListener('input', alEditar);
+document.addEventListener('change', alEditar);
+window.addEventListener('beforeunload', ev => { if(E.sucio){ ev.preventDefault(); ev.returnValue = ''; } });
+
+(async function init(){
+  await cargarSesion();
+  if(leerHash().id) await mostrarSegunHash(); else await cargarLista();
+})();
+</script>
+<script src="tablas-ordenables.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+# Formularios del ERP (Soporte > Formularios, reemplazo básico de Zoho Forms)
+
+Código: `lib/formularios.js` (todo el módulo), `public/formularios.html` (administración), `public/erp-formularios.js` (script que se carga en la tienda),
+`public/formulario.html` (página pública de un formulario), recursos `?recurso=formularios` (con sesión) y `?recurso=formularios-publico` (sin sesión) en `api/negocio.js`.
+Pruebas: `tests/formularios/formularios.test.js` (PGlite). Sin funciones nuevas de Vercel.
+
+## Qué hace
+Una sola lista con tres tipos de formulario, todos con la misma medición:
+
+| Tipo | Qué es | Respuestas |
+|---|---|---|
+| `erp` | Se arma en el ERP (campos, textos, color) y se dibuja en la tienda con `<div data-erp-form="clave">`. | Se guardan en `fm_respuestas`; opcional: crea un ticket de venta (origen `formulario_web`) y avisa por correo. |
+| `tickets` | Los formularios HTML de las landings (`data-erp-ticket`, `tickets-formulario.js`): pantallas, cargadores, baterias, bisagras, nas, postventa. Se siembran solos. | Llegan como tickets (como siempre). |
+| `externo` | Zoho Forms incrustado (iframe), formulario de contacto y newsletter del tema de Shopify, o cualquier `<form data-erp-medir="Nombre">`. Se **detectan solos** (claves `zoho-*`, `shopify-*`, `web-*`, máx. 60). | Están en su sistema; aquí solo se mide. |
+
+## Medición (`fm_eventos`)
+`vista` (el formulario apareció en pantalla, ≥40 %), `inicio` (tocó un campo), `envio`, `abandono` (cerró la página a medias; guarda el último campo tocado).
+El **envío** de los formularios del ERP y de las landings lo anota el servidor (no el navegador); en los externos se cuenta el clic en Enviar. Atribución: `utm_source/medium/campaign`
+(o `gclid` → `google-ads`), recordada en `sessionStorage` durante la visita; visitante anónimo en `localStorage` (`erp_vid`). Conversión = envíos ÷ vistas.
+Analítica por formulario: embudo, serie diaria, páginas donde está ("Dónde está"), fuente, campaña, dispositivo, abandono por campo y tiempo mediano de llenado.
+
+## Cómo se instala en Shopify
+1. Una vez, en `layout/theme.liquid` del tema publicado, antes de `</body>`: `<script src="https://URL-DEL-ERP/erp-formularios.js" defer></script>` (mide además landings, Zoho y contacto del tema).
+2. Donde se quiera el formulario: bloque "Liquid personalizado" con `<div data-erp-form="clave"></div>`.
+3. Enlace para compartir (WhatsApp, anuncios, QR): `https://URL-DEL-ERP/formulario.html?f=clave`.
+Los cambios de diseño se ven en la tienda en ~30 s (caché corta). Al enviar: evento `erp_formulario_enviado` en dataLayer y `erp-formulario-enviado` en el elemento.
+
+## Seguridad
+Público (sin sesión, ver `middleware.ts`): origen permitido (mismos sitios que Tickets + `TICKETS_ORIGENES_EXTRA` + el propio ERP), campo trampa `web`, tiempo mínimo 1,5 s,
+tope por IP (15 envíos/10 min, 400 eventos/hora), respuesta repetida en 2 min no se guarda dos veces, solo se aceptan claves de detección con prefijo conocido. El widget dibuja con
+`textContent` dentro de Shadow DOM. Administración: lectura para quien tenga la página; **escribir (crear, editar, activar, archivar, eliminar) solo admin** (`ESCRITURA_SOLO_ADMIN`).
+La página está en `PAGINAS_DISPONIBLES` (`api/usuarios.js`) y `GRUPOS_PAGINAS` (`usuarios.html`, grupo Soporte).
+
+## Pendiente / supuestos
+- Nunca se probó con la tienda real: falta pegar el script en el tema y verificar un formulario de punta a punta (el comportamiento se probó con un sitio simulado con CSS agresivo).
+- Zoho Forms: no hay forma de saber cuántos envíos tuvo desde el iframe (solo vistas e inicios).
+- Sin archivos adjuntos, lógica condicional ni varias páginas; sin importar los formularios actuales de Zoho.
+- La medición de las landings parte cuando carguen el `tickets-formulario.js` nuevo (se carga desde el ERP, no hay que tocar las landings).

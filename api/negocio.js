@@ -34,6 +34,7 @@ import { manejarTickets } from '../lib/tickets.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarChatPublico, manejarChatAdmin } from '../lib/chat.js';
+import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicket } from '../lib/formularios.js';
 import { manejarTicketsPostventa } from '../lib/tickets-postventa.js';
 import { manejarTicketsMetricas } from '../lib/tickets-metricas.js';
 import { manejarTicketsCorreo } from '../lib/tickets-correo.js';
@@ -273,7 +274,9 @@ export default async function handler(req, res) {
   // (esAuthRecuperarPasswordPublico / esAuthResetearPasswordPublico).
   // Tickets: formularios públicos de las landings, postventa y NAS (los llama el navegador del visitante, sin sesión; seguridad: origen permitido,
   // campo trampa, tiempo mínimo y tope por IP) y la tarea programada de carritos abandonados (CRON_SECRET). Ver lib/tickets-entrada.js y middleware.ts.
-  if (req.query.recurso === 'tickets-publico') return manejarTicketsPublico(req, res, { getSql, gql: descuentosWebGql });
+  if (req.query.recurso === 'tickets-publico') return manejarTicketsPublico(req, res, { getSql, gql: descuentosWebGql, alEnviar: registrarEnvioTicket });
+  // Formularios del ERP (Soporte > Formularios): definición, envíos y medición que llaman el script y la página pública (sin sesión). Ver lib/formularios.js.
+  if (req.query.recurso === 'formularios-publico') return manejarFormulariosPublico(req, res, { getSql, enviarCorreo });
   if (req.query.recurso === 'tickets-carritos-cron') return manejarTicketsCarritosCron(req, res);
   if (req.query.recurso === 'tickets-zoho-sync-cron') return manejarTicketsZohoSyncCron(req, res);
   // Correos que llegan a soporteti@indexpro.cl (los envía un Google Apps Script del buzón, con la clave TICKETS_CORREO_KEY en x-api-key). Ver lib/tickets-correo.js.
@@ -338,6 +341,7 @@ export default async function handler(req, res) {
   }
   // Chat en vivo (reemplazo de SalesIQ): bandeja de los ejecutivos. Ver lib/chat.js.
   if (recurso === 'chat') return manejarChatAdmin(req, res, sesion, getSql);
+  if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
   if (recurso === 'tickets-postventa') {
     const tokenBsale = process.env.BSALE_ACCESS_TOKEN;

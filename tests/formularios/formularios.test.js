@@ -1,0 +1,278 @@
+// Formularios del ERP (Soporte > Formularios): constructor, envío público, ticket, medición y analítica, con las consultas reales sobre Postgres en memoria (PGlite).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PGlite } from '@electric-sql/pglite';
+import { citext } from '@electric-sql/pglite/contrib/citext';
+import { reiniciarUnaVez } from '../../lib/una-vez.js';
+import { asegurarTablaPerfiles, asegurarTablaUsuarios } from '../../lib/db.js';
+import * as F from '../../lib/formularios.js';
+
+async function crearBase() {
+  const db = new PGlite({ extensions: { citext } });
+  await db.waitReady;
+  const salida = (r) => ({ rows: r.rows, rowCount: r.affectedRows ?? r.rows.length });
+  const sql = async (strings, ...v) => salida(await db.query(strings.reduce((a, s, i) => a + s + (i < v.length ? `$${i + 1}` : ''), ''), v));
+  sql.query = async (t, p = []) => salida(await db.query(t, p));
+  reiniciarUnaVez();
+  await asegurarTablaPerfiles(sql); await asegurarTablaUsuarios(sql); // Tickets apunta a usuarios
+  await F.asegurarTablasFormularios(sql);
+  return { db, sql };
+}
+
+// Petición / respuesta simuladas para el handler público.
+function llamar(handler, { metodo = 'POST', cuerpo = null, q = {}, origin = 'https://www.indexstore.cl', ip = '10.0.0.1' } = {}) {
+  const headers = { 'x-forwarded-for': ip, host: 'erp.prueba.cl' };
+  if (origin) headers.origin = origin;
+  const req = { method: metodo, query: q, headers, body: cuerpo };
+  return new Promise((resolve) => {
+    const h = {};
+    const res = { status(c) { this.c = c; return this; }, json(o) { resolve({ c: this.c, o, h }); }, setHeader(k, v) { h[k] = v; }, end() { resolve({ c: this.c, h }); } };
+    handler(req, res);
+  });
+}
+
+const CAMPOS = [
+  { id: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, mapa: 'nombre' },
+  { id: 'telefono', etiqueta: 'Teléfono', tipo: 'telefono', requerido: false, mapa: 'telefono' },
+  { id: 'email', etiqueta: 'Correo', tipo: 'email', requerido: true, mapa: 'email' },
+  { id: 'interes', etiqueta: 'Qué necesitas', tipo: 'seleccion', requerido: true, opciones: ['Pantalla', 'Batería'] },
+  { id: 'extras', etiqueta: 'Extras', tipo: 'casillas', opciones: ['Instalación', 'Envío'] },
+  { id: 'mensaje', etiqueta: 'Mensaje', tipo: 'parrafo', mapa: 'mensaje' },
+];
+
+async function formularioActivo(sql, { destino = 'erp', avisar_a = [] } = {}) {
+  const c = await F.crearFormulario(sql, { nombre: 'Consulta de prueba' }, 'Admin');
+  assert.ok(c.ok);
+  const g = await F.guardarFormulario(sql, { id: c.formulario.id, campos: CAMPOS, config: { destino, avisar_a, mensaje_exito: 'Listo' } });
+  assert.ok(g.ok, g.error);
+  const a = await F.cambiarEstado(sql, c.formulario.id, 'activo');
+  assert.ok(a.ok, a.error);
+  return a.formulario;
+}
+const envio = (clave, datos, extra = {}) => ({ accion: 'enviar', clave, t: 5000, vid: 'v1', pagina: 'https://indexstore.cl/pages/contacto?utm_source=google&utm_campaign=pantallas', utm_source: 'google', utm_campaign: 'pantallas', dispositivo: 'movil', datos, ...extra });
+
+test('siembra los formularios de las landings y no los duplica', async () => {
+  const { sql } = await crearBase();
+  const l = await F.listarFormularios(sql, {});
+  assert.deepEqual(l.formularios.map((f) => f.clave).sort(), ['baterias', 'bisagras', 'cargadores', 'nas', 'pantallas', 'postventa']);
+  assert.ok(l.formularios.every((f) => f.tipo === 'tickets' && f.estado === 'activo'));
+  reiniciarUnaVez(); await F.asegurarTablasFormularios(sql);
+  assert.equal((await F.listarFormularios(sql, {})).formularios.length, 6);
+});
+
+test('crear, guardar, validar el editor y cambiar de estado', async () => {
+  const { sql } = await crearBase();
+  assert.equal((await F.crearFormulario(sql, { nombre: '' }, 'x')).status, 400);
+  const c = await F.crearFormulario(sql, { nombre: 'Contacto NAS' }, 'Admin');
+  assert.equal(c.formulario.clave, 'contacto-nas');
+  assert.equal(c.formulario.estado, 'borrador');
+  assert.equal(c.formulario.campos.length, 4);
+  assert.equal((await F.crearFormulario(sql, { nombre: 'Contacto NAS' }, 'x')).status, 409, 'identificador repetido');
+  assert.equal((await F.crearFormulario(sql, { nombre: 'pantallas' }, 'x')).status, 409, 'choca con el de la landing');
+  assert.match((await F.guardarFormulario(sql, { id: c.formulario.id, campos: [{ etiqueta: '' }] })).error, /etiqueta/);
+  assert.match((await F.guardarFormulario(sql, { id: c.formulario.id, campos: [{ etiqueta: 'Tipo', tipo: 'seleccion' }] })).error, /opción/);
+  assert.match((await F.guardarFormulario(sql, { id: c.formulario.id, config: { destino: 'ticket' }, campos: [{ etiqueta: 'Nombre', tipo: 'texto' }] })).error, /correo o el teléfono/);
+  assert.match((await F.guardarFormulario(sql, { id: c.formulario.id, config: { avisar_a: ['malo'] } })).error, /correo de aviso/);
+  assert.ok((await F.guardarFormulario(sql, { id: c.formulario.id, campos: CAMPOS, config: { destino: 'ticket', redirigir_url: 'http://inseguro.cl', color: 'rojo' } })).ok);
+  const g = await F.obtenerPorId(sql, c.formulario.id);
+  assert.equal(g.config.redirigir_url, '', 'solo https');
+  assert.equal(g.config.color, '#0F766E', 'color inválido vuelve al de siempre');
+  assert.equal((await F.cambiarEstado(sql, c.formulario.id, 'activo')).formulario.estado, 'activo');
+  const t = await F.obtenerPorClave(sql, 'pantallas');
+  assert.match((await F.cambiarEstado(sql, t.id, 'pausado')).error, /solo se mide/);
+  const d = await F.duplicarFormulario(sql, c.formulario.id, 'Admin');
+  assert.equal(d.formulario.estado, 'borrador'); assert.equal(d.formulario.clave, 'contacto-nas-copia');
+});
+
+test('definición pública: no filtra el destino ni los correos de aviso', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioActivo(sql, { destino: 'ticket', avisar_a: ['ventas@ejemplo.cl'] });
+  const pub = F.definicionPublica(f);
+  assert.ok(!JSON.stringify(pub).includes('ventas@ejemplo.cl') && !('destino' in pub.config) && !('mapa' in pub.campos[0]));
+  assert.equal(pub.campos.length, 6);
+});
+
+test('envío: valida, guarda, crea el ticket y avisa por correo', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioActivo(sql, { destino: 'ticket', avisar_a: ['ventas@ejemplo.cl'] });
+  const correos = [];
+  const base = { nombre: 'Ana Pérez', email: 'ana@ejemplo.cl', telefono: '+56 9 8765 4321', interes: 'Pantalla', extras: ['Envío'], mensaje: 'Pantalla HP 250 G7' };
+  assert.match((await F.procesarEnvio(sql, envio(f.clave, { ...base, nombre: '' }))).error, /Nombre/);
+  assert.match((await F.procesarEnvio(sql, envio(f.clave, { ...base, email: 'malo' }))).error, /correo/);
+  assert.match((await F.procesarEnvio(sql, envio(f.clave, { ...base, interes: 'Otra cosa' }))).error, /opción válida/);
+  assert.match((await F.procesarEnvio(sql, envio(f.clave, { ...base, extras: ['Hack'] }))).error, /opciones válidas/);
+  assert.match((await F.procesarEnvio(sql, envio(f.clave, { ...base, telefono: '123' }))).error, /teléfono/);
+  const r = await F.procesarEnvio(sql, envio(f.clave, base), { enviarCorreo: async (c) => { correos.push(c); return { enviado: true }; } });
+  assert.ok(r.ok && r.id);
+  const lista = await F.listarRespuestas(sql, { clave: f.clave });
+  assert.equal(lista.total, 1);
+  const resp = lista.respuestas[0];
+  assert.equal(resp.pagina, 'https://indexstore.cl/pages/contacto', 'la página se guarda sin parámetros');
+  assert.equal(resp.atribucion.utm_source, 'google');
+  assert.ok(resp.ticket_numero, 'creó el ticket: ' + resp.nota);
+  const { rows: t } = await sql.query('SELECT tipo, origen, asunto, descripcion FROM tickets WHERE id = $1', [resp.ticket_id]);
+  assert.equal(t[0].tipo, 'lead'); assert.equal(t[0].origen, 'formulario_web'); assert.match(t[0].asunto, /Ana Pérez/);
+  assert.match(t[0].descripcion, /Pantalla HP 250 G7/); assert.match(t[0].descripcion, /Qué necesitas: Pantalla/);
+  assert.equal(correos.length, 1); assert.equal(correos[0].para, 'ventas@ejemplo.cl'); assert.match(correos[0].texto, /Ana Pérez/);
+  // El envío quedó medido.
+  const m = await F.metricasFormulario(sql, f.clave, {});
+  assert.equal(m.resumen.envios, 1);
+});
+
+test('envío: robots, repetidos, formularios inactivos y ticket sin contacto', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioActivo(sql, { destino: 'ticket' });
+  const d = { nombre: 'Luis', email: 'luis@ejemplo.cl', interes: 'Batería' };
+  assert.equal((await F.procesarEnvio(sql, envio(f.clave, d, { web: 'http://spam' }))).descartado, 'honeypot');
+  assert.equal((await F.procesarEnvio(sql, envio(f.clave, d, { t: 300 }))).descartado, 'demasiado_rapido');
+  assert.equal((await F.procesarEnvio(sql, envio(f.clave, { ...d, mensaje: 'http://a.cl http://b.cl http://c.cl' }))).descartado, 'enlaces');
+  assert.equal((await F.listarRespuestas(sql, { clave: f.clave })).total, 0, 'lo descartado no se guarda');
+  assert.ok((await F.procesarEnvio(sql, envio(f.clave, d))).ok);
+  assert.ok((await F.procesarEnvio(sql, envio(f.clave, d))).duplicado, 'doble clic');
+  assert.equal((await F.listarRespuestas(sql, { clave: f.clave })).total, 1);
+  await F.cambiarEstado(sql, f.id, 'pausado');
+  assert.equal((await F.procesarEnvio(sql, envio(f.clave, { ...d, nombre: 'Otro' }))).status, 409);
+  assert.equal((await F.procesarEnvio(sql, envio('pantallas', d))).status, 404, 'solo formularios del ERP');
+  // Sin teléfono ni correo mapeado en lo enviado: la respuesta se guarda y se explica por qué no hay ticket.
+  await F.cambiarEstado(sql, f.id, 'activo');
+  await F.guardarFormulario(sql, { id: f.id, campos: CAMPOS.map((c) => (c.id === 'email' ? { ...c, requerido: false } : c)) });
+  const r = await F.procesarEnvio(sql, envio(f.clave, { nombre: 'Sin contacto', interes: 'Pantalla' }));
+  assert.ok(r.ok);
+  const x = (await F.listarRespuestas(sql, { clave: f.clave, q: 'Sin contacto' })).respuestas[0];
+  assert.equal(x.ticket_numero, null); assert.match(x.nota, /teléfono ni correo/);
+});
+
+test('medición pública: vista/inicio/abandono, detección automática y protecciones', async () => {
+  const { sql } = await crearBase();
+  const ev = (clave, tipo, extra = {}) => F.registrarEventoPublico(sql, { clave, tipo, vid: 'a', pagina: 'https://indexstore.cl/pages/x?y=1#z', dispositivo: 'escritorio', ...extra });
+  assert.ok((await ev('pantallas', 'vista')).ok);
+  assert.ok((await ev('pantallas', 'inicio', { campo: 'telefono' })).ok);
+  assert.ok((await ev('pantallas', 'abandono', { campo: 'telefono' })).ok);
+  assert.ok((await ev('pantallas', 'envio')).ignorado, 'el envío de las landings lo anota solo el servidor');
+  assert.equal((await ev('pantallas', 'otro')).status, 400);
+  assert.ok((await ev('clave-inventada', 'vista')).ignorado);
+  assert.ok((await ev('zoho-solicitud-nas', 'vista', { nombre: 'Solicitud NAS' })).ok);
+  assert.ok((await ev('zoho-solicitud-nas', 'envio')).ok, 'en formularios ajenos el envío se cuenta desde el navegador');
+  const z = await F.obtenerPorClave(sql, 'zoho-solicitud-nas');
+  assert.equal(z.tipo, 'externo'); assert.equal(z.detectado, true); assert.equal(z.nombre, 'Solicitud NAS');
+  // Archivado: ya no cuenta.
+  await F.cambiarEstado(sql, z.id, 'archivado');
+  assert.ok((await ev('zoho-solicitud-nas', 'vista')).ignorado);
+  const m = await F.metricasFormulario(sql, 'pantallas', {});
+  assert.equal(m.resumen.vistas, 1); assert.equal(m.resumen.inicios, 1); assert.equal(m.resumen.abandonos, 1);
+  assert.deepEqual(m.abandono_por_campo, [{ campo: 'telefono', abandonos: 1 }]);
+  assert.equal(m.por_pagina[0].pagina, 'https://indexstore.cl/pages/x');
+  // Tope de formularios detectados.
+  for (let i = 0; i < 70; i++) await ev('web-f' + i, 'vista');
+  const { rows } = await sql.query('SELECT count(*)::int AS n FROM fm_formularios WHERE detectado');
+  assert.ok(rows[0].n <= 60);
+});
+
+test('registrarEnvioTicket anota el envío de una landing con su atribución', async () => {
+  const { sql } = await crearBase();
+  await F.registrarEnvioTicket(sql, { formulario: 'Pantallas', vid: 'v9', pagina: 'https://indexstore.cl/pages/pantallas?gclid=abc', gclid: 'abc', dispositivo: 'movil', t: 12000 });
+  await F.registrarEnvioTicket(sql, { formulario: 'no-existe' });
+  const m = await F.metricasFormulario(sql, 'pantallas', {});
+  assert.equal(m.resumen.envios, 1);
+  assert.equal(m.por_fuente[0].fuente, 'google-ads');
+  assert.equal(m.resumen.mediana_seg, 12);
+});
+
+test('analítica: conversión, serie diaria con ceros, fuentes, dispositivos y listado', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioActivo(sql, {});
+  const ins = (tipo, v, src, disp, dias = 0) => sql.query(
+    `INSERT INTO fm_eventos (clave, tipo, visitante, pagina, utm_source, dispositivo, creado_en) VALUES ($1, $2, $3, 'https://indexstore.cl/p', $4, $5, now() - ($6 || ' days')::interval)`, [f.clave, tipo, v, src, disp, String(dias)]);
+  for (let i = 0; i < 10; i++) await ins('vista', 'v' + (i % 8), i < 6 ? 'google' : null, i < 7 ? 'movil' : 'escritorio', i % 3);
+  for (let i = 0; i < 4; i++) await ins('inicio', 'v' + i, 'google', 'movil', 0);
+  for (let i = 0; i < 2; i++) await ins('envio', 'v' + i, 'google', 'movil', 0);
+  const m = await F.metricasFormulario(sql, f.clave, {});
+  assert.equal(m.resumen.vistas, 10); assert.equal(m.resumen.visitantes, 8); assert.equal(m.resumen.envios, 2);
+  assert.equal(m.resumen.conversion, 20); assert.equal(m.resumen.tasa_inicio, 40);
+  assert.equal(m.serie.length, 30); assert.equal(m.serie.reduce((a, d) => a + d.vistas, 0), 10);
+  assert.equal(m.por_fuente.find((x) => x.fuente === 'google').envios, 2);
+  assert.ok(m.por_fuente.some((x) => x.fuente === '(directo / sin dato)'));
+  assert.equal(m.por_dispositivo.find((x) => x.dispositivo === 'movil').vistas, 7);
+  // Rango más corto: solo hoy.
+  hoy: {
+    const h = F.hoyChile();
+    const mh = await F.metricasFormulario(sql, f.clave, { desde: h, hasta: h });
+    assert.equal(mh.serie.length, 1); assert.ok(mh.resumen.vistas < 10 && mh.resumen.vistas >= 1);
+  }
+  const l = await F.listarFormularios(sql, {});
+  const fila = l.formularios.find((x) => x.clave === f.clave);
+  assert.equal(fila.vistas, 10); assert.equal(fila.conversion, 20); assert.equal(fila.lugares_14d, 1);
+  assert.equal(l.resumen.activos, 7); assert.equal(l.resumen.vistas, 10);
+  assert.equal((await F.listarFormularios(sql, { estado: 'borrador' })).formularios.length, 0);
+});
+
+test('eliminar: solo archivados y nunca los de las landings; borra respuestas y medición', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioActivo(sql, {});
+  await F.procesarEnvio(sql, envio(f.clave, { nombre: 'A', email: 'a@e.cl', interes: 'Pantalla' }));
+  assert.match((await F.eliminarFormulario(sql, f.id)).error, /archiva/);
+  await F.cambiarEstado(sql, f.id, 'archivado');
+  const t = await F.obtenerPorClave(sql, 'nas'); await F.cambiarEstado(sql, t.id, 'archivado');
+  assert.match((await F.eliminarFormulario(sql, t.id)).error, /landings/);
+  assert.ok((await F.eliminarFormulario(sql, f.id)).ok);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM fm_respuestas')).rows[0].n, 0);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM fm_eventos WHERE clave = $1', [f.clave])).rows[0].n, 0);
+});
+
+test('HTTP público: CORS, definición, envío y eventos', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioActivo(sql, {});
+  const h = (o) => F.manejarFormulariosPublico(o.req, o.res, { getSql: async () => sql });
+  const pub = (op) => llamar((req, res) => F.manejarFormulariosPublico(req, res, { getSql: async () => sql }), op);
+  assert.equal((await pub({ metodo: 'OPTIONS' })).c, 204);
+  assert.equal((await pub({ metodo: 'OPTIONS', origin: 'https://sitio-malo.com' })).c, 403);
+  assert.equal((await pub({ metodo: 'OPTIONS', origin: 'https://erp.prueba.cl' })).c, 204, 'el propio ERP (página pública)');
+  assert.equal((await pub({ metodo: 'OPTIONS', origin: 'https://tienda-x.myshopify.com' })).c, 204, 'vista previa del tema');
+  const g = await pub({ metodo: 'GET', q: { clave: f.clave } });
+  assert.equal(g.c, 200); assert.equal(g.o.campos.length, 6); assert.equal(g.h['Access-Control-Allow-Origin'], 'https://www.indexstore.cl');
+  assert.equal((await pub({ metodo: 'GET', q: { clave: 'pantallas' } })).c, 404, 'los de landings no se dibujan');
+  await F.cambiarEstado(sql, f.id, 'pausado');
+  assert.equal((await pub({ metodo: 'GET', q: { clave: f.clave } })).o.estado, 'pausado');
+  assert.equal((await pub({ metodo: 'GET', q: { clave: f.clave, previa: '1' } })).o.campos.length, 6);
+  await F.cambiarEstado(sql, f.id, 'activo');
+  // sendBeacon manda texto plano.
+  const b = await pub({ cuerpo: JSON.stringify({ accion: 'evento', clave: f.clave, tipo: 'vista', vid: 'zz' }) });
+  assert.equal(b.c, 204);
+  const e = await pub({ cuerpo: envio(f.clave, { nombre: 'Eva', email: 'eva@e.cl', interes: 'Batería' }) });
+  assert.equal(e.c, 200); assert.ok(e.o.ok);
+  const mal = await pub({ cuerpo: envio(f.clave, { nombre: '', email: 'eva@e.cl', interes: 'Batería' }) });
+  assert.equal(mal.c, 400);
+  assert.equal((await pub({ cuerpo: { accion: 'borrar' } })).c, 400);
+  assert.equal((await pub({ cuerpo: envio(f.clave, {}), origin: 'https://sitio-malo.com' })).c, 403);
+  // Tope por IP en el envío.
+  let ultimo; for (let i = 0; i < 17; i++) ultimo = await pub({ ip: '9.9.9.9', cuerpo: envio(f.clave, { nombre: 'N' + i, email: 'n@e.cl', interes: 'Batería' }) });
+  assert.equal(ultimo.c, 429);
+});
+
+test('HTTP administración: lectura y acciones', async () => {
+  const { sql } = await crearBase();
+  const adm = (metodo, q, cuerpo) => new Promise((resolve) => {
+    const req = { method: metodo, query: q || {}, headers: {}, body: cuerpo };
+    const res = { status(c) { this.c = c; return this; }, json(o) { resolve({ c: this.c, o }); } };
+    F.manejarFormulariosAdmin(req, res, { nombre: 'Admin', email: 'a@e.cl' }, { getSql: async () => sql });
+  });
+  const c = await adm('POST', {}, { accion: 'crear', nombre: 'Postventa Web' });
+  assert.equal(c.c, 200);
+  const id = c.o.formulario.id;
+  assert.equal((await adm('POST', {}, { accion: 'guardar', id, campos: CAMPOS })).c, 200);
+  assert.equal((await adm('POST', {}, { accion: 'estado', id, estado: 'activo' })).c, 200);
+  const d = await adm('GET', { id: String(id) });
+  assert.equal(d.o.formulario.estado, 'activo'); assert.equal(d.o.metricas.serie.length, 30);
+  assert.equal((await adm('GET', {})).o.resumen.activos, 7);
+  assert.equal((await adm('GET', { respuestas: '1', clave: d.o.formulario.clave })).o.total, 0);
+  assert.equal((await adm('POST', {}, { accion: 'otra' })).c, 400);
+  assert.equal((await adm('GET', { id: '9999' })).c, 404);
+});
+
+test('rango de fechas: valores por defecto, orden y tope', () => {
+  const ahora = Date.parse('2026-12-01T15:00:00Z');
+  assert.deepEqual(F.rangoFechas({}, ahora), { desde: '2026-11-02', hasta: '2026-12-01' });
+  assert.deepEqual(F.rangoFechas({ desde: '2026-11-20', hasta: '2026-11-10' }, ahora), { desde: '2026-11-10', hasta: '2026-11-20' });
+  assert.equal(F.rangoFechas({ desde: '2020-01-01', hasta: '2026-12-01' }, ahora).desde, '2025-10-27');
+  assert.deepEqual(F.rangoFechas({ desde: 'basura', hasta: 'x' }, ahora), { desde: '2026-11-02', hasta: '2026-12-01' });
+});

@@ -20,11 +20,40 @@
     return out;
   }
 
+  // Medición para Soporte > Formularios del ERP (vistas, inicios y abandonos). El envío correcto lo anota el servidor. Si erp-formularios.js ya midió el formulario, no se duplica.
+  var vid = '';
+  try { vid = localStorage.getItem('erp_vid') || ''; } catch (e) { vid = ''; }
+  if (!vid) { vid = (Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 24); try { localStorage.setItem('erp_vid', vid); } catch (e) { /* sin almacenamiento */ } }
+  function dispositivo() { var w = window.innerWidth || 1024; return w < 768 ? 'movil' : w < 1100 ? 'tablet' : 'escritorio'; }
+  function evento(clave, tipo, extra, ultimo) {
+    var c = { accion: 'evento', clave: clave, tipo: tipo, vid: vid, pagina: location.origin + location.pathname, dispositivo: dispositivo() };
+    var p = params(); for (var k in p) c[k] = p[k];
+    if (c.gclid && !c.utm_source) c.utm_source = 'google-ads';
+    if (extra) for (var e in extra) c[e] = extra[e];
+    var json = JSON.stringify(c), url = base + '/api/negocio?recurso=formularios-publico';
+    try {
+      if (ultimo && navigator.sendBeacon) { navigator.sendBeacon(url, new Blob([json], { type: 'text/plain' })); return; }
+      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: json, keepalive: true }).catch(function () { /* la medición nunca molesta */ });
+    } catch (err) { /* nada */ }
+  }
+  function medir(form, clave) {
+    if (form.__erpMedido) return; form.__erpMedido = true;
+    var visto = false, iniciado = false, enviado = false, campo = '';
+    function vista() { if (!visto) { visto = true; evento(clave, 'vista'); } }
+    if ('IntersectionObserver' in window) { var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) { vista(); io.disconnect(); } }); }, { threshold: 0.4 }); io.observe(form); } else vista();
+    form.addEventListener('focusin', function (ev) { var n = ev.target && ev.target.name; if (n === 'web') return; if (n) campo = String(n).slice(0, 80); if (!iniciado) { iniciado = true; evento(clave, 'inicio'); } });
+    form.addEventListener('erp-ticket-enviado', function () { enviado = true; });
+    function salir() { if (iniciado && !enviado) { iniciado = false; evento(clave, 'abandono', { campo: campo }, true); } }
+    window.addEventListener('pagehide', salir);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') salir(); });
+  }
+
   function activar(form) {
     if (form.__erpActivo) return;
     form.__erpActivo = true;
     var tipo = form.getAttribute('data-erp-ticket');
     var t0 = Date.now();
+    medir(form, String(tipo || '').toLowerCase());
 
     var trampa = document.createElement('input');
     trampa.type = 'text'; trampa.name = 'web'; trampa.tabIndex = -1; trampa.autocomplete = 'off';
@@ -41,7 +70,7 @@
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       var boton = form.querySelector('[type=submit]');
-      var cuerpo = { formulario: tipo, t: Date.now() - t0, pagina: location.href, referrer: document.referrer || '' };
+      var cuerpo = { formulario: tipo, t: Date.now() - t0, pagina: location.href, referrer: document.referrer || '', vid: vid, dispositivo: dispositivo() };
       var p = params(); for (var k in p) cuerpo[k] = p[k];
       Array.prototype.forEach.call(form.elements, function (el) {
         if (!el.name || el.type === 'submit' || el.type === 'button') return;

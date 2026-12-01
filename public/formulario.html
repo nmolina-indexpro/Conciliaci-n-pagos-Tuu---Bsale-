@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Formulario — IndexStore</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#F7F8F3;color:#1F2A24;font-family:'Plus Jakarta Sans',sans-serif;-webkit-font-smoothing:antialiased;}
+  .caja{max-width:560px;margin:0 auto;padding:28px 18px 40px;}
+  .tarjeta{background:#fff;border:1px solid #E3E7DC;border-radius:14px;padding:22px 20px;box-shadow:0 1px 2px rgba(31,42,36,.05),0 4px 12px rgba(31,42,36,.05);}
+  .logo{display:block;height:38px;margin:0 0 18px;}
+  .msg{color:#6B7568;text-align:center;padding:20px 0;}
+</style>
+</head>
+<body>
+<div class="caja">
+  <img class="logo" src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" onerror="this.style.display='none'">
+  <div class="tarjeta"><div id="contenedor"><p class="msg" id="msg">Cargando formulario…</p></div></div>
+</div>
+<script>
+  // El identificador viene en la dirección: formulario.html?f=identificador (la sección de Formularios del ERP da este enlace ya armado).
+  (function () {
+    var clave = String(new URLSearchParams(location.search).get('f') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+    var c = document.getElementById('contenedor');
+    if (!clave) { document.getElementById('msg').textContent = 'Este enlace no es válido.'; return; }
+    c.innerHTML = '';
+    var d = document.createElement('div'); d.setAttribute('data-erp-form', clave); c.appendChild(d);
+    var s = document.createElement('script'); s.src = '/erp-formularios.js'; s.defer = true; document.body.appendChild(s);
+    // Si el formulario no existe el script oculta el contenedor: se avisa.
+    setTimeout(function () { if (d.style.display === 'none') { c.style.display = ''; c.innerHTML = '<p class="msg">Este formulario no está disponible.</p>'; } }, 2500);
+  })();
+</script>
+</body>
+</html>

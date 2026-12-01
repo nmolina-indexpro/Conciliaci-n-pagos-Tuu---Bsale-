@@ -24,6 +24,8 @@ const RUTAS_PUBLICAS = new Set([
   '/cotizar-tienda.js',
   '/tickets-formulario.js', // script que conectan las landings y formularios del sitio al módulo de Tickets
   '/chat-widget.js', // widget del chat en vivo que carga indexstore.cl
+  '/erp-formularios.js', // script de Formularios (Soporte > Formularios) que carga indexstore.cl
+  '/formulario.html', // página pública de un formulario del ERP (enlace para compartir)
 ]);
 
 // Chat en vivo: lo llama el widget del sitio (sin sesión). Se distingue por ?recurso= (no se exime todo /api/negocio).
@@ -43,6 +45,11 @@ function esTicketsCarritosCronPublico(pathname, searchParams) {
 // Copia periódica desde Zoho Desk durante la operación en paralelo (CRON_SECRET en el handler; no hace nada si el interruptor está apagado).
 function esTicketsZohoSyncCronPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'tickets-zoho-sync-cron';
+}
+// Formularios del ERP: el script de la tienda pide la definición, envía respuestas y manda eventos de medición (sin sesión; seguridad en el handler:
+// origen permitido, campo trampa, tiempo mínimo y tope por IP).
+function esFormulariosPublico(pathname, searchParams) {
+  return pathname === '/api/negocio' && searchParams.get('recurso') === 'formularios-publico';
 }
 // Correo entrante de Soporte TI: lo llama un Google Apps Script (sin sesión). La seguridad la hace el handler con TICKETS_CORREO_KEY (x-api-key).
 function esTicketsCorreoPublico(pathname, searchParams) {
@@ -278,6 +285,7 @@ export default async function middleware(req) {
     esTicketsZohoSyncCronPublico(pathname, url.searchParams) ||
     esTicketsCorreoPublico(pathname, url.searchParams) ||
     esChatPublico(pathname, url.searchParams) ||
+    esFormulariosPublico(pathname, url.searchParams) ||
     esAuthRecuperarPasswordPublico(pathname, url.searchParams) ||
     esAuthResetearPasswordPublico(pathname, url.searchParams)
   ) return; // deja pasar sin exigir sesión
