@@ -13,7 +13,10 @@
     function inactivo() { return Date.now() - ultimaActividad >= maxInactivoMs; }
     function correr() {
       ultimaCorrida = Date.now();
+      // indicador-carga.js no muestra la ruedita por consultas de fondo: la marca vale mientras fn arma sus fetch (la parte síncrona)
+      window.__sondeoEnCurso = true;
       try { fn(); } catch (e) { /* una falla de la consulta no debe cortar el sondeo */ }
+      window.__sondeoEnCurso = false;
     }
     var timer = setInterval(function () {
       if (!document.hidden && !inactivo()) correr();

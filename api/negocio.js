@@ -1829,7 +1829,11 @@ async function obtenerIdTipoCotizacion(token) {
 // crudos de Bsale (id, nombre Y correo) en manejarAccesoriosVendedores sin
 // pedirle /users.json a Bsale dos veces -- ver el comentario ahí sobre por
 // qué hace falta el correo además del nombre.
-async function obtenerUsuariosBsale(token) {
+// Con caché en memoria de 10 minutos (los usuarios casi no cambian y varias pantallas los piden en cada consulta); ver conCacheMemoria.
+function obtenerUsuariosBsale(token) {
+  return conCacheMemoria('usuarios-bsale', 10 * 60 * 1000, () => leerUsuariosBsale(token), u => u.length > 0);
+}
+async function leerUsuariosBsale(token) {
   const usuarios = [];
   const limit = 50;
   let offset = 0;
@@ -3661,7 +3665,13 @@ const ACCESORIOS_VENDEDORES_PERMITIDOS = ['stephanie', 'david'];
 // particular -- hay que cruzar product+variant por product.id. Mismo
 // mecanismo que categoriaPorCode en bsale-sku-report.js.
 const OBTENER_NOMBRE_PRODUCTO_POR_SKU_ULTIMO_ERROR = { detalle: null };
-async function obtenerCatalogoPorSku(token) {
+// Con caché en memoria de 30 minutos: es de lo más lento del sistema (todos los productos y variantes, decenas de páginas) y casi no cambia.
+// Solo se guarda una lectura completa y sin errores (ver conCacheMemoria).
+function obtenerCatalogoPorSku(token) {
+  return conCacheMemoria('catalogo-sku', 30 * 60 * 1000, async () => { OBTENER_NOMBRE_PRODUCTO_POR_SKU_ULTIMO_ERROR.detalle = null; return leerCatalogoPorSku(token); },
+    m => m.size > 0 && !OBTENER_NOMBRE_PRODUCTO_POR_SKU_ULTIMO_ERROR.detalle);
+}
+async function leerCatalogoPorSku(token) {
   const limit = 50;
   const topeSeguridad = 60; // ~3.000 productos/variantes como resguardo
   const traerTodasLasPaginas = async (recurso) => {
@@ -3730,15 +3740,18 @@ function construirSemanasAccesorios(porDia, hoyDia, meta) {
 }
 
 // Caché en memoria de la instancia (se pierde al reiniciarse, y cada instancia tiene la suya): guarda el resultado de `fn` durante `ttlMs` si `aceptar(resultado)`
-// es verdadero, y si dos consultas piden lo mismo a la vez comparten una sola lectura. Máximo 8 entradas (se saca la más antigua).
+// es verdadero, y si dos consultas piden lo mismo a la vez comparten una sola lectura. Máximo 40 entradas: al llenarse se sacan primero las vencidas y luego
+// las menos usadas; el catálogo y los usuarios de Bsale (lo más caro de volver a leer) nunca se sacan por falta de espacio.
 const CACHE_MEMORIA = new Map();
+const CACHE_MEMORIA_MAX = 40, CACHE_MEMORIA_FIJAS = new Set(['catalogo-sku', 'usuarios-bsale']);
 async function conCacheMemoria(clave, ttlMs, fn, aceptar = () => true) {
   const ahora = Date.now();
   const e = CACHE_MEMORIA.get(clave);
-  if (e && e.vence > ahora) return e.promesa;
+  if (e && e.vence > ahora) { CACHE_MEMORIA.delete(clave); CACHE_MEMORIA.set(clave, e); return e.promesa; } // al usarla pasa al final: la más antigua es la menos usada
+  for (const [k, v] of CACHE_MEMORIA) if (v.vence <= ahora) CACHE_MEMORIA.delete(k);
   const promesa = (async () => fn())();
   CACHE_MEMORIA.set(clave, { vence: ahora + ttlMs, promesa });
-  while (CACHE_MEMORIA.size > 8) CACHE_MEMORIA.delete(CACHE_MEMORIA.keys().next().value);
+  for (const k of CACHE_MEMORIA.keys()) { if (CACHE_MEMORIA.size <= CACHE_MEMORIA_MAX) break; if (k !== clave && !CACHE_MEMORIA_FIJAS.has(k)) CACHE_MEMORIA.delete(k); }
   try {
     const r = await promesa;
     if (!aceptar(r) && CACHE_MEMORIA.get(clave)?.promesa === promesa) CACHE_MEMORIA.delete(clave);
@@ -3779,10 +3792,10 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
     // tilde rara, etc.) para que nunca calce. Mismo problema -- y mismo
     // arreglo -- que WHATSAPP_VENDEDORES_EMAIL más abajo en este archivo:
     // el correo es un dato exacto en los dos sistemas, el nombre no.
-    // El catálogo (todos los productos y variantes, decenas de páginas) y los usuarios casi no cambian: se guardan en memoria 30 y 10 minutos. Es lo más lento de esta pantalla.
+    // El catálogo y los usuarios vienen de memoria (30 y 10 minutos, ver obtenerCatalogoPorSku): el catálogo es lo más lento de esta pantalla.
     const [catalogoPorSku, usuariosBsale] = await Promise.all([
-      conCacheMemoria('catalogo-sku', 30 * 60 * 1000, async () => { OBTENER_NOMBRE_PRODUCTO_POR_SKU_ULTIMO_ERROR.detalle = null; return obtenerCatalogoPorSku(token); }, m => m.size > 0 && !OBTENER_NOMBRE_PRODUCTO_POR_SKU_ULTIMO_ERROR.detalle),
-      conCacheMemoria('usuarios-bsale', 10 * 60 * 1000, () => obtenerUsuariosBsale(token), u => u.length > 0),
+      obtenerCatalogoPorSku(token),
+      obtenerUsuariosBsale(token),
     ]);
     const vendedoresPorId = new Map(usuariosBsale.map(u => [u.id, `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email || `Usuario #${u.id}`]));
     const emailVendedorPorId = new Map(usuariosBsale.filter(u => u.email).map(u => [u.id, u.email.trim().toLowerCase()]));
@@ -5064,7 +5077,8 @@ async function manejarGoogleAnalytics(req, res, sesion) {
 
     const rangoFechas = [{ startDate: desde, endDate: hasta }];
     try {
-      const datosSeccion = await SECCIONES_GA_VALIDAS[seccion](propertyId, accessToken, rangoFechas);
+      // Los datos de Analytics no son en tiempo real: la misma consulta se guarda 3 minutos (10 si el período ya terminó) para que cambiar de período y volver sea rápido.
+      const datosSeccion = await conCacheMemoria(`ga|${propertyId}|${seccion}|${desde}|${hasta}`, hasta < hoy ? 10 * 60 * 1000 : 3 * 60 * 1000, () => SECCIONES_GA_VALIDAS[seccion](propertyId, accessToken, rangoFechas), r => !(r && r.error));
       return res.status(200).json({ desde, hasta, seccion, ...datosSeccion });
     } catch (err) {
       // Igual que en la autenticación: ni el propertyId ni el client_email
@@ -20440,7 +20454,9 @@ async function manejarGoogleAdsAnalisis(req, res, _sesion) {
 async function manejarInstagram(req, res, _sesion) {
   try {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-    const r = await consultarInstagram({ seccion: String(req.query.seccion || 'resumen'), desde: req.query.desde, hasta: req.query.hasta });
+    // La misma consulta se guarda 3 minutos en memoria (cambiar de período y volver no vuelve a llamar a Meta); solo se guarda una respuesta sin error.
+    const seccionIg = String(req.query.seccion || 'resumen');
+    const r = await conCacheMemoria(`ig|${seccionIg}|${req.query.desde || ''}|${req.query.hasta || ''}`, 3 * 60 * 1000, () => consultarInstagram({ seccion: seccionIg, desde: req.query.desde, hasta: req.query.hasta }), x => !(x && (x.error || x.sin_configurar)));
     if (r.sin_configurar) return res.status(200).json({ error: 'Instagram no está configurado: falta INSTAGRAM_ACCESS_TOKEN en las variables de Vercel' });
     return res.status(200).json(r);
   } catch (err) {
@@ -20456,7 +20472,11 @@ async function manejarSearchConsole(req, res, _sesion) {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
     const extra = String(req.query.extra || '').split(',').map(validarRutaExtraSearchConsole).filter(Boolean).slice(0, 10);
     const pais = /^[A-Za-z]{3}$/.test(String(req.query.pais || '')) ? String(req.query.pais).toUpperCase() : (req.query.pais === 'todos' ? 'todos' : 'CHL');
-    const r = await consultarSearchConsole({ seccion: String(req.query.seccion || 'resumen'), desde: req.query.desde, hasta: req.query.hasta, pais, extra, url: req.query.url, tema: req.query.tema });
+    // Search Console tampoco es en tiempo real: la misma consulta se guarda 5 minutos en memoria, salvo la inspección de una URL (que se pide para ver su estado de ahora).
+    const seccionSc = String(req.query.seccion || 'resumen');
+    const consultaSc = () => consultarSearchConsole({ seccion: seccionSc, desde: req.query.desde, hasta: req.query.hasta, pais, extra, url: req.query.url, tema: req.query.tema });
+    const r = seccionSc === 'inspeccion' ? await consultaSc()
+      : await conCacheMemoria(`sc|${JSON.stringify([seccionSc, req.query.desde || '', req.query.hasta || '', pais, extra, req.query.url || '', req.query.tema || ''])}`, 5 * 60 * 1000, consultaSc, x => !(x && (x.error || x.sin_configurar)));
     if (r.sin_configurar) return res.status(200).json({ error: 'Search Console no está configurado: faltan GOOGLE_ANALYTICS_CLIENT_EMAIL / GOOGLE_ANALYTICS_PRIVATE_KEY en Vercel (se usa la misma cuenta de servicio de Google Analytics)' });
     return res.status(200).json(r);
   } catch (err) {
