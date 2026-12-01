@@ -34,5 +34,6 @@ La página está en `PAGINAS_DISPONIBLES` (`api/usuarios.js`) y `GRUPOS_PAGINAS`
 ## Pendiente / supuestos
 - Nunca se probó con la tienda real: falta pegar el script en el tema y verificar un formulario de punta a punta (el comportamiento se probó con un sitio simulado con CSS agresivo).
 - Zoho Forms: no hay forma de saber cuántos envíos tuvo desde el iframe (solo vistas e inicios).
+- Destinos de la respuesta: solo ERP, ticket de venta (origen elegible) o ticket de postventa (N° de pedido + motivo, verifica el pedido en Shopify).
 - Sin archivos adjuntos, lógica condicional ni varias páginas; sin importar los formularios actuales de Zoho.
 - La medición de las landings parte cuando carguen el `tickets-formulario.js` nuevo (se carga desde el ERP, no hay que tocar las landings).

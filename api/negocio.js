@@ -277,7 +277,7 @@ export default async function handler(req, res) {
   // campo trampa, tiempo mínimo y tope por IP) y la tarea programada de carritos abandonados (CRON_SECRET). Ver lib/tickets-entrada.js y middleware.ts.
   if (req.query.recurso === 'tickets-publico') return manejarTicketsPublico(req, res, { getSql, gql: descuentosWebGql, alEnviar: registrarEnvioTicket });
   // Formularios del ERP (Soporte > Formularios): definición, envíos y medición que llaman el script y la página pública (sin sesión). Ver lib/formularios.js.
-  if (req.query.recurso === 'formularios-publico') return manejarFormulariosPublico(req, res, { getSql, enviarCorreo });
+  if (req.query.recurso === 'formularios-publico') return manejarFormulariosPublico(req, res, { getSql, enviarCorreo, gql: descuentosWebGql });
   if (req.query.recurso === 'tickets-carritos-cron') return manejarTicketsCarritosCron(req, res);
   if (req.query.recurso === 'tickets-zoho-sync-cron') return manejarTicketsZohoSyncCron(req, res);
   // Correos que llegan a soporteti@indexpro.cl (los envía un Google Apps Script del buzón, con la clave TICKETS_CORREO_KEY en x-api-key). Ver lib/tickets-correo.js.

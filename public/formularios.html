@@ -334,7 +334,8 @@ const API = '/api/negocio?recurso=formularios';
 const ORIGEN = location.origin;
 const E = { admin:false, lista:null, estado:'activo', detalle:null, tab:'resumen', edit:null, sucio:false, resp:null };
 const TIPOS_CAMPO = [['texto','Texto corto'],['parrafo','Texto largo'],['email','Correo'],['telefono','Teléfono'],['numero','Número'],['fecha','Fecha'],['seleccion','Lista desplegable'],['opcion','Opción única'],['casillas','Varias opciones'],['aceptacion','Aceptación (casilla obligatoria)']];
-const MAPAS = [['','— no va al ticket —'],['nombre','Nombre del cliente'],['telefono','Teléfono del cliente'],['email','Correo del cliente'],['rut','RUT del cliente'],['producto','Producto de interés'],['mensaje','Mensaje o consulta'],['empresa','Empresa']];
+const MAPAS = [['','— no va al ticket —'],['nombre','Nombre del cliente'],['telefono','Teléfono del cliente'],['email','Correo del cliente'],['rut','RUT del cliente'],['producto','Producto de interés'],['mensaje','Mensaje o consulta'],['empresa','Empresa'],['pedido','N° de pedido, boleta o factura (postventa)'],['motivo','Motivo del contacto (postventa)']];
+const ORIGENES_TICKET = [['formulario_web','Formulario del ERP'],['landing_pantallas','Landing pantallas'],['landing_cargadores','Landing cargadores'],['landing_baterias','Landing baterías'],['landing_bisagras','Landing bisagras'],['nas','Formulario NAS'],['otro','Otro']];
 const ESTADO_BADGE = { activo:['Activo','verde'], borrador:['Borrador','gris'], pausado:['Pausado','ambar'], archivado:['Archivado','gris'] };
 const TIPO_BADGE = { erp:['Del ERP','teal'], tickets:['Landing → Tickets','azul'], externo:['Externo','gris'] };
 
@@ -639,7 +640,7 @@ function tabInsertar(){
 function clonar(o){ return JSON.parse(JSON.stringify(o)); }
 function prepararEdicion(){
   const f = E.detalle.formulario;
-  E.edit = { nombre:f.nombre, descripcion:f.descripcion || '', url_externa:f.url_externa || '', campos: clonar(f.campos || []), config: Object.assign({ texto_boton:'Enviar', titulo:'', texto_intro:'', mensaje_exito:'', redirigir_url:'', color:'#0F766E', destino:'erp', avisar_a:[] }, clonar(f.config || {})) };
+  E.edit = { nombre:f.nombre, descripcion:f.descripcion || '', url_externa:f.url_externa || '', campos: clonar(f.campos || []), config: Object.assign({ texto_boton:'Enviar', titulo:'', texto_intro:'', mensaje_exito:'', redirigir_url:'', color:'#0F766E', destino:'erp', origen_ticket:'formulario_web', avisar_a:[] }, clonar(f.config || {})) };
 }
 function tabDiseno(){
   const f = E.detalle.formulario;
@@ -668,7 +669,9 @@ function tabDiseno(){
           <label>Ir a otra página después de enviar (opcional, https)</label><input data-ed="cfg" data-p="redirigir_url" value="${esc(ed.config.redirigir_url)}" placeholder="https://indexstore.cl/pages/gracias">
           <label>Color del botón</label><input type="color" data-ed="cfg" data-p="color" value="${esc(ed.config.color || '#0F766E')}">
           <label>Qué pasa con cada respuesta</label>
-          <select data-ed="cfg" data-p="destino"><option value="erp" ${ed.config.destino === 'erp' ? 'selected' : ''}>Solo guardarla en el ERP (pestaña Respuestas)</option><option value="ticket" ${ed.config.destino === 'ticket' ? 'selected' : ''}>Guardarla y crear un ticket de venta en Tickets</option></select>
+          <select data-ed="cfg" data-p="destino"><option value="erp" ${ed.config.destino === 'erp' ? 'selected' : ''}>Solo guardarla en el ERP (pestaña Respuestas)</option><option value="ticket" ${ed.config.destino === 'ticket' ? 'selected' : ''}>Guardarla y crear un ticket de venta en Tickets</option><option value="postventa" ${ed.config.destino === 'postventa' ? 'selected' : ''}>Guardarla y crear un ticket de postventa (verifica el pedido en Shopify)</option></select>
+          <label>Origen con que queda el ticket de venta</label>
+          <select data-ed="cfg" data-p="origen_ticket">${ORIGENES_TICKET.map(([v, t]) => `<option value="${v}" ${(ed.config.origen_ticket || 'formulario_web') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
           <label>Avisar por correo a (opcional, separados por coma)</label><input data-ed="avisar" value="${esc((ed.config.avisar_a || []).join(', '))}" placeholder="ventas@indexstore.cl">
           <div style="margin-top:16px;display:flex;gap:10px;align-items:center"><button class="btn-primary" data-act="guardar">Guardar cambios</button><span class="muted" id="edEstado" style="font-size:12.5px"></span></div>
           ${f.estado === 'activo' ? '<div class="nota">Este formulario está activo: lo que guardes se ve en la tienda en menos de un minuto.</div>' : ''}
@@ -679,7 +682,7 @@ function tabDiseno(){
   renderCampos(); renderPrevia();
 }
 function renderCampos(){
-  const ed = E.edit, esTicket = ed.config.destino === 'ticket', n = ed.campos.length;
+  const ed = E.edit, esTicket = ed.config.destino !== 'erp', n = ed.campos.length;
   $('listaCampos').innerHTML = n ? ed.campos.map((c, i) => `
     <div class="campo-ed">
       <div class="fila"><input data-ed="campo" data-i="${i}" data-p="etiqueta" value="${esc(c.etiqueta)}" placeholder="Pregunta o etiqueta del campo" maxlength="120">

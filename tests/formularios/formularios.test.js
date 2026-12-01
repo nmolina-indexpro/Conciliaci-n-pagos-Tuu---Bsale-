@@ -276,3 +276,60 @@ test('rango de fechas: valores por defecto, orden y tope', () => {
   assert.equal(F.rangoFechas({ desde: '2020-01-01', hasta: '2026-12-01' }, ahora).desde, '2025-10-27');
   assert.deepEqual(F.rangoFechas({ desde: 'basura', hasta: 'x' }, ahora), { desde: '2026-11-02', hasta: '2026-12-01' });
 });
+
+test('postventa: crea ticket de postventa con motivo, N° de pedido y verificación en Shopify', async () => {
+  const { sql } = await crearBase();
+  const c = (await F.crearFormulario(sql, { nombre: 'Solicitud de postventa' }, 'Admin')).formulario;
+  const campos = [
+    { id: 'nombre', etiqueta: 'Nombre y Apellido', tipo: 'texto', requerido: true, mapa: 'nombre' },
+    { id: 'pedido', etiqueta: 'N° Pedido/Boleta/Factura', tipo: 'texto', requerido: true, mapa: 'pedido' },
+    { id: 'telefono', etiqueta: 'Teléfono', tipo: 'telefono', requerido: true, mapa: 'telefono' },
+    { id: 'email', etiqueta: 'Correo', tipo: 'email', requerido: true, mapa: 'email' },
+    { id: 'motivo', etiqueta: 'Motivo de contacto', tipo: 'seleccion', requerido: true, mapa: 'motivo', opciones: ['Problemas de pedidos/productos', 'Cancelación de compra', 'Quiero saber mi n° de seguimiento', 'Otras consultas'] },
+    { id: 'tipo', etiqueta: 'Tipo de problema', tipo: 'seleccion', requerido: true, opciones: ['Atraso de pedido', 'Producto defectuoso'] },
+    { id: 'desc', etiqueta: 'Descripción del problema', tipo: 'parrafo', requerido: true, mapa: 'mensaje' },
+  ];
+  // Sin campo de pedido no se puede guardar el destino.
+  assert.match((await F.guardarFormulario(sql, { id: c.id, campos: campos.filter((x) => x.id !== 'pedido'), config: { destino: 'postventa' } })).error, /N° de pedido/);
+  assert.ok((await F.guardarFormulario(sql, { id: c.id, campos, config: { destino: 'postventa' } })).ok);
+  await F.cambiarEstado(sql, c.id, 'activo');
+  const gql = async () => async (q, v) => ({ data: { orders: { nodes: [{ id: 'gid://shopify/Order/777', name: '#54821', email: 'ana@ejemplo.cl', phone: null, shippingAddress: null }] } } });
+  const base = { nombre: 'Ana Lagos', pedido: '#54821', telefono: '+56 9 8765 4321', email: 'ana@ejemplo.cl', motivo: 'Quiero saber mi n° de seguimiento', tipo: 'Atraso de pedido', desc: 'No me llega el despacho' };
+  const r = await F.procesarEnvio(sql, envio(c.clave, base), { obtenerGql: gql });
+  assert.ok(r.ok);
+  const x = (await F.listarRespuestas(sql, { clave: c.clave })).respuestas[0];
+  assert.ok(x.ticket_numero, 'creó el ticket: ' + x.nota);
+  const { rows: t } = await sql.query(`SELECT t.tipo, t.origen, t.asunto, t.descripcion, p.motivo, p.numero_pedido, p.shopify_order_id FROM tickets t JOIN tk_postventa p ON p.ticket_id = t.id WHERE t.id = $1`, [x.ticket_id]);
+  assert.equal(t[0].tipo, 'postventa'); assert.equal(t[0].origen, 'sitio_postventa');
+  assert.equal(t[0].motivo, 'seguimiento'); assert.equal(t[0].numero_pedido, '54821'); assert.equal(t[0].shopify_order_id, '777');
+  assert.match(t[0].asunto, /Postventa pedido 54821 — Ana Lagos/);
+  assert.match(t[0].descripcion, /Tipo de problema: Atraso de pedido/); assert.match(t[0].descripcion, /No me llega el despacho/);
+  assert.ok(!/54821/.test(t[0].descripcion), 'el N° de pedido no se repite en la descripción');
+  const { rows: ev } = await sql.query(`SELECT contenido FROM tk_eventos WHERE ticket_id = $1 AND tipo = 'actualizacion'`, [x.ticket_id]);
+  assert.match(ev[0].contenido, /verificado en Shopify/);
+  // Shopify caído: el ticket se crea igual y se deja anotado.
+  const roto = async () => async () => { throw new Error('sin conexión'); };
+  const r2 = await F.procesarEnvio(sql, envio(c.clave, { ...base, nombre: 'Luis', pedido: '9999' }), { obtenerGql: roto });
+  assert.ok(r2.ok);
+  const y = (await F.listarRespuestas(sql, { clave: c.clave, q: 'Luis' })).respuestas[0];
+  assert.ok(y.ticket_numero);
+  assert.match((await sql.query(`SELECT contenido FROM tk_eventos WHERE ticket_id = $1 AND tipo = 'actualizacion'`, [y.ticket_id])).rows[0].contenido, /No se pudo verificar/);
+});
+
+test('motivos de postventa y origen elegible del ticket de venta', async () => {
+  assert.equal(F.motivoPostventa('Problemas de pedidos/productos'), 'problema_pedido_producto');
+  assert.equal(F.motivoPostventa('Cancelación de compra'), 'cancelacion');
+  assert.equal(F.motivoPostventa('Quiero saber mi n° de seguimiento'), 'seguimiento');
+  assert.equal(F.motivoPostventa('Otras consultas'), 'otra');
+  assert.equal(F.motivoPostventa(''), 'otra');
+  const { sql } = await crearBase();
+  const c = (await F.crearFormulario(sql, { nombre: 'Asesoría de pantalla' }, 'Admin')).formulario;
+  assert.equal(F.normalizarConfig({ origen_ticket: 'landing_pantallas' }).config.origen_ticket, 'landing_pantallas');
+  assert.equal(F.normalizarConfig({ origen_ticket: 'carrito_abandonado' }).config.origen_ticket, 'formulario_web', 'no se puede hacer pasar por un carrito');
+  assert.equal(F.normalizarConfig({ origen_ticket: 'inventado' }).config.origen_ticket, 'formulario_web');
+  assert.ok((await F.guardarFormulario(sql, { id: c.id, campos: CAMPOS, config: { destino: 'ticket', origen_ticket: 'landing_pantallas' } })).ok);
+  await F.cambiarEstado(sql, c.id, 'activo');
+  await F.procesarEnvio(sql, envio(c.clave, { nombre: 'Eva', email: 'eva@e.cl', interes: 'Pantalla' }));
+  const x = (await F.listarRespuestas(sql, { clave: c.clave })).respuestas[0];
+  assert.equal((await sql.query('SELECT origen FROM tickets WHERE id = $1', [x.ticket_id])).rows[0].origen, 'landing_pantallas');
+});
