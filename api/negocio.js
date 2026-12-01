@@ -70,6 +70,7 @@ import { asegurarTablaContabilidad, asegurarTablaInsumosSt } from '../lib/db.js'
 import { asegurarTablaElectronicaHerramientas } from '../lib/db.js';
 import { validarCambioHerramienta, armarHerramientas } from '../lib/electronica-herramientas.js';
 import { agendaPublica as agendaPublicaRecl, reclutamiento as reclutamientoRecl } from '../lib/reclutamiento-api.js';
+import { cargarDemanda as cargarDemandaElectronica } from '../lib/electronica-demanda.js';
 import { asegurarTablaNasBackup } from '../lib/db.js';
 import { CLIENTES as CLIENTES_NAS_BACKUP, consolidarEventos as consolidarEventosNasBackup, textoDesdeCorreoCrudo as textoCorreoNasBackup, parsearCorreoHbs as parsearCorreoHbsNasBackup, parsearAlertaNas as parsearAlertaNasBackup, clientePorNas as clientePorNasBackup, normalizarEvento as normalizarEventoNasBackup, resumirCliente as resumirClienteNasBackup, filasDesdeHistorial as filasHistorialNasBackup, esFalla as esFallaNasBackup, esAviso as esAvisoNasBackup } from '../lib/nas-backup.js';
 import { paginasEfectivas } from '../lib/paginas-perfil.js';
@@ -110,7 +111,8 @@ import * as sc404 from '../lib/search-console-404.js';
 import { armarEntradaFiltrosIA, normalizarAnalisisFiltros, SISTEMA_FILTROS_IA, HERRAMIENTA_FILTROS_IA } from '../lib/filtros-uso-ia.js';
 import { asegurarTablasBsaleSync, asegurarTablasEmisionBsale, recursoBsaleSeguro, planDeSku, datosDeAviso } from '../lib/bsale-sync.js';
 import { obtenerSuscriptoresEmail, notificacionDebeEnviarse, marcarNotificacionEnviada, TIPOS_NOTIFICACION } from '../lib/notificaciones.js';
-import { faltanVariablesGoogleAds, generarResumenGoogleAds, armarCorreoGoogleAds } from '../lib/google-ads-resumen.js';
+import { faltanVariablesGoogleAds, generarResumenGoogleAds, armarCorreoGoogleAds, obtenerAccessToken as obtenerAccessTokenGoogleAds, consultarGaql as consultarGaqlGoogleAds } from '../lib/google-ads-resumen.js';
+import { armarVentasVsAds, normalizarParametros as normalizarParametrosVVA, rangoDeLectura as rangoLecturaVVA, consultaGastoDiario as consultaGastoDiarioVVA, leerMensajesDiarios as leerMensajesDiariosVVA } from '../lib/ventas-vs-ads.js';
 import { validarClic as validarClicWaAds, guardarClic as guardarClicWaAds, asegurarTablaWaClicsAds, vincularMensajes as vincularMensajesWaAds, subirConversiones as subirConversionesWaAds, detalleWaClics, numeroConectado as numeroConectadoWaAds, asegurarWaClicsAdsUnaVez as asegurarWaClicsAdsUnaVezWaAds, sqlOrigenGoogleAds, atribuirClics as atribuirClicsWaAds, borrarClicsDePrueba as borrarClicsDePruebaWaAds, faltanVariablesConversion as faltanVariablesConversionWaAds, RETENCION_DIAS as RETENCION_WA_ADS } from '../lib/whatsapp-ads-conversiones.js';
 import { MODOS_BOT, HORARIO_BOT_DEFECTO, CONOCIMIENTO_DEFECTO, validarHorario, dentroDeHorarioBot, huecosDelHorario, construirSystemBot, HERRAMIENTAS_BOT, normalizarPropuesta, mismoTexto, elegirPreguntasModelo, momentoDentroDeHorario, SALUDO_CUANDO, SALUDO_DEFECTO, LIMITES_BOT, REGLAS_NO_PROMETER, PROTOCOLO_COMERCIAL, revisarPropuesta, limpiarSaltosDeLinea, normalizarNumerosPrueba, esNumeroDePrueba, evaluarEnvioAutomatico, TOPE_DIARIO_DEFECTO, TOPE_DIARIO_MAX, SILENCIO_EJECUTIVO_MINUTOS, SILENCIO_EJECUTIVO_PRODUCCION_MINUTOS, fusionarSolicitud, solicitudTieneDatos, sanitizarSolicitud, ETAPAS_COMERCIALES } from '../lib/whatsapp-bot.js';
 import { consultarPedidoParaCliente } from '../lib/whatsapp-pedidos.js';
@@ -320,6 +322,8 @@ export default async function handler(req, res) {
   if (recurso === 'electronica-herramientas') return manejarElectronicaHerramientas(req, res, sesion);
   // Electrónica > Postulantes (solo administradores): lista de postulantes, agenda de entrevistas y bloqueos.
   if (recurso === 'reclutamiento') return manejarReclutamiento(req, res, sesion);
+  // Electrónica > Demanda (solo administradores): conversaciones de WhatsApp que el ejecutivo derivó a un electrónico. Lógica en lib/electronica-demanda.js.
+  if (recurso === 'electronica-demanda') return manejarElectronicaDemanda(req, res, sesion);
   if (recurso === 'identificacion-modelo-foto') return manejarIdentificacionModeloFoto(req, res, sesion);
   if (recurso === 'productos-nuevos-registro') return manejarProductosNuevosRegistro(req, res, sesion);
   if (recurso === 'productos-nuevos-resumen') return manejarProductosNuevosResumen(req, res, sesion);
@@ -383,6 +387,7 @@ export default async function handler(req, res) {
   if (recurso === 'variacion-precio-productos') return manejarVariacionPrecioProductos(req, res, sesion);
   if (recurso === 'wa-clic-ads-resumen') return manejarWaClicAdsResumen(req, res, sesion);
   if (recurso === 'google-ads-analisis') return manejarGoogleAdsAnalisis(req, res, sesion);
+  if (recurso === 'ventas-vs-ads') return manejarVentasVsAds(req, res, sesion);
   if (recurso === 'search-console') return manejarSearchConsole(req, res, sesion);
   if (recurso === 'search-console-404') return manejarSearchConsole404(req, res, sesion);
   if (recurso === 'instagram') return manejarInstagram(req, res, sesion);
@@ -6072,6 +6077,18 @@ async function manejarServicioTecnicoResumenSemanal(req, res) {
 const depsReclutamiento = () => ({ getSql, enviarCorreo, urlBase: URL_BASE_APP, asegurarTablaNotificaciones, notificacionDebeEnviarse, obtenerSuscriptoresEmail, marcarNotificacionEnviada });
 const manejarAgendaPublica = (req, res) => agendaPublicaRecl(req, res, depsReclutamiento());
 const manejarReclutamiento = (req, res, sesion) => reclutamientoRecl(req, res, sesion, depsReclutamiento());
+async function manejarElectronicaDemanda(req, res, sesion) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  if (sesion.rol !== 'admin') return res.status(403).json({ error: 'Solo un administrador puede ver la demanda de reparaciones electrónicas' });
+  try {
+    const sql = await getSql();
+    await asegurarTablaWhatsapp(sql);
+    return res.status(200).json({ ok: true, ...(await cargarDemandaElectronica(sql, { desde: req.query.desde })) });
+  } catch (err) {
+    console.error('electronica-demanda:', err);
+    return res.status(500).json({ error: 'No se pudo calcular la demanda' });
+  }
+}
 // Checklist de herramientas del técnico electrónico (pestaña «Herramientas» de Servicio Técnico > Electrónica). Cualquier usuario con acceso a la página ve y
 // marca el estado y las notas; el precio (costo de la empresa) solo lo ve y lo registra un administrador. Lógica de validación: lib/electronica-herramientas.js.
 async function manejarElectronicaHerramientas(req, res, sesion) {
@@ -20549,6 +20566,46 @@ async function manejarGoogleAdsAnalisis(req, res, _sesion) {
     return res.status(200).json(r);
   } catch (err) {
     return res.status(200).json({ error: 'No se pudo leer Google Ads', detail: String(err.message || err).slice(0, 300) });
+  }
+}
+
+// Página Análisis > Ventas vs Google Ads: cruza las ventas de Bsale (ventas_detalle) con el gasto, los clics y las conversiones de Google Ads y con los mensajes reales de
+// WhatsApp que confirma el ERP, semana a semana (martes a lunes), con los últimos días contra los mismos días de la semana anterior. Solo lectura.
+// GET ?recurso=ventas-vs-ads&semanas=2..26&inicio=mar|lun&ventana=1..14. Cada fuente falla por separado (aviso propio) y lo demás igual se arma. Ver lib/ventas-vs-ads.js.
+async function manejarVentasVsAds(req, res, _sesion) {
+  try {
+    if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+    const hoy = fechaHoyChile();
+    const parametros = normalizarParametrosVVA({ semanas: req.query.semanas, inicio: req.query.inicio, ventana: req.query.ventana });
+    const { desde, hasta } = rangoLecturaVVA(hoy, parametros);
+    const sql = await getSql();
+    const msg = (e) => String((e && e.message) || e).slice(0, 200);
+    const errores = {};
+    const [detalle, estado, ads, mensajes] = await Promise.allSettled([
+      leerDetalleDV(sql, desde, hasta, { esAdmin: false }),
+      estadoMesesDV(sql, mesesEntreDV(desde, hasta)),
+      (async () => {
+        const faltan = faltanVariablesGoogleAds();
+        if (faltan.length) throw new Error(`faltan variables de Google Ads en Vercel (${faltan.join(', ')})`);
+        const token = await obtenerAccessTokenGoogleAds(process.env);
+        return consultarGaqlGoogleAds(process.env, token, consultaGastoDiarioVVA(desde, hasta));
+      })(),
+      (async () => { await asegurarTablaWaClicsAds(sql); return leerMensajesDiariosVVA(sql, desde, hasta); })(),
+    ]);
+    if (detalle.status === 'rejected') errores['las ventas de Bsale'] = msg(detalle.reason);
+    if (ads.status === 'rejected') errores['Google Ads'] = msg(ads.reason);
+    if (mensajes.status === 'rejected') errores['los mensajes de WhatsApp del ERP'] = msg(mensajes.reason);
+    const r = armarVentasVsAds({
+      hoy, parametros,
+      detalle: detalle.status === 'fulfilled' ? detalle.value : null,
+      adsFilas: ads.status === 'fulfilled' ? ads.value : null,
+      mensajesFilas: mensajes.status === 'fulfilled' ? mensajes.value : null,
+      estadoMeses: estado.status === 'fulfilled' ? estado.value : {},
+      errores,
+    });
+    return res.status(200).json(r);
+  } catch (err) {
+    return res.status(200).json({ error: 'No se pudo armar el cruce de ventas y Google Ads', detail: String(err.message || err).slice(0, 300) });
   }
 }
 

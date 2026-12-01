@@ -310,6 +310,7 @@
           <a href="search-console.html">Search Console</a>
           <a href="instagram.html">Instagram</a>
           <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="ventas-vs-ads.html">Ventas vs Google Ads</a>
           <a href="productos-nuevos.html">Productos Nuevos</a>
           <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
         </div>
@@ -336,6 +337,7 @@
     <button type="button" class="tab" data-tab="entrevista">Entrevista al técnico</button>
     <button type="button" class="tab" data-tab="herramientas">Herramientas</button>
     <button type="button" class="tab" data-tab="postulantes" id="tabPostulantes" hidden>Postulantes</button>
+    <button type="button" class="tab" data-tab="demanda" id="tabDemanda" hidden>Demanda</button>
   </div>
 
   <div class="seccion" id="tab-programa">
@@ -403,6 +405,38 @@
     </div>
     <div class="tabla-wrap"><table id="tablaH"></table></div>
     <div class="empty-note" id="vacioH" style="display:none;">Ninguna herramienta coincide con el filtro.</div>
+  </div>
+
+  <div class="seccion" id="tab-demanda" style="display:none;">
+    <div class="seccion-head"><div>
+      <h2>Demanda de reparaciones electrónicas</h2>
+      <div class="sub" style="margin-bottom:0;">Conversaciones de WhatsApp en que el ejecutivo dijo que la falla es de <b>placa o electrónica</b> y que el cliente debía llevar el equipo a un electrónico (o que nosotros no hacemos ese trabajo). Es la demanda que hoy se pierde y que tendría un técnico propio. Solo la ven los administradores. Se cuenta una vez por conversación, solo en días con datos, y siempre es un mínimo: depende de que el ejecutivo lo haya dicho con esas palabras.</div>
+    </div><div class="guardado-h" id="guardadoD"></div></div>
+    <div class="grid" id="kpiD">
+      <div class="card"><div class="lbl">Derivadas a un electrónico</div><div class="big" id="dDerivadas">—</div></div>
+      <div class="card"><div class="lbl">Ritmo mensual</div><div class="big" id="dRitmo">—</div></div>
+      <div class="card"><div class="lbl">De las de servicio técnico</div><div class="big" id="dPct">—</div></div>
+      <div class="card"><div class="lbl">Ofreció revisarlo en tienda</div><div class="big" id="dDiag">—</div></div>
+      <div class="card"><div class="lbl">Días con datos</div><div class="big" id="dDias">—</div></div>
+    </div>
+    <div class="aviso" id="dNota" style="display:none;"></div>
+    <div class="card" style="margin-bottom:18px;">
+      <div class="lbl">Si ingresáramos parte de esos casos</div>
+      <div class="filtros" style="margin:6px 0 0;align-items:center;">
+        <label class="chk">Porcentaje que llega a ingresar <input type="number" id="dCaptura" min="0" max="100" step="5" value="40" style="width:70px;margin-left:6px;"> %</label>
+        <span id="dEquipos" style="font-size:13px;"></span>
+      </div>
+      <div class="sub" style="margin:8px 0 0;">Es un supuesto, no una medición: de cada 100 personas derivadas, cuántas dejarían su equipo con nosotros. Para pagar a un técnico se necesitan unos 12 a 22 equipos ingresados al mes, según precio y tasa de éxito de las reparaciones.</div>
+    </div>
+    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:14px;margin:6px 0 8px;">Por semana</h2>
+    <div class="tabla-wrap"><table id="tablaSemD"></table></div>
+    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:14px;margin:20px 0 8px;">Conversaciones</h2>
+    <div class="filtros">
+      <input type="text" id="buscarD" placeholder="Buscar marca, modelo o texto…" autocomplete="off">
+      <select id="fTipoD"><option value="">Todas</option><option value="derivado">Derivadas a un electrónico</option><option value="diagnostico">Ofreció revisarlo en tienda</option></select>
+    </div>
+    <div class="tabla-wrap"><table id="tablaD"></table></div>
+    <div class="empty-note" id="vacioD" style="display:none;">Ninguna conversación coincide con el filtro.</div>
   </div>
 
   <div class="seccion" id="tab-postulantes" style="display:none;">
@@ -899,12 +933,58 @@ async function nuevoR(){
   try{ await apiR({ accion: 'crear', postulante: { nombre, email, origen: 'Manual' } }); RC.datos = await apiR(); RC.sub = 'lista'; renderR(); avisoR('Postulante agregado', 'ok'); }catch(e){ avisoR(e.message, 'err'); }
 }
 
+// ---- Demanda: conversaciones de WhatsApp derivadas a un electrónico (solo administradores) ----
+const DM = { datos: null, cargado: false };
+const fmtDiaD = d => d ? d.split('-').reverse().join('-') : '—';
+const numD = n => Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 1 });
+function avisoD(texto, clase){ const e = $('guardadoD'); e.textContent = texto; e.className = 'guardado-h ' + (clase || ''); }
+async function cargarDemanda(forzar){
+  if(DM.cargado && !forzar){ renderDemanda(); return; }
+  avisoD('Cargando…');
+  try{
+    const res = await fetch('/api/negocio?recurso=electronica-demanda');
+    const d = await res.json().catch(() => ({}));
+    if(!res.ok || d.error) throw new Error(d.error || ('HTTP ' + res.status));
+    DM.datos = d; DM.cargado = true; avisoD(''); renderDemanda();
+  }catch(e){ avisoD('No se pudo cargar: ' + e.message, 'err'); }
+}
+function calcularCapturaD(){
+  const d = DM.datos; if(!d) return;
+  const p = Math.max(0, Math.min(100, Number($('dCaptura').value) || 0));
+  $('dEquipos').innerHTML = '<b>' + numD(d.ritmoMensualDerivadas * p / 100) + '</b> equipos al mes (de ' + numD(d.ritmoMensualDerivadas) + ' derivadas al mes)';
+}
+function renderDemanda(){
+  const d = DM.datos; if(!d) return;
+  $('dDerivadas').textContent = d.derivadas;
+  $('dRitmo').textContent = numD(d.ritmoMensualDerivadas) + ' al mes';
+  $('dPct').textContent = d.porcentajeDeServicioTecnico == null ? '—' : d.porcentajeDeServicioTecnico + '%';
+  $('dDiag').textContent = d.diagnostico;
+  $('dDias').textContent = d.diasConDatos;
+  const cortes = (d.sinDatos || []).map(t => fmtDiaD(t.desde) + ' al ' + fmtDiaD(t.hasta) + ' (' + t.dias + ' días)').join('; ');
+  $('dNota').style.display = '';
+  $('dNota').innerHTML = 'El ERP guarda lo que escribe el equipo desde el <b>' + fmtDiaD(d.registroDesde) + '</b>; antes no hay forma de medirlo.' + (cortes ? ' Sin datos de WhatsApp (no se cuentan): <b>' + escapeHtml(cortes) + '</b>.' : '') + ' Cifras sobre ' + d.conversaciones.toLocaleString('es-CL') + ' conversaciones, ' + d.servicioTecnico.toLocaleString('es-CL') + ' de ellas de servicio técnico.';
+  calcularCapturaD();
+  $('tablaSemD').innerHTML = '<thead><tr><th>Semana del</th><th>Días con datos</th><th>Derivadas</th><th>Ofreció revisarlo</th><th>Ritmo mensual</th></tr></thead><tbody>' +
+    (d.semanas || []).map(s => '<tr><td data-valor="' + s.desde + '">' + fmtDiaD(s.desde) + '</td><td class="num">' + s.diasConDatos + '</td><td class="num">' + s.derivadas + '</td><td class="num">' + s.diagnostico + '</td><td class="num">' + numD(s.ritmoMensual) + '</td></tr>').join('') + '</tbody>';
+  renderCasosD();
+}
+function renderCasosD(){
+  const d = DM.datos; if(!d) return;
+  const q = $('buscarD').value.toLowerCase().trim(), tp = $('fTipoD').value;
+  const L = (d.casos || []).filter(c => (!tp || c.tipo === tp) && (!q || ((c.marca || '') + ' ' + (c.modelo || '') + ' ' + c.extracto).toLowerCase().includes(q)));
+  $('tablaD').innerHTML = '<thead><tr><th>Fecha</th><th>Qué pasó</th><th>Equipo</th><th>Categoría</th><th>Lo que dijo el ejecutivo</th><th>Conversación</th></tr></thead><tbody>' +
+    L.map(c => '<tr><td class="num" data-valor="' + escapeHtml(c.dia) + '">' + fmtDiaD(c.dia) + '</td><td>' + (c.tipo === 'derivado' ? 'Derivado a un electrónico' : 'Ofreció revisarlo en tienda') + '</td><td>' + escapeHtml(((c.marca || '') + ' ' + (c.modelo || '')).trim() || '—') + '</td><td>' + escapeHtml((c.categoria || '—').replace(/_/g, ' ')) + '</td><td style="max-width:460px;">' + escapeHtml(c.extracto) + '</td><td class="num">' + c.id + '</td></tr>').join('') + '</tbody>';
+  $('vacioD').style.display = L.length ? 'none' : '';
+}
+
 // ---- Pestañas ----
 function irTab(t){
-  if(!['programa', 'conceptos', 'entrevista', 'herramientas', 'postulantes'].includes(t)) t = 'programa';
+  if(!['programa', 'conceptos', 'entrevista', 'herramientas', 'postulantes', 'demanda'].includes(t)) t = 'programa';
   if(t === 'postulantes' && $('tabPostulantes').hidden) t = 'programa';
-  ['programa', 'conceptos', 'entrevista', 'herramientas', 'postulantes'].forEach(k => { $('tab-' + k).style.display = k === t ? '' : 'none'; });
+  if(t === 'demanda' && $('tabDemanda').hidden) t = 'programa';
+  ['programa', 'conceptos', 'entrevista', 'herramientas', 'postulantes', 'demanda'].forEach(k => { $('tab-' + k).style.display = k === t ? '' : 'none'; });
   if(t === 'postulantes') cargarPostulantes();
+  if(t === 'demanda') cargarDemanda();
   if(t === 'herramientas' && !HERR.cargadas) cargarHerramientas();
   document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('activa', b.dataset.tab === t));
   if(location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
@@ -921,7 +1001,8 @@ async function cargarSesionUsuario(){
     aplicarRestriccionMargenes(u.rol); // los precios de compra solo los ve un administrador
     aplicarRestriccionPaginas(u.paginas);
     if(u.rol === 'admin'){
-      $('tabPostulantes').hidden = false; if(HASH_INICIAL === '#postulantes') irTab('postulantes');
+      $('tabPostulantes').hidden = false; $('tabDemanda').hidden = false;
+      if(HASH_INICIAL === '#postulantes') irTab('postulantes'); else if(HASH_INICIAL === '#demanda') irTab('demanda');
       ['navUsuarios', 'navActualizaciones', 'navMercadoLibre'].forEach(id => { const n = $(id); if(n) n.style.display = ''; });
     }
     claveAvance = 'electronica-avance-v1:' + String(u.email || u.nombre || 'anonimo').toLowerCase();
@@ -940,6 +1021,8 @@ async function cerrarSesion(){
   document.querySelectorAll('#tabs .tab').forEach(b => b.addEventListener('click', () => irTab(b.dataset.tab)));
   document.querySelectorAll('#subtabsR .tab').forEach(b => b.addEventListener('click', () => { RC.sub = b.dataset.sub; renderR(); }));
   ['buscarR', 'fEstadoR'].forEach(id => $(id).addEventListener(id === 'buscarR' ? 'input' : 'change', renderListaR));
+  ['buscarD', 'fTipoD'].forEach(id => $(id).addEventListener(id === 'buscarD' ? 'input' : 'change', renderCasosD));
+  $('dCaptura').addEventListener('input', calcularCapturaD);
   $('btnGuardarCfg').addEventListener('click', guardarConfigR); $('btnImportar').addEventListener('click', importarR); $('btnNuevoR').addEventListener('click', nuevoR); $('btnEntrevistasR').addEventListener('click', cargarEntrevistasR);
   $('rcArchivo').addEventListener('change', e => { const f = e.target.files[0]; if(f){ const rd = new FileReader(); rd.onload = () => { $('rcJson').value = String(rd.result || ''); }; rd.readAsText(f); } });
   window.addEventListener('hashchange', () => irTab(location.hash.slice(1)));

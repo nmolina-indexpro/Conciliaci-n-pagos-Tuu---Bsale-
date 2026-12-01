@@ -78,8 +78,9 @@ test('SQL: importar, reservar, cambiar y bloquear en Postgres real', async () =>
     assert.equal(conf.length, 2);
     // ocupados + bloqueos alimentan generarEspacios
     await sql`INSERT INTO reclutamiento_bloqueos (inicio, creado_por) VALUES (${esp[5].inicio}, 'test') ON CONFLICT DO NOTHING;`;
-    const { rows: oc } = await sql`SELECT r.inicio, p.nombre FROM reclutamiento_reservas r JOIN reclutamiento_postulantes p ON p.id = r.postulante_id WHERE r.estado = 'confirmada' AND r.inicio > now() - interval '2 days';`;
-    const { rows: bl } = await sql`SELECT inicio FROM reclutamiento_bloqueos WHERE inicio > now() - interval '2 days';`;
+    const corte = new Date(AHORA.getTime() - 2 * 86400000).toISOString(); // «hace 2 días» según la hora fija de la prueba, no el reloj real
+    const { rows: oc } = await sql`SELECT r.inicio, p.nombre FROM reclutamiento_reservas r JOIN reclutamiento_postulantes p ON p.id = r.postulante_id WHERE r.estado = 'confirmada' AND r.inicio > ${corte}::timestamptz;`;
+    const { rows: bl } = await sql`SELECT inicio FROM reclutamiento_bloqueos WHERE inicio > ${corte}::timestamptz;`;
     const todos = generarEspacios(v.config, AHORA, { ocupados: new Set(oc.map(r => new Date(r.inicio).toISOString())), bloqueados: new Set(bl.map(r => new Date(r.inicio).toISOString())) });
     assert.equal(todos.filter(e => e.estado === 'ocupado').length, 2); assert.equal(todos.filter(e => e.estado === 'bloqueado').length, 1);
     assert.equal(todos.filter(e => e.estado === 'libre').length, 12);
