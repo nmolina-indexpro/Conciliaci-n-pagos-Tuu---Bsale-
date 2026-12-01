@@ -714,14 +714,16 @@ function pintarPlantillas(){
     <div style="margin-top:10px;">${faltan ? `<button class="btn-primary btn-compact" onclick="sembrarPlantillas()">Cargar ${faltan === ref.length ? 'las ' + faltan + ' plantillas' : 'las ' + faltan + ' que faltan'}</button>` : '<span class="nota">Todas están cargadas; edítalas desde la lista de abajo.</span>'}</div></div>`;
   $('vista-plantillas').innerHTML = panelRef + `<div class="barra"><button class="btn-primary" onclick="formPlantilla()">➕ Nueva plantilla</button></div>` +
     (P.plantillas.length ? `<div class="tabla-wrap"><table><thead><tr><th>Plantilla</th><th>Asunto</th><th>Modificada</th><th data-sin-orden></th></tr></thead><tbody>${P.plantillas.map(t => `<tr><td><b>${escapeHtml(t.name)}</b></td><td>${escapeHtml(t.subject)}</td><td data-valor="${new Date(t.updated_at).getTime()}">${fechaHora(t.updated_at)}</td>
-      <td><button class="btn-ghost btn-compact" onclick="formPlantilla('${t.id}')">Editar</button> <button class="btn-peligro btn-compact" onclick="eliminarPlantilla('${t.id}')">Eliminar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="nota">Aún no hay plantillas.</p>') +
+      <td><button class="btn-ghost btn-compact" onclick="editarPlantilla('${t.id}')" title="Abre la plantilla en el panel Diseño con IA">Editar</button> <button class="btn-ghost btn-compact" onclick="formPlantilla('${t.id}')" title="Editar el código HTML a mano">HTML</button> <button class="btn-peligro btn-compact" onclick="eliminarPlantilla('${t.id}')">Eliminar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="nota">Aún no hay plantillas.</p>') +
     '<p class="nota">Cada correo lleva automáticamente el aviso de publicidad, el remitente y el enlace de baja si la plantilla no incluye <code>{{unsubscribe_url}}</code>. Variables: {{first_name}}, {{last_name}}, {{company_name}}, {{email}}; con valor por defecto así: {{first_name|cliente}}.</p>';
   if(window.__ordenarTablas) window.__ordenarTablas();
 }
 // ---------- Diseño con IA ----------
 // La IA (Gemini) propone BLOQUES de contenido; el servidor los valida y los dibuja con el diseño de IndexStore. Nunca escribe HTML ni envía nada: tú revisas, guardas y lanzas.
 const D = { baseId: '', briefing: '', datos: '', instruccion: '', bloques: [], asuntos: [], asunto: '', preheader: '', alertas: [], html: '', templateId: null, modelo: '',
-  nombre: '', deNombre: 'IndexStore', deCorreo: 'tienda@indexstore.cl', listas: [], excluir: [], porLista: true, ocupado: '', errorVista: '', productos: [], erroresProductos: [] };
+  nombre: '', deNombre: 'IndexStore', deCorreo: 'tienda@indexstore.cl', listas: [], excluir: [], porLista: true, ocupado: '', errorVista: '', productos: [], erroresProductos: [], editando: '' };
+const D_VACIO = JSON.stringify(D);
+function dNuevo(){ Object.assign(D, JSON.parse(D_VACIO)); pintarDiseno(); }
 const ETIQUETA_BLOQUE = { titulo: 'Título', parrafo: 'Párrafo', nota: 'Nota', pasos: 'Pasos', destacado: 'Destacado', tarjetas: 'Tarjetas', whatsapp: 'WhatsApp', aviso: 'Aviso', lista: 'Lista', boton: 'Botón', cierre: 'Cierre' };
 const CAMPOS_BLOQUE = {
   titulo: [['texto', 'Texto']], parrafo: [['texto', 'Texto', 'area']], nota: [['texto', 'Texto', 'area']],
@@ -762,6 +764,7 @@ function pintarDiseno(){
   const hay = D.bloques.length > 0;
   const checks = (nombre, sel) => P.listas.map(l => `<label><input type="checkbox" name="${nombre}" value="${l.id}" ${sel.includes(l.id) ? 'checked' : ''} onchange="dListas()"> ${escapeHtml(l.name)} <small>${fmtNum(l.suscritos)} suscritos</small></label>`).join('') || '<span class="nota">Aún no hay listas: créalas en «Contactos y listas».</span>';
   $('vista-diseno').innerHTML = `
+    ${D.editando ? `<div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--primary-dim);border-color:var(--primary);"><div style="flex:1;min-width:240px;font-size:13.5px;">${D.editando}</div><button type="button" class="btn-ghost btn-compact" onclick="dNuevo()">Empezar un correo nuevo</button></div>` : ''}
     ${P.config.ia ? '' : '<div class="alerta-ia">La IA no está configurada: falta <b>GEMINI_API_KEY</b> en Vercel. Puedes cargar y editar plantillas a mano, pero no generar con Gemini.</div>'}
     <div class="diseno-grid">
       <div>
@@ -860,6 +863,35 @@ async function dGenerar(ajuste){
     if(r.descartados) aviso(`${r.descartados} bloque(s) de la IA se descartaron por no ser válidos`, '');
   }catch(e){ D.ocupado = ''; pintarDiseno(); aviso(e.message, 'err'); }
 }
+// «Editar» en Plantillas: abre la plantilla en el panel de diseño. Si ya tiene bloques se carga tal cual y al guardar se actualiza la misma plantilla;
+// si está escrita como HTML, la IA la reestructura en bloques (sin cambiar sus textos) y se guarda como plantilla nueva: la original no se toca.
+async function editarPlantilla(id){
+  const t = P.plantillas.find(x => x.id === id); if(!t) return;
+  if(t.tiene_bloques) return dAbrirPlantilla(t);
+  const ok = await confirmar('Editar visualmente', `«${escapeHtml(t.name)}» está escrita como HTML. Para editarla en el panel de diseño, la IA la reestructura en bloques conservando sus textos, precios y enlaces; el diseño pasa a ser el estándar de IndexStore.<br><br>La plantilla original <b>no cambia</b>: lo editado se guarda como una plantilla nueva.`, 'Reestructurar con IA');
+  if(ok) dReestructurar(t);
+}
+function dVolcar(r, t, extra){
+  D.bloques = r.bloques; D.asuntos = r.asuntos; D.asunto = (r.asuntos || [])[0] || ''; D.preheader = r.preheader || ''; D.alertas = r.alertas || []; D.productos = []; D.erroresProductos = []; D.modelo = r.modelo || ''; D.baseId = ''; D.errorVista = '';
+  Object.assign(D, extra);
+}
+async function dAbrirPlantilla(t){
+  try{
+    const r = await api('mk-diseno', { metodo: 'POST', body: { accion: 'cargar', template_id: t.id } });
+    dVolcar(r, t, { templateId: t.id, nombre: t.name, editando: `Editando la plantilla guardada <b>${escapeHtml(t.name)}</b>. «Actualizar plantilla guardada» la modifica; los cambios no afectan a campañas que ya se lanzaron.` });
+    await dVista(); verTab('diseno'); pintarDiseno(); window.scrollTo(0, 0);
+  }catch(e){ aviso(e.message, 'err'); }
+}
+async function dReestructurar(t){
+  verTab('diseno'); D.bloques = []; D.ocupado = `Reestructurando «${t.name}» con Gemini (puede tardar hasta un minuto)…`; pintarDiseno(); dEstado(); window.scrollTo(0, 0);
+  try{
+    const r = await api('mk-diseno', { metodo: 'POST', body: { accion: 'reestructurar', template_id: t.id } });
+    dVolcar(r, t, { templateId: null, nombre: t.name + ' (visual)', html: r.html, ocupado: '',
+      editando: r.ya_tenia_bloques ? `Editando la plantilla <b>${escapeHtml(t.name)}</b>.` : `Editando una copia reestructurada de <b>${escapeHtml(t.name)}</b>. La original no cambia: al guardar se crea una plantilla nueva llamada «${escapeHtml(t.name)} (visual)». Revisa que no falte nada.` });
+    if(r.ya_tenia_bloques) D.templateId = t.id;
+    pintarDiseno();
+  }catch(e){ D.ocupado = ''; pintarDiseno(); aviso(e.message, 'err'); verTab('plantillas'); }
+}
 async function dCompletar(){
   D.ocupado = 'Leyendo los productos de la tienda…'; dEstado();
   try{
@@ -957,7 +989,7 @@ async function formPlantilla(id){
     <div class="fila2"><div class="campo"><label class="l">Nombre interno</label><input type="text" id="pNombre" maxlength="120" value="${escapeHtml(t.name)}"></div>
     <div class="campo"><label class="l">Asunto</label><input type="text" id="pAsunto" maxlength="200" value="${escapeHtml(t.subject)}" placeholder="Ej: {{first_name|Hola}}, ofertas para ti"></div></div>
     <div class="campo"><label class="l">Texto de vista previa (preheader)</label><input type="text" id="pPre" maxlength="200" value="${escapeHtml(t.preheader || '')}"><div class="nota">Lo que se ve junto al asunto en la bandeja de entrada.</div></div>
-    <div class="campo"><label class="l">HTML del correo</label><textarea id="pHtml" class="codigo" spellcheck="false">${escapeHtml(t.html)}</textarea></div>
+    <div class="campo"><label class="l">HTML del correo</label>${id && (P.plantillas.find(x => x.id === id) || {}).tiene_bloques ? '<div class="alerta-ia">Esta plantilla se edita visualmente en el panel «Diseño con IA» (botón «Editar»). Si guardas cambios en el HTML, deja de abrirse en el editor visual.</div>' : ''}<textarea id="pHtml" class="codigo" spellcheck="false">${escapeHtml(t.html)}</textarea></div>
     <div id="pVistaBox" class="oculto"><label class="l">Vista previa (datos de muestra)</label><div class="nota" id="pVistaAsunto"></div><iframe class="vista" id="pVista" sandbox></iframe><div class="nota">En esta vista las imágenes solo cargan desde el CDN de Shopify; en el correo real puedes usar otras direcciones.</div></div>
     <div class="error-form" id="pError"></div>
     <div class="acciones" style="justify-content:flex-end;"><button class="btn-ghost" onclick="cerrarModal()">Cancelar</button><button class="btn-ghost" onclick="vistaPlantilla()">👁 Vista previa</button><button class="btn-primary" id="pOk" onclick="guardarPlantilla('${id || ''}')">Guardar</button></div>`, 'ancho');

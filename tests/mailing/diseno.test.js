@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crearBase, crearLista } from './_pg.js';
 import { validarBloques, urlSegura, revisarDatos, renderizar, textoDeBloques, MAX_BLOQUES } from '../../lib/mailing/bloques.js';
-import { generarCorreo, normalizarSalida, HERRAMIENTA_CORREO } from '../../lib/mailing/ia.js';
+import { generarCorreo, normalizarSalida, HERRAMIENTA_CORREO, reestructurarCorreo, limpiarHtmlParaIA, HERRAMIENTA_REESTRUCTURAR, MAX_HTML_IA } from '../../lib/mailing/ia.js';
 import { despachar } from '../../lib/mailing/admin.js';
 
 const llamarAdmin = (sql, recurso, body, extra = {}) => despachar(recurso, { metodo: 'POST', body, sql, ...extra });
