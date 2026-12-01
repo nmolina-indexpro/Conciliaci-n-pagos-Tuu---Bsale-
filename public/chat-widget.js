@@ -242,7 +242,7 @@
     if (ultimo && ultimo.autor === 'bot' && ultimo.opciones && ultimo.opciones.length) {
       ultimo.opciones.forEach(function (o) { var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = o.etiqueta; b.addEventListener('click', function () { enviar({ opcion: o.id, texto: o.etiqueta }); }); el.chips.appendChild(b); hay = true; });
     }
-    if (S.estado === 'bot' && ['tipo', 'modelo', 'pedido', 'detalle'].indexOf(S.paso) >= 0) {
+    if (S.estado === 'bot' && ['tipo', 'modelo', 'pedido', 'detalle', 'ia'].indexOf(S.paso) >= 0) {
       var e = document.createElement('button'); e.type = 'button'; e.className = 'chip sec'; e.textContent = 'Hablar con un ejecutivo';
       e.addEventListener('click', function () { enviar({ opcion: 'ejecutivo', texto: 'Quiero hablar con un ejecutivo' }); }); el.chips.appendChild(e); hay = true;
     }
@@ -300,10 +300,12 @@
   }
 
   // ---------- Red ----------
-  function llamar(accion, cuerpo) {
+  function llamar(accion, cuerpo, limiteMs) { // límite de espera: la IA puede tardar unos segundos, pero no se deja al visitante esperando para siempre
     var c = cuerpo || {}; c.accion = accion;
-    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); });
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, t = ctl ? setTimeout(function () { ctl.abort(); }, limiteMs || 50000) : null;
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c), signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (t) clearTimeout(t); return { ok: r.ok, status: r.status, j: j }; }); })
+      .catch(function (e) { if (t) clearTimeout(t); throw e; });
   }
   function errorRed(msg) {
     var d = document.createElement('div'); d.className = 'm s';
@@ -363,13 +365,18 @@
     if (!o) { el.txt.value = ''; ajustar(); }
     el.chips.hidden = true; S.ultimaActividad = Date.now(); S.ultimoMsg = null;
     if (!S.mensajeDicho && !(o && o.opcion)) { S.mensajeDicho = true; dl('erp_chat_mensaje'); }
+    // Con el asistente la respuesta puede tardar unos segundos (consulta el catálogo): se muestra "escribiendo…" desde que se envía y no se repite la animación al llegar.
+    var espera = S.estado === 'bot' ? mostrarEspera() : null;
+    var quitar = function () { quitarEspera(espera); };
     llamar('enviar', cuerpo).then(function (r) {
-      S.enviando = false;
+      S.enviando = false; quitar();
       if (r.status === 404) { olvidarSesion(); return; }
       if (!r.ok || r.j.error) { if (nodo.parentNode) nodo.parentNode.removeChild(nodo); S.pend = S.pend.filter(function (x) { return x.nodo !== nodo; }); errorRed(r.j && r.j.error); pintarChips(); return; }
-      aplicarRespuesta(r.j, false); clearTimeout(timer); programar();
-    }).catch(function () { S.enviando = false; if (nodo.parentNode) nodo.parentNode.removeChild(nodo); S.pend = S.pend.filter(function (x) { return x.nodo !== nodo; }); errorRed('No pudimos enviar tu mensaje. Revisa tu conexión.'); });
+      aplicarRespuesta(r.j, !!espera); clearTimeout(timer); programar();
+    }).catch(function () { S.enviando = false; quitar(); if (nodo.parentNode) nodo.parentNode.removeChild(nodo); S.pend = S.pend.filter(function (x) { return x.nodo !== nodo; }); errorRed('No pudimos enviar tu mensaje. Revisa tu conexión.'); pintarChips(); });
   }
+  function mostrarEspera() { var t = document.createElement('div'); t.className = 'escribe'; t.innerHTML = '<i></i><i></i><i></i>'; el.msgs.appendChild(t); bajar(true); return t; }
+  function quitarEspera(t) { if (t && t.parentNode) t.parentNode.removeChild(t); }
   function reducirImagen(file) { // la foto se reduce antes de subirla (el servidor acepta hasta 3 MB)
     return new Promise(function (ok, mal) {
       var url = URL.createObjectURL(file), im = new Image();

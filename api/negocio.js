@@ -283,7 +283,7 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'tickets-correo') return manejarTicketsCorreo(req, res, { getSql, notificar: notificarTicketTI });
   // Chat en vivo: lo llama el widget del sitio (navegador del visitante, sin sesión). Seguridad: origen permitido, campo trampa, tiempo mínimo, tope por IP
   // (lib/seguridad.js) y token aleatorio por conversación. Ver lib/chat.js y middleware.ts (esChatPublico).
-  if (req.query.recurso === 'chat-publico') return manejarChatPublico(req, res, { getSql });
+  if (req.query.recurso === 'chat-publico') return manejarChatPublico(req, res, { getSql, ia: iaChat });
   if (req.query.recurso === 'auth-recuperar-password') return manejarAuthRecuperarPassword(req, res);
   if (req.query.recurso === 'auth-resetear-password') return manejarAuthResetearPassword(req, res);
 
@@ -340,7 +340,7 @@ export default async function handler(req, res) {
     return manejarTicketsMetricas(req, res, sesion, { getSql, gql: descuentosWebGql, bsaleGet: bsaleGetM });
   }
   // Chat en vivo (reemplazo de SalesIQ): bandeja de los ejecutivos. Ver lib/chat.js.
-  if (recurso === 'chat') return manejarChatAdmin(req, res, sesion, getSql);
+  if (recurso === 'chat') return manejarChatAdmin(req, res, sesion, getSql, iaChat);
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
   if (recurso === 'tickets-postventa') {
@@ -10278,7 +10278,8 @@ const resumenPedidosVistos = pv => ({
   auditoria: pv.map(p => ({ numero: p.numero_pedido || null, verificado: !!p.verificado, seguimiento: !!p.tiene_seguimiento })),
 });
 
-async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCliente = '' }) {
+// `herramientas`: por defecto todas las del bot de WhatsApp; el chat web usa un subconjunto (sin buscar_pedido: en el sitio no se puede verificar quién es el cliente).
+async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCliente = '', herramientas = HERRAMIENTAS_BOT_GEMINI }) {
   const inicio = Date.now();
   const contenidos = [{ role: 'user', parts: mapearContenidoAGemini(promptPartes) }];
   const productosVistos = [];
@@ -10292,7 +10293,7 @@ async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCli
       body: JSON.stringify({
         system_instruction: { parts: [{ text: system }] },
         contents: contenidos,
-        tools: [{ function_declarations: HERRAMIENTAS_BOT_GEMINI }],
+        tools: [{ function_declarations: herramientas }],
         tool_config: { function_calling_config: { mode: 'ANY' } },
         generationConfig: { maxOutputTokens: 4096 },
       }),
@@ -10328,6 +10329,19 @@ async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCli
   if (!propuesta) throw new Error('La IA no entregó una propuesta de respuesta.');
   return { propuesta, productosVistos, pedidosVistos, tokensIn, tokensOut };
 }
+
+// Chat en vivo del sitio (lib/chat.js + lib/chat-ia.js): mismo modelo, misma base de conocimiento, mismo protocolo comercial, mismas preguntas modelo y mismo
+// catálogo (Shopify + stock de Bsale) que el bot de WhatsApp. Se inyecta al chat para que no dependa de este archivo.
+const iaChat = {
+  disponible: () => !!(process.env.GEMINI_API_KEY || '').trim(),
+  modelo: modeloBot,
+  leerConfig: leerConfigBot,
+  ejemplos: async (sql) => { await asegurarTablaEjemplosBot(sql); return listarEjemplos(sql, { soloActivos: true }); },
+  correr: ({ system, promptPartes, limiteMs }) => correrIABot({
+    system, promptPartes, limiteMs, apiKey: (process.env.GEMINI_API_KEY || '').trim(),
+    herramientas: HERRAMIENTAS_BOT_GEMINI.filter(t => t.name !== 'buscar_pedido'),
+  }),
+};
 
 async function generarBorradorBot(sql, conversacionId, { origen = 'manual', quien = 'sistema', forzar = false, limiteMs = 45000 } = {}) {
   const inicio = Date.now();

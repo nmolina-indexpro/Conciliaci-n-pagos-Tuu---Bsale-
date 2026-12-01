@@ -155,6 +155,15 @@
   .met-card td{padding:6px 8px;border-bottom:1px solid var(--line);}
   .met-card td.num, .met-card th.num{text-align:right;font-variant-numeric:tabular-nums;}
   .barra{height:8px;border-radius:4px;background:var(--primary);min-width:2px;}
+  .ia-estado{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;}
+  .ia-estado input[type=number]{width:90px;}
+  .ia-tit{font-family:'Space Grotesk',sans-serif;font-size:14px;margin:16px 0 8px;}
+  .ia-sim{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12.5px;margin-bottom:8px;}
+  .ia-conv{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:230px;overflow-y:auto;display:flex;flex-direction:column;min-height:60px;}
+  .ia-detalle{margin-top:10px;font-size:12.5px;}
+  .ia-detalle .caja{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;}
+  .ia-detalle .caja h4{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:12.5px;}
+  .ia-detalle pre{white-space:pre-wrap;word-break:break-word;margin:0;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;}
   .rap-item{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:13px;}
   .rap-item:first-child{border-top:none;}
   @media (max-width:1100px){
@@ -297,6 +306,7 @@
         </select></label>
       <button class="btn-ghost btn-compact" id="btnSonido" onclick="alternarSonido()">🔔 Avisos: sí</button>
       <button class="btn-ghost btn-compact" onclick="abrirRapidas()">Respuestas rápidas</button>
+      <button class="btn-ghost btn-compact" id="btnIA" onclick="abrirIA()" title="Asistente con IA del chat: interruptor, probador y uso">Asistente IA</button>
       <button class="btn-ghost btn-compact" id="btnMetricas" onclick="alternarMetricas()">📊 Métricas</button>
     </div>
   </div>
@@ -345,6 +355,23 @@
   <div class="campo"><label>Texto que se inserta</label><textarea id="rapTexto" rows="3" maxlength="1000"></textarea></div>
   <div class="err-msg" id="rapErr"></div>
   <div class="pie"><button class="btn-ghost" onclick="cerrarModal('mdRapidas')">Cerrar</button><button class="btn-primary" onclick="guardarRapida()">Agregar</button></div></div></div>
+<div class="modal-fondo" id="mdIA"><div class="modal" style="width:820px">
+  <h2>Asistente con IA del chat</h2>
+  <p class="sub" style="margin:0 0 12px">Responde primero a los visitantes de indexstore.cl con <b>lo mismo que el bot de WhatsApp</b>: el mismo modelo, la base de conocimiento, el protocolo comercial, las preguntas modelo y el catálogo con stock. Lo que el cliente ve pasa antes por la revisión automática de precios, enlaces y horarios. Si algo no se puede verificar o hay que atender a una persona, la conversación pasa a un ejecutivo. El conocimiento y las reglas se editan en <a href="bot-whatsapp.html">Bot WhatsApp</a>.</p>
+  <div class="ia-estado" id="iaEstado"></div>
+  <h3 class="ia-tit">Probador (no crea chats ni envía nada)</h3>
+  <div class="ia-sim">
+    <label><input type="checkbox" id="iaHayEj"> Simular que hay ejecutivos en línea</label>
+    <label>Momento <select id="iaMomento"><option value="">Ahora</option><option value="2026-12-06T15:00:00Z">Domingo 12:00 (tienda cerrada)</option><option value="2026-12-02T15:00:00Z">Miércoles 12:00 (tienda abierta)</option></select></label>
+    <button class="btn-ghost btn-compact" onclick="nuevaPruebaIA()">Nueva prueba</button>
+  </div>
+  <div class="ia-conv" id="iaConv"></div>
+  <div class="ch-comp" style="padding:0;border:none;margin-top:8px"><div class="fila">
+    <textarea id="iaTxt" rows="1" placeholder="Escribe como si fueras el cliente… (Enter envía)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviarPruebaIA();}"></textarea>
+    <button class="btn-primary" id="iaEnviar" onclick="enviarPruebaIA()">Probar</button></div></div>
+  <div class="err-msg" id="iaErr"></div>
+  <div class="ia-detalle" id="iaDetalle"></div>
+  <div class="pie"><button class="btn-ghost" onclick="cerrarModal('mdIA')">Cerrar</button></div></div></div>
 <div id="toast"></div>
 
 <script src="restriccion-usuario.js"></script>
@@ -394,7 +421,7 @@ async function cargarSesion(){
     if(!res.ok){ location.href = '/login.html'; return; }
     const u = await res.json();
     $('userBox').innerHTML = `<span>Hola, <b>${esc(u.nombre || u.email)}</b></span>`;
-    if(u.rol === 'admin'){ ['navUsuarios','navActualizaciones','navMercadoLibre'].forEach(i => { const n = $(i); if(n) n.style.display = ''; }); }
+    if(u.rol === 'admin'){ E.esAdmin = true; ['navUsuarios','navActualizaciones','navMercadoLibre'].forEach(i => { const n = $(i); if(n) n.style.display = ''; }); }
     aplicarRestriccionesUsuario(u.rol);
     aplicarRestriccionPaginas(u.paginas);
   }catch(e){ /* silencioso */ }
@@ -497,6 +524,7 @@ async function cargarLista(){
     const qs = new URLSearchParams({ vista:E.vista }); const q = $('inpBuscar').value.trim(); if(q) qs.set('q', q);
     const j = await api(API + '&' + qs);
     E.yo = j.yo; E.agentes = j.agentes; E.rapidas = j.rapidas; E.cfg = j.config; E.contadores = j.contadores; E.sesiones = j.sesiones;
+    E.ia = { ...(E.ia || {}), ...j.ia }; pintarBotonIA();
     E.delta = new Date(j.ahora).getTime() - Date.now();
     $('status').textContent = ''; $('status').className = '';
     avisarNovedades(); renderLista(); renderEstado();
@@ -714,7 +742,12 @@ function renderContexto(){
   const mail = s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : '';
   const pag = u => { try{ const x = new URL(u); return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc((x.pathname + x.search).slice(0, 60) || '/')}</a>`; }catch(e){ return esc(String(u).slice(0, 60)); } };
   const at = s.atribucion || {};
-  const pidio = [kv('Necesita', d.tipo ? esc(etiquetaTipo(d.tipo)) : ''), kv('Modelo', esc(d.modelo || '')), kv('Pedido', esc(d.pedido || '')), kv('Detalle', esc(d.detalle || '')), kv('Foto', d.foto ? 'Envió una foto (míralo en el chat)' : ''), d.pidio_ejecutivo ? kv('Pidió', 'Hablar con un ejecutivo') : ''].join('');
+  const sol = d.solicitud || {};
+  const def = v => (v && v !== 'no_definido') ? esc(String(v).replace('retiro', 'Retiro en tienda').replace('despacho', 'Despacho')) : '';
+  const pidio = [kv('Necesita', d.tipo ? esc(etiquetaTipo(d.tipo)) : ''), kv('Producto', esc(sol.producto || '')), kv('Modelo', esc(d.modelo || '')), kv('Especificaciones', esc(sol.especificaciones || '')), kv('Pedido', esc(d.pedido || '')),
+    kv('Para cuándo', esc(sol.urgencia || '')), kv('Entrega', def(sol.entrega)), kv('Tipo de cliente', def(sol.tipo_cliente)), kv('Prefiere', def(sol.preferencia)),
+    kv('Detalle', esc(d.detalle || '')), kv('Falta saber', esc((sol.datos_faltantes || []).join(', '))), kv('Etapa', d.etapa ? esc(String(d.etapa).replace(/_/g, ' ')) : ''),
+    kv('Foto', d.foto ? 'Envió una foto (míralo en el chat)' : ''), d.pidio_ejecutivo ? kv('Pidió', 'Hablar con un ejecutivo') : '', d.ia ? kv('Atendido antes por', 'el asistente con IA') : ''].join('');
   $('ctxScroll').innerHTML = `
     <div class="ctx-panel"><h3>Cliente <button class="btn-ghost btn-compact" onclick="editarContacto()">Editar</button></h3>
       ${kv('Nombre', esc(s.nombre || '—'))}${kv('WhatsApp', tel)}${kv('Correo', mail)}${!tel && !mail ? '<div class="sub">Aún sin teléfono ni correo</div>' : ''}</div>
@@ -768,10 +801,13 @@ async function cargarMetricas(){
     const horas = Array.from({ length:24 }, (_, h) => j.por_hora.find(x => x.hora === h) || { hora:h, chats:0, perdidos:0 });
     const kpi = (v, l) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`;
     const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+    const ia = j.ia || {};
+    const bloqueIA = `<h3 class="ia-tit" style="margin-top:6px">Asistente con IA</h3><div class="kpis">${kpi(ia.respondidas ?? 0, 'Respuestas que dio solo')}${kpi(ia.escaladas ?? 0, 'Pasó a una persona')}${kpi(ia.descartadas ?? 0, 'Descartadas por la revisión')}${kpi(ia.errores ?? 0, 'Errores (respondió el flujo guiado)')}${kpi(ia.chats_con_ia ?? 0, 'Chats con IA')}${kpi(ia.chats_solo_ia ?? 0, 'Terminaron sin ejecutivo')}${kpi(ia.ms_mediana != null ? (ia.ms_mediana / 1000).toFixed(1) + ' s' : '—', 'Demora de la IA (mediana)')}${kpi(((ia.tokens_entrada || 0) + (ia.tokens_salida || 0)).toLocaleString('es-CL'), 'Tokens usados')}</div>`;
     $('metCuerpo').innerHTML = `
       <div class="kpis">${kpi(r.chats, 'Chats iniciados')}${kpi(r.atendidos, 'Atendidos por un ejecutivo (' + pct(r.atendidos, r.chats) + ')')}${kpi(r.solo_asistente, 'Resueltos solo con el asistente')}
         ${kpi(r.perdidos, 'Perdidos (nadie los tomó)')}${kpi(r.con_lead, 'Dejaron lead en Tickets')}
         ${kpi(r.primera_respuesta_mediana_seg != null ? fmtSeg(r.primera_respuesta_mediana_seg) : '—', 'Primera respuesta (mediana)')}${kpi(r.duracion_mediana_seg != null ? fmtSeg(r.duracion_mediana_seg) : '—', 'Duración de un chat atendido (mediana)')}</div>
+      ${bloqueIA}
       <div class="met-grid">
         <div class="met-card"><h3>Chats por hora del día (hora de Chile)</h3><table><thead><tr><th>Hora</th><th class="num">Chats</th><th class="num">Perdidos</th><th data-sin-orden></th></tr></thead><tbody>
           ${horas.map(h => `<tr><td data-valor="${h.hora}">${String(h.hora).padStart(2, '0')}:00</td><td class="num">${h.chats}</td><td class="num">${h.perdidos}</td><td style="width:40%"><div class="barra" style="width:${Math.round(h.chats / max * 100)}%"></div></td></tr>`).join('')}</tbody></table></div>
@@ -786,6 +822,71 @@ async function cargarMetricas(){
       </div>`;
     $('metEstado').textContent = '';
   }catch(err){ $('metEstado').textContent = 'Error: ' + err.message; }
+}
+
+// ---------- Asistente con IA (interruptor, probador y uso) ----------
+E.prueba = { mensajes: [], solicitud: null };
+function iaEncendida(){ return !!(E.ia && E.ia.activa && E.ia.disponible); }
+function pintarBotonIA(){
+  const b = $('btnIA'); if(!b || !E.ia) return;
+  b.textContent = 'Asistente IA: ' + (iaEncendida() ? 'encendido' : 'apagado');
+  b.style.borderColor = iaEncendida() ? 'var(--green)' : ''; b.style.color = iaEncendida() ? 'var(--green)' : '';
+}
+async function abrirIA(){ abrirModal('mdIA'); $('iaErr').textContent = ''; renderPruebaIA(); await cargarIA(); }
+async function cargarIA(){
+  try{ E.ia = await api(API + '&ia=1'); }catch(err){ toast(err.message, true); }
+  renderEstadoIA(); pintarBotonIA();
+}
+function renderEstadoIA(){
+  const i = E.ia; if(!i) return;
+  $('iaEstado').innerHTML = `
+    <span><b>Estado:</b> ${i.activa ? '<span class="badge verde">Encendido en el sitio</span>' : '<span class="badge gris">Apagado (el chat usa el flujo guiado)</span>'}</span>
+    <span>${i.disponible ? `Modelo: <b>${esc(i.modelo || '')}</b>` : '<span class="badge rojo">Falta la GEMINI_API_KEY en el servidor</span>'}</span>
+    <span>Respuestas de las últimas 24 h: <b>${i.usos_24h ?? 0}</b> de ${i.tope_diario}</span>
+    ${E.esAdmin ? `<label>Tope diario <input type="number" id="iaTope" min="0" max="5000" value="${i.tope_diario}"></label>
+      <button class="btn-ghost btn-compact" onclick="guardarTopeIA()">Guardar tope</button>
+      <button class="btn-primary btn-compact" onclick="alternarIA()">${i.activa ? 'Apagar' : 'Encender'}</button>` : '<span class="sub">Solo un administrador puede encenderlo o apagarlo.</span>'}`;
+}
+async function alternarIA(){
+  try{ await post({ accion:'ia_config', activa: !E.ia.activa }); await cargarIA(); toast(E.ia.activa ? 'Asistente con IA encendido: responde a los visitantes del sitio' : 'Asistente con IA apagado: el chat vuelve al flujo guiado'); }
+  catch(err){ toast(err.message, true); }
+}
+async function guardarTopeIA(){
+  try{ await post({ accion:'ia_config', tope_diario: Number($('iaTope').value) }); await cargarIA(); toast('Tope guardado'); }catch(err){ toast(err.message, true); }
+}
+function nuevaPruebaIA(){ E.prueba = { mensajes: [], solicitud: null }; $('iaDetalle').innerHTML = ''; $('iaErr').textContent = ''; renderPruebaIA(); }
+function renderPruebaIA(){
+  const c = $('iaConv');
+  c.innerHTML = E.prueba.mensajes.length
+    ? E.prueba.mensajes.map(m => `<div class="msg ${m.rol === 'cliente' ? 'visitante' : 'bot'}" style="max-width:92%;align-self:${m.rol === 'cliente' ? 'flex-end' : 'flex-start'}"><div class="quien">${m.rol === 'cliente' ? 'Cliente (tú)' : 'Asistente'}</div>${linkificar(esc(m.texto)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>')}</div>`).join('')
+    : '<div class="sub">Escribe abajo lo que escribiría un cliente (el asistente ya habría saludado con los botones). Cada mensaje consulta al modelo real y usa el catálogo y el stock de verdad.</div>';
+  c.scrollTop = c.scrollHeight;
+}
+async function enviarPruebaIA(){
+  const t = $('iaTxt'); const texto = t.value.trim(); if(!texto) return;
+  E.prueba.mensajes.push({ rol:'cliente', texto }); t.value = ''; renderPruebaIA();
+  $('iaEnviar').disabled = true; $('iaErr').textContent = ''; $('iaDetalle').innerHTML = '<div class="sub">Consultando al asistente…</div>';
+  try{
+    const r = await post({ accion:'ia_probar', mensajes:E.prueba.mensajes, hay_ejecutivos: $('iaHayEj').checked, ahora: $('iaMomento').value || undefined, solicitud:E.prueba.solicitud, nombre:'Cliente de prueba' });
+    E.prueba.mensajes.push({ rol:'asistente', texto:r.mostrado }); E.prueba.solicitud = r.propuesta.solicitud;
+    renderPruebaIA(); renderDetalleIA(r);
+  }catch(err){ E.prueba.mensajes.pop(); renderPruebaIA(); $('iaErr').textContent = err.message; $('iaDetalle').innerHTML = ''; }
+  finally{ $('iaEnviar').disabled = false; t.focus(); }
+}
+function renderDetalleIA(r){
+  const d = r.decision, p = r.propuesta;
+  const veredicto = d.accion === 'responder' ? '<span class="badge verde">Respondería esto y seguiría conversando</span>'
+    : d.mostrar ? `<span class="badge ambar">Pasaría a un ejecutivo ${r.simulacion.hay_ejecutivos ? '(cola)' : '(pide contacto: no hay ejecutivos)'}</span>`
+    : '<span class="badge rojo">Descartada por la revisión: el cliente solo vería el aviso neutro</span>';
+  const sol = Object.entries(p.solicitud || {}).filter(([k, v]) => v && v !== 'no_definido' && !(Array.isArray(v) && !v.length)).map(([k, v]) => `${esc(k.replace('_', ' '))}: <b>${esc(Array.isArray(v) ? v.join(', ') : v)}</b>`).join(' · ');
+  $('iaDetalle').innerHTML = `
+    <div class="caja"><h4>Decisión</h4>${veredicto}${d.motivo ? `<div class="sub" style="margin-top:6px">${esc(d.motivo)}</div>` : ''}</div>
+    ${d.mostrar ? '' : `<div class="caja"><h4>Lo que escribió la IA y NO se mostraría</h4><pre>${esc(p.texto)}</pre></div>`}
+    <div class="caja"><h4>Revisión automática</h4>${p.alertas.length ? '<ul style="margin:0;padding-left:18px">' + p.alertas.map(a => `<li>${esc(a)}</li>`).join('') + '</ul>' : 'Sin alertas: precios, enlaces y horarios verificados.'}
+      <div class="sub" style="margin-top:6px">Confianza: <b>${esc(p.confianza)}</b> · Etapa: <b>${esc((p.etapa || '—').replace(/_/g, ' '))}</b></div></div>
+    <div class="caja"><h4>Datos de la solicitud (lo que se guardaría)</h4>${sol || '<span class="sub">Aún nada identificado.</span>'}${p.resumen ? `<div class="sub" style="margin-top:6px">Resumen para el ejecutivo: ${esc(p.resumen)}</div>` : ''}</div>
+    <div class="caja"><h4>Productos que consultó en el catálogo</h4>${r.productos.length ? r.productos.map(x => `<div>${esc(x.titulo || x.title || '')} — ${x.precio != null ? '$' + Number(x.precio).toLocaleString('es-CL') : 'sin precio'} — stock: ${esc(x.stock ?? 'sin dato')}</div>`).join('') : '<span class="sub">No consultó productos.</span>'}</div>
+    <div class="sub">Modelo ${esc(r.modelo || '')} · ${r.tokens_entrada} tokens de entrada, ${r.tokens_salida} de salida · ${(r.ms / 1000).toFixed(1)} s</div>`;
 }
 
 // ---------- Inicio ----------
