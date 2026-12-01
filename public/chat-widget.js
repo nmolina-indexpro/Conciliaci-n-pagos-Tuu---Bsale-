@@ -13,7 +13,7 @@
  * Atributos opcionales: data-color (#0F766E), data-lado (izquierda por defecto | derecha), data-margen-x / data-margen-y (px desde el borde; 10 y 33 por defecto), data-etiqueta y
  * data-etiqueta-movil (texto del botón). Los antiguos data-offset-x/y ya no hacen nada (eran de cuando el botón estaba a la derecha), data-titulo (IndexStore), data-globo (texto del globo; se muestra una sola vez por visitante),
  * data-whatsapp (número sin +, para el enlace de respaldo si el chat falla), data-politica (enlace a la política de privacidad),
- * data-ocultar-salesiq="si" (oculta el botón de SalesIQ mientras este chat esté activo en ese navegador).
+ * data-ocultar-chats="si" (oculta el «Chat en línea» de Shopify Inbox y el botón de SalesIQ mientras este chat esté activo en ese navegador; evita que se encimen en el piloto).
  * Cualquier elemento con el atributo data-erp-chat abre el chat al hacer clic.
  * Eventos para GTM / Google Ads (dataLayer): erp_chat_iniciado y erp_chat_mensaje (la persona escribió de verdad).
  */
@@ -29,12 +29,12 @@
   function num(v, d) { var n = Number(v); return isFinite(n) && v !== undefined && v !== '' ? n : d; }
   var CFG = {
     modo: D.modo || 'piloto', porcentaje: num(D.porcentaje, 0), color: /^#[0-9a-f]{3,8}$/i.test(D.color || '') ? D.color : '#0F766E',
-    // El botón es una píldora (ícono + texto) abajo a la IZQUIERDA, centrada a la misma altura que el botón de WhatsApp de la tienda (40 px de alto, a 30 px del borde: su centro queda a 50 px
-    // desde abajo, en escritorio y en celular). margenY es la distancia del borde inferior al borde de la píldora (50 - 34/2 = 33). Los antiguos data-offset-x/y ya no se usan.
-    lado: D.lado === 'derecha' ? 'der' : 'izq', offX: num(D.margenX, 10), offY: num(D.margenY, 33), titulo: D.titulo || 'IndexStore',
+    // El botón es una píldora de solo texto abajo a la IZQUIERDA, con las mismas medidas que el «Chat en línea» de Shopify Inbox que ya tiene la tienda (40 px de alto, a 10 px del borde
+    // izquierdo y 30 px del inferior): así su centro queda a 50 px desde abajo, igual que el botón de WhatsApp, en escritorio y en celular. Los antiguos data-offset-x/y ya no se usan.
+    lado: D.lado === 'derecha' ? 'der' : 'izq', offX: num(D.margenX, 10), offY: num(D.margenY, 30), titulo: D.titulo || 'IndexStore',
     etiqueta: D.etiqueta || 'Chat en línea', etiquetaMovil: D.etiquetaMovil || 'Chat',
     globo: D.globo || '¿Necesitas ayuda? Escríbenos 👋', whatsapp: String(D.whatsapp || '').replace(/\D/g, ''), politica: /^https?:\/\//.test(D.politica || '') ? D.politica : '',
-    ocultarSalesiq: D.ocultarSalesiq === 'si',
+    ocultarSalesiq: D.ocultarSalesiq === 'si' || D.ocultarChats === 'si',
   };
 
   // ---------- Almacenamiento (si el navegador lo bloquea, funciona en memoria) ----------
@@ -105,15 +105,15 @@
     '[hidden]{display:none!important}',
     'button{font:inherit;cursor:pointer}',
     // Píldora tipo «Chat en línea» de SalesIQ: 34 px de alto, ícono + texto; el texto corto se usa en celular.
-    '.burbuja{position:relative;height:34px;border-radius:17px;border:none;background:' + CFG.color + ';color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.28);display:flex;align-items:center;gap:7px;padding:0 14px 0 11px;font-size:13px;font-weight:700;white-space:nowrap;transition:transform .15s}',
-    '.burbuja svg{width:16px;height:16px;flex-shrink:0}.burbuja .t-m{display:none}',
+    '.burbuja{position:relative;height:40px;border-radius:20px;border:none;background:' + CFG.color + ';color:#fff;box-shadow:none;display:flex;align-items:center;gap:7px;padding:0 16px;font-size:13px;font-weight:600;white-space:nowrap;transition:transform .15s}',
+    '.burbuja svg{display:none}.burbuja .t-m{display:none}',
     '@media (max-width:749px){.burbuja .t-d{display:none}.burbuja .t-m{display:inline}}',
     '.burbuja:hover{transform:translateY(-1px)}',
     '.burbuja:focus-visible,.min:focus-visible,.fin:focus-visible,.env:focus-visible,.foto:focus-visible,.chip:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
     '.badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}',
-    '.globo{position:absolute;bottom:44px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:max-content;max-width:240px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px 30px 12px 14px;cursor:pointer;animation:sube .3s ease-out}',
+    '.globo{position:absolute;bottom:50px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:max-content;max-width:240px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px 30px 12px 14px;cursor:pointer;animation:sube .3s ease-out}',
     '.globo .x{position:absolute;top:4px;right:6px;border:none;background:none;font-size:18px;color:#6b7280;padding:2px 6px;line-height:1}',
-    '.panel{position:absolute;bottom:46px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:361px;height:min(440px,calc(100vh - ' + (CFG.offY + 70) + 'px));background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden;animation:sube .2s ease-out}',
+    '.panel{position:absolute;bottom:52px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:361px;height:min(440px,calc(100vh - ' + (CFG.offY + 76) + 'px));background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden;animation:sube .2s ease-out}',
     '.cab{background:' + CFG.color + ';color:#fff;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}',
     '.cab .t{font-weight:700;font-size:15px}.cab .s{font-size:12px;opacity:.9}',
     '.cab .acc{display:flex;gap:2px}',
@@ -161,7 +161,7 @@
     '@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}',
     // En celular se respetan los márgenes configurados (sirven para esquivar el botón de WhatsApp); el panel es una tarjeta que no tapa toda la pantalla.
     '@media (max-width:600px){.raiz{bottom:' + CFG.offY + 'px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':' + Math.min(CFG.offX, 24) + 'px}',
-    '.panel{position:fixed;left:12px;right:12px;bottom:' + (CFG.offY + 46) + 'px;width:auto;height:min(62vh,470px);height:min(62dvh,470px)}',
+    '.panel{position:fixed;left:12px;right:12px;bottom:' + (CFG.offY + 52) + 'px;width:auto;height:min(62vh,470px);height:min(62dvh,470px)}',
     '.comp textarea{font-size:16px}.pre input[type=text]{font-size:16px}}',
   ].join('\n') + '</style>' +
   '<div class="raiz">' +
@@ -199,7 +199,7 @@
   if (CFG.politica) { var a = document.createElement('a'); a.href = CFG.politica; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Ver política de privacidad.'; el.pol.appendChild(a); }
   if (CFG.ocultarSalesiq) {
     var st = document.createElement('style'); st.setAttribute('data-erp-chat', '');
-    st.textContent = '#zsiq_float,.zsiq_floatmain,#zsiq_chat_wrap,.zsiq-newfloat{display:none!important}';
+    st.textContent = 'shopify-chat,#zsiq_float,.zsiq_floatmain,#zsiq_chat_wrap,.zsiq-newfloat{display:none!important}'; // Shopify Inbox (el «Chat en línea» actual de la tienda) y SalesIQ
     (document.head || document.documentElement).appendChild(st);
   }
 
