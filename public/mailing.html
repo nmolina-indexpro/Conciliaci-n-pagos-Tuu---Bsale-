@@ -720,17 +720,17 @@ function pintarPlantillas(){
 // ---------- Diseño con IA ----------
 // La IA (Gemini) propone BLOQUES de contenido; el servidor los valida y los dibuja con el diseño de IndexStore. Nunca escribe HTML ni envía nada: tú revisas, guardas y lanzas.
 const D = { baseId: '', briefing: '', datos: '', instruccion: '', bloques: [], asuntos: [], asunto: '', preheader: '', alertas: [], html: '', templateId: null, modelo: '',
-  nombre: '', deNombre: 'IndexStore', deCorreo: 'tienda@indexstore.cl', listas: [], excluir: [], porLista: true, ocupado: '', errorVista: '' };
+  nombre: '', deNombre: 'IndexStore', deCorreo: 'tienda@indexstore.cl', listas: [], excluir: [], porLista: true, ocupado: '', errorVista: '', productos: [], erroresProductos: [] };
 const ETIQUETA_BLOQUE = { titulo: 'Título', parrafo: 'Párrafo', nota: 'Nota', pasos: 'Pasos', destacado: 'Destacado', tarjetas: 'Tarjetas', whatsapp: 'WhatsApp', aviso: 'Aviso', lista: 'Lista', boton: 'Botón', cierre: 'Cierre' };
 const CAMPOS_BLOQUE = {
   titulo: [['texto', 'Texto']], parrafo: [['texto', 'Texto', 'area']], nota: [['texto', 'Texto', 'area']],
   pasos: [['titulo', 'Título'], ['items', 'Pasos (uno por línea)', 'lineas']], lista: [['items', 'Líneas (una por línea)', 'lineas']],
-  destacado: [['etiqueta', 'Etiqueta'], ['titulo', 'Título'], ['texto', 'Texto', 'area'], ['nota', 'Nota'], ['precio', 'Precio'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón']],
+  destacado: [['etiqueta', 'Etiqueta'], ['titulo', 'Título'], ['texto', 'Texto', 'area'], ['nota', 'Nota'], ['precio', 'Precio'], ['precioAntes', 'Precio anterior (tachado)'], ['imagen', 'Foto (enlace de la imagen)'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón (producto de indexstore.cl)']],
   tarjetas: [['titulo', 'Título'], ['subtitulo', 'Subtítulo'], ['cta.texto', 'Botón final (texto)'], ['cta.url', 'Botón final (enlace)']],
   whatsapp: [['titulo', 'Título'], ['texto', 'Texto', 'area'], ['url', 'Enlace de WhatsApp']], aviso: [['superior', 'Línea superior'], ['titulo', 'Título'], ['inferior', 'Línea inferior']],
   boton: [['texto', 'Texto'], ['url', 'Enlace']], cierre: [],
 };
-const CAMPOS_TARJETA = [['nombre', 'Nombre'], ['detalle', 'Detalle', 'area'], ['precio', 'Precio'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón']];
+const CAMPOS_TARJETA = [['nombre', 'Nombre'], ['detalle', 'Detalle', 'area'], ['precio', 'Precio'], ['precioAntes', 'Precio anterior (tachado)'], ['imagen', 'Foto (enlace de la imagen)'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón (producto de indexstore.cl)']];
 const BLOQUE_NUEVO = { titulo: { texto: '' }, parrafo: { texto: '' }, nota: { texto: '' }, pasos: { titulo: 'Así funciona:', items: [''] }, lista: { items: [''] }, destacado: { etiqueta: 'DESTACADO', titulo: '', texto: '' },
   tarjetas: { titulo: '', items: [{ nombre: '', detalle: '', precio: '' }] }, whatsapp: { titulo: '¿Tienes dudas?', texto: 'Escríbenos por WhatsApp y te ayudamos.', url: 'https://wa.me/' }, aviso: { superior: '', titulo: '', inferior: '' }, boton: { texto: '', url: 'https://indexstore.cl' } };
 const getRuta = (o, ruta) => ruta.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
@@ -783,7 +783,8 @@ function pintarDiseno(){
           <iframe class="vista" id="dVista" sandbox srcdoc="${escapeHtml(D.html)}"></iframe>
           <div class="nota" id="dErrorVista" style="color:var(--red)">${escapeHtml(D.errorVista)}</div>
           <div class="nota">Vista con datos de muestra. En las imágenes solo carga el CDN de Shopify; el logo y el pie salen como en el correo real.${D.modelo ? ' Generado con ' + escapeHtml(D.modelo) + '.' : ''}</div>
-          ${D.alertas.length ? D.alertas.map(a => `<div class="alerta-ia">${escapeHtml(a)}</div>`).join('') : ''}</div>
+          ${D.alertas.length ? D.alertas.map(a => `<div class="alerta-ia">${escapeHtml(a)}</div>`).join('') : ''}
+          ${D.productos.length || D.erroresProductos.length ? `<div class="resultado" style="margin-top:8px;"><b>Datos leídos de la tienda</b> (foto, precio y nombre reales):<br>${D.productos.map(p => `${p.tieneFoto ? '✔' : '⚠ sin foto'} ${escapeHtml(p.titulo)} — ${escapeHtml(p.precio)}${p.precioAntes ? ' (antes ' + escapeHtml(p.precioAntes) + ')' : ''}`).join('<br>')}${D.erroresProductos.map(e => `<br><span style="color:var(--red)">No se pudo leer ${escapeHtml(e.handle)}: ${escapeHtml(e.error)}</span>`).join('')}</div>` : ''}</div>
         <div class="panel"><h3>Asunto y texto de vista previa</h3>
           ${(D.asuntos.length ? D.asuntos : [D.asunto]).map((a, k) => `<label class="asunto-op"><input type="radio" name="dAsunto" ${a === D.asunto ? 'checked' : ''} onchange="D.asunto = ${JSON.stringify(a).replace(/"/g, '&quot;')};$('dAsuntoLibre').value = D.asunto"> ${escapeHtml(a)}</label>`).join('')}
           <div class="campo" style="margin-top:8px;"><label class="l">Asunto elegido (puedes editarlo)</label><input type="text" id="dAsuntoLibre" maxlength="200" value="${escapeHtml(D.asunto)}" oninput="D.asunto = this.value"></div>
@@ -794,6 +795,8 @@ function pintarDiseno(){
           <button type="button" class="btn-ghost btn-compact d-btn" onclick="dGenerar(true)" ${P.config.ia ? '' : 'disabled'}>Aplicar el cambio</button></div>
         <div class="panel"><h3>Editar el contenido</h3>
           ${D.bloques.map(bloqueDiseno).join('')}
+          <div style="margin-bottom:10px;"><button type="button" class="btn-ghost btn-compact d-btn" onclick="dCompletar()">Completar fotos y precios desde el sitio</button>
+            <div class="nota">Lee de indexstore.cl cada producto cuyo enlace esté en un botón (<code>indexstore.cl/products/…</code>) y pone en su tarjeta la foto, el precio, el precio anterior y el nombre reales.</div></div>
           <div style="margin-top:8px;display:flex;gap:8px;align-items:center;"><select id="dNuevoBloque" style="max-width:220px;">${Object.keys(BLOQUE_NUEVO).map(k => `<option value="${k}">${ETIQUETA_BLOQUE[k]}</option>`).join('')}</select><button type="button" class="btn-ghost btn-compact" onclick="dAgregarBloque()">Agregar bloque</button></div></div>
         <div class="panel"><h3>Guardar y enviar</h3>
           <div class="fila2"><div class="campo"><label class="l">Nombre de la plantilla y de la campaña</label><input type="text" maxlength="120" id="dNombre" value="${escapeHtml(D.nombre)}" placeholder="Ej: Cargadores Dell diciembre" oninput="D.nombre = this.value"></div>
@@ -848,11 +851,20 @@ async function dGenerar(ajuste){
     const r = await api('mk-diseno', { metodo: 'POST', body: { accion: 'generar', briefing: D.briefing, datos: D.datos,
       ...(ajuste ? { bloques_actuales: D.bloques, instruccion: D.instruccion } : { template_id: D.baseId || undefined }) } });
     D.bloques = r.bloques; D.html = r.html; D.alertas = r.alertas || []; D.modelo = r.modelo || ''; D.errorVista = '';
+    D.productos = r.productos || []; D.erroresProductos = r.errores_productos || [];
     if(r.asuntos && r.asuntos.length){ D.asuntos = r.asuntos; D.asunto = r.asuntos[0]; }
     if(r.preheader) D.preheader = r.preheader;
     if(!ajuste){ D.templateId = null; D.nombre = D.nombre || D.briefing.slice(0, 50); } else D.instruccion = '';
     D.ocupado = ''; pintarDiseno();
     if(r.descartados) aviso(`${r.descartados} bloque(s) de la IA se descartaron por no ser válidos`, '');
+  }catch(e){ D.ocupado = ''; pintarDiseno(); aviso(e.message, 'err'); }
+}
+async function dCompletar(){
+  D.ocupado = 'Leyendo los productos de la tienda…'; dEstado();
+  try{
+    const r = await api('mk-diseno', { metodo: 'POST', body: { accion: 'completar', bloques: D.bloques, preheader: D.preheader } });
+    D.bloques = r.bloques; D.html = r.html; D.productos = r.productos || []; D.erroresProductos = r.errores_productos || []; D.errorVista = ''; D.ocupado = '';
+    pintarDiseno(); aviso(r.enriquecidos ? `Se completaron ${r.enriquecidos} producto(s) con su foto y precio reales` : 'No se pudo completar ningún producto', r.enriquecidos ? 'ok' : 'err');
   }catch(e){ D.ocupado = ''; pintarDiseno(); aviso(e.message, 'err'); }
 }
 async function dGuardarPlantilla(){
