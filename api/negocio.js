@@ -35,7 +35,8 @@ import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, 
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarChatPublico, manejarChatAdmin } from '../lib/chat.js';
 import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } from '../lib/correo-chat.js';
-import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicket } from '../lib/formularios.js';
+import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicket, resumenSemanalFormularios } from '../lib/formularios.js';
+import { armarCorreoFormularios } from '../lib/formularios-correo.js';
 import { manejarTicketsPostventa } from '../lib/tickets-postventa.js';
 import { manejarTicketsMetricas } from '../lib/tickets-metricas.js';
 import { manejarTicketsCorreo } from '../lib/tickets-correo.js';
@@ -215,6 +216,7 @@ export default async function handler(req, res) {
   // Cron semanal (domingo) del resumen de Google Ads. Ver vercel.json,
   // middleware.ts (esGoogleAdsResumenSemanalPublico) y lib/google-ads-resumen.js.
   if (req.query.recurso === 'google-ads-resumen-semanal') return manejarGoogleAdsResumenSemanal(req, res);
+  if (req.query.recurso === 'formularios-resumen-semanal') return manejarFormulariosResumenSemanal(req, res);
   // Cron semanal (lunes) del recordatorio de propuestas de Modelos compatibles sin aprobar. Ver vercel.json, middleware.ts
   // (esModelosCompatiblesRecordatorioPublico) y lib/compat-recordatorio.js.
   if (req.query.recurso === 'modelos-compatibles-recordatorio') return manejarModelosCompatiblesRecordatorio(req, res);
@@ -5869,6 +5871,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'productos-estancados-flags': manejarProductosEstancadosFlagsNotificar,
       'whatsapp-ejecutivos-diario': manejarWhatsappEjecutivosNotificarDiario,
       'google-ads-resumen-semanal': manejarGoogleAdsResumenSemanal,
+      'formularios-resumen-semanal': manejarFormulariosResumenSemanal,
       'modelos-compatibles-pendientes': manejarModelosCompatiblesRecordatorio,
       'traspaso-stock-modelos': manejarTraspasoStockNotificar,
       'recepciones-stock-diario': manejarRecepcionesStockNotificar,
@@ -5890,7 +5893,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
     // Reenvío a TODOS los destinatarios configurados (solo para los tipos que lo permiten): ?todos=1. Es un envío real: queda registrado como último correo.
     // ?vista=1: arma el correo con los datos de ahora y lo DEVUELVE sin enviar nada (para revisarlo antes de que salga). Solo los tipos cuyo handler admite ?solo_ver=1.
     if (req.query.vista === '1') {
-      if (!['servicio-tecnico-resumen-semanal', 'whatsapp-ejecutivos-diario', 'modelos-compatibles-pendientes', 'traspaso-stock-modelos', 'google-ads-resumen-semanal'].includes(tipo)) return res.status(400).json({ error: 'Esta notificación no tiene vista previa con datos de ahora' });
+      if (!['servicio-tecnico-resumen-semanal', 'whatsapp-ejecutivos-diario', 'modelos-compatibles-pendientes', 'traspaso-stock-modelos', 'google-ads-resumen-semanal', 'formularios-resumen-semanal'].includes(tipo)) return res.status(400).json({ error: 'Esta notificación no tiene vista previa con datos de ahora' });
       const cap = { status: 200, cuerpo: null };
       const resFalsa = { status(c) { cap.status = c; return this; }, json(o) { cap.cuerpo = o; return this; }, setHeader() { return this; }, end() { return this; } };
       await crons[tipo]({ method: 'GET', headers: { authorization: `Bearer ${process.env.CRON_SECRET || ''}` }, query: { solo_ver: '1' } }, resFalsa);
@@ -6183,6 +6186,36 @@ async function manejarGoogleAdsResumenSemanal(req, res) {
     return res.status(200).json({ ok: true, enviado: envios.length > 0, envios });
   } catch (err) {
     return res.status(500).json({ error: 'Error generando o enviando el resumen semanal de Google Ads', detail: String(err) });
+  }
+}
+
+// Correo semanal de Formularios (notificación 'formularios-resumen-semanal', ver lib/formularios-correo.js): cada viernes (cron 21:00 UTC, 18:00 en verano / 17:00 en invierno en Chile)
+// con los formularios recibidos en los últimos 7 días, la conversión, el detalle por formulario frente a la semana anterior, páginas y fuentes, y los formularios nuevos.
+// Mismo patrón que el resumen de Google Ads: CRON_SECRET, sin sesión, suscriptores en Usuarios > Notificaciones. ?solo_ver=1 devuelve el correo armado sin enviarlo ni marcarlo;
+// ?probar=1&para=... lo manda solo a esa persona con [PRUEBA].
+async function manejarFormulariosResumenSemanal(req, res) {
+  const secretoEsperado = process.env.CRON_SECRET;
+  const auth = req.headers.authorization || '';
+  if (!secretoEsperado || auth !== `Bearer ${secretoEsperado}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const sql = await getSql();
+    const soloVer = req.query.solo_ver === '1';
+    if (!soloVer) {
+      await asegurarTablaNotificaciones(sql);
+      if (!esPruebaNotif(req) && !(await notificacionDebeEnviarse(sql, 'formularios-resumen-semanal'))) {
+        return res.status(200).json({ ok: true, enviado: false, motivo: 'notificación inactiva o no corresponde hoy según su frecuencia' });
+      }
+    }
+    const resumen = await resumenSemanalFormularios(sql);
+    const { asunto, html } = armarCorreoFormularios(resumen, { urlBase: URL_BASE_APP });
+    if (soloVer) return res.status(200).json({ ok: true, enviado: false, asunto, html });
+    const destinatarios = destinatariosDePrueba(req) || await obtenerSuscriptoresEmail(sql, 'formularios-resumen-semanal');
+    const envios = [];
+    for (const para of destinatarios) envios.push({ para, ...(await enviarCorreo({ para, asunto: asuntoDePrueba(req, asunto), html })) });
+    if (envios.length > 0 && !esPruebaNotif(req)) await marcarNotificacionEnviada(sql, 'formularios-resumen-semanal', { asunto, html });
+    return res.status(200).json({ ok: true, enviado: envios.length > 0, envios });
+  } catch (err) {
+    return res.status(500).json({ error: 'Error generando o enviando el resumen semanal de Formularios', detail: String(err) });
   }
 }
 

@@ -159,6 +159,10 @@ function esElectronicaEnviarPublico(pathname, searchParams) {
 function esGoogleAdsResumenSemanalPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'google-ads-resumen-semanal';
 }
+// Correo semanal de Formularios (viernes): cron con CRON_SECRET, sin sesión (el handler lo exige).
+function esFormulariosResumenSemanalPublico(pathname, searchParams) {
+  return pathname === '/api/negocio' && searchParams.get('recurso') === 'formularios-resumen-semanal';
+}
 
 // El píxel de seguimiento de apertura de los correos de IndexScale (ver
 // manejarIndexscalePixel en api/negocio.js) lo carga el cliente de correo
@@ -274,6 +278,7 @@ export default async function middleware(req) {
     esCotizacionesCorreosAnalizarRespuestasPublico(pathname, url.searchParams) ||
     esWhatsappEjecutivosNotificarDiarioPublico(pathname, url.searchParams) ||
     esGoogleAdsResumenSemanalPublico(pathname, url.searchParams) ||
+    esFormulariosResumenSemanalPublico(pathname, url.searchParams) ||
     esElectronicaEnviarPublico(pathname, url.searchParams) ||
     esImagenElectronicaPublica(pathname) ||
     esAgendaPublica(pathname, url.searchParams) ||

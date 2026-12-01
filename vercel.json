@@ -183,6 +183,10 @@
       "schedule": "0 13 * * 0"
     },
     {
+      "path": "/api/negocio?recurso=formularios-resumen-semanal",
+      "schedule": "0 21 * * 5"
+    },
+    {
       "path": "/api/negocio?recurso=pedidos-pantalla-recordatorio",
       "schedule": "10 13 * * *"
     },

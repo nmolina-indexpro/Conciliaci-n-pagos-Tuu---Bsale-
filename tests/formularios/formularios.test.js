@@ -437,3 +437,68 @@ test('mensaje completo del ticket en formularios del ERP (producto en el asunto,
   assert.ok(!t.descripcion.includes('Nombre y apellido / Empresa:'), 'el contacto no se repite como pregunta');
   assert.match(t.descripcion, /Enviado: \d{2}-\d{2}-\d{4} \d{2}:\d{2} \(hora de Chile\)/);
 });
+
+// ---- Correo semanal de Formularios (viernes) ----
+import { armarCorreoFormularios } from '../../lib/formularios-correo.js';
+import { TIPOS_NOTIFICACION, PROGRAMACION_NOTIFICACION } from '../../lib/notificaciones.js';
+
+async function sembrarSemana(sql) {
+  const ins = (clave, tipo, n, dias, o = {}) => Promise.all(Array.from({ length: n }, (_, i) => sql.query(
+    `INSERT INTO fm_eventos (clave, tipo, visitante, pagina, utm_source, dispositivo, creado_en) VALUES ($1, $2, $3, $4, $5, 'movil', now() - ($6 || ' days')::interval)`,
+    [clave, tipo, 'v' + i, o.pagina || 'https://www.indexstore.cl/pages/' + clave, o.fuente === undefined ? 'google' : o.fuente, String(dias)])));
+  // Esta semana (últimos 7 días)
+  await ins('pantallas', 'vista', 40, 2); await ins('pantallas', 'inicio', 12, 2); await ins('pantallas', 'envio', 6, 1);
+  await ins('cargadores', 'vista', 35, 3); await ins('cargadores', 'envio', 0, 3);          // muchas vistas, ningún envío
+  await ins('nas', 'vista', 10, 1); await ins('nas', 'envio', 1, 1, { fuente: null });
+  // Semana anterior
+  await ins('pantallas', 'vista', 50, 10); await ins('pantallas', 'envio', 3, 9);
+  await ins('nas', 'vista', 12, 9); await ins('nas', 'envio', 2, 9);
+  // Zoho incrustado: solo vistas e inicios
+  await F.registrarEventoPublico(sql, { clave: 'zoho-solicitud-nas', nombre: 'Solicitud NAS', tipo: 'vista', vid: 'z', pagina: 'https://www.indexstore.cl/pages/nas' });
+  await ins('zoho-solicitud-nas', 'vista', 20, 2); await ins('zoho-solicitud-nas', 'inicio', 4, 2);
+}
+
+test('resumen semanal: totales, semana anterior, conversión sin Zoho, páginas, fuentes y formularios nuevos', async () => {
+  const { sql } = await crearBase();
+  await sembrarSemana(sql);
+  const f = (await F.crearFormulario(sql, { nombre: 'Asesoría de pantalla' }, 'Admin')).formulario;
+  await F.guardarFormulario(sql, { id: f.id, campos: CAMPOS, config: { destino: 'erp' } }); await F.cambiarEstado(sql, f.id, 'activo');
+  const r = await F.resumenSemanalFormularios(sql, {});
+  assert.equal((Date.parse(r.hasta) - Date.parse(r.desde)) / 86400000, 6);
+  const p = r.formularios.find((x) => x.clave === 'pantallas');
+  assert.equal(p.vistas, 40); assert.equal(p.envios, 6); assert.equal(p.anterior.envios, 3); assert.equal(p.anterior.vistas, 50);
+  assert.equal(p.conversion, 15);
+  assert.equal(r.formularios.find((x) => x.clave === 'zoho-solicitud-nas').mide_envios, false);
+  // Totales: el Zoho suma vistas pero no entra en la conversión.
+  assert.equal(r.totales.envios, 7); assert.equal(r.totales.vistas, 40 + 35 + 10 + 21 + 0);
+  assert.equal(r.totales.conversion, Math.round((7 / (40 + 35 + 10)) * 1000) / 10);
+  assert.equal(r.anteriores.envios, 5);
+  assert.equal(r.paginas[0].pagina, 'https://www.indexstore.cl/pages/pantallas'); assert.equal(r.paginas[0].envios, 6);
+  assert.equal(r.fuentes[0].fuente, 'google'); assert.ok(r.fuentes.some((x) => x.fuente === '(directo / sin dato)'));
+  // Nuevos: el creado a mano y el detectado; no los 6 sembrados de las landings.
+  assert.deepEqual(r.nuevos.map((n) => n.nombre).sort(), ['Asesoría de pantalla', 'Solicitud NAS']);
+  assert.equal(r.sin_ticket, 0);
+});
+
+test('correo semanal: cifras, avisos, tabla por formulario y sin montos', async () => {
+  const { sql } = await crearBase();
+  await sembrarSemana(sql);
+  const r = await F.resumenSemanalFormularios(sql, {});
+  const { asunto, html } = armarCorreoFormularios(r, { urlBase: 'https://erp.indexstore.cl' });
+  assert.match(asunto, /^Formularios de la semana: 7 envíos, conversión 8,2%$/);
+  for (const esperado of ['Formularios de la semana', 'Formularios recibidos', 'Conversión', 'Formularios nuevos', 'Resultado por formulario', 'Landing de pantallas', 'Desde qué páginas llegan', 'Por fuente de visita',
+    'https://erp.indexstore.cl/formularios.html', 'Notificación del sistema ERP']) assert.ok(html.includes(esperado), 'falta: ' + esperado);
+  assert.match(html, /Landing de cargadores<\/b>/);
+  assert.match(html, /ningún envío/, 'avisa el formulario con vistas y sin envíos');
+  assert.match(html, /Zoho Forms incrustado: solo se miden vistas e inicios/);
+  assert.ok(!/\$\s?\d|CLP|monto/i.test(html), 'sin montos');
+  // Semana en blanco: no se rompe y lo dice.
+  const vacio = armarCorreoFormularios({ desde: '2026-11-25', hasta: '2026-12-01', formularios: [], totales: { vistas: 0, inicios: 0, envios: 0, conversion: null }, anteriores: { vistas: 0, inicios: 0, envios: 0, conversion: null }, paginas: [], fuentes: [], nuevos: [], sin_ticket: 0 });
+  assert.match(vacio.asunto, /0 envíos, sin conversión/); assert.match(vacio.html, /ningún formulario tuvo vistas ni envíos/);
+});
+
+test('la notificación semanal está registrada para los viernes', () => {
+  const t = TIPOS_NOTIFICACION['formularios-resumen-semanal'];
+  assert.ok(t); assert.equal(t.categoria, 'web'); assert.deepEqual(t.frecuenciaPorDefecto, { frecuencia: 'semanal', dia_semana: 5 });
+  assert.equal(PROGRAMACION_NOTIFICACION['formularios-resumen-semanal'].modo, 'fija');
+});
