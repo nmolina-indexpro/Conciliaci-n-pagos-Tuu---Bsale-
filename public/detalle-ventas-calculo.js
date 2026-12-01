@@ -65,13 +65,17 @@
 
   // ---------- líneas
   // datos = respuesta de ?recurso=ventas-detalle. Cada línea trae referencias ya resueltas (sku, vendedor, sucursal) para filtrar y agrupar rápido.
-  function prepararLineas(datos) {
-    const d = datos.dic;
+  // opciones.costo: 'ultima' (por omisión: el costo de la última compra hasta la fecha de la venta) | 'promedio' (el costo promedio de Bsale). costoUlt y costoProm quedan siempre en la línea para poder comparar los dos criterios.
+  function prepararLineas(datos, opciones) {
+    const d = datos.dic, prom = !!(opciones && opciones.costo === 'promedio');
     return datos.lineas.map((l) => ({
-      f: l[0], doc: l[1], sku: d.skus[l[2]], vend: d.vendedores[l[3]], suc: d.sucursales[l[4]], ml: (l[5] & 1) === 1, on: (l[5] & 2) === 2, nc: (l[5] & 4) === 4, cant: l[6], neto: l[7], costo: l[8],
+      f: l[0], doc: l[1], sku: d.skus[l[2]], vend: d.vendedores[l[3]], suc: d.sucursales[l[4]], ml: (l[5] & 1) === 1, on: (l[5] & 2) === 2, nc: (l[5] & 4) === 4, cant: l[6], neto: l[7],
+      costo: prom ? (l[10] == null ? null : l[10]) : l[8], costoUlt: l[8], costoProm: l[10] == null ? null : l[10],
       tdoc: d.tiposDoc && l[9] != null ? d.tiposDoc[l[9]] : null,
     }));
   }
+  // Las mismas líneas con el costo de otro criterio ('ultima' | 'promedio'): sirve para ver cuánto cambia el margen según el criterio.
+  const conCostoDe = (lineas, criterio) => lineas.map((l) => ({ ...l, costo: criterio === 'promedio' ? l.costoProm : l.costoUlt }));
   const enRango = (l, r) => l.f >= r.desde && l.f <= r.hasta;
   const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   // filtros: { q, tipoVenta: ''|'online'|'directa', ml: boolean, sucursales|vendedores|marcas|tipos: arreglo (vacío = todos) }
@@ -340,7 +344,7 @@
   }
 
   return {
-    IVA, PRESETS, desglosePorTipoDoc, ventaPorDia, pronosticoMes, pruebaMeses, pronostico, NOMBRES_DIA, presetRango, rangoComparacion, etiquetaRango, prepararLineas, enRango, filtrar, totales, agrupar, conComparacion, variacion, topN, casillas, granularidadSugerida, serie,
+    IVA, PRESETS, desglosePorTipoDoc, ventaPorDia, pronosticoMes, pruebaMeses, pronostico, NOMBRES_DIA, presetRango, rangoComparacion, etiquetaRango, prepararLineas, conCostoDe, enRango, filtrar, totales, agrupar, conComparacion, variacion, topN, casillas, granularidadSugerida, serie,
     matrizMensual, mesesDeLineas, ultimosMeses, aCsv, sumarDias, diasEntre, sumarMeses, primeroDelMes, ultimoDelMes, lunesDe, fechaCorta, mesNombre, mesCorto,
   };
 });

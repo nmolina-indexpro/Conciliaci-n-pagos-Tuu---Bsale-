@@ -128,7 +128,8 @@
   .dv-tabs button:hover{color:var(--text);} .dv-tabs button.activo{color:var(--primary);border-bottom-color:var(--primary);}
   .dv-buscar{display:flex;align-items:center;gap:8px;background:var(--surface-2);border-radius:10px;padding:2px 12px;max-width:380px;margin-bottom:12px;}
   .dv-buscar input{border:none;background:transparent;flex:1;padding:9px 0;outline:none;}
-  .dv-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px;}
+  .dv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:16px;}
+  .dv-kpi .dv-costo-base{font-size:11px;color:var(--muted);} .dv-kpi .dv-costo-base a{color:var(--primary);cursor:pointer;font-weight:600;text-decoration:underline;}
   @media (max-width:1100px){.dv-kpis{grid-template-columns:repeat(2,1fr);}}
   .dv-kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;box-shadow:var(--shadow);}
   .dv-kpi:first-child{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary);}
@@ -384,7 +385,7 @@ const NOMBRE_DIM = { producto: 'Producto o servicio', vendedor: 'Vendedor', sucu
 const TITULO_TOP = { producto: 'productos y servicios', vendedor: 'vendedores', sucursal: 'sucursales', marca: 'marcas', tipo: 'tipos de productos' };
 const E = {
   tab: 'producto', preset: 'hoy', rango: null, comparar: 'mes', gran: 'auto', modoGrafico: 'valor', // la página abre siempre en "Hoy", con lo de hoy ya leído de Bsale (ver ponerAlDia)
-  alDia: null, ultimaAlDia: 0,
+  alDia: null, ultimaAlDia: 0, costoBase: 'ultima', // criterio de costo del margen: 'ultima' (última compra hasta la venta) o 'promedio' (costo promedio de Bsale)
   filtros: { q: '', tipoVenta: '', ml: false, sucursales: [], vendedores: [], marcas: [], tipos: [] }, verPerdidas: false, incluirHoy: false, pron: null, ia: null, iaCargando: false,
   datos: null, lineas: [], cargado: null, hoy: null, esAdmin: false, filasTabla: [], cargando: false, trayendo: null,
   mensual: { dim: 'producto', metrica: 'venta', meses: 12 },
@@ -441,7 +442,7 @@ async function asegurarDatos(){
     const d = await res.json();
     if(mi !== seqCarga) return false;
     if(!res.ok || d.error){ $('dvTabla').innerHTML = '<p class="empty-note" style="color:#a11d1d;">' + escapeHtml(d.error || 'Error') + (d.detail ? ' — ' + escapeHtml(d.detail) : '') + '</p>'; E.cargando = false; pintarEstado(); return false; }
-    E.datos = d; E.hoy = d.hoy; E.esAdmin = !!d.esAdmin; E.lineas = DV.prepararLineas(d); E.cargado = { desde: d.desde, hasta: d.hasta };
+    E.datos = d; E.hoy = d.hoy; E.esAdmin = !!d.esAdmin; E.lineas = DV.prepararLineas(d, { costo: E.costoBase }); E.cargado = { desde: d.desde, hasta: d.hasta };
     E.cargando = false;
     return true;
   }catch(err){ E.cargando = false; $('dvTabla').innerHTML = '<p class="empty-note" style="color:#a11d1d;">' + escapeHtml(err.message) + '</p>'; pintarEstado(); return false; }
@@ -644,12 +645,25 @@ function pintarKpis(d){
   let h = tarjeta('Ventas totales', fmtMoneda(t.venta), t.venta, b && b.venta, t.ncDocs ? `incluye ${fmtNum(t.ncDocs)} nota${t.ncDocs === 1 ? '' : 's'} de crédito: ${fmtMoneda(t.ncVenta)}` : 'sin notas de crédito', 'mon');
   if(E.esAdmin){
     const dif = b && t.margenPct != null && b.margenPct != null ? t.margenPct - b.margenPct : null;
-    h += `<div class="dv-kpi"><span>Margen</span><b>${fmtPct(t.margenPct, 2)}</b>${b && dif != null ? `<small>${dif >= 0 ? '<span class="dv-sube">▲ ' : '<span class="dv-baja">▼ '}${fmtNum(Math.abs(dif), 1)} pts</span> <span class="sub" style="margin:0;">vs ${fmtPct(b.margenPct, 2)}</span></small>` : '<small>&nbsp;</small>'}<small class="sub" style="margin:0;">${t.margen != null ? fmtMoneda(t.margen) + ' · ' : ''}costo conocido en ${fmtPct(t.cobertura, 0)} de la venta</small></div>`;
+    // el mismo período con el otro criterio de costo, para ver cuánto cambia el margen (Bsale puede calcularlo distinto al ERP)
+    const otro = E.costoBase === 'promedio' ? 'ultima' : 'promedio', tOtro = DV.totales(DV.conCostoDe(d.actual, otro));
+    const nombreCosto = c => c === 'promedio' ? 'costo promedio' : 'última compra';
+    const selector = `<small class="dv-costo-base" title="El ERP calcula el costo con la última compra hasta la fecha de la venta; Bsale puede usar su costo promedio. Elige el criterio que más se parezca al margen que ves en Bsale.">Costo: <b>${nombreCosto(E.costoBase)}</b> · <a onclick="cambiarCostoBase('${otro}')">usar ${nombreCosto(otro)}${tOtro.margenPct != null ? ' (' + fmtPct(tOtro.margenPct, 2) + ')' : ''}</a></small>`;
+    h += `<div class="dv-kpi"><span>Margen</span><b>${fmtPct(t.margenPct, 2)}</b>${b && dif != null ? `<small>${dif >= 0 ? '<span class="dv-sube">▲ ' : '<span class="dv-baja">▼ '}${fmtNum(Math.abs(dif), 1)} pts</span> <span class="sub" style="margin:0;">vs ${fmtPct(b.margenPct, 2)}</span></small>` : '<small>&nbsp;</small>'}${selector}</div>`;
+    // margen en pesos: tarjeta propia, del mismo tamaño que Ventas totales
+    h += tarjeta('Margen en pesos', t.margen != null ? fmtMoneda(t.margen) : '—', t.margen || 0, b && b.margen, `costo conocido en ${fmtPct(t.cobertura, 0)} de la venta${tOtro.margen != null ? ' · con ' + nombreCosto(otro) + ': ' + fmtMoneda(tOtro.margen) : ''}`, 'mon');
   }
   h += tarjeta('Unidades vendidas', fmtNum(t.cant), t.cant, b && b.cant, '', 'num');
   h += tarjeta('N° de ventas', fmtNum(t.ventas), t.ventas, b && b.ventas, '', 'num');
   h += tarjeta('Ticket promedio', t.ticket != null ? fmtMoneda(t.ticket) : '—', t.ticket || 0, b && b.ticket, '', 'mon');
   $('dvKpis').innerHTML = h;
+}
+
+function cambiarCostoBase(c){
+  if(c !== 'ultima' && c !== 'promedio') return;
+  E.costoBase = c;
+  try{ localStorage.setItem('detalleVentas.costoBase', c); }catch(e){ /* sin almacenamiento: vale para esta visita */ }
+  if(E.datos){ E.lineas = DV.prepararLineas(E.datos, { costo: c }); pintarTodo(); }
 }
 
 // ---------- conciliar con Bsale (solo administradores) ----------
@@ -1029,6 +1043,7 @@ async function traerMeses(meses, refrescar){
 // ---------- inicio ----------
 function iniciarSelectores(){
   try{ const g = localStorage.getItem('detalleVentas.comparar'); if(MODOS_COMPARAR.includes(g)) E.comparar = g; }catch(e){ /* sin almacenamiento */ }
+  try{ const c = localStorage.getItem('detalleVentas.costoBase'); if(c === 'ultima' || c === 'promedio') E.costoBase = c; }catch(e){ /* sin almacenamiento */ }
   marcarComparar();
   $('dvPreset').innerHTML = DV.PRESETS.map(([id, n]) => `<option value="${id}">${n}</option>`).join('') + '<option value="custom">Personalizado…</option>';
   $('dvPreset').value = E.preset;
