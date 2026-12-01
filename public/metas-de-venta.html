@@ -94,6 +94,13 @@
   .filtro-rango-fechas{display:flex;align-items:center;gap:7px;}
   .toolbar-fechas{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
   .toolbar-fechas .periodo-txt{font-size:12px;color:var(--muted);margin-left:6px;}
+  .mv-carga{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-left:8px;}
+  .mv-carga[hidden]{display:none;}
+  .mv-spin{width:15px;height:15px;border:2px solid var(--border, #d0d7de);border-top-color:var(--primary);border-radius:50%;animation:mv-giro .7s linear infinite;flex:none;}
+  @keyframes mv-giro{to{transform:rotate(360deg);}}
+  /* Mientras se actualiza, lo que ya estaba en pantalla queda atenuado (no desaparece) para que se note que va a cambiar. */
+  body.mv-cargando [id^="seccion"]{opacity:.45;transition:opacity .15s;}
+  @media (prefers-reduced-motion: reduce){.mv-spin{animation-duration:1.8s;}}
   .toolbar-fechas select{font-family:'Plus Jakarta Sans',sans-serif;font-size:12.5px;padding:6px 9px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);}
   .aviso-mv{background:var(--blue-bg);border:1px solid #C3D9FB;border-radius:10px;padding:9px 14px;font-size:12.5px;margin-bottom:10px;}
   .aviso-mv.alerta{background:var(--amber-dim);border-color:#F2D29B;}
@@ -371,6 +378,7 @@
     <button class="btn-ghost btn-compact" id="btnMvMesAnterior" onclick="mvAtajo('mes_anterior')">Mes anterior</button>
     <div class="date-field" id="mvFiltroVendedor" style="display:none;margin-left:10px;"><label for="mvVendedor">Vendedor</label><select id="mvVendedor" onchange="mvCambioVendedor()"><option value="">Todos</option></select></div>
     <span class="periodo-txt" id="mvPeriodoTxt"></span>
+    <span class="mv-carga" id="mvCarga" role="status" aria-live="polite" hidden><span class="mv-spin" aria-hidden="true"></span><span>Actualizando…</span></span>
   </div>
   <div id="mvAvisos"></div>
 
@@ -536,19 +544,52 @@ function mvCambioManual(){
 }
 function mvCambioVendedor(){ if(ultimosDatosAccesorios) renderAccesorios(ultimosDatosAccesorios); } // solo vuelve a dibujar: los datos ya están
 function mvVendedorElegido(){ const v = $('mvVendedor').value; return v === '' ? null : Number(v); }
+// Para que cambiar de período sea rápido: lo ya consultado se guarda en la página. Al volver a un período conocido se muestra al instante y, si los datos tienen más
+// de 30 segundos, se actualizan por detrás con la ruedita. Al abrir la página se piden también Mes actual y Mes anterior para que esos botones respondan ya.
+const mvCache = new Map(); // 'desde|hasta' -> { data, t }
+const MV_FRESCO_MS = 30 * 1000;
+let mvPeticion = 0, mvPrecargado = false;
+async function mvPedir(desde, hasta){
+  const res = await fetch(`/api/negocio?recurso=accesorios-vendedores&desde=${desde}&hasta=${hasta}`);
+  const data = await res.json();
+  if(!res.ok || data.error) throw new Error(data.error || 'No se pudo cargar.');
+  mvCache.set(`${desde}|${hasta}`, { data, t: Date.now() });
+  return data;
+}
+function mvCargando(si, atenuar = true){
+  $('mvCarga').hidden = !si;
+  document.body.classList.toggle('mv-cargando', si && atenuar); // con datos guardados ya en pantalla solo gira la ruedita, sin atenuar
+}
 async function cargarAccesorios(){
   accesoriosCargado = true;
   if(!$('mvDesde').value || !$('mvHasta').value){ $('mvDesde').value = firstDayOfMonthStr(hoyStrCot); $('mvHasta').value = hoyStrCot; mvMarcar('mes'); }
-  const status = $('statusAccesorios');
-  status.innerHTML = '<p class="empty-note">Cargando...</p>';
+  const desde = $('mvDesde').value, hasta = $('mvHasta').value, status = $('statusAccesorios');
+  const miPeticion = ++mvPeticion; // si el usuario cambia de período mientras se carga, solo vale la última petición
+  const guardado = mvCache.get(`${desde}|${hasta}`);
+  if(guardado){ status.innerHTML = ''; renderAccesorios(guardado.data); }
+  else if(!ultimosDatosAccesorios) status.innerHTML = '<p class="empty-note">Cargando...</p>';
+  if(guardado && Date.now() - guardado.t < MV_FRESCO_MS){ mvCargando(false); mvPrecargar(); return; }
+  mvCargando(true, !guardado);
   try{
-    const res = await fetch(`/api/negocio?recurso=accesorios-vendedores&desde=${$('mvDesde').value}&hasta=${$('mvHasta').value}`);
-    const data = await res.json();
-    if(!res.ok || data.error){ status.innerHTML = `<p class="empty-note">${escapeHtmlCot(data.error || 'No se pudo cargar.')}</p>`; return; }
+    const data = await mvPedir(desde, hasta);
+    if(miPeticion !== mvPeticion) return;
     status.innerHTML = '';
     renderAccesorios(data);
   }catch(err){
-    status.innerHTML = `<p class="empty-note">Error: ${escapeHtmlCot(err.message)}</p>`;
+    if(miPeticion !== mvPeticion) return;
+    if(!guardado) status.innerHTML = `<p class="empty-note">${escapeHtmlCot(err.message)}</p>`;
+  }finally{
+    if(miPeticion === mvPeticion){ mvCargando(false); mvPrecargar(); }
+  }
+}
+// Pide por detrás (una vez) Mes actual y Mes anterior, sin mostrar nada, para que esos botones se vean al instante.
+async function mvPrecargar(){
+  if(mvPrecargado) return;
+  mvPrecargado = true;
+  const ultimo = addDaysStrCot(firstDayOfMonthStr(hoyStrCot), -1);
+  for(const [d, h] of [[firstDayOfMonthStr(ultimo), ultimo], [firstDayOfMonthStr(hoyStrCot), hoyStrCot]]){
+    if(mvCache.has(`${d}|${h}`)) continue;
+    try{ await mvPedir(d, h); }catch(e){ /* en silencio: si falla, se pedirá al pinchar el botón */ }
   }
 }
 // Mismo orden y nombres que ACCESORIOS_VITRINA_PRODUCTOS en api/negocio.js

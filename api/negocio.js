@@ -3729,6 +3729,26 @@ function construirSemanasAccesorios(porDia, hoyDia, meta) {
   return semanas;
 }
 
+// Caché en memoria de la instancia (se pierde al reiniciarse, y cada instancia tiene la suya): guarda el resultado de `fn` durante `ttlMs` si `aceptar(resultado)`
+// es verdadero, y si dos consultas piden lo mismo a la vez comparten una sola lectura. Máximo 8 entradas (se saca la más antigua).
+const CACHE_MEMORIA = new Map();
+async function conCacheMemoria(clave, ttlMs, fn, aceptar = () => true) {
+  const ahora = Date.now();
+  const e = CACHE_MEMORIA.get(clave);
+  if (e && e.vence > ahora) return e.promesa;
+  const promesa = (async () => fn())();
+  CACHE_MEMORIA.set(clave, { vence: ahora + ttlMs, promesa });
+  while (CACHE_MEMORIA.size > 8) CACHE_MEMORIA.delete(CACHE_MEMORIA.keys().next().value);
+  try {
+    const r = await promesa;
+    if (!aceptar(r) && CACHE_MEMORIA.get(clave)?.promesa === promesa) CACHE_MEMORIA.delete(clave);
+    return r;
+  } catch (err) {
+    if (CACHE_MEMORIA.get(clave)?.promesa === promesa) CACHE_MEMORIA.delete(clave);
+    throw err;
+  }
+}
+
 async function manejarAccesoriosVendedores(req, res, sesion) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const token = process.env.BSALE_ACCESS_TOKEN;
@@ -3759,9 +3779,10 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
     // tilde rara, etc.) para que nunca calce. Mismo problema -- y mismo
     // arreglo -- que WHATSAPP_VENDEDORES_EMAIL más abajo en este archivo:
     // el correo es un dato exacto en los dos sistemas, el nombre no.
+    // El catálogo (todos los productos y variantes, decenas de páginas) y los usuarios casi no cambian: se guardan en memoria 30 y 10 minutos. Es lo más lento de esta pantalla.
     const [catalogoPorSku, usuariosBsale] = await Promise.all([
-      obtenerCatalogoPorSku(token),
-      obtenerUsuariosBsale(token),
+      conCacheMemoria('catalogo-sku', 30 * 60 * 1000, async () => { OBTENER_NOMBRE_PRODUCTO_POR_SKU_ULTIMO_ERROR.detalle = null; return obtenerCatalogoPorSku(token); }, m => m.size > 0 && !OBTENER_NOMBRE_PRODUCTO_POR_SKU_ULTIMO_ERROR.detalle),
+      conCacheMemoria('usuarios-bsale', 10 * 60 * 1000, () => obtenerUsuariosBsale(token), u => u.length > 0),
     ]);
     const vendedoresPorId = new Map(usuariosBsale.map(u => [u.id, `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email || `Usuario #${u.id}`]));
     const emailVendedorPorId = new Map(usuariosBsale.filter(u => u.email).map(u => [u.id, u.email.trim().toLowerCase()]));
@@ -3774,29 +3795,35 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
       return r.ok ? r.json() : null;
     };
     // Página 1 primero (trae el total) y el resto de a 6 en paralelo: un período de varios meses no cabe en una cadena de consultas una tras otra.
-    const documentos = [];
-    let truncado = false;
-    const primera = await pedirPagina(0);
-    documentos.push(...((primera && primera.items) || []));
-    if (primera && typeof primera.count === 'number') {
-      const paginasTotales = Math.ceil(primera.count / limit);
-      truncado = paginasTotales > topePaginas;
-      const offsets = [];
-      for (let p = 1; p < Math.min(paginasTotales, topePaginas); p++) offsets.push(p * limit);
-      for (let i = 0; i < offsets.length; i += 6) {
-        const lote = await Promise.all(offsets.slice(i, i + 6).map(pedirPagina));
-        for (const d of lote) if (d && d.items) documentos.push(...d.items);
+    const leerDocumentos = async () => {
+      const documentos = [];
+      let truncado = false;
+      const primera = await pedirPagina(0);
+      documentos.push(...((primera && primera.items) || []));
+      if (primera && typeof primera.count === 'number') {
+        const paginasTotales = Math.ceil(primera.count / limit);
+        truncado = paginasTotales > topePaginas;
+        const offsets = [];
+        for (let p = 1; p < Math.min(paginasTotales, topePaginas); p++) offsets.push(p * limit);
+        for (let i = 0; i < offsets.length; i += 6) {
+          const lote = await Promise.all(offsets.slice(i, i + 6).map(pedirPagina));
+          for (const d of lote) if (d && d.items) documentos.push(...d.items);
+        }
+      } else if (primera && (primera.items || []).length === limit) { // Bsale no informó el total: se sigue de a una hasta que una página venga incompleta
+        let offset = limit;
+        for (let pagina = 1; pagina < topePaginas; pagina++) {
+          const data = await pedirPagina(offset);
+          const items = (data && data.items) || [];
+          documentos.push(...items);
+          offset += items.length;
+          if (items.length < limit) break;
+        }
       }
-    } else if (primera && (primera.items || []).length === limit) { // Bsale no informó el total: se sigue de a una hasta que una página venga incompleta
-      let offset = limit;
-      for (let pagina = 1; pagina < topePaginas; pagina++) {
-        const data = await pedirPagina(offset);
-        const items = (data && data.items) || [];
-        documentos.push(...items);
-        offset += items.length;
-        if (items.length < limit) break;
-      }
-    }
+      return { documentos, truncado, completo: !!primera };
+    };
+    // Los documentos del mismo período se guardan en memoria un rato (cambiar de Mes actual a Mes anterior y volver ya no vuelve a leer Bsale): 10 minutos
+    // si el período ya terminó, 90 segundos si incluye hoy (las ventas nuevas deben verse pronto). Solo se guarda una lectura completa.
+    const { documentos, truncado } = await conCacheMemoria(`docs|${rangeStart}|${rangeEnd}`, hastaStr < hoyStr ? 10 * 60 * 1000 : 90 * 1000, leerDocumentos, r => r.completo);
 
     const ventas = documentos.filter(d => d.state === 0 && !d.cancellationStatus && esVentaReal(d.document_type));
 
