@@ -420,7 +420,7 @@
       <div class="seccion-head">
         <div>
           <h2>Todos los vendedores — <span id="accMesLabelRanking">mes actual</span></h2>
-          <div class="sub">Solo visible para administradores. Ordenado de mayor a menor venta acumulada de accesorios/vitrina.</div>
+          <div class="sub">Ordenado de mayor a menor venta acumulada de accesorios/vitrina. Puedes filtrar por vendedor arriba.</div>
         </div>
       </div>
       <div id="wrapRankingAccesorios"><p class="empty-note">Cargando...</p></div>
@@ -450,7 +450,7 @@
       <div class="seccion-head">
         <div>
           <h2>Todos los vendedores — limpiezas de <span id="srvMesLabelRanking">este mes</span></h2>
-          <div class="sub">Solo visible para administradores. Ordenado de mayor a menor cantidad de limpiezas vendidas en el mes.</div>
+          <div class="sub">Ordenado de mayor a menor cantidad de limpiezas vendidas en el mes. Puedes filtrar por vendedor arriba.</div>
         </div>
       </div>
       <div id="wrapRankingServicios"><p class="empty-note">Cargando...</p></div>
@@ -640,10 +640,9 @@ function renderAvisosPeriodo(data){
   if(data.truncado) avisos.push(['alerta', 'Hay más documentos de los que se pueden leer en este período: las cifras pueden quedar incompletas. Prueba con un período más corto.']);
   $('mvAvisos').innerHTML = avisos.map(([cls, t]) => `<div class="aviso-mv ${cls}">${escapeHtmlCot(t)}</div>`).join('');
 }
-// Lista de vendedores del filtro (solo administradores): se arma con los de las dos metas y se conserva lo elegido al recargar.
+// Lista de vendedores del filtro (la ven todos los usuarios): se arma con los de las dos metas y se conserva lo elegido al recargar.
 function llenarFiltroVendedor(data){
   const cont = $('mvFiltroVendedor');
-  if(!esAdmin){ cont.style.display = 'none'; return; }
   const vistos = new Map();
   [...(data.servicios ? data.servicios.vendedores : []), ...data.vendedores].forEach(v => { if(!vistos.has(v.vendedorId)) vistos.set(v.vendedorId, v.nombre); });
   const actual = $('mvVendedor').value;
@@ -717,7 +716,7 @@ function renderAccesorios(data){
   }
 
   const seccionRanking = $('seccionRankingAccesorios');
-  if(esAdmin){
+  { // el ranking de todos los vendedores lo ve cualquier usuario
     seccionRanking.style.display = '';
     if(data.vendedores.length === 0){
       $('wrapRankingAccesorios').innerHTML = '<p class="empty-note">Sin ventas de estos productos en este período.</p>';
@@ -749,8 +748,6 @@ function renderAccesorios(data){
         </tbody></table></div>
         ${data.ventasSinVendedorAsignado ? `<div class="sub" style="margin-top:10px;">+ ${fmtMoneda(data.ventasSinVendedorAsignado.totalMes)} en ventas sin vendedor asignado en Bsale (no entran al ranking).</div>` : ''}`;
     }
-  } else {
-    seccionRanking.style.display = 'none';
   }
 }
 
@@ -800,8 +797,7 @@ function renderServicios(data){
     $('seccionSinDatosServicios').style.display = esAdmin ? 'none' : '';
   }
 
-  const ranking = $('seccionRankingServicios');
-  if(!esAdmin){ ranking.style.display = 'none'; return; }
+  const ranking = $('seccionRankingServicios'); // el ranking de todos los vendedores lo ve cualquier usuario
   ranking.style.display = '';
   const filtroS = mvVendedorElegido(), vendedoresS = s.vendedores.filter(v => filtroS == null || v.vendedorId === filtroS);
   $('wrapRankingServicios').innerHTML = vendedoresS.length === 0

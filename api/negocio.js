@@ -3956,16 +3956,17 @@ async function manejarAccesoriosVendedores(req, res, sesion) {
       ? evaluarBono(resServicios.vendedores.map(v => ({ vendedorId: v.vendedorId, nombre: v.nombre, accesorios: accesoriosPorId.get(v.vendedorId) || 0, limpiezas: v.unidades })), { metaAcc, metaServ, bono: configPeriodo.bono })
       : null;
     const esAdminMeta = sesion.rol === 'admin';
-    const soloMio = (lista) => (esAdminMeta ? lista : lista.filter(v => v.vendedorId === miServiciosId)); // el bono y las limpiezas de los demás solo los ve un administrador
+    // El bono, las limpiezas y el ranking de TODOS los vendedores los ve cualquier usuario con acceso a la página (decisión del usuario, 2-dic-2026); lo único que sigue siendo solo de administradores es el diagnóstico.
+    const todos = (lista) => lista;
 
     return res.status(200).json({
       periodo: { desde: desdeStr, hasta: hastaStr, meses: periodo.meses, unMes: periodo.unMes, esMesCompleto: periodo.esMesCompleto, recortado: periodo.recortado, dias: periodo.dias },
       config: { meta_accesorios: metaAcc, meta_servicios: metaServ, bono: configPeriodo.bono, origen: configPeriodo.origen },
-      bonos: bonoDelPeriodo ? { monto: configPeriodo.bono, metaAccesorios: metaAcc, metaServicios: metaServ, vendedores: soloMio(bonoDelPeriodo) } : null,
+      bonos: bonoDelPeriodo ? { monto: configPeriodo.bono, metaAccesorios: metaAcc, metaServicios: metaServ, vendedores: todos(bonoDelPeriodo) } : null,
       truncado,
       servicios: {
         meta: metaServ,
-        vendedores: soloMio(resServicios.vendedores),
+        vendedores: todos(resServicios.vendedores),
         miVendedorId: miServiciosId,
         limpiezasSinVendedorAsignado: resServicios.sinVendedor,
         // Solo administradores: los servicios vistos este mes y cuáles cuentan como limpieza, para confirmar rápido que se están contando los correctos.
