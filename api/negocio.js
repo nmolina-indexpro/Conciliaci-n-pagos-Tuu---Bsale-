@@ -10333,11 +10333,11 @@ async function buscarPedidoChatBot(numero, identidad) {
   try {
     if (!hayIdentidadChat(identidad)) return await consultarPedidoParaVisitante(null, numero, identidad);
     const acceso = await obtenerAccesoShopify();
-    if (!acceso) return { ...PEDIDO_NO_DISPONIBLE };
+    if (!acceso) return { ...PEDIDO_NO_DISPONIBLE, no_disponible: true };
     return await consultarPedidoParaVisitante((q, v) => shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, q, v), numero, identidad);
   } catch (err) {
     console.warn('[chat-ia] no se pudo consultar el pedido', String(err.message || err).slice(0, 200));
-    return { ...PEDIDO_NO_DISPONIBLE };
+    return { ...PEDIDO_NO_DISPONIBLE, no_disponible: true };
   }
 }
 
@@ -10407,6 +10407,7 @@ const iaChat = {
   disponible: () => !!(process.env.GEMINI_API_KEY || '').trim(),
   modelo: modeloBot,
   leerConfig: leerConfigBot,
+  consultarPedido: buscarPedidoChatBot, // consulta de pedidos del chat: la usa el flujo determinista de lib/chat.js (funciona aunque la IA esté apagada; solo necesita Shopify)
   ejemplos: async (sql) => { await asegurarTablaEjemplosBot(sql); return listarEjemplos(sql, { soloActivos: true }); },
   // `identidad` (correos y teléfonos que dio el visitante) y `maxPedidos` los pone el chat: la consulta de pedidos se verifica con ellos (lib/chat-pedidos.js).
   correr: ({ system, promptPartes, limiteMs, identidad = { emails: [], telefonos: [] }, maxPedidos = 2 }) => correrIABot({

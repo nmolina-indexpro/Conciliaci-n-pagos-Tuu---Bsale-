@@ -126,7 +126,7 @@ function iaConPedidos({ gql = gqlFalso(), numeroAConsultar = '12345', texto }) {
       const verificado = pedidosVistos[0]?.verificado;
       const e = pedidosVistos[0]?.envios?.[0];
       const t = typeof texto === 'function' ? texto({ verificado, e }) : texto || (verificado && e ? `Tu pedido va con ${e.courier}. Número de seguimiento: ${e.numero_seguimiento}\n${e.enlace}` : 'No pude validar el pedido. Revisaremos internamente tu caso y te responderemos en unos minutos, en horario hábil.');
-      return { propuesta: { texto: t, confianza: 'alta', escalar: !verificado, motivo_escalamiento: verificado ? '' : 'Pedido sin validar', etapa: 'posventa', solicitud: { pedido: numeroAConsultar } }, productosVistos: [], pedidosVistos, tokensIn: 100, tokensOut: 20 };
+      return { propuesta: { texto: t, confianza: 'alta', escalar: numeroAConsultar ? !verificado : false, motivo_escalamiento: verificado ? '' : 'Pedido sin validar', etapa: 'posventa', solicitud: { pedido: numeroAConsultar } }, productosVistos: [], pedidosVistos, tokensIn: 100, tokensOut: 20 };
     } };
   return f;
 }
@@ -213,4 +213,92 @@ test('probador: el correo o teléfono del cliente simulado permite probar pedido
   r = await admin({ accion: 'ia_probar', mensajes, telefono: '+56 9 8765 4321' }); assert.match(r.o.mostrado, /STK123456789/);
   r = await admin({ accion: 'ia_probar', mensajes }); assert.equal(r.o.pedidos[0].falta_identidad, true); assert.doesNotMatch(r.o.mostrado, /STK123456789/);
   assert.equal((await sql.query(`SELECT count(*)::int AS n FROM ch_sesiones`)).rows[0].n, 0, 'el probador no crea chats');
+});
+
+// ---------------------------------------------------------------- flujo determinista del estado de un pedido (no depende del modelo)
+test('detecta el número de pedido escrito por el cliente y no confunde teléfonos ni modelos', () => {
+  const caso = (t, esperado, op) => assert.equal(P.detectarNumeroPedido(t, op), esperado, t);
+  caso('quiero saber si ya enviaron mi pedido número #10290', '10290'); caso('pedido 10290', '10290'); caso('mi orden n° 10290', '10290'); caso('Compra Nro. 10290 no llega', '10290'); caso('#10290', '10290');
+  caso('boleta 123456', '123456');
+  caso('mi número es 987654321', null); caso('mi whatsapp +56 9 8765 4321', null); caso('cargador de 65W para hp 240 g6', null); caso('pedido 12', null); caso('pedido 1234567890', null); caso('hola', null);
+  caso('10290', null); caso('10290', '10290', { soloDigitos: true }); caso('es el 10290 gracias', '10290', { soloDigitos: true }); caso('987654321', null, { soloDigitos: true });
+});
+
+function iaDePedidos({ gql = gqlFalso(), consultar = null } = {}) {
+  const base = iaConPedidos({ gql, numeroAConsultar: null, texto: 'respuesta de la IA' });
+  base.consultarPedido = consultar || ((n, id) => P.consultarPedidoParaVisitante(gql, n, id));
+  base.gql = gql; return base;
+}
+const nota = async (sql) => (await sql.query(`SELECT texto FROM ch_mensajes WHERE autor = 'nota' ORDER BY id`)).rows.map((r) => r.texto);
+
+test('si el cliente da el número sin datos, el SERVIDOR pide el correo o WhatsApp (sin llamar al modelo ni a Shopify) y luego entrega el seguimiento', async () => {
+  const { sql } = await crearBase(); const ia = iaDePedidos({ gql: gqlFalso({ '10290': { ...PEDIDO, name: '#10290' } }) });
+  const t = await iniciar(sql, ia);
+  let r = await enviar(sql, ia, t, 'quiero saber si ya enviaron mi pedido número #10290');
+  assert.equal(ultimoBot(r).texto, P.textoPedirIdentidad('10290')); assert.equal(ia.llamadas.length, 0, 'no se llamó a Gemini'); assert.equal(ia.gql.llamadas.length, 0, 'no se consultó Shopify'); assert.equal(r.o.estado, 'bot');
+  assert.equal((await sql.query(`SELECT datos FROM ch_sesiones WHERE token = $1`, [t])).rows[0].datos.pedido_pendiente, '10290');
+  r = await enviar(sql, ia, t, 'compré con marta.diaz@correo.cl');
+  const m = ultimoBot(r).texto;
+  assert.match(m, /Revisé tu pedido N° 10290/); assert.match(m, /Courier: \*Starken\*/); assert.match(m, /Número de seguimiento: STK123456789/); assert.match(m, /https:\/\/www\.starken\.cl\/seguimiento\?codigo=STK123456789/); assert.match(m, /No puedo asegurarte una fecha de llegada/);
+  assert.equal(ia.llamadas.length, 0); assert.doesNotMatch(m, /marta|correo\.cl|8765|1111/i, 'la respuesta no repite datos personales del pedido');
+  const { rows: [s] } = await sql.query(`SELECT email, pedidos_consultados, datos FROM ch_sesiones WHERE token = $1`, [t]);
+  assert.equal(s.email, 'marta.diaz@correo.cl'); assert.equal(s.pedidos_consultados, 1); assert.equal(s.datos.pedido_pendiente, null); assert.equal(s.datos.pedido, '10290'); assert.equal(s.datos.tipo, 'postventa');
+  assert.ok((await nota(sql)).some((x) => /validado y con número de seguimiento/.test(x)));
+});
+
+test('si ya dejó su correo en el formulario del chat, lo valida de inmediato', async () => {
+  const { sql } = await crearBase(); const ia = iaDePedidos();
+  const t = await iniciar(sql, ia, { email: 'marta.diaz@correo.cl' });
+  const r = await enviar(sql, ia, t, 'mi pedido 12345 no llega'); // el 12345 es el pedido simulado
+  assert.match(ultimoBot(r).texto, /STK123456789/); assert.equal(ia.gql.llamadas.length, 1);
+});
+
+test('con datos que no calzan: pide revisarlos una vez y a la segunda pasa a una persona, sin entregar nada', async () => {
+  const { sql } = await crearBase(); await C.cambiarEstadoAgente(sql, 1, 'disponible'); const ia = iaDePedidos();
+  const t = await iniciar(sql, ia);
+  await enviar(sql, ia, t, 'pedido 12345');
+  let r = await enviar(sql, ia, t, 'mi correo es otro@correo.cl');
+  assert.equal(ultimoBot(r).texto, P.textoNoValidado('12345')); assert.equal(r.o.estado, 'bot');
+  r = await enviar(sql, ia, t, 'prueba con intruso@correo.cl');
+  assert.equal(r.o.estado, 'cola'); assert.ok(r.o.mensajes.some((m) => m.texto === P.textoNoValidadoDerivar('12345')));
+  assert.doesNotMatch(JSON.stringify(r.o.mensajes), /Starken|STK123456789|starken/);
+  assert.equal((await nota(sql)).filter((x) => /NO se pudo validar/.test(x)).length, 2);
+});
+
+test('pedido válido pero sin seguimiento, cancelado o sin pago: pasa a una persona con un texto prudente', async () => {
+  const { sql } = await crearBase();
+  for (const [pedido, esperado] of [[{ ...PEDIDO, fulfillments: [], displayFulfillmentStatus: 'UNFULFILLED' }, P.textoSinSeguimiento('12345')], [{ ...PEDIDO, fulfillments: [], cancelledAt: '2026-11-01T00:00:00Z' }, P.textoRevisarPedido('12345')], [{ ...PEDIDO, fulfillments: [], displayFinancialStatus: 'PENDING' }, P.textoRevisarPedido('12345')]]) {
+    const ia = iaDePedidos({ gql: gqlFalso({ '12345': pedido }) });
+    const t = await iniciar(sql, ia, { email: 'marta.diaz@correo.cl' });
+    const r = await enviar(sql, ia, t, 'pedido 12345');
+    assert.ok(r.o.mensajes.some((m) => m.texto === esperado), esperado); assert.equal(r.o.estado, 'cerrado', 'sin ejecutivos y con su correo ya conocido: deja el lead y cierra');
+  }
+});
+
+test('si Shopify no responde, pasa a una persona y no dice nada del pedido', async () => {
+  const { sql } = await crearBase(); const ia = iaDePedidos({ consultar: async () => ({ verificado: false, no_disponible: true, instruccion: 'x' }) });
+  const t = await iniciar(sql, ia, { email: 'marta.diaz@correo.cl' });
+  const r = await enviar(sql, ia, t, 'pedido 12345');
+  assert.ok(r.o.mensajes.some((m) => m.texto === P.textoNoDisponible('12345')));
+});
+
+test('funciona aunque la IA esté apagada y también en el paso «pedido» del flujo guiado', async () => {
+  const { sql } = await crearBase(); await C.guardarAjustesIA(sql, { activa: false }, 'Prueba'); const ia = iaDePedidos();
+  const t = await iniciar(sql, ia, { email: 'marta.diaz@correo.cl' });
+  let r = await llamarOpcion(sql, ia, t, 'postventa');
+  assert.match(ultimoBot(r).texto, /número de tu pedido/); assert.equal(r.o.paso, 'pedido');
+  r = await enviar(sql, ia, t, '12345');                                                // número suelto: vale solo en este paso
+  assert.ok(r.o.mensajes.some((m) => /STK123456789/.test(m.texto || ''))); assert.equal(ia.llamadas.length, 0);
+  assert.equal(r.o.paso, 'tipo'); assert.equal(ultimoBot(r).opciones.length, 7, 'vuelven las opciones del asistente');
+});
+const llamarOpcion = (sql, ia, t, opcion) => publico(sql, ia, 'enviar', { token: t, opcion, desde: 0 });
+
+test('un teléfono o un modelo no se toman por un pedido; el tope de consultas pasa a una persona', async () => {
+  const { sql } = await crearBase(); const ia = iaDePedidos();
+  const t = await iniciar(sql, ia);
+  await enviar(sql, ia, t, 'mi whatsapp es +56 9 8765 4321, necesito un cargador para mi hp 240 g6');
+  assert.equal(ia.gql.llamadas.length, 0); assert.equal((await sql.query(`SELECT datos FROM ch_sesiones WHERE token = $1`, [t])).rows[0].datos.pedido_pendiente, undefined);
+  await sql.query(`UPDATE ch_sesiones SET pedidos_consultados = 4 WHERE token = $1`, [t]);
+  const r = await enviar(sql, ia, t, 'revisa el pedido 12345 por favor');
+  assert.ok(r.o.mensajes.some((m) => m.texto === P.textoTopePedidos())); assert.equal(ia.gql.llamadas.length, 0);
 });
