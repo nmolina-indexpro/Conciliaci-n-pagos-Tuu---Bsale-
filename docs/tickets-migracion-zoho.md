@@ -30,7 +30,21 @@ Para guardar TODO lo de la tiquetera de Servicio Técnico en el ERP (Casa Matriz
 4. **Descargar un respaldo** (archivo en tu computador): *Archivo completo (JSON)* con cada ticket, su cliente, su orden de servicio y todos los mensajes y movimientos; o *Resumen (CSV para Excel)*, una fila por ticket.
    Sirve para cualquier tiquetera y se puede hacer cuando quieras, también después del corte.
 
-Límites: **los archivos adjuntos de Zoho no se copian** (en cada mensaje queda anotado que tenía adjuntos; las fichas de ingreso en PDF siguen solo en Zoho), y Zoho entrega como máximo ~10.000 tickets por departamento al listar.
+## Adjuntos de Zoho (2-dic-2026)
+
+Cada orden de servicio traía en Zoho su **ficha de ingreso en PDF** (y los tickets de postventa o soporte, fotos y documentos del cliente). Para copiarlos al ticket del ERP:
+
+1. Tickets > Configuración > Migración desde Zoho Desk. Deja marcados los departamentos y la fecha "Migrar desde" (los adjuntos se copian de los tickets creados desde esa fecha).
+2. **Contar adjuntos**: recorre los tickets y suma cuántos archivos hay y cuánto pesan, sin descargar ni guardar nada. **Úsalo antes de copiar**: los archivos se guardan en la propia base de datos
+   (una ficha pesa ~140 KB; miles de órdenes son cientos de MB y pueden pasar el límite del plan de Postgres).
+3. **Copiar adjuntos**: de 5 en 5 tickets y con porcentaje. Cada archivo queda en la pestaña Adjuntos y en Actividad con su **fecha original** y sin mover la "última actividad" del ticket.
+   Se puede detener y repetir sin duplicar (se reconoce el id del archivo en Zoho). Un error pasajero (límite de consultas de Zoho) deja ese ticket pendiente para el siguiente intento.
+
+Qué no se copia: los archivos de más de 3 MB (el tope de los adjuntos del ERP) y los que Zoho no deja descargar; ambos quedan anotados en la Historia del ticket ("Adjunto de Zoho no copiado: …").
+La operación en paralelo también copia los adjuntos de lo que entró a Zoho en los últimos 10 días. Código: `listarAdjuntosZoho`, `copiarAdjuntos` y `procesarAdjuntos` en `lib/tickets-zoho.js`.
+Se usa el listado de adjuntos del ticket de Zoho Desk y, si viene vacío, los adjuntos de cada hilo. Si la descarga falla con 401/403, el token de Zoho necesita el permiso de lectura de tickets/adjuntos.
+
+Límites: Zoho entrega como máximo ~10.000 tickets por departamento al listar.
 Un ticket migrado antes de esta versión no tiene anotado cuántos hilos tenía: al repetir la importación se actualiza y recién ahí se copian sus conversaciones.
 
 ## Lo que se comprobó con datos reales (15-nov-2026)

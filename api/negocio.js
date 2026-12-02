@@ -6792,18 +6792,30 @@ function crearZohoGetTickets() {
   const { ZOHO_ORG_ID, ZOHO_DC, ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN } = process.env;
   if (!ZOHO_ORG_ID || !ZOHO_CLIENT_ID || !ZOHO_CLIENT_SECRET || !ZOHO_REFRESH_TOKEN) return null;
   const dc = ZOHO_DC || 'com';
-  return async (ruta) => {
+  const tokenZoho = async () => {
     if (!zohoTicketsToken || Date.now() > zohoTicketsToken.hasta) {
       const promesa = obtenerAccessTokenZoho();
       zohoTicketsToken = { promesa, hasta: Date.now() + 45 * 60000 };
       promesa.catch(() => { zohoTicketsToken = null; });
     }
-    const token = await zohoTicketsToken.promesa;
+    return zohoTicketsToken.promesa;
+  };
+  const zohoGet = async (ruta) => {
+    const token = await tokenZoho();
     const r = await fetchConTimeout(`https://desk.zoho.${dc}/api/v1${ruta}`, { headers: { orgId: ZOHO_ORG_ID, Authorization: `Zoho-oauthtoken ${token}` } }, 25000);
     if (r.status === 204) return { data: [] };
     if (!r.ok) throw new Error(`Zoho Desk HTTP ${r.status}${r.status === 429 ? ' (límite de consultas)' : ''}: ${(await r.text().catch(() => '')).slice(0, 150)}`);
     return r.json();
   };
+  // Descarga de un archivo adjunto (binario): { buf, mime }. La ruta es la de la API ("/tickets/…"), nunca una URL completa.
+  zohoGet.descargar = async (ruta) => {
+    if (!String(ruta).startsWith('/tickets/')) throw new Error('Ruta de descarga no válida');
+    const token = await tokenZoho();
+    const r = await fetchConTimeout(`https://desk.zoho.${dc}/api/v1${ruta}`, { headers: { orgId: ZOHO_ORG_ID, Authorization: `Zoho-oauthtoken ${token}` } }, 40000);
+    if (!r.ok) throw new Error(`Zoho Desk HTTP ${r.status}${r.status === 429 ? ' (límite de consultas)' : ''}`);
+    return { buf: Buffer.from(await r.arrayBuffer()), mime: r.headers.get('content-type') || '' };
+  };
+  return zohoGet;
 }
 // Tarea programada del paralelo: copia lo nuevo de Zoho solo si el interruptor de Configuración está encendido (CRON_SECRET, sin sesión).
 async function manejarTicketsZohoSyncCron(req, res) {
