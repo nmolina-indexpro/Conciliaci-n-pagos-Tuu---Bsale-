@@ -795,7 +795,6 @@ function renderLista(){
 // ---------- Detalle ----------
 async function abrirTicket(id){
   E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null;
-  history.replaceState(null, '', '#t=' + id);
   if(E.modoTabla){ E.modoTabla = false; $('app').classList.remove('modo-tabla'); renderLista(); } // de la tabla al detalle de 3 columnas
   document.querySelectorAll('.tk-card').forEach(el => el.classList.toggle('sel', Number(el.dataset.id) === id));
   $('app').classList.add('movil-detalle');
@@ -818,7 +817,6 @@ function volverALista(){ $('app').classList.remove('movil-detalle'); }
 // Pantalla ancha: vuelve a la tabla de todos los tickets (primera pantalla)
 function volverATabla(){
   E.sel = null; E.d = null;
-  history.replaceState(null, '', location.pathname + location.search);
   E.modoTabla = true; $('app').classList.add('modo-tabla'); $('app').classList.remove('movil-detalle');
   renderLista();
 }
@@ -1786,7 +1784,26 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden) carga
 usarTablaInicial();
 cargarSesion();
 cargarLista();
+// Botón Atrás del navegador: vuelve a lo que se veía antes (tabla -> ticket -> tabla, Bandeja -> Métricas -> Bandeja)
+document.addEventListener('DOMContentLoaded', () => Nav.iniciar({
+  dimensiones: {
+    vista: { actual: () => E.vista || 'bandeja', aplicar: v => cambiarVista(v) },
+    ticket: {
+      actual: () => {
+        const app = $('app');
+        if(app.classList.contains('modo-tabla')) return null;
+        if(window.innerWidth <= 1100 && !app.classList.contains('movil-detalle')) return null;
+        return E.sel || null;
+      },
+      aplicar: id => { if(id) abrirTicket(id); else if(window.innerWidth > 1100) volverATabla(); else volverALista(); },
+      reemplazar: true,
+    },
+  },
+  envolver: ['cambiarVista', 'abrirTicket', 'volverATabla', 'volverALista'],
+  url: snap => snap.ticket ? '#t=' + snap.ticket : location.pathname + location.search,
+}));
 </script>
+<script src="navegacion-historial.js"></script>
 <script src="tablas-ordenables.js"></script>
 </body>
 </html>

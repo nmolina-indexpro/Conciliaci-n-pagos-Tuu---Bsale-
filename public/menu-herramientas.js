@@ -194,3 +194,108 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', armar); else armar();
 })();
+
+/* Botón Atrás del navegador, en todas las páginas con pestañas.
+   Cada vez que el usuario cambia de pestaña/vista (botones tipo .tab, .vista, .sw-item, .xx-tab, .tab-xx...), se anota en el historial del
+   navegador. Así Atrás vuelve a la pestaña que se estaba viendo justo antes y no salta a una página de hace rato; Adelante funciona igual.
+   Las páginas que ya usan Nav (navegacion-historial.js) se encargan solo de sí mismas y aquí se omiten. */
+(function(){
+  if(window.top !== window) return;
+  var RE_TAB = /^(tab|vista|pestana|sw-item|seg|tab-[\w-]+|[\w]+-tab)$/;
+  var RE_ACTIVO = /^(activa|activo|active)$/;
+  var restaurando = false, listo = false;
+
+  function esTab(el){
+    for(var i = 0; i < el.classList.length; i++) if(RE_TAB.test(el.classList[i])) return true;
+    return false;
+  }
+  function esActivo(el){
+    for(var i = 0; i < el.classList.length; i++) if(RE_ACTIVO.test(el.classList[i])) return true;
+    return el.getAttribute('aria-selected') === 'true';
+  }
+  // Grupos de pestañas: botones/enlaces "tab" hermanos (mismo contenedor). Solo cuentan los grupos con 2 o más.
+  function grupos(){
+    var mapa = new Map();
+    var cand = document.querySelectorAll('button, a, [role="tab"], li');
+    for(var i = 0; i < cand.length; i++){
+      var el = cand[i];
+      if(!esTab(el) || !el.parentElement) continue;
+      if(!mapa.has(el.parentElement)) mapa.set(el.parentElement, []);
+      mapa.get(el.parentElement).push(el);
+    }
+    var res = [];
+    mapa.forEach(function(items){ if(items.length >= 2) res.push(items); });
+    return res;
+  }
+  function foto(){ return grupos().map(function(items){ return items.findIndex(esActivo); }); }
+  function usaNav(){ return !!(window.Nav && window.Nav.listo); }
+  function estado(){ var s = history.state; return s && typeof s === 'object' && s._auto ? s._auto : null; }
+  function conEstado(snap){ var s = history.state && typeof history.state === 'object' ? Object.assign({}, history.state) : {}; s._auto = { snap: snap }; return s; }
+
+  var nativoReplace = history.replaceState.bind(history), nativoPush = history.pushState.bind(history);
+  var ultimoClic = 0;
+  function actualizarEstado(){
+    // Deja en la entrada actual del historial la foto de las pestañas que se ven ahora (sin tocar la URL)
+    if(!listo || usaNav()) return;
+    try{ nativoReplace(conEstado(foto()), ''); }catch(e){}
+  }
+  function revisar(){
+    if(!listo || restaurando || usaNav()) return;
+    var actual = foto(), est = estado();
+    if(!est){ nativoReplace(conEstado(actual), ''); return; }
+    if(JSON.stringify(est.snap) === JSON.stringify(actual)) return;
+    nativoPush({ _auto: { snap: actual } }, '');
+  }
+
+  // Varias páginas anotan la pestaña en la URL (#modulo) con history.replaceState: eso pisa la entrada actual y Atrás se salta la pestaña.
+  // Si el cambio viene de un clic del usuario, se anota como entrada nueva (pushState). Fuera de un clic (carga inicial) no cambia nada.
+  history.replaceState = function(estado_, titulo, url){
+    var conUrl = url !== undefined && url !== null;
+    var distinta = false;
+    if(conUrl){ try{ distinta = new URL(url, location.href).href !== location.href; }catch(e){} }
+    var porClic = Date.now() - ultimoClic < 1500;
+    if(listo && !restaurando && !usaNav() && estado_ == null && conUrl && distinta && porClic){
+      var r = nativoPush.call(history, null, '', url);
+      setTimeout(actualizarEstado, 30); setTimeout(actualizarEstado, 400);
+      return r;
+    }
+    var r2 = nativoReplace.apply(history, arguments);
+    if(listo && !usaNav() && estado_ == null){ setTimeout(actualizarEstado, 30); }
+    return r2;
+  };
+
+  document.addEventListener('click', function(e){
+    ultimoClic = Date.now();
+    if(!listo || restaurando || usaNav()) return;
+    var t = e.target && e.target.closest ? e.target.closest('button, a, [role="tab"], li') : null;
+    if(!t || !esTab(t)) return;
+    // Algunas pestañas cambian al instante y otras tras una carga: se revisa dos veces (la segunda no suma si no cambió nada nuevo)
+    setTimeout(revisar, 30); setTimeout(revisar, 400);
+  }, true);
+
+  window.addEventListener('popstate', function(e){
+    if(!listo || usaNav()) return;
+    var est = e.state && e.state._auto;
+    if(!est) return;
+    var gs = grupos(), actual = gs.map(function(items){ return items.findIndex(esActivo); });
+    restaurando = true;
+    try{
+      gs.forEach(function(items, k){
+        var meta = est.snap[k];
+        if(meta === undefined || meta < 0 || meta === actual[k] || !items[meta]) return;
+        items[meta].click();
+      });
+    } finally { setTimeout(function(){ restaurando = false; }, 400); }
+  });
+
+  function iniciar(){
+    // La página puede iniciar Nav después de cargar: se espera un poco y, si lo hizo, no se hace nada
+    setTimeout(function(){
+      if(usaNav()) return;
+      listo = true;
+      var est = estado();
+      if(!est) nativoReplace(conEstado(foto()), '');
+    }, 800);
+  }
+  if(document.readyState === 'complete') iniciar(); else window.addEventListener('load', iniciar);
+})();

@@ -10,6 +10,7 @@
 //       ficha: { actual: () => idAbierto, aplicar: v => ..., reemplazar: true },   // reemplazar: pasar de una ficha a otra no suma entradas
 //     },
 //     envolver: ['cambiarTab', 'abrirFicha', 'cerrarFicha'],                       // funciones globales tras las que se anota el cambio
+//     url: snap => (snap.ficha ? '#f=' + snap.ficha : location.pathname + location.search),   // opcional
 //   });
 // - actual() devuelve el valor de esa dimensión AHORA (null/'' = "cerrado" o sin selección).
 // - aplicar(valor) lleva la pantalla a ese valor SIN anotar nada (Nav sabe que está restaurando).
@@ -49,11 +50,11 @@
     if(distintas.length === 1){
       const d = Nav.dims[distintas[0]];
       if(d.reemplazar && !vacio(est.snap[distintas[0]]) && !vacio(nuevo[distintas[0]])){
-        history.replaceState({ _nav: { snap: nuevo, prev: est.prev } }, '');
+        history.replaceState({ _nav: { snap: nuevo, prev: est.prev } }, '', Nav.url ? Nav.url(nuevo) : undefined);
         return;
       }
     }
-    history.pushState({ _nav: { snap: nuevo, prev: est.snap } }, '');
+    history.pushState({ _nav: { snap: nuevo, prev: est.snap } }, '', Nav.url ? Nav.url(nuevo) : undefined);
   };
 
   // Envuelve funciones globales: después de ejecutarlas se anota el cambio. Sirve para onclick="" y para llamadas internas.
@@ -73,6 +74,7 @@
 
   Nav.iniciar = function(opciones){
     Nav.dims = opciones.dimensiones || {};
+    Nav.url = opciones.url || null; // opcional: snap => URL (p. ej. '#t=5') que se anota junto con cada entrada del historial
     if(Nav.dims && opciones.envolver) Nav.envolver(opciones.envolver);
     // Siempre se parte limpio: la primera entrada de la página es "estado inicial".
     history.replaceState({ _nav: { snap: instantanea(), prev: null } }, '');
