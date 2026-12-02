@@ -16,7 +16,7 @@ import {
 import { construirConsultasCatalogo, describirNodoCatalogo } from '../lib/whatsapp-catalogo.js';
 import { asegurarTablaEntrenador, procesarMensajeEntrenador, listarMensajes as listarMensajesEntrenador, obtenerImagen as obtenerImagenEntrenador, resumenEntrenador } from '../lib/whatsapp-entrenador.js';
 import { asegurarTablaRecordatorios, evaluarRecordatorio, armarMensajeRecordatorio, descripcionProducto, inicioDiaChile, ESPERA_MINUTOS_DEFECTO, UN_RECORDATORIO_CADA_HORAS, VENTANA_HORAS, TEXTO_MAX as RECORDATORIO_TEXTO_MAX } from '../lib/whatsapp-recordatorios.js';
-import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, decodificarImagenBase64, TIPO_META_DESDE_TIPO } from '../lib/whatsapp-mensajes-accion.js';
+import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, decodificarImagenBase64, TIPO_META_DESDE_TIPO, puedeEliminarMensaje, resumenMensajeEliminado } from '../lib/whatsapp-mensajes-accion.js';
 
 import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCotizacionesCorreos, asegurarTablaCotizacionesContactos, asegurarTablaLlamadasFonoip, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaIdentificacionModelosPantalla, asegurarTablaProductosNuevos, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil, asegurarTablaComprasDMExcluidos, asegurarTablaComparadorCompras, asegurarTablaRecomendacionCompraExcluidos, asegurarTablaProductosTransito, asegurarTablaPreferenciasUsuario, asegurarTablaComprasIntcomexExcluidos, asegurarTablaIndexscale, asegurarTablaIndexscaleLeadsWeb, asegurarTablaUsuarios, asegurarTablaNotificaciones, asegurarTablaWhatsappBot, asegurarTablaBuscadorIa, asegurarTablaEnvioConsultas, asegurarTablaEnvioEmbudo, asegurarTablaDescuentosWeb, BUSCADOR_IA_RETENCION_DIAS } from '../lib/db.js';
 import { validarRegistro as validarRegistroBuscadorIa, validarEvento as validarEventoBuscadorIa, validarEnvio as validarEnvioBuscadorIa, validarEmbudo as validarEmbudoBuscadorIa, validarDescuentoEvento as validarDescuentoEventoBuscadorIa, REGIONES_ENVIO, claveValida as claveBuscadorIaValida, clasificarVisitante, ORIGEN_ETIQUETA, UMBRAL_RAFAGA } from '../lib/buscador-ia.js';
@@ -10070,7 +10070,7 @@ async function manejarWhatsappConversacionDetalle(req, res, sesion) {
       pContacto,
       pBsale,
       sql.query(`SELECT ${sqlOrigenGoogleAds('c')} AS ads_origen FROM whatsapp_conversaciones c WHERE c.id = $1`, [id]),
-      sql`SELECT * FROM whatsapp_mensajes WHERE conversacion_id = ${id} ORDER BY marca_tiempo ASC;`,
+      sql`SELECT * FROM whatsapp_mensajes WHERE conversacion_id = ${id} AND eliminado_en IS NULL ORDER BY marca_tiempo ASC;`,
       sql`SELECT * FROM whatsapp_analisis_ia WHERE conversacion_id = ${id};`,
       sql`SELECT * FROM whatsapp_auditoria WHERE conversacion_id = ${id} ORDER BY created_at DESC LIMIT 30;`,
       sql`
@@ -11766,8 +11766,9 @@ async function manejarWhatsappMensajeAccion(req, res, sesion) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const { accion } = req.body || {};
   const mensajeId = Number(req.body?.mensajeId) || 0;
-  if (!['reaccionar', 'reenviar'].includes(accion) || !mensajeId) return res.status(400).json({ error: 'Falta la acción o el mensaje.' });
-  if (!(process.env.WHATSAPP_ACCESS_TOKEN || '').trim() || !(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim()) return res.status(200).json({ error: 'WHATSAPP_ACCESS_TOKEN o WHATSAPP_PHONE_NUMBER_ID no están configurados en el servidor' });
+  if (!['reaccionar', 'reenviar', 'eliminar'].includes(accion) || !mensajeId) return res.status(400).json({ error: 'Falta la acción o el mensaje.' });
+  // Eliminar solo oculta el mensaje en el ERP: no llama a Meta, así que no necesita sus credenciales.
+  if (accion !== 'eliminar' && (!(process.env.WHATSAPP_ACCESS_TOKEN || '').trim() || !(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim())) return res.status(200).json({ error: 'WHATSAPP_ACCESS_TOKEN o WHATSAPP_PHONE_NUMBER_ID no están configurados en el servidor' });
   try {
     const sql = await getSql();
     await asegurarTablaWhatsapp(sql);
@@ -11778,6 +11779,16 @@ async function manejarWhatsappMensajeAccion(req, res, sesion) {
     const msg = msgRows[0];
     if (!msg) return res.status(404).json({ error: 'El mensaje ya no existe.' });
     const quien = sesion.nombre || sesion.email;
+
+    if (accion === 'eliminar') {
+      // La API de WhatsApp Cloud no tiene "eliminar para todos": el cliente seguirá viendo el mensaje en su teléfono. Aquí solo se oculta en el chat del ERP.
+      const { rows: [usr] } = await sql`SELECT id FROM usuarios WHERE lower(email) = lower(${sesion.email || ''}) LIMIT 1;`;
+      const permiso = puedeEliminarMensaje({ mensaje: { direccion: msg.direccion, autorUsuarioId: msg.autor_usuario_id, eliminado: !!msg.eliminado_en }, rol: sesion.rol, usuarioId: usr?.id || null });
+      if (!permiso.ok) return res.status(permiso.estado || 403).json({ error: permiso.motivo });
+      await sql`UPDATE whatsapp_mensajes SET eliminado_en = now(), eliminado_por = ${quien} WHERE id = ${mensajeId} AND eliminado_en IS NULL;`;
+      await sql`INSERT INTO whatsapp_auditoria (conversacion_id, usuario_email, accion, detalle) VALUES (${msg.conversacion_id}, ${quien}, 'mensaje_eliminado', ${resumenMensajeEliminado(msg)});`;
+      return res.status(200).json({ ok: true, eliminado: true });
+    }
 
     if (accion === 'reaccionar') {
       if (msg.direccion !== 'in') return res.status(400).json({ error: 'Solo se puede reaccionar a los mensajes del cliente.' });

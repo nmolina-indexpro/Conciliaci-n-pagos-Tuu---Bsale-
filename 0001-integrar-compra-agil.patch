@@ -1,0 +1,778 @@
+From ee47e2f53efca323b68855aa184066ddece937a2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Sep 2026 01:14:03 +0000
+Subject: [PATCH] =?UTF-8?q?Integrar=20Compra=20=C3=81gil=20(Mercado=20P?=
+ =?UTF-8?q?=C3=BAblico)=20al=20ERP?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Agrega una página nueva "Compra Ágil" con el historial de órdenes de
+compra recibidas por IndexPro (RUT 76.200.548-4 / CodigoEmpresa 1295270),
+sincronizado directo desde la API pública de Mercado Público -- no
+depende del portal viejo compra-agil-two (que tenía roto el endpoint de
+resolución de proveedor, ver commit e2a392d en ese repo).
+
+- lib/db.js: tablas compra_agil_ordenes (cache) y compra_agil_sync_estado
+  (sincronización resumible).
+- api/negocio.js: dos recursos nuevos, compra-agil-ordenes (lectura) y
+  sync-compra-agil (sincronización, admin) -- van dentro del router de
+  recursos existente, SIN sumar una función serverless nueva (el proyecto
+  ya está en 12/12 del límite del plan Hobby de Vercel).
+- public/compra-agil.html: página nueva, mismo patrón visual y de
+  sincronización resumible que Servicio Técnico / Clientes con puntos.
+- Nav "Compra Ágil" agregado a todas las páginas del panel, y al mapa de
+  páginas de public/usuarios.html (para poder incluirla en un perfil
+  restringido).
+- .env.example: documenta MP_TICKET (opcional).
+
+La API de Mercado Público solo permite consultar órdenes de compra por
+día (no hay filtro por rango de fechas) y tiene un rate limit agresivo
+(~1 solicitud cada 1.3s antes de responder 429) -- confirmado a mano
+recorriendo 365 días. Por eso la sincronización es resumible (mismo
+patrón que bsale_cotizaciones/servicios técnico), no un cálculo en vivo
+en cada carga de página.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MUVxFdDaj4TZBZQJenF3AR
+---
+ .env.example                          |   7 +
+ api/negocio.js                        | 180 +++++++++++++++++-
+ lib/db.js                             |  49 +++++
+ public/alertas-stock.html             |   1 +
+ public/analisis.html                  |   1 +
+ public/clientes-whatsapp.html         |   1 +
+ public/compra-agil.html               | 260 ++++++++++++++++++++++++++
+ public/compras.html                   |   1 +
+ public/conciliacion.html              |   1 +
+ public/eficiencia-tickets.html        |   1 +
+ public/guia-uso.html                  |   1 +
+ public/home.html                      |   1 +
+ public/index.html                     |   1 +
+ public/oportunidades-comerciales.html |   1 +
+ public/reportar-error.html            |   1 +
+ public/servicio-tecnico.html          |   1 +
+ public/sitio-web.html                 |   1 +
+ public/usuarios.html                  |   2 +
+ 18 files changed, 510 insertions(+), 1 deletion(-)
+ create mode 100644 public/compra-agil.html
+
+diff --git a/.env.example b/.env.example
+index 079f8e4..f0e28ec 100644
+--- a/.env.example
++++ b/.env.example
+@@ -77,3 +77,10 @@ WHATSAPP_PHONE_NUMBER_ID=
+ # controlado; el resto del módulo funciona igual (ver api/negocio.js,
+ # recurso whatsapp-analizar).
+ ANTHROPIC_API_KEY=
++
++# --- Mercado Público / Compra Ágil ---
++# Opcional -- sin esta variable se usa el ticket demo público (el mismo que
++# traía el portal compra-agil-two), que funciona pero tiene un límite de
++# solicitudes más estricto. Se consigue uno propio y gratis en
++# mercadopublico.cl > Desarrolladores.
++MP_TICKET=
+diff --git a/api/negocio.js b/api/negocio.js
+index 9e8a608..c260cc1 100644
+--- a/api/negocio.js
++++ b/api/negocio.js
+@@ -9,7 +9,7 @@
+ // Se elige el recurso con ?recurso=criticos, ?recurso=reportes o
+ // ?recurso=zoho-tickets.
+ 
+-import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy } from '../lib/db.js';
++import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil } from '../lib/db.js';
+ import { usuarioDesdeRequest } from '../lib/auth-node.js';
+ import { enviarCorreo, enviarCorreoIndexpro } from '../lib/mailer.js';
+ 
+@@ -112,6 +112,8 @@ export default async function handler(req, res) {
+   if (recurso === 'whatsapp-usuarios') return manejarWhatsappUsuarios(req, res, sesion);
+   if (recurso === 'whatsapp-debug-categoria') return manejarWhatsappDebugCategoria(req, res, sesion);
+   if (recurso === 'whatsapp-media') return manejarWhatsappMedia(req, res, sesion);
++  if (recurso === 'compra-agil-ordenes') return manejarCompraAgilOrdenes(req, res, sesion);
++  if (recurso === 'sync-compra-agil') return manejarSyncCompraAgil(req, res, sesion);
+   return res.status(400).json({ error: 'Falta un ?recurso= válido (ver api/negocio.js)' });
+ }
+ 
+@@ -5595,3 +5597,179 @@ async function manejarWhatsappAnalitica(req, res, sesion) {
+   }
+ }
+ 
++
++// ══════════════════════════════════════════════════════════════════════
++// COMPRA ÁGIL (Mercado Público) — órdenes de compra recibidas por IndexPro
++// ══════════════════════════════════════════════════════════════════════
++// RUT 76.200.548-4 (Servicios Informáticos IndexPro Ltda.) ya resuelto una
++// vez contra la API oficial de Mercado Público -> CodigoEmpresa 1295270.
++// Se deja fijo (no se resuelve en cada request) porque IndexPro solo tiene
++// un RUT y ese código no cambia; si algún día se necesitara otro RUT, este
++// es el único lugar a tocar.
++const MP_RUT_INDEXPRO = '76.200.548-4';
++const MP_CODIGO_PROVEEDOR = '1295270';
++// Ticket demo público de Mercado Público (mismo que usaba el portal viejo
++// compra-agil-two) -- se puede pisar con MP_TICKET si alguna vez se
++// consigue un ticket propio (mercadopublico.cl > Desarrolladores), lo que
++// además debería tener mejor límite de solicitudes que el demo.
++const MP_TICKET = process.env.MP_TICKET || 'B0689F6E-27AD-41C2-9CC6-59FE6192F3D2';
++// El endpoint público de órdenes de compra por día responde 429 (Too Many
++// Requests) con cualquier ritmo más rápido que esto -- confirmado a mano:
++// 2 solicitudes seguidas sin espera ya gatillan el límite. 1.3s de por
++// medio no dio ningún 429 en una prueba de 365 días seguidos.
++const MP_SYNC_INTERVALO_MIN_MS = 1300;
++// Presupuesto algo más ajustado que el de Bsale (PUNTOS_SYNC_PRESUPUESTO_MS)
++// -- esta función además hace una segunda solicitud (detalle de la OC) por
++// cada día con resultados, así que cada "paso" puede tardar más de un
++// ciclo de espera.
++const MP_SYNC_PRESUPUESTO_MS = 45000;
++
++function mpToDate(d) {
++  return String(d.getDate()).padStart(2, '0') + String(d.getMonth() + 1).padStart(2, '0') + d.getFullYear();
++}
++
++// Lee la orden de compra recibida por IndexPro para service GET
++// /api/negocio?recurso=compra-agil-ordenes -- simplemente lee el cache en
++// Postgres que llena manejarSyncCompraAgil, no llama a Mercado Público.
++async function manejarCompraAgilOrdenes(req, res, sesion) {
++  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
++  try {
++    const sql = await getSql();
++    await asegurarTablaCompraAgil(sql);
++
++    const { rows } = await sql`
++      SELECT codigo, codigo_estado, estado, nombre, organismo, total, fecha_envio, fecha_aceptacion
++      FROM compra_agil_ordenes
++      ORDER BY fecha_envio DESC NULLS LAST;
++    `;
++    const { rows: estadoRows } = await sql`SELECT * FROM compra_agil_sync_estado WHERE id = 1;`;
++    const estado = estadoRows[0] || {};
++
++    // "Cancelada" no cuenta como facturado -- el resto (Aceptada, Recepción
++    // Conforme, etc.) sí, son órdenes que el organismo efectivamente recibió.
++    const ordenes = rows.map(r => ({
++      codigo: r.codigo, codigoEstado: r.codigo_estado, estado: r.estado, nombre: r.nombre,
++      organismo: r.organismo, total: Number(r.total) || 0,
++      fechaEnvio: r.fecha_envio, fechaAceptacion: r.fecha_aceptacion,
++      cuentaComoFacturado: r.estado !== 'Cancelada',
++    }));
++    const validas = ordenes.filter(o => o.cuentaComoFacturado);
++
++    return res.status(200).json({
++      ordenes,
++      totalOrdenes: ordenes.length,
++      totalOrdenesValidas: validas.length,
++      totalFacturado: validas.reduce((s, o) => s + o.total, 0),
++      diasTotales: estado.dias_totales || 400,
++      offsetActual: estado.offset_actual || 0,
++      ultimaPasadaCompletaEn: estado.ultima_pasada_completa_en || null,
++      rut: MP_RUT_INDEXPRO,
++      codigoProveedor: MP_CODIGO_PROVEEDOR,
++    });
++  } catch (err) {
++    return res.status(200).json({ error: 'Error leyendo Compra Ágil', detail: String(err) });
++  }
++}
++
++// Sincronización resumible con Mercado Público -- POST
++// /api/negocio?recurso=sync-compra-agil, solo admin (mismo patrón que
++// sync-clientes-puntos/sync-servicios-tecnico: el frontend la llama en
++// cadena hasta que responde completo:true, ver compra-agil.html).
++//
++// Por qué es resumible: la API pública de órdenes de compra solo se puede
++// consultar UN DÍA a la vez (no hay filtro por rango de fechas), y tiene un
++// límite de ritmo estricto (ver MP_SYNC_INTERVALO_MIN_MS) -- recorrer
++// ~400 días a ese ritmo toma varios minutos, más de lo que dura una sola
++// invocación de función en Vercel (tope de 60s en plan Hobby).
++//
++// Cada "día" de offset_actual son DOS llamadas a Mercado Público si ese día
++// tiene órdenes nuevas para este proveedor: (1) el listado del día
++// (liviano, sin monto/organismo) y (2) el detalle de cada OC nueva del
++// listado (trae Total, Estado y Comprador -- lo que de verdad importa acá).
++// Una OC ya cacheada (por código) no se vuelve a pedir en detalle.
++async function manejarSyncCompraAgil(req, res, sesion) {
++  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
++  if (sesion.rol !== 'admin') return res.status(403).json({ error: 'Solo un administrador puede sincronizar Compra Ágil' });
++
++  const inicio = Date.now();
++  try {
++    const sql = await getSql();
++    await asegurarTablaCompraAgil(sql);
++
++    const { rows: estadoRows } = await sql`SELECT * FROM compra_agil_sync_estado WHERE id = 1;`;
++    const estado = estadoRows[0] || {};
++    let offset = estado.offset_actual || 0;
++    const totalDias = estado.dias_totales || 400;
++
++    let ultimaPeticion = 0;
++    const presupuestoRestante = () => MP_SYNC_PRESUPUESTO_MS - (Date.now() - inicio);
++    const esperarRitmo = async () => {
++      const espera = MP_SYNC_INTERVALO_MIN_MS - (Date.now() - ultimaPeticion);
++      if (espera > 0) await new Promise(r => setTimeout(r, espera));
++      ultimaPeticion = Date.now();
++    };
++    const yaCacheadas = new Set();
++
++    let diasProcesados = 0;
++    let ordenesNuevas = 0;
++    let pasadaTerminada = offset >= totalDias;
++
++    while (!pasadaTerminada && presupuestoRestante() > 0) {
++      const fecha = new Date();
++      fecha.setDate(fecha.getDate() - offset);
++      const fechaMp = mpToDate(fecha);
++
++      await esperarRitmo();
++      const urlListado = `https://api.mercadopublico.cl/servicios/v1/publico/ordenesdecompra.json?fecha=${fechaMp}&CodigoProveedor=${MP_CODIGO_PROVEEDOR}&ticket=${MP_TICKET}`;
++      const rListado = await fetchConTimeout(urlListado, {}, 9000);
++      if (rListado.status !== 429 && rListado.ok) {
++        const dataListado = await rListado.json().catch(() => null);
++        const listado = dataListado?.Listado || [];
++
++        for (const oc of listado) {
++          if (!oc.Codigo || yaCacheadas.has(oc.Codigo)) continue;
++          const { rows: existe } = await sql`SELECT 1 FROM compra_agil_ordenes WHERE codigo = ${oc.Codigo};`;
++          if (existe.length > 0) { yaCacheadas.add(oc.Codigo); continue; }
++
++          if (presupuestoRestante() <= 0) break; // se completa el detalle en la próxima llamada
++          await esperarRitmo();
++          const urlDetalle = `https://api.mercadopublico.cl/servicios/v1/publico/ordenesdecompra.json?codigo=${encodeURIComponent(oc.Codigo)}&ticket=${MP_TICKET}`;
++          const rDetalle = await fetchConTimeout(urlDetalle, {}, 9000);
++          if (rDetalle.status === 429 || !rDetalle.ok) continue; // se reintenta en la próxima pasada (no queda marcada como cacheada)
++          const dataDetalle = await rDetalle.json().catch(() => null);
++          const detalle = dataDetalle?.Listado?.[0];
++          if (!detalle) continue;
++
++          await sql`
++            INSERT INTO compra_agil_ordenes (codigo, codigo_estado, estado, nombre, organismo, total, fecha_envio, fecha_aceptacion, sincronizado_en)
++            VALUES (${detalle.Codigo}, ${detalle.CodigoEstado || null}, ${detalle.Estado || null}, ${detalle.Nombre || null},
++                    ${detalle.Comprador?.NombreOrganismo || null}, ${Number(detalle.Total) || 0},
++                    ${detalle.Fechas?.FechaEnvio || null}, ${detalle.Fechas?.FechaAceptacion || null}, now())
++            ON CONFLICT (codigo) DO UPDATE SET
++              codigo_estado = EXCLUDED.codigo_estado, estado = EXCLUDED.estado, total = EXCLUDED.total,
++              organismo = EXCLUDED.organismo, fecha_aceptacion = EXCLUDED.fecha_aceptacion, sincronizado_en = now();
++          `;
++          yaCacheadas.add(oc.Codigo);
++          ordenesNuevas++;
++        }
++      }
++      // Un 429 en el listado del día no aborta la sincronización -- ese día
++      // simplemente se reintenta en la siguiente pasada completa (offset
++      // vuelve a 0 al terminar), no vale la pena bloquear el resto por uno.
++
++      offset++;
++      diasProcesados++;
++      pasadaTerminada = offset >= totalDias;
++      await sql`UPDATE compra_agil_sync_estado SET offset_actual = ${offset}, actualizado_en = now() WHERE id = 1;`;
++    }
++
++    if (!pasadaTerminada) {
++      return res.status(200).json({ completo: false, diasProcesadosEnEstaLlamada: diasProcesados, ordenesNuevasEnEstaLlamada: ordenesNuevas, offsetActual: offset, diasTotales: totalDias });
++    }
++
++    await sql`UPDATE compra_agil_sync_estado SET offset_actual = 0, ultima_pasada_completa_en = now(), actualizado_en = now() WHERE id = 1;`;
++    return res.status(200).json({ completo: true, diasProcesadosEnEstaLlamada: diasProcesados, ordenesNuevasEnEstaLlamada: ordenesNuevas, diasTotales: totalDias });
++  } catch (err) {
++    return res.status(200).json({ error: 'Error sincronizando con Mercado Público', detail: String(err) });
++  }
++}
+diff --git a/lib/db.js b/lib/db.js
+index 5e94126..dd601c4 100644
+--- a/lib/db.js
++++ b/lib/db.js
+@@ -1057,3 +1057,52 @@ export async function asegurarTablaWhatsapp(sql) {
+     );
+   `;
+ }
++
++// Órdenes de compra de Mercado Público / Compra Ágil (RUT 76.200.548-4,
++// CodigoEmpresa 1295270 -- ver api/negocio.js) recibidas por IndexPro,
++// cacheadas en Postgres -- la API pública de Mercado Público solo permite
++// consultar "órdenes de compra por día" (no hay filtro por rango de fechas
++// ni por proveedor+período), y tiene un rate limit agresivo (~1 solicitud
++// cada 1.3s antes de responder 429), así que recorrer ~12-13 meses en vivo
++// en cada carga de la página no es viable -> se sincroniza en tandas
++// resumibles (mismo patrón que bsale_cotizaciones/analisis_compras, ver
++// manejarSyncCompraAgil en api/negocio.js) y la página lee este cache.
++// Una fila por orden de compra (código de OC único en todo Mercado
++// Público) -- reprocesar el mismo día en una pasada posterior pisa la fila
++// (ON CONFLICT DO UPDATE) en vez de duplicar, y de paso refresca el estado
++// si una OC pasó de "Enviada" a "Aceptada"/"Recepción Conforme"/"Cancelada"
++// entre una pasada y la siguiente.
++export async function asegurarTablaCompraAgil(sql) {
++  await sql`
++    CREATE TABLE IF NOT EXISTS compra_agil_ordenes (
++      codigo TEXT PRIMARY KEY,
++      codigo_estado INTEGER,
++      estado TEXT,
++      nombre TEXT,
++      organismo TEXT,
++      total NUMERIC NOT NULL DEFAULT 0,
++      fecha_envio TIMESTAMPTZ,
++      fecha_aceptacion TIMESTAMPTZ,
++      sincronizado_en TIMESTAMPTZ DEFAULT now()
++    );
++  `;
++  await sql`CREATE INDEX IF NOT EXISTS idx_compra_agil_ordenes_fecha ON compra_agil_ordenes (fecha_envio);`;
++
++  // Estado de la sincronización resumible: offset_actual recorre hacia
++  // atrás un total de dias_totales días (hoy - offset), fecha por fecha.
++  // Al llegar al final se marca ultima_pasada_completa_en y offset vuelve
++  // a 0 -> el botón "Sincronizar ahora" (o el cron) simplemente se puede
++  // volver a apretar más adelante para refrescar estados recientes y
++  // extender la ventana un día más; no hace falta una fase separada de
++  // "solo lo nuevo".
++  await sql`
++    CREATE TABLE IF NOT EXISTS compra_agil_sync_estado (
++      id INTEGER PRIMARY KEY DEFAULT 1,
++      offset_actual INTEGER NOT NULL DEFAULT 0,
++      dias_totales INTEGER NOT NULL DEFAULT 400,
++      ultima_pasada_completa_en TIMESTAMPTZ,
++      actualizado_en TIMESTAMPTZ DEFAULT now()
++    );
++  `;
++  await sql`INSERT INTO compra_agil_sync_estado (id) VALUES (1) ON CONFLICT (id) DO NOTHING;`;
++}
+diff --git a/public/alertas-stock.html b/public/alertas-stock.html
+index bb3509e..1659666 100644
+--- a/public/alertas-stock.html
++++ b/public/alertas-stock.html
+@@ -133,6 +133,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/analisis.html b/public/analisis.html
+index fcc7b98..1b9b4f5 100644
+--- a/public/analisis.html
++++ b/public/analisis.html
+@@ -123,6 +123,7 @@
+       <a href="analisis.html" class="active">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/clientes-whatsapp.html b/public/clientes-whatsapp.html
+index 6f6672e..330c02f 100644
+--- a/public/clientes-whatsapp.html
++++ b/public/clientes-whatsapp.html
+@@ -201,6 +201,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html" class="active">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/compra-agil.html b/public/compra-agil.html
+new file mode 100644
+index 0000000..cc0b854
+--- /dev/null
++++ b/public/compra-agil.html
+@@ -0,0 +1,260 @@
++<!DOCTYPE html>
++<html lang="es">
++<head>
++<meta charset="UTF-8">
++<meta name="viewport" content="width=device-width, initial-scale=1.0">
++<link rel="icon" type="image/png" href="/favicon.png">
++<title>Compra Ágil — IndexStore</title>
++<link rel="preconnect" href="https://fonts.googleapis.com">
++<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
++<style>
++  :root{
++    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
++    --text:#1F2A24; --muted:#6B7568;
++    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
++    --amber:#D97706; --amber-dim:#FDF0DC;
++    --green:#15803D; --green-bg:#E3F6E8;
++    --red:#DC2626; --red-bg:#FCE8E8;
++    --blue:#2563EB; --blue-bg:#E4ECFD;
++    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
++  }
++  *{box-sizing:border-box;}
++  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;-webkit-font-smoothing:antialiased;padding:24px 32px 50px 32px;}
++  .wrap{max-width:none;margin:0;}
++  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px;gap:16px;}
++  .logo{height:42px;display:block;justify-self:start;}
++  .header-left{display:flex;align-items:center;gap:12px;position:relative;}
++  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
++  .page-nav::-webkit-scrollbar{display:none;}
++  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:0.1px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;transition:all .15s;white-space:nowrap;flex-shrink:0;}
++  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
++  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
++  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
++  .user-box b{color:var(--text);}
++  .btn-logout{background:none;border:1px solid var(--line);border-radius:8px;padding:7px 14px;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12px;color:var(--muted);cursor:pointer;text-decoration:none;display:inline-block;}
++  .btn-logout:hover{border-color:var(--red);color:var(--red);}
++
++  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:23px;margin:0 0 6px;}
++  .sub{color:var(--muted);font-size:13px;margin-bottom:22px;}
++  .seccion{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;box-shadow:var(--shadow);margin-bottom:22px;}
++  .seccion-head{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px;}
++  .seccion-head h2{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:15.5px;margin:0 0 4px;}
++
++  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:10px 18px;cursor:pointer;}
++  button:disabled{opacity:0.5;cursor:not-allowed;}
++  .btn-primary{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
++  .btn-primary:hover:not(:disabled){background:var(--primary-dark);}
++
++  .empty-note{color:var(--muted);font-size:12.5px;padding:10px 0;}
++  #syncStatus{font-size:12px;color:var(--muted);margin-top:10px;}
++  #syncStatus.err{color:var(--red);}
++
++  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:22px;}
++  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow);}
++  .kpi-lbl{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:10.5px;letter-spacing:0.4px;text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
++  .kpi-val{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:24px;}
++  .kpi-val.green{color:var(--green);}
++  .kpi-sub{font-size:11.5px;color:var(--muted);margin-top:2px;}
++
++  .tabla-wrap{overflow-x:auto;}
++  table{width:100%;border-collapse:collapse;font-size:12.5px;}
++  th{text-align:left;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;font-size:10px;padding:9px;border-bottom:2px solid var(--line);background:var(--surface-2);white-space:nowrap;position:sticky;top:0;z-index:2;}
++  td{padding:9px;border-bottom:1px solid var(--line);vertical-align:middle;}
++  td.amount{text-align:right;white-space:nowrap;}
++  .amount{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;}
++  .badge{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;}
++  .badge.ok{background:var(--green-bg);color:var(--green);}
++  .badge.pend{background:var(--amber-dim);color:var(--amber);}
++  .badge.cancel{background:var(--red-bg);color:var(--red);}
++  tr.fila-total td{border-top:2px solid var(--line);font-weight:700;background:var(--surface-2);}
++</style>
++<meta name="theme-color" content="#0F766E">
++<meta name="apple-mobile-web-app-capable" content="yes">
++<meta name="apple-mobile-web-app-status-bar-style" content="default">
++<link rel="stylesheet" href="responsive.css">
++</head>
++<body>
++<div class="wrap">
++
++  <header>
++    <div class="header-left">
++      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
++      <div class="menu-herramientas" id="menuHerramientas">
++        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
++        <a href="reportar-error.html">🆘 Ayuda</a>
++        <a href="guia-uso.html">📘 Guía de uso</a>
++      </div>
++      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
++    </div>
++    <nav class="page-nav">
++      <a href="home.html">Home</a>
++      <a href="index.html">Flujo de Caja</a>
++      <a href="conciliacion.html">Conciliación</a>
++      <a href="compras.html">Compras</a>
++      <a href="alertas-stock.html">Alertas de Stock</a>
++      <a href="oportunidades-comerciales.html">Ventas</a>
++      <a href="sitio-web.html">Sitio Web</a>
++      <a href="eficiencia-tickets.html">Tickets</a>
++      <a href="analisis.html">Análisis</a>
++      <a href="servicio-tecnico.html">Servicio Técnico</a>
++      <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html" class="active">Compra Ágil</a>
++    </nav>
++    <div class="user-box" id="userBox"></div>
++  </header>
++
++  <h1>🏛️ Compra Ágil</h1>
++  <div class="sub">Órdenes de compra recibidas por IndexPro a través de Mercado Público / Compra Ágil (RUT 76.200.548-4), últimos ~13 meses.</div>
++
++  <div class="kpis">
++    <div class="kpi"><div class="kpi-lbl">Total facturado</div><div class="kpi-val green" id="kpiTotal">$0</div><div class="kpi-sub" id="kpiTotalSub">últimos 13 meses</div></div>
++    <div class="kpi"><div class="kpi-lbl">Órdenes válidas</div><div class="kpi-val" id="kpiValidas">0</div><div class="kpi-sub">aceptadas / recepción conforme</div></div>
++    <div class="kpi"><div class="kpi-lbl">Órdenes canceladas</div><div class="kpi-val" id="kpiCanceladas">0</div><div class="kpi-sub">no cuentan como facturado</div></div>
++    <div class="kpi"><div class="kpi-lbl">Ticket promedio</div><div class="kpi-val" id="kpiPromedio">$0</div><div class="kpi-sub">por orden válida</div></div>
++  </div>
++
++  <div class="seccion">
++    <div class="seccion-head">
++      <div>
++        <h2>Historial de órdenes de compra</h2>
++        <div class="sub" style="margin-bottom:0;">Se sincroniza directo desde la API de Mercado Público (no depende del portal compra-agil-two).</div>
++      </div>
++      <button class="btn-primary" id="btnSincronizar" style="display:none;" onclick="iniciarSincronizacion()">🔄 Sincronizar con Mercado Público</button>
++    </div>
++    <div id="wrapTabla"><p class="empty-note">Cargando...</p></div>
++    <div id="syncStatus"></div>
++  </div>
++
++</div>
++
++<script src="restriccion-usuario.js"></script>
++<script src="menu-herramientas.js"></script>
++<script>
++const $ = id => document.getElementById(id);
++function fmtNum(n){ return Math.round(n||0).toLocaleString('es-CL'); }
++function fmtMoneda(n){ return '$' + Math.round(n||0).toLocaleString('es-CL'); }
++function fmtFecha(iso){ return iso ? new Date(iso).toLocaleDateString('es-CL') : '—'; }
++
++let rolActual = null;
++
++function badgeEstado(estado, cuentaComoFacturado){
++  if(!cuentaComoFacturado) return `<span class="badge cancel">${estado || 'Cancelada'}</span>`;
++  if(estado === 'Aceptada' || estado === 'Recepción Conforme') return `<span class="badge ok">${estado}</span>`;
++  return `<span class="badge pend">${estado || 'Enviada'}</span>`;
++}
++
++function renderTabla(data){
++  const { ordenes } = data;
++  if(!ordenes.length){
++    $('wrapTabla').innerHTML = '<p class="empty-note">Todavía no hay órdenes sincronizadas. Usa "🔄 Sincronizar con Mercado Público" para traer el historial.</p>';
++    return;
++  }
++  const filas = ordenes.map(o => `
++    <tr>
++      <td>${fmtFecha(o.fechaEnvio)}</td>
++      <td>${o.organismo || '—'}</td>
++      <td>${o.codigo}</td>
++      <td>${badgeEstado(o.estado, o.cuentaComoFacturado)}</td>
++      <td class="amount">${fmtMoneda(o.total)}</td>
++    </tr>`).join('');
++
++  $('wrapTabla').innerHTML = `
++    <div class="tabla-wrap"><table>
++      <thead><tr><th>Fecha envío</th><th>Organismo comprador</th><th>Código OC</th><th>Estado</th><th style="text-align:right;">Total</th></tr></thead>
++      <tbody>${filas}</tbody>
++      <tbody>
++        <tr class="fila-total"><td colspan="4">Total facturado (válidas)</td><td class="amount">${fmtMoneda(data.totalFacturado)}</td></tr>
++      </tbody>
++    </table></div>
++  `;
++}
++
++function renderKpis(data){
++  $('kpiTotal').textContent = fmtMoneda(data.totalFacturado);
++  $('kpiValidas').textContent = fmtNum(data.totalOrdenesValidas);
++  $('kpiCanceladas').textContent = fmtNum(data.totalOrdenes - data.totalOrdenesValidas);
++  $('kpiPromedio').textContent = fmtMoneda(data.totalOrdenesValidas ? data.totalFacturado / data.totalOrdenesValidas : 0);
++}
++
++async function cargarOrdenes(){
++  try{
++    const res = await fetch('/api/negocio?recurso=compra-agil-ordenes');
++    const data = await res.json();
++    if(!res.ok || data.error){
++      $('wrapTabla').innerHTML = `<p class="empty-note">${data.error || 'No se pudo cargar Compra Ágil.'}</p>`;
++      return;
++    }
++    renderKpis(data);
++    renderTabla(data);
++    if(data.ultimaPasadaCompletaEn){
++      $('syncStatus').className = '';
++      $('syncStatus').textContent = `Última sincronización completa: ${new Date(data.ultimaPasadaCompletaEn).toLocaleString('es-CL')} (día ${fmtNum(data.offsetActual)} de ${fmtNum(data.diasTotales)} en curso).`;
++    } else if(!data.ordenes.length){
++      $('syncStatus').textContent = rolActual === 'admin' ? 'Todavía no se ha sincronizado con Mercado Público.' : '';
++    }
++  }catch(err){
++    $('wrapTabla').innerHTML = `<p class="empty-note">Error: ${err.message}</p>`;
++  }
++}
++
++// Encadena llamadas a sync-compra-agil (cada una avanza unos días,
++// respetando el rate limit de Mercado Público) hasta que el servidor
++// informa completo:true -- una pasada completa (~400 días a ~1.3s c/u)
++// toma varios minutos, no cierres la página mientras corre.
++async function iniciarSincronizacion(){
++  $('btnSincronizar').disabled = true;
++  $('syncStatus').className = '';
++  $('syncStatus').textContent = 'Sincronizando con Mercado Público...';
++  try{
++    let completo = false;
++    let diasHechos = 0;
++    let ordenesNuevas = 0;
++    while(!completo){
++      const res = await fetch('/api/negocio?recurso=sync-compra-agil', { method: 'POST' }).then(r=>r.json());
++      if(res.error){
++        $('syncStatus').className = 'err';
++        $('syncStatus').textContent = 'Error: ' + res.error;
++        break;
++      }
++      completo = !!res.completo;
++      diasHechos += res.diasProcesadosEnEstaLlamada || 0;
++      ordenesNuevas += res.ordenesNuevasEnEstaLlamada || 0;
++      $('syncStatus').textContent = completo
++        ? `Sincronización completa — ${fmtNum(ordenesNuevas)} órdenes nuevas encontradas.`
++        : `Sincronizando... ${fmtNum(res.offsetActual)} de ${fmtNum(res.diasTotales)} días revisados, ${fmtNum(ordenesNuevas)} órdenes nuevas. Continuando automáticamente, no cierres la página...`;
++      if(completo) cargarOrdenes();
++    }
++  }catch(err){
++    $('syncStatus').className = 'err';
++    $('syncStatus').textContent = 'Error: ' + err.message;
++  }finally{
++    $('btnSincronizar').disabled = false;
++  }
++}
++
++async function cargarSesionUsuario(){
++  try{
++    const res = await fetch('/api/auth-session');
++    if(!res.ok) return;
++    const u = await res.json();
++    rolActual = u.rol;
++    document.getElementById('userBox').innerHTML = `<span>Hola, <b>${u.nombre || u.email}</b></span><a href="reportar-error.html" class="btn-logout">🐞 Reportar error</a><button class="btn-logout" onclick="cerrarSesion()">Cerrar sesión</button>`;
++    aplicarRestriccionesUsuario(u.rol);
++    aplicarRestriccionPaginas(u.paginas);
++    if(u.rol === 'admin'){
++      const nav = document.getElementById('navUsuarios');
++      if(nav) nav.style.display = '';
++      $('btnSincronizar').style.display = '';
++    }
++    cargarOrdenes();
++  }catch(err){ /* silencioso */ }
++}
++async function cerrarSesion(){
++  await fetch('/api/auth-session', { method: 'DELETE' });
++  location.href = '/login.html';
++}
++
++cargarSesionUsuario();
++</script>
++</body>
++</html>
+diff --git a/public/compras.html b/public/compras.html
+index 29c5a46..7bce940 100644
+--- a/public/compras.html
++++ b/public/compras.html
+@@ -126,6 +126,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/conciliacion.html b/public/conciliacion.html
+index 5c6e621..feacdf7 100644
+--- a/public/conciliacion.html
++++ b/public/conciliacion.html
+@@ -170,6 +170,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/eficiencia-tickets.html b/public/eficiencia-tickets.html
+index d5387ab..bef30f0 100644
+--- a/public/eficiencia-tickets.html
++++ b/public/eficiencia-tickets.html
+@@ -101,6 +101,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/guia-uso.html b/public/guia-uso.html
+index 8b4994f..67906c1 100644
+--- a/public/guia-uso.html
++++ b/public/guia-uso.html
+@@ -74,6 +74,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/home.html b/public/home.html
+index e497209..0deeaf5 100644
+--- a/public/home.html
++++ b/public/home.html
+@@ -115,6 +115,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/index.html b/public/index.html
+index 82a44ed..37782d5 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -155,6 +155,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/oportunidades-comerciales.html b/public/oportunidades-comerciales.html
+index 073058f..4bb0ae6 100644
+--- a/public/oportunidades-comerciales.html
++++ b/public/oportunidades-comerciales.html
+@@ -156,6 +156,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/reportar-error.html b/public/reportar-error.html
+index 9778e37..0ba258c 100644
+--- a/public/reportar-error.html
++++ b/public/reportar-error.html
+@@ -114,6 +114,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/servicio-tecnico.html b/public/servicio-tecnico.html
+index 8ec4b33..dc35395 100644
+--- a/public/servicio-tecnico.html
++++ b/public/servicio-tecnico.html
+@@ -100,6 +100,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html" class="active">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/sitio-web.html b/public/sitio-web.html
+index 2284646..196b8a3 100644
+--- a/public/sitio-web.html
++++ b/public/sitio-web.html
+@@ -113,6 +113,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+diff --git a/public/usuarios.html b/public/usuarios.html
+index b812542..8b6eaab 100644
+--- a/public/usuarios.html
++++ b/public/usuarios.html
+@@ -93,6 +93,7 @@
+       <a href="analisis.html">Análisis</a>
+       <a href="servicio-tecnico.html">Servicio Técnico</a>
+       <a href="clientes-whatsapp.html">WhatsApp</a>
++      <a href="compra-agil.html">Compra Ágil</a>
+     </nav>
+     <div class="user-box" id="userBox"></div>
+   </header>
+@@ -163,6 +164,7 @@ const PAGINAS_LABELS = {
+   'eficiencia-tickets.html': 'Tickets',
+   'analisis.html': 'Análisis',
+   'clientes-whatsapp.html': 'Clientes WhatsApp',
++  'compra-agil.html': 'Compra Ágil',
+   'guia-uso.html': 'Guía de uso',
+ };
+ 
+-- 
+2.43.0
+

@@ -3,8 +3,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMOJIS_REACCION, validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, extensionDeMime, nombreArchivoDescarga,
-  detectarMimeImagen, decodificarImagenBase64, IMAGEN_MAX_BYTES,
+  detectarMimeImagen, decodificarImagenBase64, IMAGEN_MAX_BYTES, puedeEliminarMensaje, resumenMensajeEliminado,
 } from '../../lib/whatsapp-mensajes-accion.js';
+
+test('eliminar mensaje: solo los enviados por nosotros; admin cualquiera, los demás solo los suyos', () => {
+  const out = { direccion: 'out', autorUsuarioId: 7, eliminado: false };
+  assert.equal(puedeEliminarMensaje({ mensaje: out, rol: 'admin', usuarioId: 1 }).ok, true);
+  assert.equal(puedeEliminarMensaje({ mensaje: out, rol: 'usuario', usuarioId: 7 }).ok, true);
+  const ajeno = puedeEliminarMensaje({ mensaje: out, rol: 'usuario', usuarioId: 8 });
+  assert.equal(ajeno.ok, false); assert.equal(ajeno.estado, 403);
+  // del bot o de la app del teléfono (sin autor): solo admin
+  assert.equal(puedeEliminarMensaje({ mensaje: { ...out, autorUsuarioId: null }, rol: 'usuario', usuarioId: 7 }).ok, false);
+  assert.equal(puedeEliminarMensaje({ mensaje: { ...out, autorUsuarioId: null }, rol: 'admin', usuarioId: 1 }).ok, true);
+  // nunca los del cliente, ni dos veces
+  const cliente = puedeEliminarMensaje({ mensaje: { direccion: 'in' }, rol: 'admin', usuarioId: 1 });
+  assert.equal(cliente.ok, false); assert.equal(cliente.estado, 400);
+  assert.equal(puedeEliminarMensaje({ mensaje: { ...out, eliminado: true }, rol: 'admin', usuarioId: 1 }).estado, 409);
+  assert.equal(puedeEliminarMensaje({ mensaje: null, rol: 'admin' }).estado, 404);
+});
+
+test('eliminar mensaje: la auditoría dice qué se ocultó y que el cliente lo sigue viendo', () => {
+  assert.match(resumenMensajeEliminado({ tipo: 'texto', contenido_texto: 'Hola  Juan' }), /Eliminó del ERP "Hola Juan"\. El cliente lo sigue viendo/);
+  assert.match(resumenMensajeEliminado({ tipo: 'imagen', contenido_texto: 'Mira' }), /un archivo \(imagen\) con texto "Mira"/);
+  assert.match(resumenMensajeEliminado({ tipo: 'texto', contenido_texto: 'x', origen: 'bot' }), /enviado por el bot/);
+  assert.match(resumenMensajeEliminado({ tipo: 'texto', contenido_texto: 'a'.repeat(200) }), /…"/);
+});
 
 // Cabeceras mínimas de cada formato (suficientes para que se reconozcan por sus primeros bytes)
 const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46, 0, 1, 1, 0]);

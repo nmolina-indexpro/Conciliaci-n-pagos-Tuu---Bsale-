@@ -546,6 +546,7 @@ const WA_ICONO = {
   reaccion: '<svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/></svg>',
   descargar: '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
   reenviar: '<svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg>',
+  eliminar: '<svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
 };
 const WA_AVATAR ='<svg viewBox="0 0 212 212"><path d="M106 106c-17.5 0-31.7-14.2-31.7-31.7S88.5 42.6 106 42.6s31.7 14.2 31.7 31.7S123.5 106 106 106zm0 15.8c-29.4 0-88.9 14.8-88.9 44.4v22.2h177.8v-22.2c0-29.6-59.5-44.4-88.9-44.4z"/></svg>';
 const WA_TICK = {
@@ -2546,6 +2547,8 @@ function abrirMenuMensaje(ev, id){
   }
   const reenviable = m.tipo === 'texto' ? !!String(m.texto || '').trim() : (!!m.mediaUrl && ['imagen', 'audio', 'video', 'documento'].includes(m.tipo));
   if (reenviable) botones.push(`<button onclick="abrirReenviar(${id})">${WA_ICONO.reenviar}<span>Reenviar</span></button>`);
+  // Eliminar: solo mensajes enviados por nosotros. El servidor decide quién puede (administrador: cualquiera; los demás: solo los suyos).
+  if (m.direccion === 'out') botones.push(`<button class="opcion-eliminar" onclick="eliminarMensaje(${id})">${WA_ICONO.eliminar}<span>Eliminar</span></button>`);
   if (!botones.length) return;
   const r = ev.currentTarget.getBoundingClientRect();
   mostrarMenuFlotante(r.left, r.bottom + 4, botones.join(''));
@@ -2589,6 +2592,19 @@ async function reaccionarMensaje(id, emoji){
     m.reaccionEquipo = antes; if (detalleBandejaActual) renderChatBandeja(detalleBandejaActual, {});
     alert(err.message);
   }
+}
+async function eliminarMensaje(id){
+  cerrarMenuFlotante();
+  const m = mensajeBandeja(id);
+  if (!m || !detalleBandejaActual) return;
+  if (!confirm('¿Eliminar este mensaje del chat del ERP?\n\nOJO: el cliente lo seguirá viendo en su WhatsApp. WhatsApp no permite borrar un mensaje ya enviado desde el sistema; solo se oculta aquí y queda registrado en el historial.')) return;
+  try{
+    const res = await fetch('/api/negocio?recurso=whatsapp-mensaje-accion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'eliminar', mensajeId: id }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || d.error) throw new Error(d.error || 'No se pudo eliminar el mensaje.');
+    detalleBandejaActual.mensajes = detalleBandejaActual.mensajes.filter(x => x.id !== id);
+    renderChatBandeja(detalleBandejaActual, {});
+  }catch(err){ alert(err.message); }
 }
 async function descargarMensaje(id){
   cerrarMenuFlotante();
