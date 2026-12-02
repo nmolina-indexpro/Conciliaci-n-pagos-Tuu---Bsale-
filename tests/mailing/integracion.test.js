@@ -73,7 +73,7 @@ test('importación: deduplica, separa inválidos, no reactiva bajas ni pisa dato
   assert.equal(por['rebote@x.cl'].status, 'bounced', 'mk_suppressions manda sobre el alta nueva');
   assert.equal(por['ana@x.cl'].status, 'subscribed');
   assert.deepEqual(por['ana@x.cl'].tags.sort(), ['baterias', 'vip']);
-  assert.equal(por['ana@x.cl'].attributes.Comuna, 'Santiago');
+  assert.equal(por['ana@x.cl'].attributes.comuna, 'Santiago');
   assert.equal(por['luis@x.cl'].first_name, 'Luis');
 
   // Reimportar el mismo archivo no duplica nada.

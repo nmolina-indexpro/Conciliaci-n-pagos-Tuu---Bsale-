@@ -67,6 +67,12 @@ Todo `mk-*` con sesión exige rol admin en el servidor (el envío masivo no est�
 
 ## Importar desde Zoho
 
+**Lo aprendido con el archivo real (2-dic-2026, `contactos-zoho-todos.csv`, vista «All Contacts», 44 columnas):**
+- Trae **25.193 filas (25.020 correos distintos)**, más que los 18.117 «Contactos de marketing», porque la vista «All Contacts» incluye también los dados de baja, rebotados, bloqueados y no de marketing. **El archivo no trae el estado de suscripción** (las columnas `Opt_in`, `Opt-in type` y `Agreed to Privacy Policy…` casi siempre dicen `false`/`None` y no sirven para decidirlo). Por eso hay que cargar **primero** los archivos de bajas, rebotes y quejas, y recién después los contactos; la pantalla advierte si se intenta importar contactos sin ninguna exclusión cargada. Alternativa más segura: exportar solo la vista «Contactos de marketing».
+- **Error corregido:** el lector de CSV (servidor) y el divisor del navegador trataban cualquier comilla suelta (por ejemplo `Pantalla 15" HD`) como apertura de comillas y juntaban miles de filas: el archivo se leía como 7.664 filas en vez de 25.193. Ahora una comilla solo abre un campo si está al comienzo y tiene cierre válido (`lib/mailing/csv.js` y `public/csv-lineas.js`, con pruebas que comparan ambos con el archivo real).
+- **Columnas:** `Contact Email`, `First Name`, `Last Name`, `Company Name`, `Rut Empresa` y `Added Time` (fecha de alta, 5.481 de ellos del 11-ago-2026, día de una carga masiva: no es la fecha real de consentimiento) pasan a los campos del contacto. `Región`, `Comuna`, `Phone`/`Mobile`, `RUT`, `Giro` y `Contact Score` quedan en `attributes` como `region`, `comuna`, `telefono`, `movil`, `rut`, `giro`, `puntuacion_zoho`; el resto de las columnas con datos también. La columna `Title` de Zoho se usó como etiqueta de grupo («kit act y serv tec», «Persona», «Empresa»…) y queda en `attributes.titulo_zoho`.
+- **Ensayo en base en memoria:** 6 tandas de 5.000 filas, 6 segundos; 8.361 con comuna, 4.399 con empresa, 4.753 con teléfono; reimportar el mismo archivo no duplica nada.
+
 Dos pasadas, **supresiones primero**:
 
 1. `tipo=supresiones`: exportar desuscritos, rebotes duros y quejas. Si el archivo trae una columna de motivo (`Reason`, `Motivo`, `Type`…) se clasifica solo; si no, indicar `categoria` (`unsubscribe`, `hard_bounce` o `complaint`). Las filas sin motivo reconocible se informan como inválidas en vez de suprimirse a ciegas.

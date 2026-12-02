@@ -294,6 +294,7 @@
 
 <script src="restriccion-usuario.js"></script>
 <script src="etiquetas-botones.js"></script>
+<script src="csv-lineas.js"></script>
 <script src="menu-herramientas.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -626,32 +627,18 @@ async function eliminarLista(id){
   try{ await api('mk-listas', { metodo: 'POST', body: { accion: 'eliminar', id } }); await recargar(); aviso('Lista eliminada', 'ok'); }catch(e){ aviso(e.message, 'err'); }
 }
 
-// Parte el CSV en tandas (Vercel limita cada petición a 4,5 MB): respeta saltos de línea dentro de comillas y repite la cabecera en cada tanda.
-function partirCsv(texto){
-  texto = texto.replace(/^﻿/, '');
-  const lineas = []; let actual = '', comillas = false;
-  for(let i = 0; i < texto.length; i++){
-    const ch = texto[i];
-    if(ch === '"') comillas = !comillas;
-    if(ch === '\n' && !comillas){ lineas.push(actual.replace(/\r$/, '')); actual = ''; } else actual += ch;
-  }
-  if(actual.trim()) lineas.push(actual.replace(/\r$/, ''));
-  const llenas = lineas.filter(l => l.trim());
-  const cabecera = llenas[0] || '', filas = llenas.slice(1), tandas = [];
-  let grupo = [], largo = 0;
-  for(const f of filas){
-    grupo.push(f); largo += f.length + 1;
-    if(grupo.length >= 5000 || largo > 2000000){ tandas.push(grupo); grupo = []; largo = 0; }
-  }
-  if(grupo.length) tandas.push(grupo);
-  return { cabecera, tandas, total: filas.length };
-}
+// partirCsv() (tandas de filas respetando comillas) está en csv-lineas.js, con las mismas reglas que el lector del servidor.
 async function importar(){
   const archivo = $('iArchivo').files[0];
   if(!archivo) return aviso('Elige un archivo .csv', 'err');
   const tipo = $('iTipo').value;
   const { cabecera, tandas, total } = partirCsv(await archivo.text());
   if(!total) return aviso('El archivo no tiene filas', 'err');
+  // Protección: el archivo de contactos de Zoho no dice quién se dio de baja. Sin bajas, rebotes y quejas cargados antes, esa gente quedaría como suscrita.
+  if(tipo === 'contactos' && !(P.supresiones && P.supresiones.total)){
+    const sigue = await confirmar('Faltan las bajas, rebotes y quejas', `Todavía no hay ninguna baja, rebote ni queja cargada en Mailing. Si este archivo trae personas que se dieron de baja en Zoho, quedarían como <b>suscritas</b> y les llegarían correos: eso incumple la Ley 19.496 y daña la reputación del dominio de envío.<br><br>Importa primero los archivos de <b>Contactos con suscripción cancelada</b>, <b>Contactos devueltos</b>, <b>Contactos bloqueados</b> e <b>Invalid Contacts</b> con el tipo «Bajas, rebotes o quejas».`, 'Importar de todas formas', true);
+    if(!sigue) return;
+  }
   if(!(await confirmar('Importar archivo', `Se importarán <b>${fmtNum(total)}</b> filas de «${escapeHtml(archivo.name)}» como <b>${tipo === 'contactos' ? 'contactos' : 'bajas, rebotes o quejas'}</b>.`, 'Importar'))) return;
   const sumas = { filas: 0, invalidos: 0, duplicados_en_archivo: 0, contactos_nuevos: 0, contactos_existentes: 0, supresiones_nuevas: 0, supresiones_ya_existentes: 0, contactos_marcados: 0, agregados_a_lista: 0 };
   let ejemplos = [], hechas = 0;

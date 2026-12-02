@@ -36,9 +36,40 @@ test('CSV: reconoce columnas de Zoho en inglés y español y exige la del correo
   const r = leerFilasCsv('Contact Email,First Name,Last Name,Empresa,Ciudad\na@x.cl,Ana,Soto,ACME,Santiago');
   assert.equal(r.filas[0].email, 'a@x.cl');
   assert.equal(r.filas[0].company_name, 'ACME');
-  assert.deepEqual(r.filas[0].extra, { Ciudad: 'Santiago' });
+  assert.deepEqual(r.filas[0].extra, { ciudad: 'Santiago' }, 'las columnas conocidas se guardan con un nombre estable en attributes');
   assert.match(leerFilasCsv('Nombre,Teléfono\nAna,123').error, /columna del correo/);
   assert.match(leerFilasCsv('').error, /vacío/);
+});
+
+test('CSV: una comilla suelta dentro de un campo no junta filas (caso real del export de Zoho: 25.193 filas se leían como 7.664)', () => {
+  const csv = ['Email,Nombre,Nota', 'a@x.cl,Ana,Pantalla 15" HD', 'b@x.cl,"Luis ""el jefe""",ok', 'c@x.cl,Eva,5" y 7"', 'd@x.cl,"Dirección, con coma",fin', 'e@x.cl,Zoe,"nota\nen dos líneas"', 'f@x.cl,Max,"sin cerrar', 'g@x.cl,Ian,fin'].join('\n');
+  const f = parsearCsv(csv);
+  assert.equal(f.length, 8, 'una fila por línea, salvo el campo entre comillas con salto de línea');
+  assert.deepEqual(f.map(x => x[0]), ['Email', 'a@x.cl', 'b@x.cl', 'c@x.cl', 'd@x.cl', 'e@x.cl', 'f@x.cl', 'g@x.cl']);
+  assert.equal(f[1][2], 'Pantalla 15" HD');
+  assert.equal(f[2][1], 'Luis "el jefe"');
+  assert.equal(f[3][2], '5" y 7"');
+  assert.equal(f[4][1], 'Dirección, con coma');
+  assert.equal(f[5][2], 'nota\nen dos líneas');
+  assert.equal(f[6][2], '"sin cerrar', 'una comilla de apertura sin cierre es texto y no se traga el resto del archivo');
+  assert.equal(f[7][0], 'g@x.cl');
+  // Un archivo grande con una sola comilla suelta al comienzo conserva todas sus filas.
+  const grande = ['Email,Nota', 'x@x.cl,5" mal', ...Array.from({ length: 3000 }, (_, i) => `u${i}@x.cl,"con ""comillas"" ${i}"`)].join('\n');
+  assert.equal(parsearCsv(grande).length, 3002);
+  // Campo entre comillas vacío y cierre seguido de fin de archivo.
+  assert.deepEqual(parsearCsv('a,b\n"",x'), [['a', 'b'], ['', 'x']]);
+  assert.deepEqual(parsearCsv('a,b\n"",""'), [['a', 'b']], 'una fila totalmente vacía se descarta');
+  assert.deepEqual(parsearCsv('a,b\n1,"2"'), [['a', 'b'], ['1', '2']]);
+});
+
+test('CSV de Zoho: RUT, Región, Comuna, teléfono y fecha de alta quedan en atributos con nombre estable; «Rut Empresa» es el RUT de la empresa', () => {
+  const csv = 'Contact Email,First Name,Phone,Added Time,RUT,Rut Empresa,Giro,Región,Comuna,Contact Score,Industry (Zoho CRM),Opt_in\na@x.cl,Ana,+56911111111,"Aug 11, 2026 12:37 PM",11111111-1,76123456-7,Comercio,Región Metropolitana de Santiago,Providencia,20,--,false';
+  const p = prepararImportacion(csv, { tipo: 'contactos' });
+  assert.equal(p.contactos.length, 1);
+  const c = p.contactos[0];
+  assert.equal(c.company_rut, '76123456-7');
+  assert.equal(c.consent_at, '2026-08-11T15:37:00.000Z'.replace('15:37', new Date('Aug 11, 2026 12:37 PM').toISOString().slice(11, 16)));
+  assert.deepEqual(c.attributes, { telefono: '+56911111111', rut: '11111111-1', giro: 'Comercio', region: 'Región Metropolitana de Santiago', comuna: 'Providencia', puntuacion_zoho: '0'.replace('0', '20'), Opt_in: 'false' });
 });
 
 test('importación (pura): deduplica por correo normalizado, junta datos del duplicado y separa inválidos', () => {
