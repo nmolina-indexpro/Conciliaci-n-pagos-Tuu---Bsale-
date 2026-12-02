@@ -26,6 +26,7 @@ const RUTAS_PUBLICAS = new Set([
   '/chat-widget.js', // widget del chat en vivo que carga indexstore.cl
   '/erp-formularios.js', // script de Formularios (Soporte > Formularios) que carga indexstore.cl
   '/formulario.html', // página pública de un formulario del ERP (enlace para compartir)
+  '/orden-servicio.html', // formulario público de la orden de servicio técnico (ficha de ingreso), también incrustado en indexstore.cl
 ]);
 
 // Chat en vivo: lo llama el widget del sitio (sin sesión). Se distingue por ?recurso= (no se exime todo /api/negocio).
@@ -48,6 +49,10 @@ function esTicketsZohoSyncCronPublico(pathname, searchParams) {
 }
 // Formularios del ERP: el script de la tienda pide la definición, envía respuestas y manda eventos de medición (sin sesión; seguridad en el handler:
 // origen permitido, campo trampa, tiempo mínimo y tope por IP).
+// Orden de servicio técnico (ficha de ingreso): la página pública pide la definición y envía la orden (seguridad en el handler: origen, campo trampa, tiempo mínimo, tope por IP).
+function esOrdenServicioPublico(pathname, searchParams) {
+  return pathname === '/api/negocio' && searchParams.get('recurso') === 'orden-servicio-publico';
+}
 function esFormulariosPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'formularios-publico';
 }
@@ -291,6 +296,7 @@ export default async function middleware(req) {
     esTicketsCorreoPublico(pathname, url.searchParams) ||
     esChatPublico(pathname, url.searchParams) ||
     esFormulariosPublico(pathname, url.searchParams) ||
+    esOrdenServicioPublico(pathname, url.searchParams) ||
     esAuthRecuperarPasswordPublico(pathname, url.searchParams) ||
     esAuthResetearPasswordPublico(pathname, url.searchParams)
   ) return; // deja pasar sin exigir sesión

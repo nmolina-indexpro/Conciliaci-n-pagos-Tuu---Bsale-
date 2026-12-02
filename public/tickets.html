@@ -1081,6 +1081,7 @@ function imprimirOrden(){
   .firmas{display:flex;gap:40px;margin-top:56px}.firmas div{flex:1;border-top:1px solid #111;text-align:center;padding-top:5px;font-size:12px}
   .cond{margin-top:20px;font-size:11.5px;color:#444;line-height:1.5;white-space:pre-wrap;border:1px solid #ddd;border-radius:6px;padding:10px}
   .btn{position:fixed;top:10px;right:10px;padding:8px 14px;font-size:13px}@media print{.btn{display:none}}
+  ${CSS_FICHA}.fi-paso{page-break-inside:avoid}.fi-paso h3{text-transform:uppercase;letter-spacing:.6px}
 </style></head><body>
 <button class="btn" onclick="window.print()">Imprimir</button>
 <div class="cab"><div><img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore"><div style="margin-top:6px;color:#555">Orden de servicio técnico</div></div>
@@ -1088,7 +1089,7 @@ function imprimirOrden(){
 <h2>Cliente</h2><table>${fila('Nombre', c.nombre)}${fila('RUT', c.rut)}${fila('Teléfono', c.telefono)}${fila('Correo', c.email)}</table>
 <h2>Equipo recibido</h2><table>${fila('Tipo', o.equipo_tipo)}${fila('Marca y modelo', [o.marca, o.modelo].filter(Boolean).join(' '))}${fila('N° de serie', o.numero_serie)}${fila('Accesorios recibidos', o.accesorios_recibidos)}</table>
 <h2>Servicio</h2><table>${fila('Motivo de ingreso', o.motivo_ingreso)}${fila('Servicio', srv ? srv.codigo + ' · ' + srv.nombre : o.servicio_codigo)}${fila('Diagnóstico', o.diagnostico)}${fila('Presupuesto', o.presupuesto_clp ? '$' + Number(o.presupuesto_clp).toLocaleString('es-CL') : '')}${fila('Entrega estimada', f(o.fecha_entrega_estimada))}</table>
-<div class="firmas"><div>Firma del cliente</div><div>Recepción IndexStore</div></div>
+${o.ficha ? `<h2>Ficha de ingreso</h2>${fichaHtml(d, true)}` : `<div class="firmas"><div>Firma del cliente</div><div>Recepción IndexStore</div></div>`}
 <div class="cond">${/condiciones/i.test(E.cfg.condicionesOs || '') ? '' : '<b>Condiciones</b>\n'}${esc(E.cfg.condicionesOs || '')}</div>
 <script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>`;
   const w = window.open('', '_blank');
@@ -1116,11 +1117,11 @@ function renderMain(){
         ${d.sin_asignar ? '<span class="badge rojo">Sin asignar</span>' : ''}${d.sin_movimiento ? '<span class="badge ambar">Sin movimiento +24 h</span>' : ''}</div>
       <div class="tabs">
         <button class="tab${E.tab === 'conv' ? ' activa' : ''}" onclick="cambiarTab('conv')">${conv.length} conversaci${conv.length === 1 ? 'ón' : 'ones'}</button>
-        ${[['resolucion', 'Resolución'], ['adjuntos', `Adjuntos${d.adjuntos.length ? ' (' + d.adjuntos.length + ')' : ''}`], ['actividad', 'Actividad'], ['historia', 'Historia'], ['general', 'General']]
+        ${[...(d.orden && d.orden.ficha ? [['ficha', 'Ficha de ingreso']] : []), ['resolucion', 'Resolución'], ['adjuntos', `Adjuntos${d.adjuntos.length ? ' (' + d.adjuntos.length + ')' : ''}`], ['actividad', 'Actividad'], ['historia', 'Historia'], ['general', 'General']]
           .map(([k, t]) => `<button class="tab${E.tab === k ? ' activa' : ''}" onclick="cambiarTab('${k}')">${t}</button>`).join('')}
       </div>
     </div>
-    ${E.tab === 'conv' ? vistaConversacion(d, conv) : E.tab === 'resolucion' ? vistaResolucion(d) : E.tab === 'adjuntos' ? vistaAdjuntos(d) : E.tab === 'actividad' ? vistaActividad(d) : E.tab === 'historia' ? vistaHistoria(d) : vistaGeneral(d)}`;
+    ${E.tab === 'conv' ? vistaConversacion(d, conv) : E.tab === 'ficha' && d.orden && d.orden.ficha ? vistaFicha(d) : E.tab === 'resolucion' ? vistaResolucion(d) : E.tab === 'adjuntos' ? vistaAdjuntos(d) : E.tab === 'actividad' ? vistaActividad(d) : E.tab === 'historia' ? vistaHistoria(d) : vistaGeneral(d)}`;
   if(E.tab === 'conv'){
     const sc = $('scrollMain'); if(sc && !window.matchMedia('(max-width:1100px)').matches) sc.scrollTop = sc.scrollHeight;
   }
@@ -1186,6 +1187,45 @@ function abrirComposer(modo){
   const x = $('txtRespuesta'); if(x){ x.focus(); const sc = $('scrollMain'); if(sc) sc.scrollTop = sc.scrollHeight; }
 }
 function cerrarComposer(){ E.compOpen = false; E.borrador = null; renderMain(); }
+// Ficha de ingreso (formulario paso a paso del cliente): se dibuja con el mismo esquema que usa la página pública.
+const CSS_FICHA = '.fi-paso{margin:0 0 14px}.fi-paso h3{font-size:13px;margin:0 0 6px;color:var(--primary,#0F766E)}.fi-fila{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid #E3E7DE;font-size:13px}.fi-fila>span:first-child{flex:0 0 36%;color:#5B6558;font-weight:600}.fi-fila>span:last-child{flex:1;white-space:pre-wrap}.fi-tabla{border-collapse:collapse;font-size:12px;margin:2px 0}.fi-tabla th,.fi-tabla td{border:1px solid #D5DACD;padding:3px 8px;text-align:left}.fi-img{max-width:100%;max-height:90px;border:1px solid #D5DACD;border-radius:6px;background:#fff}.fi-fotos{display:flex;gap:8px;flex-wrap:wrap}.fi-fotos img{max-height:140px;max-width:200px;border:1px solid #D5DACD;border-radius:6px}.fi-mut{color:#8A9385}';
+function fichaHtml(d, impresion){
+  const f = d.orden && d.orden.ficha, esq = E.cfg && E.cfg.fichaEsquema;
+  if(!f || !esq) return '';
+  const r = f.respuestas || {};
+  const url = id => (impresion ? location.origin : '') + `${API}&adjunto=${id}`;
+  const vacio = '<span class="fi-mut">—</span>';
+  const fila = (k, v) => `<div class="fi-fila"><span>${esc(k)}</span><span>${v}</span></div>`;
+  const fotos = (d.adjuntos || []).filter(a => /^Equipo \d+\./.test(a.nombre) && /^image\//.test(a.mime));
+  const pasos = esq.pasos.map(p => {
+    const filas = p.bloques.map(b => {
+      const v = r[b.id];
+      if(b.tipo === 'aviso') return '';
+      if(b.tipo === 'firma') return fila(b.etiqueta, f.firma_adjunto_id ? `<img class="fi-img" src="${url(f.firma_adjunto_id)}" alt="Firma del cliente">` : vacio);
+      if(b.tipo === 'fotos') return fila(b.etiqueta, fotos.length ? `<div class="fi-fotos">${fotos.map(a => `<a href="${url(a.id)}" target="_blank" rel="noopener"><img src="${url(a.id)}" alt="${esc(a.nombre)}"></a>`).join('')}</div>` : vacio);
+      if(b.tipo === 'aceptacion') return fila(b.etiqueta, v ? 'Sí, aceptó' : 'No');
+      if(b.tipo === 'casillas') return fila(b.etiqueta, Array.isArray(v) && v.length ? v.map(x => '• ' + esc(x)).join('<br>') : vacio);
+      if(b.tipo === 'matriz'){
+        if(!v || typeof v !== 'object') return fila(b.etiqueta, vacio);
+        const filasM = b.filas.filter(fl => v[fl] && Object.values(v[fl]).some(x => String(x || '').trim()));
+        if(!filasM.length) return fila(b.etiqueta, vacio);
+        return fila(b.etiqueta, `<table class="fi-tabla"><tr><th></th>${b.columnas.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${filasM.map(fl => `<tr><th>${esc(fl)}</th>${b.columnas.map(c => `<td>${esc((v[fl] || {})[c] || '')}</td>`).join('')}</tr>`).join('')}</table>`);
+      }
+      if(b.tipo === 'servicio') return fila(b.etiqueta, v ? esc(v) : vacio);
+      if(b.tipo === 'fecha') return fila(b.etiqueta, v ? esc(String(v).replace('T', ' ')) : vacio);
+      return fila(b.etiqueta, v ? esc(v) : vacio);
+    }).join('');
+    return `<div class="fi-paso"><h3>${esc(p.titulo)}</h3>${filas}</div>`;
+  }).join('');
+  return pasos;
+}
+function vistaFicha(d){
+  const f = d.orden.ficha;
+  return `<div class="main-scroll" id="scrollMain"><style>${CSS_FICHA}</style><div class="conv">
+    <div class="conv-head"><span class="quien">Ficha de ingreso</span><span class="cuando">Completada por el cliente${f.enviada_en ? ' el ' + esc(fmtFechaLarga(f.enviada_en)) : ''}${f.firmada ? ' · firmada' : ''}</span></div>
+    ${fichaHtml(d, false)}
+  </div></div>`;
+}
 // Pestañas al estilo de Zoho: Resolución (cómo se resolvió), Adjuntos, Actividad (notas, contactos y archivos) e Historia (cambios del ticket).
 function vistaResolucion(d){
   return `<div class="main-scroll" id="scrollMain"><div class="conv res-box">

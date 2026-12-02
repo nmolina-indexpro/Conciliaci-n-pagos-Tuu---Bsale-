@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Orden de Servicio — IndexStore</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--verde:#0F766E;--verde-osc:#0B5A54;--verde-claro:#E4F3F1;--texto:#1F2A24;--suave:#6B7568;--linea:#E3E7DC;--fondo:#F7F8F3;--rojo:#B42318;--amarillo:#F5B301;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--fondo);color:var(--texto);font-family:'Plus Jakarta Sans',sans-serif;-webkit-font-smoothing:antialiased;font-size:15px;}
+  .caja{max-width:720px;margin:0 auto;padding:22px 16px 48px;}
+  .logo{display:block;height:38px;margin:0 0 14px;}
+  h1{font-size:24px;margin:0 0 14px;text-align:center;}
+  .tarjeta{background:#fff;border:1px solid var(--linea);border-radius:14px;padding:22px 20px;box-shadow:0 1px 2px rgba(31,42,36,.05),0 4px 12px rgba(31,42,36,.05);}
+  /* barra de pasos */
+  .pasos{display:flex;gap:6px;margin:0 0 20px;padding:0;list-style:none;}
+  .pasos li{flex:1;min-width:0;text-align:center;font-size:11px;color:var(--suave);}
+  .pasos .punto{display:flex;width:26px;height:26px;border-radius:50%;background:#D7DCD2;color:#fff;align-items:center;justify-content:center;font-weight:700;font-size:12px;margin:0 auto 5px;}
+  .pasos .activo .punto{background:var(--amarillo);} .pasos .activo{color:var(--texto);font-weight:600;}
+  .pasos .hecho .punto{background:var(--verde);}
+  .pasos .nombre{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  @media (max-width:560px){ .pasos .nombre{display:none;} .pasos .punto{margin-bottom:0;} }
+  h2{font-size:19px;margin:0 0 14px;padding-bottom:8px;border-bottom:1px solid var(--linea);}
+  .campo{margin:0 0 16px;}
+  .campo > label,.campo > .rotulo{display:block;font-weight:600;margin:0 0 6px;font-size:14px;}
+  .req{color:var(--rojo);margin-left:3px;}
+  .ayuda{font-size:12.5px;color:var(--suave);margin:5px 0 0;}
+  input[type=text],input[type=tel],input[type=email],input[type=date],input[type=datetime-local],select,textarea{width:100%;padding:11px 12px;border:1px solid #C9CFC3;border-radius:8px;font:inherit;background:#fff;color:inherit;}
+  textarea{min-height:92px;resize:vertical;}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--verde);outline-offset:1px;border-color:var(--verde);}
+  .opciones{display:flex;flex-direction:column;gap:6px;}
+  .opcion{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1px solid var(--linea);border-radius:8px;cursor:pointer;line-height:1.35;font-size:14px;}
+  .opcion:hover{background:#FAFBF7;} .opcion input{margin-top:3px;flex:none;width:16px;height:16px;accent-color:var(--verde);}
+  .opcion.marcada{border-color:var(--verde);background:var(--verde-claro);}
+  .matriz{width:100%;border-collapse:collapse;font-size:13.5px;}
+  .matriz th{font-size:12px;color:var(--suave);font-weight:600;text-align:left;padding:4px 6px;}
+  .matriz td{padding:4px 6px;} .matriz td:first-child{white-space:nowrap;padding-right:10px;} .matriz input{padding:8px 9px;}
+  .matriz-scroll{overflow-x:auto;}
+  .aviso{background:#FFF8E5;border:1px solid #F1DFA6;border-radius:8px;padding:11px 13px;font-size:13px;color:#5B4A12;margin:0 0 16px;line-height:1.45;}
+  .terminos{background:var(--fondo);border:1px solid var(--linea);border-radius:8px;padding:12px 14px;font-size:12.5px;line-height:1.5;white-space:pre-line;max-height:260px;overflow:auto;margin:0 0 10px;}
+  .firma-caja{border:1.5px dashed #AEB6A8;border-radius:10px;background:#fff;touch-action:none;}
+  canvas{display:block;width:100%;height:170px;border-radius:10px;touch-action:none;cursor:crosshair;}
+  .fila-btn{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap;}
+  .btn{font:inherit;font-weight:600;border:1px solid transparent;border-radius:999px;padding:11px 26px;cursor:pointer;}
+  .btn-sec{background:#fff;border-color:#C9CFC3;color:var(--texto);} .btn-sec:hover{background:#F2F4EE;}
+  .btn-pri{background:var(--verde);color:#fff;} .btn-pri:hover{background:var(--verde-osc);} .btn-pri:disabled{opacity:.6;cursor:default;}
+  .btn-chico{padding:6px 14px;font-size:13px;}
+  .nav{display:flex;justify-content:space-between;align-items:center;margin-top:24px;gap:10px;}
+  .nav .cuenta{color:var(--suave);font-size:13px;}
+  .error{color:var(--rojo);font-size:13.5px;margin:12px 0 0;font-weight:600;min-height:1em;}
+  .campo.invalido input,.campo.invalido select,.campo.invalido textarea,.campo.invalido .firma-caja{border-color:var(--rojo);}
+  .miniaturas{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+  .mini{position:relative;width:78px;height:78px;border-radius:8px;overflow:hidden;border:1px solid var(--linea);}
+  .mini img{width:100%;height:100%;object-fit:cover;} .mini button{position:absolute;top:2px;right:2px;border:none;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer;line-height:1;}
+  .trampa{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;}
+  .ok{text-align:center;padding:26px 6px;} .ok .sello{width:64px;height:64px;border-radius:50%;background:var(--verde);color:#fff;font-size:34px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;}
+  .ok h2{border:none;margin-bottom:6px;font-size:22px;}
+  .msg{color:var(--suave);text-align:center;padding:20px 0;}
+</style>
+</head>
+<body>
+<div class="caja" id="caja">
+  <img class="logo" src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" onerror="this.style.display='none'">
+  <h1>Orden de Servicio</h1>
+  <div class="tarjeta"><div id="app"><p class="msg">Cargando formulario…</p></div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var API = '/api/negocio?recurso=orden-servicio-publico';
+  var T0 = Date.now();
+  var app = document.getElementById('app');
+  var DEF = null, paso = 0, R = {}, fotos = [], firmaVacia = true, enviando = false;
+
+  // ---- utilidades de DOM (todo con textContent: nada de innerHTML con datos) ----
+  function h(tag, attrs, hijos) {
+    var e = document.createElement(tag);
+    for (var k in (attrs || {})) {
+      if (k === 'class') e.className = attrs[k]; else if (k === 'text') e.textContent = attrs[k];
+      else if (k.indexOf('on') === 0) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]);
+    }
+    (hijos || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function avisarAltura() { try { parent.postMessage({ tipo: 'os-altura', h: document.documentElement.scrollHeight }, '*'); } catch (e) {} }
+  function ahoraChile() {
+    var p = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+    return p.replace(' ', 'T');
+  }
+
+  // ---- carga de la definición ----
+  fetch(API).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j || !j.esquema) throw new Error('def');
+    DEF = j; R.fecha_ingreso = ahoraChile(); pintar();
+  }).catch(function () { app.textContent = ''; app.appendChild(h('p', { class: 'msg', text: 'No pudimos cargar el formulario. Recarga la página o escríbenos por WhatsApp.' })); });
+
+  // ---- bloques ----
+  function etiqueta(b, para) {
+    var l = h('label', { for: para || '' }, [b.etiqueta]);
+    if (b.requerido) l.appendChild(h('span', { class: 'req', text: '*' }));
+    return l;
+  }
+  function campo(b, contenido, ayuda) {
+    var c = h('div', { class: 'campo', 'data-id': b.id }, [etiqueta(b, 'f_' + b.id)]);
+    if (b.tipo === 'casillas' || b.tipo === 'seleccion' || b.tipo === 'firma' || b.tipo === 'fotos' || b.tipo === 'matriz') { c.replaceChild(h('div', { class: 'rotulo' }, [b.etiqueta].concat(b.requerido ? [h('span', { class: 'req', text: '*' })] : [])), c.firstChild); }
+    c.appendChild(contenido);
+    if (ayuda) c.appendChild(h('p', { class: 'ayuda', text: ayuda }));
+    return c;
+  }
+  function bloque(b) {
+    var id = b.id;
+    if (b.tipo === 'aviso') return h('div', { class: 'aviso', text: b.texto });
+    if (b.tipo === 'texto') {
+      var el = b.multilinea ? h('textarea', { id: 'f_' + id }) : h('input', { id: 'f_' + id, type: b.subtipo === 'email' ? 'email' : b.subtipo === 'telefono' ? 'tel' : 'text', autocomplete: 'off' });
+      el.value = R[id] || '';
+      el.addEventListener('input', function () { R[id] = el.value; });
+      return campo(b, el, b.ayuda);
+    }
+    if (b.tipo === 'servicio') {
+      var s = h('select', { id: 'f_' + id }, [h('option', { value: '', text: '-Seleccionar-' })].concat(DEF.servicios.map(function (x) { return h('option', { value: x.codigo, text: '(' + x.codigo + ') - ' + x.nombre }); })));
+      s.value = R[id] || ''; s.addEventListener('change', function () { R[id] = s.value; });
+      return campo(b, s);
+    }
+    if (b.tipo === 'casillas') {
+      var caja = h('div', { class: 'opciones' }); var marc = R[id] || [];
+      b.opciones.forEach(function (o) {
+        var cb = h('input', { type: 'checkbox' }); cb.checked = marc.indexOf(o) >= 0;
+        var lab = h('label', { class: 'opcion' + (cb.checked ? ' marcada' : '') }, [cb, h('span', { text: o })]);
+        cb.addEventListener('change', function () {
+          var a = (R[id] || []).filter(function (x) { return x !== o; }); if (cb.checked) a.push(o); R[id] = a; lab.classList.toggle('marcada', cb.checked);
+        });
+        caja.appendChild(lab);
+      });
+      return campo(b, caja, b.ayuda);
+    }
+    if (b.tipo === 'seleccion') {
+      var opts = b.opciones.concat(b.otro ? ['Otro'] : []);
+      var sel = h('select', { id: 'f_' + id }, [h('option', { value: '', text: '-Seleccionar-' })].concat(opts.map(function (o) { return h('option', { value: o, text: o }); })));
+      sel.value = R[id] || '';
+      var otro = h('input', { type: 'text', placeholder: 'Cuéntanos cómo', style: 'margin-top:8px;display:none' }); otro.value = R[id + '_otro'] || '';
+      function mostrar() { otro.style.display = sel.value === 'Otro' ? '' : 'none'; } mostrar();
+      sel.addEventListener('change', function () { R[id] = sel.value; mostrar(); });
+      otro.addEventListener('input', function () { R[id + '_otro'] = otro.value; });
+      return campo(b, h('div', {}, [sel, otro]));
+    }
+    if (b.tipo === 'matriz') {
+      var tb = h('table', { class: 'matriz' }); var cab = h('tr', {}, [h('th')]);
+      b.columnas.forEach(function (c) { cab.appendChild(h('th', { text: c })); }); tb.appendChild(cab);
+      b.filas.forEach(function (f) {
+        var tr = h('tr', {}, [h('td', { text: f })]);
+        b.columnas.forEach(function (c) {
+          var i = h('input', { type: 'text', 'aria-label': f + ' ' + c }); i.value = ((R[id] || {})[f] || {})[c] || '';
+          i.addEventListener('input', function () { R[id] = R[id] || {}; R[id][f] = R[id][f] || {}; R[id][f][c] = i.value; });
+          tr.appendChild(h('td', {}, [i]));
+        });
+        tb.appendChild(tr);
+      });
+      return campo(b, h('div', { class: 'matriz-scroll' }, [tb]));
+    }
+    if (b.tipo === 'fecha') {
+      var f = h('input', { id: 'f_' + id, type: b.hora ? 'datetime-local' : 'date' }); f.value = R[id] || '';
+      f.addEventListener('input', function () { R[id] = f.value; });
+      return campo(b, f);
+    }
+    if (b.tipo === 'aceptacion') {
+      var wrap = h('div', {});
+      if (b.terminos) wrap.appendChild(h('div', { class: 'terminos', text: DEF.condiciones }));
+      var cb2 = h('input', { type: 'checkbox' }); cb2.checked = R[id] === true;
+      var lb = h('label', { class: 'opcion' + (cb2.checked ? ' marcada' : '') }, [cb2, h('span', { text: b.etiqueta })]);
+      cb2.addEventListener('change', function () { R[id] = cb2.checked; lb.classList.toggle('marcada', cb2.checked); });
+      wrap.appendChild(lb);
+      return campo({ id: id, tipo: 'aceptacion', etiqueta: 'Términos y condiciones (IndexStore)', requerido: b.requerido }, wrap);
+    }
+    if (b.tipo === 'firma') return campo(b, firmaWidget(b), 'Firma con el dedo o el mouse dentro del recuadro.');
+    if (b.tipo === 'fotos') return campo(b, fotosWidget(b), 'Opcional. Hasta ' + b.max + ' fotos del equipo.');
+    return null;
+  }
+
+  // ---- firma ----
+  var canvas = null, ctx = null;
+  function firmaWidget() {
+    canvas = h('canvas', { width: 900, height: 255 }); ctx = canvas.getContext('2d');
+    ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+    var dibujando = false;
+    function pos(e) { var r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height }; }
+    canvas.addEventListener('pointerdown', function (e) { dibujando = true; canvas.setPointerCapture(e.pointerId); var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke(); firmaVacia = false; e.preventDefault(); });
+    canvas.addEventListener('pointermove', function (e) { if (!dibujando) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); e.preventDefault(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { canvas.addEventListener(n, function () { dibujando = false; }); });
+    if (R._firma) { var im = new Image(); im.onload = function () { ctx.drawImage(im, 0, 0); firmaVacia = false; }; im.src = R._firma; }
+    var limpiar = h('button', { type: 'button', class: 'btn btn-sec btn-chico', text: 'Borrar firma', onclick: function () { ctx.clearRect(0, 0, canvas.width, canvas.height); firmaVacia = true; R._firma = null; } });
+    return h('div', {}, [h('div', { class: 'firma-caja' }, [canvas]), h('div', { class: 'fila-btn' }, [limpiar])]);
+  }
+  function guardarFirma() { if (canvas && !firmaVacia) R._firma = canvas.toDataURL('image/png'); }
+
+  // ---- fotos (se reducen en el navegador antes de subirlas) ----
+  function reducir(file, cb) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var max = 1280, w = img.width, hh = img.height, k = Math.min(1, max / Math.max(w, hh));
+        var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(hh * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        var q = 0.8, url = c.toDataURL('image/jpeg', q);
+        while (url.length > 1.9 * 1024 * 1024 && q > 0.35) { q -= 0.15; url = c.toDataURL('image/jpeg', q); }
+        cb(url);
+      };
+      img.onerror = function () { cb(null); };
+      img.src = rd.result;
+    };
+    rd.onerror = function () { cb(null); };
+    rd.readAsDataURL(file);
+  }
+  function fotosWidget(b) {
+    var entrada = h('input', { type: 'file', accept: 'image/*', multiple: 'multiple', style: 'display:none' });
+    var minis = h('div', { class: 'miniaturas' });
+    function dibujar() {
+      minis.textContent = '';
+      fotos.forEach(function (f, i) {
+        minis.appendChild(h('div', { class: 'mini' }, [h('img', { src: f.datos, alt: 'Foto ' + (i + 1) }), h('button', { type: 'button', 'aria-label': 'Quitar foto', text: '×', onclick: function () { fotos.splice(i, 1); dibujar(); } })]));
+      });
+    }
+    entrada.addEventListener('change', function () {
+      Array.prototype.slice.call(entrada.files).slice(0, b.max - fotos.length).forEach(function (file) {
+        reducir(file, function (url) { if (url) { fotos.push({ nombre: (file.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg', datos: url }); dibujar(); } });
+      });
+      entrada.value = '';
+    });
+    dibujar();
+    return h('div', {}, [entrada, h('button', { type: 'button', class: 'btn btn-sec btn-chico', text: 'Agregar foto', onclick: function () { if (fotos.length < b.max) entrada.click(); } }), minis]);
+  }
+
+  // ---- validación de un paso ----
+  function valido(bl) {
+    if (!bl.requerido) return true;
+    var v = R[bl.id];
+    if (bl.tipo === 'casillas') return v && v.length > 0;
+    if (bl.tipo === 'aceptacion') return v === true;
+    if (bl.tipo === 'firma') return !firmaVacia || !!R._firma;
+    if (bl.tipo === 'seleccion') return !!v && (v !== 'Otro' || !!String(R[bl.id + '_otro'] || '').trim());
+    return !!String(v || '').trim();
+  }
+  function validarPaso() {
+    var p = DEF.esquema.pasos[paso], falta = null;
+    if (paso === 0) guardarFirma();
+    p.bloques.forEach(function (b) {
+      var c = app.querySelector('.campo[data-id="' + b.id + '"]');
+      var bien = valido(b); if (c) c.classList.toggle('invalido', !bien);
+      if (!bien && !falta) falta = b;
+    });
+    if (paso === DEF.esquema.pasos.length - 1 && !String(R.telefono || '').trim() && !String(R.email || '').trim()) falta = falta || { etiqueta: 'Teléfono o correo electrónico' };
+    return falta;
+  }
+
+  // ---- pintado ----
+  function pintar() {
+    var pasos = DEF.esquema.pasos, p = pasos[paso];
+    app.textContent = '';
+    var lista = h('ol', { class: 'pasos' });
+    pasos.forEach(function (x, i) {
+      lista.appendChild(h('li', { class: i === paso ? 'activo' : i < paso ? 'hecho' : '' }, [h('span', { class: 'punto', text: i < paso ? '✓' : String(i + 1) }), h('span', { class: 'nombre', text: x.titulo.replace(/^\d+\.\s*/, '') })]));
+    });
+    app.appendChild(lista);
+    app.appendChild(h('h2', { text: p.titulo }));
+    p.bloques.forEach(function (b) { var e = bloque(b); if (e) app.appendChild(e); });
+    app.appendChild(h('div', { class: 'trampa', 'aria-hidden': 'true' }, [h('label', { text: 'No llenar este campo' }), h('input', { type: 'text', id: 'web', tabindex: '-1', autocomplete: 'off' })]));
+    var err = h('p', { class: 'error', id: 'err', role: 'alert' });
+    app.appendChild(err);
+    var ultimo = paso === pasos.length - 1;
+    var atras = paso > 0 ? h('button', { type: 'button', class: 'btn btn-sec', text: 'Anterior', onclick: function () { if (paso === 0) guardarFirma(); paso--; pintar(); window.scrollTo(0, 0); } }) : h('span');
+    var sig = h('button', { type: 'button', class: 'btn btn-pri', id: 'sig', text: ultimo ? 'Enviar' : 'Siguiente', onclick: function () {
+      var falta = validarPaso();
+      if (falta) { err.textContent = 'Falta completar: ' + falta.etiqueta.replace(/\(\*\)/, ''); var c = app.querySelector('.campo.invalido'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+      err.textContent = '';
+      if (ultimo) enviar(); else { paso++; pintar(); window.scrollTo(0, 0); }
+    } });
+    app.appendChild(h('div', { class: 'nav' }, [atras, h('span', { class: 'cuenta', text: (paso + 1) + '/' + pasos.length }), sig]));
+    setTimeout(avisarAltura, 50);
+  }
+
+  // ---- envío ----
+  function enviar() {
+    if (enviando) return; enviando = true;
+    var btn = document.getElementById('sig'), err = document.getElementById('err'); btn.disabled = true; btn.textContent = 'Enviando…';
+    var ficha = {}; for (var k in R) if (k !== '_firma') ficha[k] = R[k];
+    ficha.firma = R._firma || '';
+    ficha.fotos = fotos;
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ficha: ficha, web: (document.getElementById('web') || {}).value || '', t: Date.now() - T0, pagina: location.href.split('?')[0] }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        enviando = false;
+        if (!x.ok) { btn.disabled = false; btn.textContent = 'Enviar'; err.textContent = (x.j && x.j.error) || 'No pudimos enviar la orden. Intenta de nuevo.'; return; }
+        app.textContent = '';
+        var n = x.j.numero_os;
+        app.appendChild(h('div', { class: 'ok' }, [h('div', { class: 'sello', text: '✓' }), h('h2', { text: n ? 'Orden de Servicio N°' + n + ' registrada' : 'Orden de Servicio registrada' }),
+          h('p', { text: 'Dejamos tu equipo ingresado con todo el detalle de la revisión.' + (R.email ? ' Te enviamos un correo a ' + R.email + ': respóndelo indicando si aceptas los términos y condiciones para comenzar con la reparación.' : ' Te avisaremos por teléfono cuando esté listo.') })]));
+        window.scrollTo(0, 0); avisarAltura();
+      })
+      .catch(function () { enviando = false; btn.disabled = false; btn.textContent = 'Enviar'; err.textContent = 'Sin conexión. Revisa tu internet e intenta de nuevo.'; });
+  }
+  window.addEventListener('resize', avisarAltura);
+})();
+</script>
+</body>
+</html>
