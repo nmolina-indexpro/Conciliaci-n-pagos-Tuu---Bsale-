@@ -66,6 +66,14 @@ test('orden de servicio desde el formulario web', async () => {
   assert.ok(t.orden.ficha.respuestas.equipo.startsWith('Lenovo')); assert.equal(t.orden.ficha.respuestas.como_nos_conocio, 'Otro: Un vecino'); assert.deepEqual(t.orden.ficha.respuestas.alertas, ['Olor a quemado']);
   assert.equal(t.orden.servicio_codigo, 'SER008'); assert.equal(t.orden.accesorios_recibidos, 'Cargador Original');
   assert.ok(t.adjuntos.some(a => a.nombre === 'Firma del cliente.png') && t.adjuntos.some(a => /^Equipo 1\./.test(a.nombre))); assert.ok(t.orden.ficha.firma_adjunto_id);
+  const pdf = t.adjuntos.find(a => a.nombre === 'Orden de Servicio N°' + r.numero_os + '.pdf');
+  assert.ok(pdf && pdf.mime === 'application/pdf', 'el PDF de la orden queda adjunto al ticket');
+  const { rows: [pr] } = await db.query('SELECT contenido FROM tk_adjuntos WHERE id = $1', [pdf.id]);
+  assert.equal(Buffer.from(pr.contenido).slice(0, 5).toString(), '%PDF-');
+  // orden creada a mano (sin ficha): también lleva PDF, y regenerarlo reemplaza el anterior
+  const m = await T.crearTicket(sql, { tipo: 'servicio_tecnico', origen: 'manual', cliente: { nombre: 'Ana Rojas', telefono: '+56911112222' }, orden: { modelo: 'Lenovo IdeaPad', motivo_ingreso: 'Pantalla con líneas' } }, { id: null, nombre: 'Prueba' });
+  assert.ok((await T.adjuntarPdfOrden(sql, m.ticket.id, null)).ok); await T.adjuntarPdfOrden(sql, m.ticket.id, null);
+  assert.equal((await db.query(`SELECT 1 FROM tk_adjuntos WHERE ticket_id = $1 AND mime = 'application/pdf'`, [m.ticket.id])).rows.length, 1);
   assert.match(t.descripcion, /Datos del cliente/); assert.match(t.descripcion, /TÉRMINOS Y CONDICIONES/);
   assert.equal(correos.length, 1); assert.equal(correos[0].para, 'maria@correo.cl'); assert.match(correos[0].asunto, /Orden de Servicio N°/);
 

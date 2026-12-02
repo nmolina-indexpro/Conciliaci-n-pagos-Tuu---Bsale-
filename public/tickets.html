@@ -1234,13 +1234,14 @@ function vistaResolucion(d){
     <div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn-primary btn-compact" onclick="guardarResolucion()">Guardar resolución</button><span class="sub">${d.resolucion ? 'Guardada.' : 'Aún sin resolución.'}</span></div>
   </div></div>`;
 }
+function regenerarPdfOrden(){ return aplicar({ accion:'pdf_orden' }, 'PDF de la orden generado'); }
 function guardarResolucion(){ return aplicar({ accion:'resolucion', resolucion: $('txtResolucion').value }, 'Resolución guardada'); }
 function vistaAdjuntos(d){
   return `<div class="main-scroll" id="scrollMain"><div class="conv">
     <div class="conv-head"><span class="quien">Adjuntos (${d.adjuntos.length})</span></div>
     ${d.adjuntos.length ? d.adjuntos.map(htmlAdjunto).join('') : '<div class="sub" style="margin-bottom:10px">Sin adjuntos.</div>'}
     <label class="btn-ghost btn-compact" style="cursor:pointer;display:inline-block;border-radius:9px;padding:7px 12px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:12px;margin-top:8px">+ Agregar adjunto<input type="file" multiple style="display:none" onchange="subirArchivos(this.files)"></label>
-    <div class="sub" style="margin-top:6px">Máximo 3 MB por archivo (las fotos se reducen solas).</div>
+    ${d.tipo === 'servicio_tecnico' && d.orden ? `<button class="btn-ghost btn-compact" style="margin:8px 0 0 8px" onclick="regenerarPdfOrden()" title="Vuelve a crear el PDF de la orden con los datos actuales y reemplaza el anterior">Regenerar PDF de la orden</button>` : ''}<div class="sub" style="margin-top:6px">Máximo 3 MB por archivo (las fotos se reducen solas).</div>
   </div></div>`;
 }
 function vistaActividad(d){

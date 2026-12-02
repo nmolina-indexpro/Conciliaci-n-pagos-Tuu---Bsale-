@@ -13,6 +13,7 @@
     "@vercel/postgres": "^0.10.0",
     "imapflow": "^2.1.2",
     "nodemailer": "^9.0.5",
+    "pdf-lib": "^1.17.1",
     "sharp": "^0.35.4"
   },
   "devDependencies": {
