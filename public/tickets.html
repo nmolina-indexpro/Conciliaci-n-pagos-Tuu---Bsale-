@@ -284,6 +284,9 @@
   table.tk-tabla .cli{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   table.tk-tabla .fec{white-space:nowrap;color:var(--muted);font-size:12.5px;}
   table.tk-tabla .fec.alerta{color:var(--amber);}
+  table.tk-tabla .venc{white-space:nowrap;font-size:12.5px;}
+  table.tk-tabla .venc.vencido{color:var(--red);}
+  table.tk-tabla .venc.cerrado{color:var(--muted);}
   table.tk-tabla .dueno{display:flex;align-items:center;gap:8px;white-space:nowrap;}
   table.tk-tabla .dueno.sin{color:var(--muted);}
 
@@ -667,6 +670,30 @@ function fmtHace(iso){
   return m < 12 ? `hace ${m} meses` : `hace ${Math.floor(m / 12)} ${Math.floor(m / 12) === 1 ? 'año' : 'años'}`;
 }
 function etiquetaOrigen(c){ return ((E.cfg?.origenes || []).find(o => o.clave === c) || {}).etiqueta || c || '—'; }
+// Fecha de vencimiento como en Zoho Desk: "-" si no tiene; "Hoy 03:09 PM" / "Mañana 03:09 PM" / "03 Dic 12:01 PM";
+// si ya pasó y el ticket sigue abierto: "1 minuto tarde" en rojo; en tickets cerrados se muestra apagada.
+function textoVence(iso, cerrado){
+  if(!iso) return { txt:'-', cls:'' };
+  const d = new Date(iso), ahora = new Date();
+  const hora = d.toLocaleTimeString('es-CL', { timeZone:'America/Santiago', hour:'2-digit', minute:'2-digit', hour12:true }).replace(/\s?([ap])\.?\s?m\.?/i, (m, x) => ' ' + x.toUpperCase() + 'M');
+  const dia = x => x.toLocaleDateString('en-CA', { timeZone:'America/Santiago' });
+  const fecha = d.toLocaleDateString('es-CL', { timeZone:'America/Santiago', day:'2-digit', month:'short' }).replace('.', '');
+  const abs = fecha.charAt(0).toUpperCase() + fecha.slice(1) + ' ' + hora;
+  if(cerrado) return { txt:abs, cls:'cerrado' };
+  if(d < ahora){
+    const min = Math.max(1, Math.floor((ahora - d) / 60000));
+    const txt = min < 60 ? (min === 1 ? '1 minuto' : min + ' minutos') : min < 1440 ? (Math.floor(min / 60) === 1 ? '1 hora' : Math.floor(min / 60) + ' horas') : (Math.floor(min / 1440) === 1 ? '1 día' : Math.floor(min / 1440) + ' días');
+    return { txt: txt + ' tarde', cls:'vencido' };
+  }
+  const manana = new Date(ahora.getTime() + 86400000);
+  if(dia(d) === dia(ahora)) return { txt:'Hoy ' + hora, cls:'' };
+  if(dia(d) === dia(manana)) return { txt:'Mañana ' + hora, cls:'' };
+  return { txt:abs, cls:'' };
+}
+function celdaVence(t){
+  const v = textoVence(t.vencimiento_en, t.cerrado);
+  return `<td class="venc ${v.cls}" data-valor="${t.vencimiento_en ? new Date(t.vencimiento_en).getTime() : ''}"${t.vencimiento_en ? ` title="${esc(fmtFechaLarga(t.vencimiento_en))}"` : ''}>${esc(v.txt)}</td>`;
+}
 function pillTiquetera(c){ return '<span class="tq ' + esc(c) + '">' + esc(etiquetaTipo(c)) + '</span>'; }
 function etiquetaTipo(c){ return ((E.cfg?.tipos || []).find(o => o.clave === c) || {}).etiqueta || c; }
 function limpiaTel(t){ return String(t || '').replace(/\D/g, ''); }
@@ -764,7 +791,7 @@ function renderLista(){
   if(E.modoTabla){
     if(E.truncado) $('listaMeta').innerHTML += `<span>Se muestran los ${lista.length} más recientes: usa la búsqueda o los filtros para acotar</span>`;
     $('listaScroll').innerHTML = `<table class="t tk-tabla"><thead><tr>
-      <th>ID de ticket</th><th>Asunto</th><th>Nombre del cliente</th><th>Tiquetera</th><th>Última actividad</th><th>Fecha de creación</th><th>Estado</th><th>Propietario del ticket</th>
+      <th>ID de ticket</th><th>Asunto</th><th>Nombre del cliente</th><th>Tiquetera</th><th>Última actividad</th><th>Fecha de vencimiento</th><th>Estado</th><th>Propietario del ticket</th>
     </tr></thead><tbody>${lista.map(t => `
       <tr data-id="${t.id}" onclick="abrirTicket(${t.id})">
         <td class="id" data-valor="${t.numero}">#${t.numero}${t.numero_os ? ` <span style="color:var(--muted);font-weight:400">· OS ${esc(String(t.numero_os))}</span>` : ''}</td>
@@ -772,7 +799,7 @@ function renderLista(){
         <td><div class="cli">${esc(t.cliente_nombre || 'Sin nombre')}</div></td>
         <td>${pillTiquetera(t.tipo)}</td>
         <td class="fec${t.sin_movimiento ? ' alerta' : ''}" data-valor="${new Date(t.ultimo_movimiento_en).getTime()}" title="${esc(fmtFechaLarga(t.ultimo_movimiento_en))}">${esc(fmtRelativa(t.ultimo_movimiento_en))}${t.sin_movimiento ? ' · sin movimiento' : ''}</td>
-        <td class="fec" data-valor="${new Date(t.creado_en).getTime()}">${esc(fmtFechaLarga(t.creado_en))}</td>
+        ${celdaVence(t)}
         <td data-valor="${esc(estadoInfo(t.tipo, t.estado).etiqueta)}">${badgeEstado(t.tipo, t.estado, true)}</td>
         <td data-valor="${esc(t.agente_nombre || '')}"><div class="dueno${t.agente_nombre ? '' : ' sin'}">${avatar(t.agente_nombre)}${esc(t.agente_nombre || 'Sin asignar')}</div></td>
       </tr>`).join('')}</tbody></table>`;
@@ -849,6 +876,7 @@ function panelClave(d){
     <div class="prop"><label>Propietario del ticket</label><div class="prop-dueno">${avatar(d.agente_nombre, true)}<select onchange="cambiarAgente(this.value)">${ags}</select></div></div>
     <div class="prop"><label>Estado</label><select class="sel-estado ${claseEstadoZoho(d.tipo, d.estado)}" onchange="cambiarEstado(this.value)">${estados}</select></div>
     <div class="prop"><label>Prioridad</label><select onchange="cambiarPrioridad(this.value)">${pri}</select></div>
+    <div class="prop"><label>Fecha de vencimiento</label><input type="datetime-local" value="${esc(valorVence(d.vencimiento_en))}" onchange="cambiarVencimiento(this.value)"></div>
     <div class="prop"><label>${d.cerrado ? 'Cerrado el' : 'Tiempo en espera'}</label>
       <div class="valor">${d.cerrado ? fmtFechaLarga(d.cerrado_en) : t.fecha}</div>
       ${d.cerrado ? '' : `<div class="espera">En este estado desde hace ${esc(t.hace)}</div>`}</div>
@@ -1221,6 +1249,12 @@ async function aplicar(cuerpo, mensaje){
   }catch(err){ toast(err.message, true); renderDetalle(); return false; }
 }
 function cambiarAgente(v){ aplicar({ accion:'asignar', agente_id: v === '' ? null : Number(v) }, 'Propietario actualizado'); }
+// El campo de fecha del navegador trabaja en hora local: se muestra y se envía en hora de Chile (el servidor la convierte)
+function valorVence(iso){
+  if(!iso) return '';
+  return new Date(iso).toLocaleString('sv-SE', { timeZone:'America/Santiago' }).slice(0, 16).replace(' ', 'T');
+}
+function cambiarVencimiento(v){ aplicar({ accion:'vencimiento', vencimiento: v }, v ? 'Fecha de vencimiento actualizada' : 'Fecha de vencimiento quitada'); }
 function cambiarPrioridad(v){ aplicar({ accion:'prioridad', prioridad: v }, 'Prioridad actualizada'); }
 function cambiarEstado(v){
   if(E.d.tipo === 'lead' && v === 'cerrado_contactado'){ E.canalPendiente = v; $('selCanal').value = (E.d.lead && E.d.lead.canal_contacto) || 'whatsapp'; $('modalCanal').classList.add('abierto'); renderProps(); return; }
