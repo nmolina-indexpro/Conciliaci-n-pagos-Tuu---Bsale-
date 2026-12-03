@@ -221,6 +221,39 @@
     btn.addEventListener('click', alToque);
     btn.addEventListener('auxclick', function (ev) { if (ev.button === 1) alToque(); });
 
+    // ---- Celulares: abrir la app de WhatsApp directo, sin pasar por la página «Continuar al chat» de wa.me ----
+    // En una pestaña nueva (target=_blank) el redirect de wa.me pierde el toque del usuario y Android no lanza la app: muestra la página web de WhatsApp.
+    // Por eso en celulares el enlace se abre en la misma pestaña; en Android se usa además el esquema whatsapp:// (abre la app al tiro) y, si la app no
+    // responde (no instalada o navegador interno de Instagram/Facebook), se vuelve al enlace wa.me normal. El href sigue siendo wa.me para GTM y la etiqueta de Google Ads.
+    var ua = navigator.userAgent || '';
+    var esMovil = /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    if (esMovil) {
+      btn.removeAttribute('target');
+      if (/Android/i.test(ua)) {
+        btn.addEventListener('click', function (ev) {
+          if (ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+          ev.preventDefault();
+          // Se lee el href después de que corran todos los demás listeners (la etiqueta de Google Ads puede agregar su código "ref" en este mismo toque).
+          setTimeout(function () {
+            var web = btn.href, m = /^https:\/\/wa\.me\/(\d+)\?text=(.*)$/.exec(web);
+            if (!m) { location.href = web; return; }
+            var salio = false;
+            function marca() { salio = true; }
+            document.addEventListener('visibilitychange', marca);
+            window.addEventListener('pagehide', marca);
+            window.addEventListener('blur', marca);
+            setTimeout(function () {
+              document.removeEventListener('visibilitychange', marca);
+              window.removeEventListener('pagehide', marca);
+              window.removeEventListener('blur', marca);
+              if (!salio && !document.hidden) location.href = web; // la app no abrió: página de WhatsApp como respaldo
+            }, 1800);
+            location.href = 'whatsapp://send?phone=' + m[1] + '&text=' + m[2];
+          }, 0);
+        });
+      }
+    }
+
     // ---- Globo: una sola vez por visitante ----
     if (globo && LS.get('erp_wa_globo') !== '1') {
       setTimeout(function () {
