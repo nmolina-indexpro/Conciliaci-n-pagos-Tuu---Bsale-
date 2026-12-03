@@ -25,6 +25,7 @@ const RUTAS_PUBLICAS = new Set([
   '/tickets-formulario.js', // script que conectan las landings y formularios del sitio al módulo de Tickets
   '/chat-widget.js', // widget del chat en vivo que carga indexstore.cl
   '/erp-formularios.js', // script de Formularios (Soporte > Formularios) que carga indexstore.cl
+  '/wa-widget.js', // widget flotante de WhatsApp (Análisis > Widget WhatsApp) que carga indexstore.cl
   '/formulario.html', // página pública de un formulario del ERP (enlace para compartir)
   '/orden-servicio.html', // formulario público de la orden de servicio técnico (ficha de ingreso), también incrustado en indexstore.cl
 ]);
@@ -33,6 +34,10 @@ const RUTAS_PUBLICAS = new Set([
 // La seguridad la hace el handler: origen permitido + campo trampa + tiempo mínimo + tope por IP, y el token aleatorio de cada conversación.
 function esChatPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'chat-publico';
+}
+// Widget de WhatsApp del sitio: el script pide la configuración y avisa vistas y toques (sin sesión). Seguridad en el handler: origen permitido, validación y tope por IP.
+function esWaWidgetPublico(pathname, searchParams) {
+  return pathname === '/api/negocio' && searchParams.get('recurso') === 'wa-widget-publico';
 }
 
 // Formularios públicos de Tickets (landings, postventa, NAS) y la tarea programada de carritos abandonados de Shopify. Se distinguen por
@@ -295,6 +300,7 @@ export default async function middleware(req) {
     esTicketsZohoSyncCronPublico(pathname, url.searchParams) ||
     esTicketsCorreoPublico(pathname, url.searchParams) ||
     esChatPublico(pathname, url.searchParams) ||
+    esWaWidgetPublico(pathname, url.searchParams) ||
     esFormulariosPublico(pathname, url.searchParams) ||
     esOrdenServicioPublico(pathname, url.searchParams) ||
     esAuthRecuperarPasswordPublico(pathname, url.searchParams) ||

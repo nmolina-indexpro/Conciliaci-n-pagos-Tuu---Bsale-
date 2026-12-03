@@ -35,6 +35,7 @@ import { manejarTickets } from '../lib/tickets.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
+import { manejarWaWidgetPublico, manejarWaWidgetAdmin, vincularToques as vincularToquesWaWidget, limpiarAntiguos as limpiarAntiguosWaWidget } from '../lib/wa-widget.js';
 import { armarResumenChatSemanal, leerDatosResumenChat, ejemploResumenChat, TIPO_RESUMEN_CHAT } from '../lib/chat-resumen-correo.js';
 import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } from '../lib/correo-chat.js';
 import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicket, resumenSemanalFormularios } from '../lib/formularios.js';
@@ -295,6 +296,9 @@ export default async function handler(req, res) {
   // Chat en vivo: lo llama el widget del sitio (navegador del visitante, sin sesión). Seguridad: origen permitido, campo trampa, tiempo mínimo, tope por IP
   // (lib/seguridad.js) y token aleatorio por conversación. Ver lib/chat.js y middleware.ts (esChatPublico).
   if (req.query.recurso === 'chat-publico') return manejarChatPublico(req, res, { getSql, ia: iaChat, avisos: avisosChat });
+  // Widget flotante de WhatsApp del sitio (reemplazo de la app del tema): el script público pide la configuración y avisa vistas y toques (sin sesión; seguridad:
+  // origen permitido, validación estricta y tope por IP en lib/seguridad.js). El panel con sesión es el recurso wa-widget. Ver lib/wa-widget.js y middleware.ts.
+  if (req.query.recurso === 'wa-widget-publico') return manejarWaWidgetPublico(req, res, { getSql });
   if (req.query.recurso === 'auth-recuperar-password') return manejarAuthRecuperarPassword(req, res);
   if (req.query.recurso === 'auth-resetear-password') return manejarAuthResetearPassword(req, res);
 
@@ -392,6 +396,7 @@ export default async function handler(req, res) {
   if (recurso === 'wa-clic-ads-resumen') return manejarWaClicAdsResumen(req, res, sesion);
   if (recurso === 'google-ads-analisis') return manejarGoogleAdsAnalisis(req, res, sesion);
   if (recurso === 'ventas-vs-ads') return manejarVentasVsAds(req, res, sesion);
+  if (recurso === 'wa-widget') return manejarWaWidgetAdmin(req, res, sesion, { getSql });
   if (recurso === 'search-console') return manejarSearchConsole(req, res, sesion);
   if (recurso === 'search-console-404') return manejarSearchConsole404(req, res, sesion);
   if (recurso === 'instagram') return manejarInstagram(req, res, sesion);
@@ -20520,6 +20525,8 @@ async function manejarWaClicAdsCron(req, res) {
     await asegurarTablaWaClicsAds(sql);
     await borrarClicsDePruebaWaAds(sql);
     const vinculo = await vincularMensajesWaAds(sql);
+    // Widget de WhatsApp del sitio (tabla propia, todo el tráfico): se vinculan sus mensajes y se borra lo muy antiguo. Si falla, no impide lo de Google Ads.
+    try { await vincularToquesWaWidget(sql); await limpiarAntiguosWaWidget(sql); } catch (e) { console.log('[wa-widget] vínculo:', String(e.message || e).slice(0, 160)); }
     // De qué campaña salió cada toque (consulta de solo lectura a Google Ads). Si falla, no impide vincular ni subir.
     let atribucion;
     try { atribucion = await atribuirClicsWaAds(sql); } catch (e) { atribucion = { error: String(e.message || e).slice(0, 200) }; }

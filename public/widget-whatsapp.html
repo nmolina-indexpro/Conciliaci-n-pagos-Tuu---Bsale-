@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Widget de WhatsApp — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;padding:24px 32px 50px 32px;}
+  .wrap{max-width:none;margin:0;}
+  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px;gap:16px;}
+  .logo{height:42px;display:block;justify-self:start;}
+  .header-left{display:flex;align-items:center;gap:12px;position:relative;}
+  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
+  .page-nav::-webkit-scrollbar{display:none;}
+  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:0.1px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;transition:all .15s;white-space:nowrap;flex-shrink:0;}
+  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
+  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
+  .user-box b{color:var(--text);}
+  .btn-logout{background:none;border:1px solid var(--line);border-radius:8px;padding:7px 14px;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12px;color:var(--muted);cursor:pointer;text-decoration:none;display:inline-block;}
+  .btn-logout:hover{border-color:var(--red);color:var(--red);}
+
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:23px;margin:0 0 6px;}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:22px;}
+
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:10px 18px;cursor:pointer;}
+  button:disabled{opacity:0.5;cursor:not-allowed;}
+
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;}
+  @media (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr);}}
+  .card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:18px 20px;}
+  .card .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;font-weight:600;margin-bottom:8px;}
+  .card .big{font-family:'IBM Plex Mono',monospace;font-size:26px;font-weight:600;color:var(--text);}
+  .card .pct{font-size:13px;font-weight:700;color:var(--primary);margin-top:2px;}
+  .card.destacada{background:var(--primary-dim);border-color:var(--primary);}
+  .card .ver-detalle{font-size:11px;color:var(--muted);margin-top:6px;}
+
+  .ga-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0;}
+  @media (max-width:900px){.ga-tabs{grid-template-columns:repeat(2,1fr);}}
+  .ga-tab{background:var(--surface-2);border:1.5px solid var(--line);border-radius:12px;padding:16px 14px;text-align:left;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;transition:box-shadow .15s,transform .15s,border-color .15s,background .15s;}
+  .ga-tab:hover{box-shadow:var(--shadow);transform:translateY(-1px);}
+  .ga-tab.active{background:var(--primary-dim);border-color:var(--primary);}
+  .ga-tab-icono{font-size:20px;margin-bottom:6px;display:block;}
+  .ga-tab-titulo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13.5px;color:var(--text);}
+  .ga-tab-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+
+  .note-box{background:var(--blue-bg);border:1px solid #C3D9FB;border-radius:12px;padding:12px 16px;font-size:12.5px;margin-top:16px;color:var(--text);}
+  .empty-note{color:var(--muted);font-size:12.5px;padding:10px 0;}
+
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);}
+  .btn-ghost:hover{border-color:var(--primary);color:var(--primary);}
+  .btn-ghost.active{background:var(--primary-dim);color:var(--primary);border-color:var(--primary);}
+  .btn-compact{font-size:12px;padding:7px 13px;}
+
+  .filtros{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+  select{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:8px 12px;border-radius:9px;font-size:13px;}
+  input[type=date]{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:6px 10px;border-radius:9px;font-size:12.5px;}
+  .date-field{display:flex;align-items:center;gap:5px;}
+  .date-field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;font-weight:600;}
+  .filtro-rango-fechas{display:flex;align-items:center;gap:7px;}
+
+  .chart-legend{display:flex;gap:16px;margin:2px 0 14px;flex-wrap:wrap;}
+  .chart-legend-item{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);}
+  .chart-legend-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0;}
+
+  .canal-chart{max-height:420px;overflow-y:auto;padding-right:4px;}
+  .canal-grupo{margin-bottom:14px;}
+  .canal-titulo{font-size:12px;color:var(--text);margin-bottom:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .canal-fila{display:flex;align-items:center;gap:8px;margin-bottom:3px;}
+  .canal-pista{flex:1;background:var(--surface-2);border-radius:5px;height:12px;overflow:hidden;}
+  .canal-relleno{height:100%;border-radius:5px;min-width:3px;}
+  .canal-valor{width:56px;flex-shrink:0;text-align:right;font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--text);}
+
+  .tabla-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{text-align:left;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;font-size:10px;padding:9px;border-bottom:2px solid var(--line);background:var(--surface-2);white-space:nowrap;position:sticky;top:0;z-index:2;}
+  td{padding:9px;border-bottom:1px solid var(--line);vertical-align:middle;}
+  th.amount, td.amount{text-align:right;}
+  .amount{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;}
+
+  .ads-bloque{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:0 0 18px;box-shadow:var(--shadow);}
+  .ads-cab{display:flex;gap:14px;align-items:flex-start;margin-bottom:12px;}
+  .ads-num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--primary);color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;}
+  .ads-cab h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 3px;}
+  .ads-cab .sub{margin:0;font-size:12.5px;}
+  .ads-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0 14px;}
+  .ads-kpis .card{padding:12px 14px;} .ads-kpis .card .big{font-size:21px;} .ads-kpis .card .nota{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35;}
+  .ads-lectura{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--primary-dim);border:1px solid #BFE0DB;font-size:12.5px;line-height:1.5;}
+  .ads-lectura.alerta{background:var(--amber-dim);border-color:#F3D9A8;}
+  .ads-error{margin:8px 0;padding:10px 14px;border-radius:10px;background:var(--red-bg);border:1px solid #F4C5C5;color:var(--red);font-size:12.5px;}
+  .ads-barra{display:inline-block;width:90px;height:8px;border-radius:5px;background:var(--surface-2);vertical-align:middle;margin-right:7px;overflow:hidden;}
+  .ads-barra i{display:block;height:100%;background:var(--primary);border-radius:5px;} .ads-barra i.rojo{background:var(--red);} .ads-barra i.ambar{background:var(--amber);}
+  .badge-ads{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;}
+  .badge-ads.si{background:var(--green-bg);color:var(--green);} .badge-ads.no{background:var(--red-bg);color:var(--red);}
+  .mejor{color:var(--green);font-weight:700;} .peor{color:var(--red);font-weight:700;}
+  .ads-pie{font-size:11.5px;color:var(--muted);margin:4px 0 0;}
+  .sub-titulo{font-family:'Space Grotesk',sans-serif;font-size:13.5px;margin:18px 0 8px;}
+  .kpi-var{font-size:12px;font-weight:700;margin-top:4px;} .muted{color:var(--muted);font-weight:500;}
+  .fila-parcial td{background:var(--amber-dim);}
+  .tabla-wrap td:first-child{white-space:nowrap;}
+  .como-leer{margin:6px 0 0;padding-left:20px;font-size:12.5px;line-height:1.6;} .como-leer li{margin-bottom:5px;}
+
+  .cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;}
+  .cfg-grid label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted);}
+  .cfg-grid label small{font-weight:500;color:var(--muted);font-size:11px;line-height:1.35;}
+  .cfg-grid input[type=text], .cfg-grid select, .cfg-grid textarea{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;padding:8px 10px;border-radius:9px;width:100%;}
+  .cfg-grid textarea{resize:vertical;line-height:1.4;}
+  .cfg-grid input[type=color]{width:64px;height:36px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);padding:2px;}
+  .cfg-grid .cfg-check{flex-direction:row;align-items:flex-start;gap:9px;color:var(--text);}
+  .cfg-grid .cfg-check input{margin-top:3px;}
+  .btn-primary-ww{background:var(--primary);color:#fff;}
+  .btn-primary-ww:hover:not(:disabled){background:var(--primary-dark);}
+  .codigo-ww{font-family:'IBM Plex Mono',monospace;font-size:12.5px;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:10px 12px;overflow-x:auto;white-space:nowrap;}
+  .msg-ww{margin:8px 0 0;font-family:'IBM Plex Mono',monospace;font-size:12.5px;white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:10px 12px;}
+  .enlace-ww{text-decoration:none;display:inline-block;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--muted);font-family:'Space Grotesk',sans-serif;font-weight:700;}
+  .enlace-ww:hover{border-color:var(--primary);color:var(--primary);}
+  code{font-family:'IBM Plex Mono',monospace;font-size:11.5px;background:var(--surface-2);border-radius:5px;padding:1px 5px;}
+</style>
+<meta name="theme-color" content="#0F766E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="responsive.css">
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="header-left">
+      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
+      <div class="menu-herramientas" id="menuHerramientas">
+        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
+        <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
+        <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
+        <a href="reportar-error.html">🆘 Ayuda</a>
+        <a href="guia-uso.html">📘 Guía de uso</a>
+        <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
+      </div>
+      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
+    </div>
+    <nav class="page-nav">
+      <a href="home.html">Home</a>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navFinanzas')">Finanzas ▾</button>
+        <div class="nav-dropdown-menu" id="navFinanzas">
+          <a href="index.html">Flujo de Caja</a>
+          <a href="conciliacion.html">Conciliación</a>
+          <a href="contabilidad.html">Contabilidad</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navCompras')">Compras ▾</button>
+        <div class="nav-dropdown-menu" id="navCompras">
+          <a href="compras.html#resumen">Resumen</a>
+          <a href="compras.html#catalogo" data-requiere="compras.html#catalogo">Catálogo completo</a>
+          <a href="compras.html#recomendacion" data-requiere="compras.html#recomendacion">Recomendación con presupuesto</a>
+          <a href="compras.html#daxis" data-requiere="compras.html#daxis">Importación Daxis</a>
+          <a href="compras.html#dm" data-requiere="compras.html#dm">Compras DM</a>
+          <a href="compras.html#intcomex" data-requiere="compras.html#intcomex">Compras Intcomex</a>
+          <a href="compras.html#insumos" data-requiere="insumos-servicio-tecnico.html">Insumos servicio técnico</a>
+          <a href="compras.html#comparador" data-requiere="compras.html#comparador">Comparativa de cotizaciones</a>
+          <a href="alertas-stock.html">Alertas de Stock</a>
+          <a href="productos-en-transito.html">Productos en tránsito</a>
+          <a href="pedidos-pantallas.html">Productos a pedido</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navComercial')">Comercial ▾</button>
+        <div class="nav-dropdown-menu" id="navComercial">
+          <a href="oportunidades-comerciales.html">Ventas</a>
+          <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="cotizaciones-clientes.html">Cotizaciones</a>
+          <a href="compra-agil.html">Compra Ágil</a>
+          <a href="metas-de-venta.html">Metas de venta</a>
+          <a href="clientes-whatsapp.html">WhatsApp</a>
+          <a href="llamadas.html">Llamadas</a>
+          <a href="indexscale.html">IndexScale</a>
+          <a href="modelos-compatibles.html">Modelos compatibles</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <div class="nav-dropdown-menu" id="navSoporte">
+          <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
+          <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
+          <a href="formularios.html">Formularios (ex Zoho Forms)</a>
+          <a href="mailing.html">Mailing (ex Zoho Campaigns)</a>
+          <a href="soporte-indexpro.html">IndexPro</a>
+          <a href="reportar-error.html">Reportar error</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navServicioTecnico')">Servicio Técnico ▾</button>
+        <div class="nav-dropdown-menu" id="navServicioTecnico">
+          <a href="servicio-tecnico.html">Servicio Técnico</a>
+          <a href="identificacion-modelos.html">Identificación de Modelos</a>
+          <a href="electronica.html">Electrónica</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSitioWeb')">Sitio Web ▾</button>
+        <div class="nav-dropdown-menu" id="navSitioWeb">
+          <a href="sitio-web.html#resumen">Resumen</a>
+          <a href="sitio-web.html#stock">Stock oculto</a>
+          <a href="sitio-web.html#precios">Precios</a>
+          <a href="sitio-web.html#skus">SKU de referencia</a>
+          <a href="sitio-web.html#envio">Cotizador de envío</a>
+          <a href="sitio-web.html#filtros">Filtros por marca</a>
+          <a href="sitio-web.html#compat">Compatibilidad</a>
+          <a href="sitio-web.html#modelos">Modelos detectados</a>
+          <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
+          <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn active" onclick="toggleNavDropdown(event,'navAnalisis')">Análisis ▾</button>
+        <div class="nav-dropdown-menu" id="navAnalisis">
+          <a href="analisis.html">Análisis</a>
+          <a href="productos-estancados.html">Productos estancados</a>
+          <a href="frecuencia-precio.html">Frecuencia y precio</a>
+          <a href="google-analytics.html">Google Analytics</a>
+          <a href="google-ads.html">Google Ads</a>
+          <a href="search-console.html">Search Console</a>
+          <a href="instagram.html">Instagram</a>
+          <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="ventas-vs-ads.html">Ventas vs Google Ads</a>
+          <a href="widget-whatsapp.html" class="active">Widget WhatsApp</a>
+          <a href="productos-nuevos.html">Productos Nuevos</a>
+          <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
+        </div>
+      </div>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+  </header>
+
+  <h1>Widget de WhatsApp</h1>
+  <div class="sub">El botón flotante de WhatsApp del sitio, administrado desde aquí. Mide cuántas visitas lo ven, cuántas lo tocan y cuántas terminan en un <b>mensaje real</b> y una conversación del ERP. No guarda IP ni datos personales. Solo lectura, salvo la configuración (solo administradores).</div>
+
+  <div class="filtros">
+    <div class="filtro-rango-fechas">
+      <div class="date-field"><label for="wwDesde">Desde</label><input type="date" id="wwDesde" onchange="cambioFechas()"></div>
+      <div class="date-field"><label for="wwHasta">Hasta</label><input type="date" id="wwHasta" onchange="cambioFechas()"></div>
+    </div>
+    <button class="btn-ghost btn-compact" id="wwR7" onclick="rango(7)">7 días</button>
+    <button class="btn-ghost btn-compact" id="wwR30" onclick="rango(30)">30 días</button>
+    <button class="btn-ghost btn-compact" id="wwR90" onclick="rango(90)">90 días</button>
+    <button class="btn-ghost btn-compact" onclick="cargar()">Actualizar</button>
+    <a href="#bloqueConfig" class="btn-compact enlace-ww">Ir a la configuración</a>
+  </div>
+
+  <div id="wwEstado" class="empty-note">Cargando…</div>
+  <div id="wwContenido" style="display:none;">
+    <section class="ads-bloque" id="bloqueEmbudo"></section>
+    <section class="ads-bloque" id="bloqueDias"></section>
+    <section class="ads-bloque" id="bloqueHoras"></section>
+    <section class="ads-bloque" id="bloqueSegmentos"></section>
+    <section class="ads-bloque" id="bloqueProductos"></section>
+    <section class="ads-bloque" id="bloqueComportamiento"></section>
+    <section class="ads-bloque" id="bloqueConfig"></section>
+    <section class="ads-bloque" id="bloqueComoLeer"></section>
+    <p class="ads-pie" id="wwPie"></p>
+  </div>
+
+</div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script src="menu-herramientas.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let rolActual = null;
+let datos = null;
+function escapeHtml(texto){
+  return String(texto ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+const fmtNum = n => new Intl.NumberFormat('es-CL').format(Math.round(n || 0));
+const fmtPct = f => f == null ? '—' : (f * 100).toFixed(f >= 0.1 ? 0 : 1).replace('.', ',') + '%';
+const fmtDec = (n, d = 1) => n == null ? '—' : Number(n).toFixed(d).replace('.', ',');
+const fCorta = s => s ? s.slice(8) + '-' + s.slice(5, 7) : '—';
+const fLarga = s => s ? s.slice(8) + '-' + s.slice(5, 7) + '-' + s.slice(0, 4) : '—';
+const N = v => (v == null ? '' : v);
+function fmtDuracion(seg){
+  if(seg == null) return '—';
+  const s = Math.round(seg);
+  return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s';
+}
+
+const TIPOS = { home: 'Inicio', producto: 'Ficha de producto', coleccion: 'Colección', pagina: 'Página', blog: 'Blog', busqueda: 'Búsqueda', carrito: 'Carrito', otro: 'Otras páginas', 'sin dato': 'Sin dato' };
+const DISPOS = { movil: 'Celular', escritorio: 'Computador', otro: 'Sin dato', 'sin dato': 'Sin dato' };
+const ORIGENES = { anuncio: 'Anuncio de Google o Meta', organico: 'Búsqueda orgánica', social: 'Redes sociales', correo: 'Correo', referido: 'Otro sitio', directo: 'Directo o sin dato', 'sin dato': 'Sin dato' };
+
+async function cargarSesionUsuario(){
+  try{
+    const res = await fetch('/api/auth-session');
+    if(!res.ok) return;
+    const u = await res.json();
+    $('userBox').innerHTML = `<span>Hola, <b>${escapeHtml(u.nombre || u.email)}</b></span>`;
+    rolActual = u.rol;
+    aplicarRestriccionesUsuario(u.rol);
+    aplicarRestriccionPaginas(u.paginas);
+    if(u.rol === 'admin'){
+      ['navUsuarios', 'navActualizaciones', 'navMercadoLibre'].forEach(id => { const n = $(id); if(n) n.style.display = ''; });
+    }
+    if(datos) pintarConfig();
+  }catch(err){ /* silencioso */ }
+}
+async function cerrarSesion(){
+  await fetch('/api/auth-session', { method: 'DELETE' });
+  location.href = '/login.html';
+}
+
+function cabBloque(n, titulo, sub){
+  return `<div class="ads-cab"><span class="ads-num">${n}</span><div><h2>${titulo}</h2><div class="sub">${sub}</div></div></div>`;
+}
+function lectura(texto, alerta){ return texto ? `<div class="ads-lectura${alerta ? ' alerta' : ''}">${texto}</div>` : ''; }
+function barra(frac, clase){ const w = Math.max(0, Math.min(1, frac || 0)) * 100; return `<span class="ads-barra"><i class="${clase || ''}" style="width:${w}%"></i></span>`; }
+const kpi = (lbl, val, nota) => `<div class="card"><div class="lbl">${lbl}</div><div class="big">${val}</div>${nota ? `<div class="nota">${nota}</div>` : ''}</div>`;
+
+// ---------- Fechas ----------
+const hoyChile = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+function sumarDias(iso, n){ return new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+function rango(dias){ const h = hoyChile(); $('wwHasta').value = h; $('wwDesde').value = sumarDias(h, -(dias - 1)); marcarRango(); cargar(); }
+function marcarRango(){
+  const h = hoyChile(), d = $('wwDesde').value, a = $('wwHasta').value;
+  [7, 30, 90].forEach(n => $('wwR' + n).classList.toggle('active', a === h && d === sumarDias(h, -(n - 1))));
+}
+function cambioFechas(){ if($('wwDesde').value && $('wwHasta').value){ marcarRango(); cargar(); } }
+
+// ---------- 1) Embudo ----------
+function bloqueEmbudo(d){
+  const t = d.resumen.totales;
+  const sub = `${fLarga(d.resumen.desde)} al ${fLarga(d.resumen.hasta)}. Una "visita" es una visita al sitio en la que el widget se dibujó; un "toque", cada vez que alguien tocó el botón.`;
+  let html = cabBloque(1, 'Del widget al mensaje', sub) + '<div class="ads-kpis">' + [
+    kpi('Visitas con widget', fmtNum(t.sesiones), 'cuentan una vez por visita'),
+    kpi('Toques al botón', fmtNum(t.toques), `${fmtPct(t.tasa_toque)} de las visitas`),
+    kpi('Mensajes reales', fmtNum(t.mensajes), `${fmtPct(t.tasa_mensaje)} de los toques`),
+    kpi('Conversaciones', fmtNum(t.conversaciones), 'en el ERP, vinculadas por el código'),
+    kpi('Con venta o cotización', fmtNum(t.con_venta_o_cotizacion), t.conversaciones ? fmtPct(t.con_venta_o_cotizacion / t.conversaciones) + ' de esas conversaciones' : 'sin conversaciones aún'),
+  ].join('') + '</div>';
+  const max = Math.max(1, t.sesiones, t.toques);
+  const fila = (lbl, v, clase) => `<div class="canal-fila"><div style="width:190px;font-size:12px;">${lbl}</div><div class="canal-pista"><div class="canal-relleno" style="width:${Math.max(1, v / max * 100)}%;background:${clase}"></div></div><div class="canal-valor">${fmtNum(v)}</div></div>`;
+  html += '<div style="margin-top:6px;">' + fila('Visitas con widget', t.sesiones, 'var(--blue)') + fila('Toques al botón', t.toques, 'var(--primary)') + fila('Mensajes reales', t.mensajes, 'var(--green)') + fila('Conversaciones', t.conversaciones, 'var(--amber)') + '</div>';
+  let txt = '';
+  if(!t.sesiones && !t.toques) txt = 'Todavía no hay datos en este período. El widget se mide desde que se instala en el tema y se activa (ver la configuración, más abajo).';
+  else if(t.toques && !t.mensajes) txt = `Hay ${fmtNum(t.toques)} toques y ningún mensaje vinculado. Es normal los primeros días: el mensaje solo se vincula si la persona lo envía <b>con el código "(ref …)" al final</b>, y el vínculo se hace cada vez que abres esta página.`;
+  else if(t.toques) txt = `De cada 100 toques al botón, ${fmtDec(t.tasa_mensaje * 100, 0)} terminaron en un mensaje que llegó al ERP con su código. Como quien borra el código antes de enviar no se puede vincular, la cifra real es <b>igual o algo mayor</b>.`;
+  if(d.vinculo && d.vinculo.error) txt += ` <b>Aviso:</b> no se pudieron vincular los mensajes (${escapeHtml(d.vinculo.error)}).`;
+  return html + lectura(txt, !t.sesiones && !t.toques);
+}
+
+// ---------- 2) Día a día ----------
+function bloqueDias(d){
+  const dias = d.resumen.dias.slice().reverse();
+  const max = Math.max(1, ...dias.map(x => x.toques));
+  const filas = dias.map(x => `<tr>
+      <td data-valor="${x.dia}">${fLarga(x.dia)}</td>
+      <td class="amount" data-valor="${x.sesiones}">${fmtNum(x.sesiones)}</td>
+      <td class="amount" data-valor="${x.toques}">${barra(x.toques / max)}${fmtNum(x.toques)}</td>
+      <td class="amount" data-valor="${x.sesiones ? x.toques / x.sesiones : ''}">${x.sesiones ? fmtPct(x.toques / x.sesiones) : '—'}</td>
+      <td class="amount" data-valor="${x.mensajes}">${fmtNum(x.mensajes)}</td></tr>`).join('');
+  return cabBloque(2, 'Día a día', 'Visitas, toques y mensajes reales de cada día (día de Chile).') +
+    `<div class="tabla-wrap" style="max-height:380px;overflow-y:auto;"><table><thead><tr><th>Día</th><th class="amount">Visitas con widget</th><th class="amount">Toques</th><th class="amount">Toques por visita</th><th class="amount">Mensajes reales</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <p class="ads-pie">Haz clic en el encabezado de una columna para ordenar.</p>`;
+}
+
+// ---------- 3) Por hora ----------
+function bloqueHoras(d){
+  const horas = d.resumen.horas;
+  const max = Math.max(1, ...horas.map(h => h.toques));
+  const filas = horas.map(h => `<div class="canal-fila"><div style="width:54px;font-size:11.5px;font-family:'IBM Plex Mono',monospace;">${String(h.hora).padStart(2, '0')}:00</div><div class="canal-pista"><div class="canal-relleno" style="width:${h.toques ? Math.max(2, h.toques / max * 100) : 0}%;background:var(--primary)"></div></div><div class="canal-valor">${fmtNum(h.toques)}</div></div>`).join('');
+  const total = horas.reduce((a, h) => a + h.toques, 0);
+  let txt = '';
+  if(total){
+    const orden = horas.slice().sort((a, b) => b.toques - a.toques);
+    const fuera = horas.filter(h => h.hora >= 19 || h.hora < 9).reduce((a, h) => a + h.toques, 0);
+    txt = `Las horas con más toques son las <b>${String(orden[0].hora).padStart(2, '0')}:00</b>${orden[1] && orden[1].toques ? ` y las <b>${String(orden[1].hora).padStart(2, '0')}:00</b>` : ''}. ${fmtPct(fuera / total)} de los toques ocurre entre las 19:00 y las 09:00 (cuando responde el asistente de la noche).`;
+  }
+  return cabBloque(3, 'A qué hora tocan', 'Toques por hora del día, en hora de Chile, en todo el período.') + `<div class="canal-chart">${filas}</div>` + lectura(txt);
+}
+
+// ---------- 4) Dónde, con qué y de dónde vienen ----------
+function tablaSegmento(titulo, lista, etiquetas){
+  const filas = lista.map(x => `<tr>
+      <td data-valor="${escapeHtml(etiquetas[x.clave] || x.clave)}">${escapeHtml(etiquetas[x.clave] || x.clave)}</td>
+      <td class="amount" data-valor="${x.sesiones}">${fmtNum(x.sesiones)}</td>
+      <td class="amount" data-valor="${x.toques}">${fmtNum(x.toques)}</td>
+      <td class="amount" data-valor="${N(x.tasa_toque)}">${fmtPct(x.tasa_toque)}</td>
+      <td class="amount" data-valor="${x.mensajes}">${fmtNum(x.mensajes)}</td>
+      <td class="amount" data-valor="${N(x.tasa_mensaje)}">${fmtPct(x.tasa_mensaje)}</td></tr>`).join('');
+  return `<h3 class="sub-titulo">${titulo}</h3>` + (lista.length
+    ? `<div class="tabla-wrap"><table><thead><tr><th></th><th class="amount">Visitas</th><th class="amount">Toques</th><th class="amount">Toques por visita</th><th class="amount">Mensajes</th><th class="amount">Mensajes por toque</th></tr></thead><tbody>${filas}</tbody></table></div>`
+    : '<div class="empty-note">Sin datos en este período.</div>');
+}
+function bloqueSegmentos(d){
+  const r = d.resumen;
+  let txt = '';
+  const conVisitas = r.por_tipo_pagina.filter(x => x.sesiones >= 20 && x.tasa_toque != null);
+  if(conVisitas.length >= 2){
+    const mejor = conVisitas.reduce((m, x) => x.tasa_toque > m.tasa_toque ? x : m), peor = conVisitas.reduce((m, x) => x.tasa_toque < m.tasa_toque ? x : m);
+    txt = `Donde más lo tocan: <b>${escapeHtml(TIPOS[mejor.clave] || mejor.clave)}</b> (${fmtPct(mejor.tasa_toque)} de las visitas). Donde menos: <b>${escapeHtml(TIPOS[peor.clave] || peor.clave)}</b> (${fmtPct(peor.tasa_toque)}).`;
+  }
+  return cabBloque(4, 'Dónde lo tocan y quién', 'Por tipo de página, por dispositivo y por cómo llegó la persona al sitio.') +
+    tablaSegmento('Por tipo de página', r.por_tipo_pagina, TIPOS) + tablaSegmento('Por dispositivo', r.por_dispositivo, DISPOS) + tablaSegmento('Por origen de la visita', r.por_origen, ORIGENES) +
+    lectura(txt) + '<p class="ads-pie">"Origen" se decide al comienzo de la visita: anuncio (identificador de clic de Google o parámetros de campaña de pago), búsqueda orgánica, redes sociales, correo, otro sitio o directo.</p>';
+}
+
+// ---------- 5) Productos, campañas, búsquedas ----------
+function bloqueProductos(d){
+  const r = d.resumen;
+  const filaP = x => `<tr><td data-valor="${escapeHtml(x.producto || x.handle)}"><a href="https://www.indexstore.cl/products/${encodeURIComponent(x.handle)}" target="_blank" rel="noopener">${escapeHtml(x.producto || x.handle)}</a></td><td class="amount" data-valor="${x.toques}">${fmtNum(x.toques)}</td><td class="amount" data-valor="${x.mensajes}">${fmtNum(x.mensajes)}</td></tr>`;
+  const filaC = (campo, x) => `<tr><td data-valor="${escapeHtml(x[campo])}">${escapeHtml(x[campo])}</td><td class="amount" data-valor="${x.toques}">${fmtNum(x.toques)}</td><td class="amount" data-valor="${x.mensajes}">${fmtNum(x.mensajes)}</td></tr>`;
+  const tabla = (titulo, cab, filas, vacio) => `<h3 class="sub-titulo">${titulo}</h3>` + (filas ? `<div class="tabla-wrap"><table><thead><tr><th>${cab}</th><th class="amount">Toques</th><th class="amount">Mensajes</th></tr></thead><tbody>${filas}</tbody></table></div>` : `<div class="empty-note">${vacio}</div>`);
+  return cabBloque(5, 'Qué producto, campaña o búsqueda los trae', 'Los 15 con más toques en el período.') +
+    tabla('Fichas de producto desde donde tocan', 'Producto', r.productos.map(filaP).join(''), 'Todavía no hay toques en fichas de producto.') +
+    tabla('Campañas (parámetro utm_campaign)', 'Campaña', r.campanas.map(x => filaC('campana', x)).join(''), 'Ningún toque llegó con una campaña identificada.') +
+    tabla('Búsquedas del sitio justo antes de tocar', 'Búsqueda', r.busquedas.map(x => filaC('busqueda', x)).join(''), 'Ningún toque se hizo desde la página de resultados de búsqueda.');
+}
+
+// ---------- 6) Comportamiento antes del toque ----------
+function bloqueComportamiento(d){
+  const c = d.resumen.comportamiento, res = d.resumen.resultados;
+  let html = cabBloque(6, 'Qué hacían antes de tocar', 'Cuánto navegó la persona antes de tocar el botón y cómo terminaron las conversaciones que sí llegaron.') + '<div class="ads-kpis">' + [
+    kpi('Tiempo hasta el toque', fmtDuracion(c.mediana_segundos), 'mediana desde que entró al sitio'),
+    kpi('Páginas vistas antes', c.mediana_paginas == null ? '—' : fmtDec(c.mediana_paginas, 0), 'mediana, contando la actual'),
+    kpi('Tocan en la primera página', fmtPct(c.pct_primera_pagina), 'sin navegar antes'),
+    kpi('Con clic de anuncio', fmtNum(c.con_clic_anuncio), 'toques de visitas con identificador de Google'),
+  ].join('') + '</div>';
+  if(res.length){
+    const filas = res.map(x => `<tr><td data-valor="${escapeHtml(x.resultado)}">${escapeHtml(x.resultado)}</td><td class="amount" data-valor="${x.conversaciones}">${fmtNum(x.conversaciones)}</td></tr>`).join('');
+    html += `<h3 class="sub-titulo">Resultado de las conversaciones vinculadas</h3><div class="tabla-wrap"><table><thead><tr><th>Resultado (análisis del ERP)</th><th class="amount">Conversaciones</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+  }
+  return html;
+}
+
+// ---------- 7) Configuración e instalación ----------
+const MARCAS = '{producto} = nombre de la ficha · {url} = dirección de la ficha · {coleccion} = nombre de la colección';
+function pintarConfig(){
+  if(!datos) return;
+  const c = datos.config, esAdmin = rolActual === 'admin', dis = esAdmin ? '' : ' disabled';
+  const origen = location.origin;
+  const linea = `<script src="${origen}/wa-widget.js" defer><\/script>`;
+  $('bloqueConfig').innerHTML = cabBloque(7, 'Configuración e instalación', esAdmin ? 'Lo que guardes aquí lo recibe el sitio en menos de un minuto, sin tocar el tema de Shopify.' : 'Solo un administrador puede cambiar la configuración.') +
+  `<div class="cfg-grid">
+    <label class="cfg-check"><input type="checkbox" id="cfgActivo"${c.activo ? ' checked' : ''}${dis}> <span><b>Mostrar el widget</b><br><small>Si lo desmarcas, no aparece y se sigue viendo el de la app antigua.</small></span></label>
+    <label>Número de WhatsApp<input type="text" id="cfgNumero" value="${escapeHtml(c.numero)}" inputmode="numeric"${dis}><small>Con código de país, solo dígitos (56993155114). El ERP recibe los mensajes de este número.</small></label>
+    <label>Color del botón<input type="color" id="cfgColor" value="${escapeHtml(c.color.toLowerCase())}"${dis}></label>
+    <label>Lado de la pantalla<select id="cfgLado"${dis}><option value="derecha"${c.lado === 'derecha' ? ' selected' : ''}>Derecha</option><option value="izquierda"${c.lado === 'izquierda' ? ' selected' : ''}>Izquierda</option></select></label>
+    <label class="cfg-check"><input type="checkbox" id="cfgGloboActivo"${c.globo_activo ? ' checked' : ''}${dis}> <span><b>Globo de saludo</b><br><small>Sale una sola vez por visitante.</small></span></label>
+    <label>Texto del globo<input type="text" id="cfgGlobo" value="${escapeHtml(c.globo_texto)}" maxlength="90"${dis}></label>
+  </div>
+  <div class="cfg-grid" style="margin-top:12px;">
+    <label>Mensaje en la página de inicio y otras<textarea id="cfgMsgGeneral" rows="4"${dis}>${escapeHtml(c.mensaje_general)}</textarea></label>
+    <label>Mensaje en una ficha de producto<textarea id="cfgMsgProducto" rows="4"${dis}>${escapeHtml(c.mensaje_producto)}</textarea></label>
+    <label>Mensaje en una colección<textarea id="cfgMsgColeccion" rows="4"${dis}>${escapeHtml(c.mensaje_coleccion)}</textarea></label>
+    <label>No mostrar en estas rutas (una por línea)<textarea id="cfgOcultar" rows="4" placeholder="/pages/orden-servicio"${dis}>${escapeHtml((c.ocultar_en || []).join('\n'))}</textarea></label>
+  </div>
+  <p class="ads-pie">Marcadores que se pueden usar en los mensajes: ${MARCAS}. Al tocar, el sitio agrega al final <code>(ref K7P4Q2)</code>: ese código es lo que une el toque con el mensaje que llega.</p>
+  <div id="cfgVista" class="ads-lectura"></div>
+  <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap;">
+    <button class="btn-primary-ww" id="btnGuardarCfg" onclick="guardarConfig()"${dis}>Guardar configuración</button>
+    <span id="cfgMsg" class="ads-pie" style="margin:0;"></span>
+  </div>
+  <h3 class="sub-titulo">Instalación</h3>
+  <p class="ads-pie" style="margin-top:0;">Una sola línea, antes de <code>&lt;/body&gt;</code> en <code>theme.liquid</code> del tema activo (la misma forma en que está el chat en vivo). Por defecto queda en <b>modo piloto</b>: solo lo ve quien abra el sitio con <code>?wa=erp</code>.</p>
+  <div class="codigo-ww" id="cfgLinea">${escapeHtml(linea)}</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+    <button class="btn-ghost btn-compact" onclick="copiarLinea()">Copiar la línea</button>
+    <a class="btn-ghost btn-compact enlace-ww" href="https://www.indexstore.cl/?wa=erp" target="_blank" rel="noopener">Abrir el sitio en modo piloto (?wa=erp)</a>
+    <a class="btn-ghost btn-compact enlace-ww" href="https://www.indexstore.cl/?wa=off" target="_blank" rel="noopener">Apagarlo en mi navegador (?wa=off)</a>
+  </div>
+  <p class="ads-pie">Para mostrarlo a todos, la línea lleva <code>data-modo="todos"</code> (o <code>data-porcentaje="10"</code> para empezar con una parte de las visitas). Mientras el widget nuevo esté visible, oculta el de la app antigua solo en ese navegador.</p>`;
+  actualizarVista();
+  ['cfgNumero', 'cfgGlobo', 'cfgMsgGeneral', 'cfgMsgProducto', 'cfgMsgColeccion', 'cfgColor', 'cfgLado'].forEach(id => $(id).addEventListener('input', actualizarVista));
+}
+function actualizarVista(){
+  const ejemplo = t => String(t || '').replace(/\{producto\}/g, 'Cargador HP 65W Punta Azul').replace(/\{url\}/g, 'https://www.indexstore.cl/products/cargador-hp-65w').replace(/\{coleccion\}/g, 'Cargadores para notebook');
+  const num = ($('cfgNumero').value || '').replace(/\D/g, '');
+  $('cfgVista').innerHTML = `<b>Cómo le llega el mensaje al vendedor</b> (ejemplo en una ficha de producto, al número ${escapeHtml(num || '—')}):<pre class="msg-ww">${escapeHtml(ejemplo($('cfgMsgProducto').value))} (ref K7P4Q2)</pre>`;
+}
+function copiarLinea(){
+  const t = $('cfgLinea').textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { $('cfgMsg').textContent = 'Línea copiada.'; }).catch(() => { $('cfgMsg').textContent = 'No se pudo copiar: selecciónala y cópiala a mano.'; });
+}
+async function guardarConfig(){
+  const cfg = {
+    activo: $('cfgActivo').checked, numero: $('cfgNumero').value, color: $('cfgColor').value, lado: $('cfgLado').value,
+    globo_activo: $('cfgGloboActivo').checked, globo_texto: $('cfgGlobo').value,
+    mensaje_general: $('cfgMsgGeneral').value, mensaje_producto: $('cfgMsgProducto').value, mensaje_coleccion: $('cfgMsgColeccion').value,
+    ocultar_en: $('cfgOcultar').value.split('\n').map(s => s.trim()).filter(Boolean),
+  };
+  const msg = $('cfgMsg'); msg.style.color = ''; msg.textContent = 'Guardando…';
+  try{
+    const res = await fetch('/api/negocio?recurso=wa-widget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'guardar-config', config: cfg }) });
+    const r = await res.json();
+    if(!res.ok || r.error){ msg.style.color = 'var(--red)'; msg.textContent = r.error || ('Error ' + res.status); return; }
+    datos.config = r.config; msg.style.color = 'var(--green)'; msg.textContent = 'Guardado. El sitio lo recibe en menos de un minuto.';
+  }catch(err){ msg.style.color = 'var(--red)'; msg.textContent = 'No se pudo guardar: ' + err.message; }
+}
+
+// ---------- 8) Cómo leer ----------
+function bloqueComoLeer(){
+  return cabBloque(8, 'Cómo leer esta página', 'Para no sacar conclusiones de más.') + `<ul class="como-leer">
+    <li><b>Visitas con widget:</b> solo cuentan las visitas en las que el widget se dibujó. En modo piloto son las de quien lo activó con <code>?wa=erp</code>; cuando se muestre a todos, serán todas.</li>
+    <li><b>Mensaje real:</b> un toque se vincula cuando llega a WhatsApp un mensaje que trae su código <code>(ref …)</code>. Si la persona borra el código antes de enviar, o escribe sin usar el botón, no se vincula: las cifras de mensajes son un mínimo, nunca un número inventado.</li>
+    <li><b>Google Ads:</b> la conversión de Ads por mensaje de WhatsApp sigue funcionando aparte (Análisis > Google Ads). Si la visita viene de un anuncio, el widget reutiliza el mismo código que ya pone la etiqueta de Google, así que un toque nunca se cuenta dos veces.</li>
+    <li><b>Un toque no es una venta:</b> mide intención. Para saber qué pasó después mira el resultado de las conversaciones (bloque 6) y el módulo de WhatsApp.</li>
+    <li><b>Privacidad:</b> no se guarda IP, nombre ni teléfono del visitante. Cada visita lleva un identificador aleatorio que desaparece al cerrar la pestaña. Las búsquedas del sitio se guardan sin correos ni números largos.</li>
+  </ul>`;
+}
+
+// ---------- Carga ----------
+let tokenWw = 0;
+async function cargar(){
+  const tk = ++tokenWw;
+  const estado = $('wwEstado'), contenido = $('wwContenido');
+  estado.className = 'empty-note'; estado.textContent = 'Leyendo el widget…'; estado.style.display = '';
+  contenido.style.opacity = '0.45';
+  try{
+    const res = await fetch(`/api/negocio?recurso=wa-widget&desde=${$('wwDesde').value}&hasta=${$('wwHasta').value}`);
+    const d = await res.json();
+    if(tk !== tokenWw) return;
+    if(d.error){ estado.className = 'ads-error'; estado.textContent = d.error + (d.detail ? ' — ' + d.detail : ''); contenido.style.display = 'none'; return; }
+    datos = d;
+    estado.style.display = 'none'; contenido.style.display = ''; contenido.style.opacity = '';
+    $('bloqueEmbudo').innerHTML = bloqueEmbudo(d);
+    $('bloqueDias').innerHTML = bloqueDias(d);
+    $('bloqueHoras').innerHTML = bloqueHoras(d);
+    $('bloqueSegmentos').innerHTML = bloqueSegmentos(d);
+    $('bloqueProductos').innerHTML = bloqueProductos(d);
+    $('bloqueComportamiento').innerHTML = bloqueComportamiento(d);
+    if(!$('cfgActivo')) pintarConfig();
+    $('bloqueComoLeer').innerHTML = bloqueComoLeer();
+    const r = d.resumen;
+    $('wwPie').textContent = r.primer_toque ? `Primer toque registrado: ${new Date(r.primer_toque).toLocaleString('es-CL', { timeZone: 'America/Santiago' })} · último: ${new Date(r.ultimo_toque).toLocaleString('es-CL', { timeZone: 'America/Santiago' })}.` : 'Todavía no se registra ningún toque.';
+    if(window.activarTablasOrdenables) window.activarTablasOrdenables();
+  }catch(err){
+    if(tk !== tokenWw) return;
+    estado.className = 'ads-error'; estado.textContent = 'No se pudo consultar: ' + err.message; contenido.style.display = 'none';
+  }
+}
+
+cargarSesionUsuario();
+rango(30);
+</script>
+<script src="tablas-ordenables.js"></script>
+</body>
+</html>
