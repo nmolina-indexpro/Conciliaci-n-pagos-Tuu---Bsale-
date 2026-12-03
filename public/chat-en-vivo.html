@@ -82,6 +82,9 @@
   .err-msg{color:var(--red);font-size:12.5px;margin-top:6px;}
   #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1F2A24;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:200;display:none;max-width:90vw;}
   #toast.err{background:var(--red);}
+  #bannerCola{display:none;position:fixed;top:0;left:0;right:0;z-index:150;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;background:var(--red);color:#fff;padding:9px 16px;font-size:13.5px;animation:parpadeoCola 1s steps(2,jump-none) infinite;}
+  #bannerCola button{background:#fff;color:var(--red);border:0;border-radius:8px;padding:4px 12px;font-weight:700;cursor:pointer;}
+  @keyframes parpadeoCola{50%{background:#B91C1C;}}
   .btn-volver{display:none;}
 
   /* ---- Chat en vivo: layout de 3 columnas (lista | conversación | contexto) ---- */
@@ -306,6 +309,7 @@
           <option value="disponible">Disponible</option><option value="ocupado">Ocupado</option><option value="descanso">Descanso</option><option value="desconectado">Desconectado</option>
         </select></label>
       <button class="btn-ghost btn-compact" id="btnSonido" onclick="alternarSonido()">Avisos: sí</button>
+      <button class="btn-ghost btn-compact" onclick="probarAlarma()" title="Reproduce la alarma de chat en espera para revisar el volumen">Probar sonido</button>
       <button class="btn-ghost btn-compact" onclick="abrirRapidas()">Respuestas rápidas</button>
       <button class="btn-ghost btn-compact" id="btnIA" onclick="abrirIA()" title="Asistente con IA del chat: interruptor, probador y uso">Asistente IA</button>
       <button class="btn-ghost btn-compact" id="btnMetricas" onclick="alternarMetricas()">Métricas</button>
@@ -375,6 +379,7 @@
   <div class="err-msg" id="iaErr"></div>
   <div class="ia-detalle" id="iaDetalle"></div>
   <div class="pie"><button class="btn-ghost" onclick="cerrarModal('mdIA')">Cerrar</button></div></div></div>
+<div id="bannerCola" role="alert"></div>
 <div id="toast"></div>
 
 <script src="restriccion-usuario.js"></script>
@@ -432,18 +437,54 @@ async function cargarSesion(){
 async function cerrarSesion(){ await fetch('/api/auth-session', { method:'DELETE' }); location.href = '/login.html'; }
 
 // ---------- Avisos (sonido, notificación y título) ----------
-function pitido(fuerte){
-  if(!E.sonido) return;
+// Sonido: onda cuadrada (corta mejor el ruido de una oficina que una senoidal) y volumen alto.
+// Chat que espera ejecutivo = alarma "tit tit tit tit tit tit" que se repite hasta que alguien lo toma.
+const VOL_ALARMA = .6, VOL_MENSAJE = .3, PAUSA_ALARMA_MS = 3000;
+function audioListo(){
   try{
-    const C = window.AudioContext || window.webkitAudioContext; if(!C) return;
+    const C = window.AudioContext || window.webkitAudioContext; if(!C) return null;
     const a = E.audio || (E.audio = new C()); if(a.state === 'suspended') a.resume();
-    const o = a.createOscillator(), g = a.createGain();
-    o.frequency.value = fuerte ? 880 : 620; g.gain.value = .08; o.connect(g); g.connect(a.destination);
-    o.start(); o.stop(a.currentTime + (fuerte ? .35 : .18));
-  }catch(e){}
+    return a;
+  }catch(e){ return null; }
 }
-function alerta(titulo, cuerpo, fuerte){
-  pitido(fuerte);
+function tonos(lista, volumen){ // lista: [frecuencia Hz, inicio s, duración s]
+  const a = audioListo(); if(!a) return;
+  const t0 = a.currentTime + .03;
+  for(const [f, ini, dur] of lista){
+    const o = a.createOscillator(), g = a.createGain(), t = t0 + ini;
+    o.type = 'square'; o.frequency.value = f;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(volumen, t + .008);
+    g.gain.setValueAtTime(volumen, t + dur - .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .02);
+  }
+}
+function rafagaAlarma(){ const l = []; for(let i = 0; i < 6; i++) l.push([1600, i * .2, .11]); tonos(l, VOL_ALARMA); }
+function pitidoMensaje(){ tonos([[1000, 0, .13], [1400, .16, .18]], VOL_MENSAJE); }
+function tocarAlarma(){
+  clearTimeout(E._ta);
+  if(!E.alarma) return;
+  if(E.sonido && !E.silenciada) rafagaAlarma();
+  E._ta = setTimeout(tocarAlarma, PAUSA_ALARMA_MS + 1300);
+}
+function iniciarAlarma(){ if(E.alarma) return; E.alarma = true; tocarAlarma(); }
+function detenerAlarma(){ E.alarma = false; E.silenciada = false; clearTimeout(E._ta); }
+function silenciarAlarma(){ E.silenciada = true; pintarBannerCola(); }
+function pintarBannerCola(){
+  const n = (E.contadores || {}).cola || 0, b = $('bannerCola');
+  if(!b) return;
+  if(n < 1){ b.style.display = 'none'; return; }
+  const sinAudio = E.sonido && E.audio && E.audio.state !== 'running';
+  b.innerHTML = `<b>${n === 1 ? 'Hay 1 chat esperando' : 'Hay ' + n + ' chats esperando'} a un ejecutivo.</b>`
+    + (sinAudio ? ' <span>Haz clic en cualquier parte de la página para activar el sonido.</span>' : '')
+    + ` <button class="btn-compact" onclick="irACola()">Ver cola</button>`
+    + (E.alarma && !E.silenciada ? ` <button class="btn-compact" onclick="silenciarAlarma()">Silenciar</button>` : '');
+  b.style.display = 'flex';
+}
+function irACola(){ if(typeof cambiarVista === 'function') cambiarVista('cola'); }
+function probarAlarma(){ const antes = E.sonido; E.sonido = true; rafagaAlarma(); E.sonido = antes; toast('Así sonará cuando un cliente espere un ejecutivo'); }
+// tipo: 'cola' (llega un chat para tomar) o 'msg' (mensaje nuevo en un chat mío)
+function alerta(titulo, cuerpo, tipo){
+  if(E.sonido){ if(tipo === 'cola'){ if(!E.alarma) rafagaAlarma(); } else pitidoMensaje(); }
   if(!document.hidden) return;
   try{ if('Notification' in window && Notification.permission === 'granted') new Notification(titulo, { body: cuerpo || '', tag: 'chat-' + (fuerte ? 'cola' : 'msg') }); }catch(e){}
   clearInterval(E._pt); let on = false;
@@ -453,7 +494,8 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden){ clea
 document.addEventListener('click', () => { if(E.audio && E.audio.state === 'suspended') E.audio.resume(); });
 function alternarSonido(){
   E.sonido = !E.sonido; try{ localStorage.setItem('chat_sonido', E.sonido ? 'si' : 'no'); }catch(e){}
-  if(E.sonido){ pitido(false); try{ if('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); }catch(e){} }
+  if(!E.sonido) detenerAlarma();
+  if(E.sonido){ pitidoMensaje(); try{ if('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); }catch(e){} }
   $('btnSonido').textContent = 'Avisos: ' + (E.sonido ? 'sí' : 'no');
 }
 
@@ -506,19 +548,25 @@ function programarLista(){
   const c = E.contadores || {};
   const abierto = E.ses && ['bot','cola','activo'].includes(E.ses.estado);
   // Sin websockets (plan Hobby): consulta adaptativa. Rápido solo cuando hay algo en juego; lento en reposo para cuidar el cupo de Vercel.
-  const ms = document.hidden ? 30000 : c.cola > 0 ? 4000 : abierto ? 8000 : c.activos > 0 ? 6000 : 15000;
+  const ms = document.hidden ? (c.cola > 0 ? 5000 : E.yo?.estado === 'disponible' ? 10000 : 30000) : c.cola > 0 ? 4000 : abierto ? 8000 : c.activos > 0 ? 6000 : 15000;
   E._tl = setTimeout(cargarLista, ms);
 }
 function avisarNovedades(){
   const c = E.contadores || {};
   const sinLeer = E.sesiones.filter(s => s.mio && s.id !== E.sel).reduce((a, s) => a + (s.sin_leer || 0), 0);
+  const disponible = E.yo?.estado === 'disponible';
+  const llegoUno = E.colaPrev !== null && c.cola > E.colaPrev;
+  if(llegoUno) E.silenciada = false; // un chat nuevo vuelve a sonar aunque se haya silenciado el anterior
+  // Con chats esperando y yo Disponible: alarma sostenida hasta que alguien los tome. Si no estoy disponible, solo el aviso de cuando llega uno.
+  if(c.cola > 0 && disponible) iniciarAlarma(); else detenerAlarma();
   if(E.inicializado){
-    if(E.colaPrev !== null && c.cola > E.colaPrev){
+    if(llegoUno){
       const nuevo = E.vista === 'cola' || E.vista === 'activos' ? E.sesiones.find(s => s.estado === 'cola') : null;
-      alerta('Nuevo chat en cola', nuevo ? (nuevo.nombre || '') + (nuevo.datos?.modelo ? ' · ' + nuevo.datos.modelo : '') : '', true);
-    } else if(E.sinLeerPrev !== null && sinLeer > E.sinLeerPrev){ alerta('Mensaje nuevo en un chat tuyo', '', false); }
+      alerta('Nuevo chat en cola', nuevo ? (nuevo.nombre || '') + (nuevo.datos?.modelo ? ' · ' + nuevo.datos.modelo : '') : '', 'cola');
+    } else if(E.sinLeerPrev !== null && sinLeer > E.sinLeerPrev){ alerta('Mensaje nuevo en un chat tuyo', '', 'msg'); }
   }
   E.colaPrev = c.cola; E.sinLeerPrev = sinLeer;
+  pintarBannerCola();
 }
 async function cargarLista(){
   if(E.cargando) return;
