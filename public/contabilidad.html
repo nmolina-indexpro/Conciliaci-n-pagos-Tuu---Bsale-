@@ -273,7 +273,7 @@
     <span id="ctFiltrosReg" class="conta-filtros-reg"><div class="date-field"><label for="ctCat">Categoría</label><select id="ctCat" onchange="dibujarConta()"></select></div>
     <input type="search" id="ctBusca" placeholder="Buscar proveedor, RUT o N° de factura…" oninput="dibujarConta()" style="min-width:250px;">
     <label class="cmp-check"><input type="checkbox" id="ctSolo" onchange="dibujarConta()"> Solo sin categorizar</label>
-    <button class="btn-ghost btn-compact" id="btnSyncConta" onclick="traerDeBsale()" title="Lee de Bsale las facturas de compra del mes elegido">⇩ Traer de Bsale</button></span>
+    <button class="btn-ghost btn-compact" id="btnSyncConta" onclick="traerDeBsale()" title="Lee de Bsale las facturas de compra del mes elegido. Se hace solo al abrir la página y al cambiar de mes; este botón sirve para forzarlo a mano.">⇩ Traer de Bsale</button></span>
   </div>
   <div id="ctSync" class="cmp-sync" style="display:none;"></div>
   <div id="ctEstado" class="empty-note">Cargando…</div>
@@ -386,7 +386,7 @@ async function cerrarSesion(){
   $('ctMes').innerHTML = opts.join('');
 })();
 
-function cambioMes(){ cargarConta(); if(vista === 'analisis') cargarAnalisis(); }
+function cambioMes(){ cargarConta(); if(vista === 'analisis') cargarAnalisis(); autoTraer(); } // primero lo ya guardado (rápido) y enseguida se trae de Bsale, sin pulsar nada
 async function cargarConta(){
   await cargarContaRegistro();
   if(vista === 'analisis'){ $('ctContenido').style.display = 'none'; $('ctEstado').style.display = 'none'; }
@@ -405,6 +405,7 @@ async function cargarContaRegistro(){
       $('ctEstado').className = 'note-box'; $('ctEstado').style.display = '';
       $('ctEstado').innerHTML = d.sincronizacion && d.sincronizacion.completo
         ? `Bsale no tiene facturas de compra en el libro de ${etiquetaMes(d.mes)}${d.excluidos ? ` (${d.excluidos} documento(s) anulados o marcados "no considerar")` : ''}.`
+        : sincronizando ? `Trayendo las facturas de compra de ${etiquetaMes(d.mes)} desde Bsale… (se hace sola)`
         : `Todavía no se han traído las facturas de compra de ${etiquetaMes(d.mes)}. Pulsa <b>⇩ Traer de Bsale</b>.`;
       return;
     }
@@ -581,6 +582,17 @@ async function traerDeBsale(){
   await sincronizarMeses([$('ctMes').value], 'ctSync', 'btnSyncConta');
   await cargarConta();
 }
+// Trae sola de Bsale el mes elegido: al abrir la página y cada vez que se cambia de mes (el botón queda para forzarlo a mano). Si se cambia de mes mientras se lee otro, el nuevo espera su turno.
+let mesAutoPendiente = null;
+async function refrescarVista(){ await cargarConta(); if(vista === 'analisis') await cargarAnalisis(); }
+async function autoTraer(){
+  const mes = $('ctMes').value;
+  if(sincronizando){ mesAutoPendiente = mes; return; }
+  await sincronizarMeses([mes], 'ctSync', 'btnSyncConta');
+  if($('ctMes').value === mes) await refrescarVista(); // si ya se eligió otro mes, ese ya se cargó solo
+  const siguiente = mesAutoPendiente; mesAutoPendiente = null;
+  if(siguiente && siguiente !== mes && $('ctMes').value === siguiente) await autoTraer();
+}
 
 // ═════════ Análisis: comparar meses, compras relevantes y hallazgos ═════════
 let vista = 'registro', ana = null;
@@ -691,6 +703,7 @@ async function traerAnteriores(){
 
 cargarSesionUsuario();
 cargarConta();
+autoTraer(); // al abrir la página también se trae de Bsale el mes elegido
 </script>
 <script src="tablas-ordenables.js"></script>
 </body>
