@@ -78,8 +78,8 @@ test('el correo muestra las cifras, compara con la semana anterior, escapa los n
   await sesion(sql, { creado: ESTA, tipo: 'bateria', cola: true, estado: 'perdido', ticket: true });
   await sesion(sql, { creado: ANTES, tipo: 'pantalla', cola: true, tomado: true });
   const { asunto, html, resumen } = R.armarResumenChatSemanal(await R.leerDatosResumenChat(sql, HOY), { urlBase: 'https://erp.prueba.cl' });
-  assert.match(asunto, /Resumen semanal del chat · 2 chats, 1 atendido, conversión 100% · 28 nov al 4 dic/); assert.deepEqual(resumen, { desde: '2026-11-28', hasta: '2026-12-04', chats: 2, atendidos: 1, perdidos: 1, leads: 1, conversion: 100 });
-  assert.match(html, /Resumen semanal del chat/); assert.match(html, /sáb 28 nov al vie 4 dic/); assert.match(html, /Tasa de conversión/); assert.match(html, /2 de 2 chats con necesidad/);
+  assert.match(asunto, /Resumen semanal del chat web \(ex Zoho SalesIQ\) · 2 chats, 1 atendido, conversión 100% · 28 nov al 4 dic/); assert.deepEqual(resumen, { desde: '2026-11-28', hasta: '2026-12-04', chats: 2, atendidos: 1, perdidos: 1, leads: 1, conversion: 100 });
+  assert.match(html, /Resumen semanal del chat web \(ex Zoho SalesIQ\)/); assert.match(html, /sáb 28 nov al vie 4 dic/); assert.match(html, /Tasa de conversión/); assert.match(html, /2 de 2 chats con necesidad/);
   assert.match(html, /\+100%<\/span> <span[^>]*>vs 1<\/span>/);            // chats: de 1 a 2
   assert.match(html, /1 chat se perdió/); assert.match(html, /1 min 30 s/); assert.match(html, /La primera respuesta de un ejecutivo tardó 1 min 30 s/);
   assert.match(html, /Ana &lt;b&gt;Prueba&lt;\/b&gt;/); assert.doesNotMatch(html, /Ana <b>Prueba/);
@@ -122,4 +122,40 @@ test('la notificación está registrada, programada para los viernes y con ruta 
     assert.equal(partes.find((p) => p.type === 'weekday').value, 'Fri'); assert.equal(Number(partes.find((p) => p.type === 'hour').value), hora);
   }
   assert.match(fs.readFileSync(new URL('../../middleware.ts', import.meta.url), 'utf8'), /'chat-resumen-semanal'/);
+});
+
+test('el asistente (bot) cuenta como un ejecutivo aparte: chats en que le respondió al cliente, cuántos resolvió solo y su primera respuesta', async () => {
+  const { sql } = await crearBase();
+  // Mensajes con hora fija: el saludo del bot es ANTES del primer mensaje del cliente y no cuenta; la respuesta va 4 s después.
+  const conBot = async (id, saludo, visitante, respuesta) => {
+    await sql.query(`DELETE FROM ch_mensajes WHERE sesion_id = $1`, [id]);
+    await sql.query(`INSERT INTO ch_mensajes (sesion_id, autor, texto, creado_en) VALUES ($1, 'bot', 'Hola', $2::timestamptz), ($1, 'visitante', 'hola', $3::timestamptz)`, [id, saludo, visitante]);
+    if (respuesta) await sql.query(`INSERT INTO ch_mensajes (sesion_id, autor, texto, creado_en) VALUES ($1, 'bot', 'Te ayudo', $2::timestamptz)`, [id, respuesta]);
+  };
+  const a = await sesion(sql, { creado: ESTA, tipo: 'cargador', ia: true });                                       // lo resolvió el asistente solo
+  const b = await sesion(sql, { creado: ESTA, tipo: 'pantalla', cola: true, tomado: true, primera: 20 });           // el asistente conversó y luego lo tomó una persona
+  const c = await sesion(sql, { creado: ESTA, tipo: 'bateria', cola: true, estado: 'perdido', ticket: true });       // pidió ejecutivo y quedó lead: no es "resuelto solo"
+  const d = await sesion(sql, { creado: ESTA, tipo: 'pantalla' });                                                   // el cliente escribió y el bot no alcanzó a responder
+  const e = await sesion(sql, { creado: ESTA, visitante: false });                                                   // solo abrió la ventana
+  await conBot(a, '2026-12-01T15:00:00Z', '2026-12-01T15:00:10Z', '2026-12-01T15:00:14Z');
+  await conBot(b, '2026-12-01T16:00:00Z', '2026-12-01T16:00:10Z', '2026-12-01T16:00:12Z');
+  await conBot(c, '2026-12-01T17:00:00Z', '2026-12-01T17:00:10Z', '2026-12-01T17:00:20Z');
+  await conBot(d, '2026-12-01T18:00:00Z', '2026-12-01T18:00:10Z', null);
+  await sql.query(`INSERT INTO ch_mensajes (sesion_id, autor, texto) VALUES ($1, 'bot', 'Hola')`, [e]);
+  const datos = await R.leerDatosResumenChat(sql, HOY);
+  assert.deepEqual(datos.asistente, { chats: 3, resueltos: 1, primera_respuesta_seg: 4 }, 'el saludo inicial y el chat sin respuesta del bot no cuentan; mediana de 4, 2 y 10 s');
+  const { html } = R.armarResumenChatSemanal(datos);
+  assert.ok(html.includes('Asistente IndexStore <span style="color:#64748b;">(bot) · resolvió solo 1</span>'), 'el asistente va como una fila aparte');
+  assert.ok(html.includes('Ana &lt;b&gt;Prueba&lt;/b&gt;'), 'las personas siguen en la tabla');
+  assert.doesNotMatch(html, /Ningún ejecutivo/);
+  // Sin atención de personas pero con el asistente: la tabla no queda vacía
+  const sola = await crearBase();
+  const x = await sesion(sola.sql, { creado: ESTA, tipo: 'cargador', ia: true });
+  await sola.sql.query(`DELETE FROM ch_mensajes WHERE sesion_id = $1`, [x]);
+  await sola.sql.query(`INSERT INTO ch_mensajes (sesion_id, autor, creado_en) VALUES ($1, 'visitante', '2026-12-01T15:00:10Z'), ($1, 'bot', '2026-12-01T15:00:13Z')`, [x]);
+  const h2 = R.armarResumenChatSemanal(await R.leerDatosResumenChat(sola.sql, HOY)).html;
+  assert.match(h2, /Asistente IndexStore/); assert.doesNotMatch(h2, /Ningún ejecutivo/);
+  // Sin nada de nadie, el mensaje lo dice
+  const vacia = R.armarResumenChatSemanal(await R.leerDatosResumenChat((await crearBase()).sql, HOY)).html;
+  assert.match(vacia, /Ningún ejecutivo ni el asistente atendieron chats esta semana/);
 });
