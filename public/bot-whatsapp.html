@@ -108,6 +108,11 @@
   .meta-bot .fila{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px;}
   .meta-bot ul{margin:4px 0 6px;padding-left:18px;}
   .chat-vacio{color:var(--muted);font-size:13px;margin:auto;text-align:center;}
+  .burbuja .fotos{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0;}
+  .burbuja .fotos img,.fotos-prueba img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:#fff;}
+  .fotos-prueba{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+  .fotos-prueba .foto{position:relative;}
+  .fotos-prueba .foto button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--text);cursor:pointer;line-height:1;padding:0;font-size:13px;}
   .chat-entrada{display:flex;gap:10px;align-items:flex-end;}
   .chat-entrada textarea{min-height:56px;}
   .ideas{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;}
@@ -298,8 +303,11 @@
       <div class="chat" id="chat"></div>
       <div class="chat-entrada">
         <textarea id="pruebaTexto" rows="2" maxlength="1500" placeholder="Escribe el mensaje del cliente… (Ctrl+Enter para enviar)"></textarea>
+        <input type="file" id="pruebaFoto" accept="image/jpeg,image/png,image/webp" multiple hidden>
+        <button type="button" class="btn-ghost btn-compact" id="btnFotoPrueba" title="Adjunta una foto como si la hubiera mandado el cliente (etiqueta de un cargador, de un notebook, una batería…) para probar que el bot identifique el modelo">Adjuntar foto</button>
         <button type="button" class="btn-primary" id="btnProbar">Enviar al bot</button>
       </div>
+      <div class="fotos-prueba" id="fotosPrueba"></div>
       <div class="desde" id="pruebaMsg" style="margin-top:6px;"></div>
       <div class="ideas" id="ideas"></div>
     </div>
@@ -620,7 +628,10 @@ function renderChat(){
     return;
   }
   chat.innerHTML = E.chat.map((m, i) => {
-    if(m.rol === 'cliente') return `<div class="burbuja cliente"><small>Cliente</small>${esc(m.texto)}</div>`;
+    if(m.rol === 'cliente'){
+      const fotos = (m.imagenes || []).length ? `<div class="fotos">${m.imagenes.map(f => `<img src="data:${f.mime};base64,${f.base64}" alt="Foto adjunta">`).join('')}</div>` : '';
+      return `<div class="burbuja cliente"><small>Cliente</small>${fotos}${esc(m.texto)}</div>`;
+    }
     const x = m.meta || {};
     const conf = { alta: 'verde', media: 'ambar', baja: 'rojo' }[x.confianza] || 'gris';
     const sin = x.escalar || x.confianza !== 'alta' || (x.alertas || []).length;
@@ -650,30 +661,65 @@ function renderChat(){
   chat.scrollTop = chat.scrollHeight;
 }
 
+// Fotos adjuntas a la próxima prueba (como si las hubiera mandado el cliente). Se reducen a 1280 px de lado en el navegador, igual que hace el servidor con las fotos reales.
+const MAX_FOTOS_PRUEBA = 3;
+function renderFotosPrueba(){
+  $('fotosPrueba').innerHTML = (E.fotos || []).map((f, i) => `<div class="foto"><img src="data:${f.mime};base64,${f.base64}" alt="Foto adjunta"><button type="button" title="Quitar" onclick="quitarFotoPrueba(${i})">×</button></div>`).join('');
+}
+function quitarFotoPrueba(i){ (E.fotos || []).splice(i, 1); renderFotosPrueba(); }
+function reducirFoto(archivo){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve({ mime: 'image/jpeg', base64: c.toDataURL('image/jpeg', 0.82).split(',')[1] });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen «' + archivo.name + '».')); };
+    img.src = url;
+  });
+}
+async function agregarFotosPrueba(lista){
+  E.fotos = E.fotos || [];
+  for(const archivo of Array.from(lista)){
+    if(E.fotos.length >= MAX_FOTOS_PRUEBA){ $('pruebaMsg').textContent = `Máximo ${MAX_FOTOS_PRUEBA} fotos por mensaje.`; break; }
+    if(!/^image\//.test(archivo.type)) continue;
+    try{ E.fotos.push(await reducirFoto(archivo)); }catch(err){ $('pruebaMsg').innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`; }
+  }
+  renderFotosPrueba();
+}
 async function enviarPrueba(){
   if(E.probando) return;
   const txt = $('pruebaTexto').value.trim();
-  if(!txt) return;
-  E.chat.push({ rol: 'cliente', texto: txt });
-  $('pruebaTexto').value = '';
+  const fotos = (E.fotos || []).slice();
+  if(!txt && !fotos.length) return;
+  E.chat.push({ rol: 'cliente', texto: txt, imagenes: fotos });
+  $('pruebaTexto').value = ''; E.fotos = []; renderFotosPrueba();
   renderChat();
   E.probando = true; $('btnProbar').disabled = true;
   $('pruebaMsg').textContent = 'El bot está pensando… (puede tardar hasta 30 segundos)';
   try{
+    // Solo viajan las 3 fotos más recientes de la prueba (es lo que el bot lee también en una conversación real).
+    let cupo = MAX_FOTOS_PRUEBA;
+    const mensajes = E.chat.slice().reverse().map(m => { const im = (m.imagenes || []).slice(0, cupo); cupo -= im.length; return { rol: m.rol, texto: m.texto, imagenes: im }; }).reverse();
     const d = await api('whatsapp-bot-probar', {
       method: 'POST',
-      body: { mensajes: E.chat.map(m => ({ rol: m.rol, texto: m.texto })), contexto: $('pruebaContexto').value === 'ahora' ? 'ahora' : 'fuera', telefono: $('pruebaTelefono').value.trim() },
+      body: { mensajes, contexto: $('pruebaContexto').value === 'ahora' ? 'ahora' : 'fuera', telefono: $('pruebaTelefono').value.trim() },
     });
     E.chat.push({ rol: 'bot', texto: d.propuesta.texto, meta: { ...d.propuesta, productos: d.productos, pedidos: d.pedidos || [], simulacion: d.simulacion, tokens: (d.tokensEntrada || 0) + (d.tokensSalida || 0), modelo: d.modelo } });
     $('pruebaMsg').textContent = '';
   }catch(err){
-    E.chat.pop(); $('pruebaTexto').value = txt;
+    E.chat.pop(); $('pruebaTexto').value = txt; E.fotos = fotos; renderFotosPrueba();
     $('pruebaMsg').innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`;
   }finally{
     E.probando = false; $('btnProbar').disabled = false; renderChat();
   }
 }
-function nuevaPrueba(){ E.chat = []; $('pruebaMsg').textContent = ''; renderChat(); $('pruebaTexto').focus(); }
+function nuevaPrueba(){ E.chat = []; E.fotos = []; renderFotosPrueba(); $('pruebaMsg').textContent = ''; renderChat(); $('pruebaTexto').focus(); }
 function guardarComoModelo(i){
   const bot = E.chat[i]; if(!bot) return;
   const previos = [];
@@ -1008,6 +1054,8 @@ document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click
 $('btnActualizar').addEventListener('click', cargarTodo);
 $('selDias').addEventListener('change', cargarTodo);
 $('btnProbar').addEventListener('click', enviarPrueba);
+$('btnFotoPrueba').addEventListener('click', () => $('pruebaFoto').click());
+$('pruebaFoto').addEventListener('change', async e => { await agregarFotosPrueba(e.target.files); e.target.value = ''; });
 $('btnNuevaPrueba').addEventListener('click', nuevaPrueba);
 $('pruebaTexto').addEventListener('keydown', e => { if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); enviarPrueba(); } });
 $('ideas').innerHTML = IDEAS.map((t, i) => `<button type="button" class="idea" data-i="${i}">${esc(t)}</button>`).join('');

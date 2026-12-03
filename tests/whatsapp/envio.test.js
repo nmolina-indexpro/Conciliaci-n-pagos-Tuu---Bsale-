@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { buscarComunaEnvio, textoLlegada, cotizarEnvioShopify, cotizarEnvioParaBot, respuestaEnvioParaIA } from '../../lib/whatsapp-envio.js';
 import { HERRAMIENTAS_BOT, construirSystemBot, CONOCIMIENTO_DEFECTO, HORARIO_BOT_DEFECTO, normalizarPropuesta } from '../../lib/whatsapp-bot.js';
 import { describirNodoCatalogo } from '../../lib/whatsapp-catalogo.js';
+import { construirSystemChat } from '../../lib/chat-ia.js';
+import { actualizarConocimientoEnvio } from '../../lib/whatsapp-bot.js';
 
 const TARIFAS = [
   { presentment_name: 'Bluexpress', price: '2490.00', description: 'Llega el viernes, 11 De Diciembre' },
@@ -75,7 +77,7 @@ test('cotizarEnvioParaBot: valor aproximado con las opciones de despacho y el re
 
 test('cotizarEnvioParaBot: sin variante, comuna dudosa, producto agotado o Shopify caído -> nunca inventa un valor', async () => {
   const nunca = async () => { throw new Error('no debería consultar'); };
-  assert.match((await cotizarEnvioParaBot({ comuna: 'Puente Alto' }, { cotizar: nunca })).instruccion, /varianteId/);
+  assert.match((await cotizarEnvioParaBot({ comuna: 'Puente Alto' }, { cotizar: nunca })).instruccion, /No sé de qué producto/);
   assert.match((await cotizarEnvioParaBot({ varianteId: 1, comuna: 'Narnia' }, { cotizar: nunca })).instruccion, /No reconozco esa comuna/);
   assert.match((await cotizarEnvioParaBot({ varianteId: 1, comuna: '' }, { cotizar: nunca })).instruccion, /Falta la comuna/);
   const agotado = shopifyFalso({ addStatus: 422 });
@@ -90,7 +92,7 @@ test('cotizarEnvioParaBot: sin variante, comuna dudosa, producto agotado o Shopi
 
 test('la herramienta y el protocolo están en el bot (WhatsApp y chat comparten HERRAMIENTAS_BOT y el protocolo)', () => {
   const t = HERRAMIENTAS_BOT.find(h => h.name === 'cotizar_envio');
-  assert.ok(t); assert.deepEqual(t.input_schema.required, ['variante_id', 'comuna']);
+  assert.ok(t); assert.deepEqual(t.input_schema.required, ['comuna']); assert.ok(t.input_schema.properties.producto);
   assert.match(t.description, /APROXIMADO/);
   const s = construirSystemBot({ conocimiento: CONOCIMIENTO_DEFECTO, horario: HORARIO_BOT_DEFECTO });
   assert.match(s, /llama a cotizar_envio/);
@@ -106,4 +108,18 @@ test('el catálogo entrega el id numérico de cada versión y los precios de env
   // un valor de envío inventado se sigue frenando
   const mal = normalizarPropuesta({ texto: 'El envío cuesta $3.990, puede variar.', confianza: 'alta', escalar: false }, { productos, conocimiento: CONOCIMIENTO_DEFECTO });
   assert.ok(mal.alertas.some(a => /Precio no verificado: \$3\.990/.test(a)));
+});
+
+test('la regla de costo de envío está en el prompt de WhatsApp Y en el del chat, y pisa el conocimiento guardado con la frase vieja', () => {
+  const viejo = 'Envíos a todo Chile. No indiques el costo del envío: lo confirma un ejecutivo. El envío express está pausado.';
+  assert.doesNotMatch(actualizarConocimientoEnvio(viejo), /No indiques el costo/);
+  assert.match(actualizarConocimientoEnvio(viejo), /cotizar_envio/);
+  assert.equal(actualizarConocimientoEnvio('Sin la frase.'), 'Sin la frase.');
+  const wa = construirSystemBot({ conocimiento: viejo, horario: HORARIO_BOT_DEFECTO });
+  const chat = construirSystemChat({ conocimiento: viejo });
+  for (const s of [wa, chat]) {
+    assert.match(s, /COSTO DE ENVÍO \(esta regla manda sobre/);
+    assert.match(s, /llama a cotizar_envio/);
+    assert.doesNotMatch(s, /No indiques el costo del envío/);
+  }
 });

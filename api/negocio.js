@@ -17,6 +17,7 @@ import { construirConsultasCatalogo, describirNodoCatalogo } from '../lib/whatsa
 import { asegurarTablaEntrenador, procesarMensajeEntrenador, listarMensajes as listarMensajesEntrenador, obtenerImagen as obtenerImagenEntrenador, resumenEntrenador } from '../lib/whatsapp-entrenador.js';
 import { asegurarTablaRecordatorios, evaluarRecordatorio, armarMensajeRecordatorio, descripcionProducto, inicioDiaChile, ESPERA_MINUTOS_DEFECTO, UN_RECORDATORIO_CADA_HORAS, VENTANA_HORAS, TEXTO_MAX as RECORDATORIO_TEXTO_MAX } from '../lib/whatsapp-recordatorios.js';
 import { cotizarEnvioParaBot } from '../lib/whatsapp-envio.js';
+import { sanitizarMensajesProbador, armarPartesProbador } from '../lib/whatsapp-probador.js';
 import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, decodificarImagenBase64, TIPO_META_DESDE_TIPO, puedeEliminarMensaje, resumenMensajeEliminado } from '../lib/whatsapp-mensajes-accion.js';
 
 import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCotizacionesCorreos, asegurarTablaCotizacionesContactos, asegurarTablaLlamadasFonoip, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaIdentificacionModelosPantalla, asegurarTablaProductosNuevos, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil, asegurarTablaComprasDMExcluidos, asegurarTablaComparadorCompras, asegurarTablaRecomendacionCompraExcluidos, asegurarTablaProductosTransito, asegurarTablaPreferenciasUsuario, asegurarTablaComprasIntcomexExcluidos, asegurarTablaIndexscale, asegurarTablaIndexscaleLeadsWeb, asegurarTablaUsuarios, asegurarTablaNotificaciones, asegurarTablaWhatsappBot, asegurarTablaBuscadorIa, asegurarTablaEnvioConsultas, asegurarTablaEnvioEmbudo, asegurarTablaDescuentosWeb, BUSCADOR_IA_RETENCION_DIAS } from '../lib/db.js';
@@ -10325,6 +10326,27 @@ async function buscarProductosBot(consulta) {
   return { productos, aviso: productos.length ? null : 'No se encontró ningún producto con esas palabras.' };
 }
 
+// «varianteId» de un producto a partir de lo que dijo la IA en `producto`: el enlace de la ficha (/products/<handle>) o el nombre. Primero mira los productos ya consultados en esta respuesta.
+async function varianteDeProductoBot(producto, vistos = []) {
+  const texto = String(producto || '').trim().slice(0, 300);
+  if (!texto) return null;
+  const handle = (/\/products\/([a-z0-9][a-z0-9-]*)/i.exec(texto) || [])[1];
+  const previo = vistos.find(p => p.varianteId && !p.esEnvio && ((handle && String(p.url || '').includes('/products/' + handle)) || (!handle && p.titulo && p.titulo.toLowerCase() === texto.toLowerCase())));
+  if (previo) return previo.varianteId;
+  try {
+    if (handle) {
+      const acceso = await obtenerAccesoShopify();
+      if (!acceso) return null;
+      const body = await shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, `query($q: String!) { products(first: 1, query: $q) { edges { node { variants(first: 1) { edges { node { id } } } } } } }`, { q: `handle:${handle.slice(0, 200)}` });
+      const gid = body.data?.products?.edges?.[0]?.node?.variants?.edges?.[0]?.node?.id || '';
+      const m = /(\d+)\s*$/.exec(gid);
+      return m ? Number(m[1]) : null;
+    }
+    const r = await buscarProductosBot(texto);
+    return r.productos.find(p => p.varianteId && p.publicado)?.varianteId || null;
+  } catch { return null; }
+}
+
 const DTO_BORRADOR_BOT = b => ({
   id: b.id, conversacionId: b.conversacion_id, texto: b.texto, confianza: b.confianza, escalar: !!b.escalar, motivo: b.motivo_escalamiento || '',
   resumen: b.resumen || '', alertas: b.alertas || [], productos: b.productos || [], estado: b.estado, origen: b.origen, creadoEn: b.creado_en,
@@ -10411,9 +10433,15 @@ async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCli
         respuestas.push({ functionResponse: { name, response: out } });
       } else if (name === 'cotizar_envio') {
         // Costo de envío aproximado (mismas tarifas de la ficha). Máximo 2 por respuesta. Los precios que salen se registran como «vistos» para que la revisión del texto los acepte.
-        const out = enviosCotizados >= 2
-          ? { ok: false, instruccion: 'Ya calculaste dos envíos en esta respuesta: no consultes más; di que un ejecutivo confirma el costo.' }
-          : await cotizarEnvioParaBot({ varianteId: args?.variante_id, comuna: args?.comuna, region: args?.region, cantidad: args?.cantidad });
+        let out;
+        if (enviosCotizados >= 2) out = { ok: false, instruccion: 'Ya calculaste dos envíos en esta respuesta: no consultes más; di que un ejecutivo confirma el costo.' };
+        else {
+          // La IA no siempre tiene la «varianteId» (el producto pudo ofrecerse en un mensaje anterior, solo con su enlace): se ubica por el enlace o el nombre.
+          let varianteId = args?.variante_id;
+          if (!Number(varianteId) && args?.producto) varianteId = await varianteDeProductoBot(args.producto, productosVistos);
+          out = await cotizarEnvioParaBot({ varianteId, comuna: args?.comuna, region: args?.region, cantidad: args?.cantidad });
+          if (!out.ok) console.warn('[cotizar_envio] sin valor', JSON.stringify({ varianteId: varianteId || null, producto: String(args?.producto || '').slice(0, 120), comuna: String(args?.comuna || '').slice(0, 40), detalle: out.motivo || null }));
+        }
         enviosCotizados++;
         if (out.ok) for (const o of out.opciones) productosVistos.push({ titulo: `Envío a ${out.comuna} (${o.courier})`, precio: o.precio, url: null, stock: null, esEnvio: true });
         respuestas.push({ functionResponse: { name, response: out } });
@@ -10826,8 +10854,7 @@ async function manejarWhatsappBotProbar(req, res, _sesion) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return res.status(200).json({ error: MENSAJES_ERROR_BOT.sin_api_key });
-  const crudos = Array.isArray(req.body?.mensajes) ? req.body.mensajes : [];
-  const mensajes = crudos.slice(-16).map(m => ({ rol: m?.rol === 'bot' ? 'bot' : 'cliente', texto: String(m?.texto || '').trim().slice(0, 1500) })).filter(m => m.texto);
+  const mensajes = sanitizarMensajesProbador(req.body?.mensajes); // incluye las fotos que el equipo adjuntó como si fueran del cliente
   if (!mensajes.length || mensajes[mensajes.length - 1].rol !== 'cliente') return res.status(400).json({ error: 'El último mensaje de la prueba debe ser del cliente.' });
   try {
     const sql = await getSql();
@@ -10844,8 +10871,12 @@ async function manejarWhatsappBotProbar(req, res, _sesion) {
       conocimiento: cfg.conocimiento, ahora, horario: cfg.horario, primeraRespuestaBot: primera,
       tono: cfg.tono, reglasExtra: cfg.reglasExtra, saludo: aplicaSaludo ? cfg.saludo.texto : '', preguntasModelo,
     });
-    const transcripcion = mensajes.map(m => `${m.rol === 'bot' ? 'Asistente' : 'Cliente'}: ${m.texto}`).join('\n');
-    const promptPartes = [{ type: 'text', text: `Esta es una conversación de PRUEBA escrita por el equipo (no hay fotos ni datos del cliente en Bsale).\n\nConversación (lo más reciente al final):\n${transcripcion}\n\nEscribe la respuesta al último mensaje del cliente.` }];
+    // Las fotos que el equipo adjunta en el probador entran igual que las de un cliente real (la IA las lee): sirve para probar la identificación de modelos.
+    const hayFotos = mensajes.some(m => m.imagenes.length);
+    const promptPartes = armarPartesProbador(mensajes, {
+      encabezado: `Esta es una conversación de PRUEBA escrita por el equipo (${hayFotos ? 'las imágenes adjuntas son las que mandó el «cliente» de la prueba; no hay' : 'no hay fotos ni'} datos del cliente en Bsale).\n\nConversación (lo más reciente al final):`,
+      cierre: '\nEscribe la respuesta al último mensaje del cliente.',
+    });
     // Teléfono del cliente simulado: solo sirve para probar la consulta de pedidos (el pedido debe ser de ese teléfono). Sin él, el bot responde como si no pudiera verificarlo.
     const telefono = String(req.body?.telefono || '').replace(/[^\d+]/g, '').slice(0, 20);
     const { propuesta, productosVistos, pedidosVistos, tokensIn, tokensOut } = await correrIABot({ system, promptPartes, apiKey, limiteMs: 45000, telefonoCliente: telefono });
