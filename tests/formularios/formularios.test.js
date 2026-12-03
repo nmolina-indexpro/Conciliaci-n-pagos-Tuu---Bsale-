@@ -55,10 +55,10 @@ const envio = (clave, datos, extra = {}) => ({ accion: 'enviar', clave, t: 5000,
 test('siembra los formularios de las landings y no los duplica', async () => {
   const { sql } = await crearBase();
   const l = await F.listarFormularios(sql, {});
-  assert.deepEqual(l.formularios.map((f) => f.clave).sort(), ['baterias', 'bisagras', 'cargadores', 'nas', 'pantallas', 'postventa']);
+  assert.deepEqual(l.formularios.map((f) => f.clave).sort(), ['baterias', 'bisagras', 'cargadores', 'limpieza', 'nas', 'pantallas', 'postventa']);
   assert.ok(l.formularios.every((f) => f.tipo === 'tickets' && f.estado === 'activo'));
   reiniciarUnaVez(); await F.asegurarTablasFormularios(sql);
-  assert.equal((await F.listarFormularios(sql, {})).formularios.length, 6);
+  assert.equal((await F.listarFormularios(sql, {})).formularios.length, 7);
 });
 
 test('crear, guardar, validar el editor y cambiar de estado', async () => {
@@ -206,7 +206,7 @@ test('analítica: conversión, serie diaria con ceros, fuentes, dispositivos y l
   // Las URLs donde está puesto (las mismas que cuenta "Lugares"), con sus vistas y envíos.
   assert.equal(fila.paginas.length, 1); assert.equal(fila.paginas[0].pagina, 'https://indexstore.cl/p'); assert.equal(fila.paginas[0].vistas, 10); assert.equal(fila.paginas[0].envios, 2);
   assert.deepEqual(l.formularios.find((x) => x.clave === 'nas').paginas, [], 'un formulario sin vistas no trae páginas');
-  assert.equal(l.resumen.activos, 7); assert.equal(l.resumen.vistas, 10);
+  assert.equal(l.resumen.activos, 8); assert.equal(l.resumen.vistas, 10);
   assert.equal((await F.listarFormularios(sql, { estado: 'borrador' })).formularios.length, 0);
 });
 
@@ -267,7 +267,7 @@ test('HTTP administración: lectura y acciones', async () => {
   assert.equal((await adm('POST', {}, { accion: 'estado', id, estado: 'activo' })).c, 200);
   const d = await adm('GET', { id: String(id) });
   assert.equal(d.o.formulario.estado, 'activo'); assert.equal(d.o.metricas.serie.length, 30);
-  assert.equal((await adm('GET', {})).o.resumen.activos, 7);
+  assert.equal((await adm('GET', {})).o.resumen.activos, 8);
   assert.equal((await adm('GET', { respuestas: '1', clave: d.o.formulario.clave })).o.total, 0);
   assert.equal((await adm('POST', {}, { accion: 'otra' })).c, 400);
   assert.equal((await adm('GET', { id: '9999' })).c, 404);
