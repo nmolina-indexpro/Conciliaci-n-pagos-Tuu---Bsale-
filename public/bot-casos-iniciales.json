@@ -126,7 +126,7 @@
   },
   {
     "pregunta": "¿Tienen despacho gratuito?",
-    "respuesta": "El retiro en tienda es gratis. También despachamos a todo Chile con Starken, Bluexpress u OTS; el costo del despacho te lo confirma un ejecutivo.\n\n¿Prefieres retiro en tienda o despacho?",
+    "respuesta": "El retiro en tienda es gratis. También despachamos a todo Chile con Starken, Bluexpress u OTS; el costo depende de la comuna: si me dices a cuál, te doy un valor aproximado (puede variar según el courier y la dirección exacta).\n\n¿Prefieres retiro en tienda o despacho?",
     "etiquetas": "despacho, envío, retiro, gratis"
   },
   {

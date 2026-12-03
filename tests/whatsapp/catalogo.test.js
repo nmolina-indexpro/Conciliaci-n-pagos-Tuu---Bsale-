@@ -62,7 +62,7 @@ test('describirNodoCatalogo: precio, enlace y todas las variantes (estándar y a
   ] } }));
   assert.equal(limpieza.esServicio, true);
   assert.equal(limpieza.variantes, 2);
-  assert.deepEqual(limpieza.opciones, [{ nombre: 'Estándar', sku: 'SER009', precio: 25000 }, { nombre: 'Avanzada', sku: 'SER020', precio: 39990 }]);
+  assert.deepEqual(limpieza.opciones, [{ nombre: 'Estándar', sku: 'SER009', precio: 25000, varianteId: null }, { nombre: 'Avanzada', sku: 'SER020', precio: 39990, varianteId: null }]);
 
   // un producto no publicado no entrega enlace
   const borrador = describirNodoCatalogo(nodo('Bisagra', { status: 'DRAFT' }));

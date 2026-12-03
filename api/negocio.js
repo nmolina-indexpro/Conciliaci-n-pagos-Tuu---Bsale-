@@ -16,6 +16,7 @@ import {
 import { construirConsultasCatalogo, describirNodoCatalogo } from '../lib/whatsapp-catalogo.js';
 import { asegurarTablaEntrenador, procesarMensajeEntrenador, listarMensajes as listarMensajesEntrenador, obtenerImagen as obtenerImagenEntrenador, resumenEntrenador } from '../lib/whatsapp-entrenador.js';
 import { asegurarTablaRecordatorios, evaluarRecordatorio, armarMensajeRecordatorio, descripcionProducto, inicioDiaChile, ESPERA_MINUTOS_DEFECTO, UN_RECORDATORIO_CADA_HORAS, VENTANA_HORAS, TEXTO_MAX as RECORDATORIO_TEXTO_MAX } from '../lib/whatsapp-recordatorios.js';
+import { cotizarEnvioParaBot } from '../lib/whatsapp-envio.js';
 import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, decodificarImagenBase64, TIPO_META_DESDE_TIPO, puedeEliminarMensaje, resumenMensajeEliminado } from '../lib/whatsapp-mensajes-accion.js';
 
 import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCotizacionesCorreos, asegurarTablaCotizacionesContactos, asegurarTablaLlamadasFonoip, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaIdentificacionModelosPantalla, asegurarTablaProductosNuevos, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil, asegurarTablaComprasDMExcluidos, asegurarTablaComparadorCompras, asegurarTablaRecomendacionCompraExcluidos, asegurarTablaProductosTransito, asegurarTablaPreferenciasUsuario, asegurarTablaComprasIntcomexExcluidos, asegurarTablaIndexscale, asegurarTablaIndexscaleLeadsWeb, asegurarTablaUsuarios, asegurarTablaNotificaciones, asegurarTablaWhatsappBot, asegurarTablaBuscadorIa, asegurarTablaEnvioConsultas, asegurarTablaEnvioEmbudo, asegurarTablaDescuentosWeb, BUSCADOR_IA_RETENCION_DIAS } from '../lib/db.js';
@@ -10304,7 +10305,7 @@ async function buscarProductosBot(consulta) {
   let acceso = null;
   try { acceso = await obtenerAccesoShopify(); } catch { /* sigue abajo */ }
   if (!acceso) return { productos: [], aviso: 'El catálogo no está disponible ahora: no afirmes precio ni disponibilidad y escala.' };
-  const query = `query($q: String!) { products(first: 8, query: $q) { edges { node { title description(truncateAt: 280) status productType tags onlineStoreUrl variants(first: 5) { edges { node { sku price title } } } } } } }`;
+  const query = `query($q: String!) { products(first: 8, query: $q) { edges { node { title description(truncateAt: 280) status productType tags onlineStoreUrl variants(first: 5) { edges { node { id sku price title } } } } } } }`;
   let nodos = [];
   try {
     for (const q of consultas) {
@@ -10376,6 +10377,7 @@ async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCli
   const contenidos = [{ role: 'user', parts: mapearContenidoAGemini(promptPartes) }];
   const productosVistos = [];
   const pedidosVistos = [];
+  let enviosCotizados = 0;
   let tokensIn = 0, tokensOut = 0, propuesta = null;
   for (let ronda = 0; ronda < 5 && !propuesta; ronda++) {
     const restante = limiteMs - (Date.now() - inicio);
@@ -10406,6 +10408,14 @@ async function correrIABot({ system, promptPartes, apiKey, limiteMs, telefonoCli
       if (name === 'buscar_productos') {
         const out = await buscarProductosBot(args?.consulta);
         productosVistos.push(...out.productos);
+        respuestas.push({ functionResponse: { name, response: out } });
+      } else if (name === 'cotizar_envio') {
+        // Costo de envío aproximado (mismas tarifas de la ficha). Máximo 2 por respuesta. Los precios que salen se registran como «vistos» para que la revisión del texto los acepte.
+        const out = enviosCotizados >= 2
+          ? { ok: false, instruccion: 'Ya calculaste dos envíos en esta respuesta: no consultes más; di que un ejecutivo confirma el costo.' }
+          : await cotizarEnvioParaBot({ varianteId: args?.variante_id, comuna: args?.comuna, region: args?.region, cantidad: args?.cantidad });
+        enviosCotizados++;
+        if (out.ok) for (const o of out.opciones) productosVistos.push({ titulo: `Envío a ${out.comuna} (${o.courier})`, precio: o.precio, url: null, stock: null, esEnvio: true });
         respuestas.push({ functionResponse: { name, response: out } });
       } else if (name === 'buscar_pedido') {
         // Máximo 2 consultas por respuesta (en el chat, además el tope de la conversación): la IA no puede recorrer números de pedido.
