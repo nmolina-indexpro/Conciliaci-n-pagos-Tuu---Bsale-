@@ -109,6 +109,11 @@
   table.tabla td.num,table.tabla th.num{text-align:right;font-variant-numeric:tabular-nums;}
   table.tabla tbody tr.fila{cursor:pointer;}
   table.tabla tbody tr.fila:hover{background:var(--primary-dim);}
+  .urls-btn{margin-top:7px;font-size:12px;}
+  .urls{margin-top:8px;font-size:12.5px;line-height:1.45;max-width:640px;cursor:default;}
+  .urls > div{padding:5px 0;border-top:1px dashed var(--line);}
+  .urls > div:first-child{border-top:none;}
+  .urls .m{color:var(--muted);font-size:11.5px;}
   .nombre-f{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;}
   .clave-f{font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:var(--muted);}
   .muted{color:var(--muted);}
@@ -333,7 +338,7 @@ const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const API = '/api/negocio?recurso=formularios';
 const ORIGEN = location.origin;
-const E = { admin:false, lista:null, estado:'activo', detalle:null, tab:'resumen', edit:null, sucio:false, resp:null };
+const E = { abiertos:new Set(), admin:false, lista:null, estado:'activo', detalle:null, tab:'resumen', edit:null, sucio:false, resp:null };
 const TIPOS_CAMPO = [['texto','Texto corto'],['parrafo','Texto largo'],['email','Correo'],['telefono','Teléfono'],['numero','Número'],['fecha','Fecha'],['seleccion','Lista desplegable'],['opcion','Opción única'],['casillas','Varias opciones'],['aceptacion','Aceptación (casilla obligatoria)'],['archivo','Foto o imagen (se adjunta al ticket)']];
 const MAPAS = [['','— no va al ticket —'],['nombre','Nombre del cliente'],['telefono','Teléfono del cliente'],['email','Correo del cliente'],['rut','RUT del cliente'],['producto','Producto de interés'],['mensaje','Mensaje o consulta'],['empresa','Empresa'],['pedido','N° de pedido, boleta o factura (postventa)'],['motivo','Motivo del contacto (postventa)']];
 const ORIGENES_TICKET = [['formulario_web','Formulario del ERP'],['landing_pantallas','Landing pantallas'],['landing_cargadores','Landing cargadores'],['landing_baterias','Landing baterías'],['landing_bisagras','Landing bisagras'],['nas','Formulario NAS'],['otro','Otro']];
@@ -409,6 +414,16 @@ async function cargarLista(){
     renderLista();
   }catch(e){ setStatus(e.message, true); $('tbodyLista').innerHTML = `<tr><td colspan="8" class="empty-note">No se pudo cargar: ${esc(e.message)}</td></tr>`; }
 }
+// Botón "Dónde está" de cada fila: despliega las URLs donde el formulario se vio en los últimos 14 días (las mismas que cuenta la columna Lugares).
+function bloqueUrls(f){
+  const n = (f.paginas || []).length;
+  if(!n) return `<div class="urls-btn muted" title="No se ha visto en ninguna página en los últimos 14 días">Sin páginas en los últimos 14 días</div>`;
+  const abierto = E.abiertos.has(f.id);
+  const boton = `<button type="button" class="btn-ghost mini urls-btn" data-act="lugares" data-id="${f.id}" aria-expanded="${abierto}">Dónde está (${n}) ${abierto ? '▴' : '▾'}</button>`;
+  if(!abierto) return boton;
+  const items = f.paginas.map(p => `<div>${enlaceSeguro(p.pagina)}<div class="m">${nf(p.vistas)} ${p.vistas === 1 ? 'vista' : 'vistas'}${p.envios ? ` · ${nf(p.envios)} ${p.envios === 1 ? 'envío' : 'envíos'}` : ''} · visto ${hace(p.ultima)}</div></div>`).join('');
+  return boton + `<div class="urls" data-act="nada"><div class="m" style="margin-bottom:2px">Páginas donde se vio en los últimos 14 días:</div>${items}<div style="padding-top:6px"><a class="enlace" href="#${f.id}/lugares">Ver todas con su detalle ›</a></div></div>`;
+}
 function renderLista(){
   const L = E.lista; if(!L) return;
   const r = L.resumen, todos = L.formularios;
@@ -427,7 +442,7 @@ function renderLista(){
     .slice().sort((a, b) => (orden[a.estado] - orden[b.estado]) || (b.envios - a.envios) || (b.vistas - a.vistas) || a.nombre.localeCompare(b.nombre, 'es'));
   $('tbodyLista').innerHTML = lista.length ? lista.map(f => `
     <tr class="fila" data-act="abrir" data-id="${f.id}">
-      <td><div class="nombre-f">${esc(f.nombre)}</div><div class="clave-f">${esc(f.clave)} ${badge(f.detectado ? ['Detectado','gris'] : TIPO_BADGE[f.tipo] || ['', 'gris'])}</div></td>
+      <td><div class="nombre-f">${esc(f.nombre)}</div><div class="clave-f">${esc(f.clave)} ${badge(f.detectado ? ['Detectado','gris'] : TIPO_BADGE[f.tipo] || ['', 'gris'])}</div>${bloqueUrls(f)}</td>
       <td>${badge(ESTADO_BADGE[f.estado] || [f.estado, 'gris'])}</td>
       <td class="num" data-valor="${f.lugares_14d}">${f.lugares_14d ? nf(f.lugares_14d) : '<span class="muted">0</span>'}</td>
       <td class="num">${nf(f.vistas)}</td><td class="num">${nf(f.inicios)}</td><td class="num"><b>${nf(f.envios)}</b></td>
@@ -745,7 +760,10 @@ async function crearNuevo(){
 
 // ---------- Eventos (un solo manejador para toda la página) ----------
 document.addEventListener('click', ev => {
+  if(ev.target.closest('a[href]')) return; // un enlace navega solo; no debe abrir además la fila
   const b = ev.target.closest('[data-act]'); if(!b) return;
+  if(b.dataset.act === 'nada') return;
+  if(b.dataset.act === 'lugares'){ const id = Number(b.dataset.id); if(E.abiertos.has(id)) E.abiertos.delete(id); else E.abiertos.add(id); renderLista(); return; }
   const a = b.dataset.act, i = Number(b.dataset.i);
   if(a === 'estado'){ E.estado = b.dataset.v; if(E.estado === 'archivado' && !E.archivados) cargarLista(); else renderLista(); }
   else if(a === 'abrir') irA(Number(b.dataset.id));

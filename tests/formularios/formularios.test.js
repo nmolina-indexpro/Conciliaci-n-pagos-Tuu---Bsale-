@@ -203,6 +203,9 @@ test('analítica: conversión, serie diaria con ceros, fuentes, dispositivos y l
   const l = await F.listarFormularios(sql, {});
   const fila = l.formularios.find((x) => x.clave === f.clave);
   assert.equal(fila.vistas, 10); assert.equal(fila.conversion, 20); assert.equal(fila.lugares_14d, 1);
+  // Las URLs donde está puesto (las mismas que cuenta "Lugares"), con sus vistas y envíos.
+  assert.equal(fila.paginas.length, 1); assert.equal(fila.paginas[0].pagina, 'https://indexstore.cl/p'); assert.equal(fila.paginas[0].vistas, 10); assert.equal(fila.paginas[0].envios, 2);
+  assert.deepEqual(l.formularios.find((x) => x.clave === 'nas').paginas, [], 'un formulario sin vistas no trae páginas');
   assert.equal(l.resumen.activos, 7); assert.equal(l.resumen.vistas, 10);
   assert.equal((await F.listarFormularios(sql, { estado: 'borrador' })).formularios.length, 0);
 });
