@@ -1686,6 +1686,11 @@ function pintarMigracion(informe){
       <button class="btn-ghost btn-compact" id="btnRespJson" onclick="descargarRespaldo('json')">Archivo completo (JSON)</button>
       <button class="btn-ghost btn-compact" id="btnRespCsv" onclick="descargarRespaldo('csv')">Resumen (CSV para Excel)</button></div>
     <div class="filtros-m" style="margin-top:2px"><span class="sub"><b>Adjuntos de Zoho</b> (la ficha de ingreso en PDF, fotos y documentos; usa los departamentos y la fecha de arriba):</span>
+      <select id="adjFiltro" onchange="E.adjFiltro=this.value" title="Qué archivos incluir. Las imágenes chicas (menos de 30 KB) suelen ser logos de firmas de correo.">
+        <option value="todo"${E.adjFiltro === 'todo' ? ' selected' : ''}>Todos los archivos</option>
+        <option value="sin_chicas"${(E.adjFiltro || 'sin_chicas') === 'sin_chicas' ? ' selected' : ''}>Sin imágenes chicas (logos de firmas)</option>
+        <option value="solo_pdf"${E.adjFiltro === 'solo_pdf' ? ' selected' : ''}>Solo PDF (fichas y documentos)</option></select>
+      <label class="chk" style="display:flex;gap:5px;align-items:center;font-size:12.5px" title="Vuelve a revisar también los tickets ya copiados, por si ampliaste el filtro. Lo que ya está no se duplica."><input type="checkbox" id="adjRepasar" style="width:auto"> Revisar también los ya copiados</label>
       <button class="btn-ghost btn-compact" id="btnAdjSim" onclick="copiarAdjuntosZoho(true)"${j.configurado ? '' : ' disabled'} title="Cuenta cuántos archivos hay y cuánto pesan, sin descargar nada">Contar adjuntos</button>
       <button class="btn-primary btn-compact" id="btnAdjImp" onclick="copiarAdjuntosZoho(false)"${j.configurado ? '' : ' disabled'} title="Descarga los archivos de Zoho y los guarda en cada ticket. Se puede repetir sin duplicar">Copiar adjuntos</button></div>
     <div id="migAdjProgreso"></div><div id="migAdjInforme"></div>
@@ -1772,30 +1777,36 @@ async function copiarAdjuntosZoho(simular){
   const deps = (depsMigracion().length ? depsMigracion() : (E.migDeps || [])).map(String);
   if(!deps.length){ toast('Marca al menos un departamento', true); return; }
   const desde = ($('migDesde') || {}).value || E.migDesde || fechaHaceMeses(12);
+  const filtro = ($('adjFiltro') || {}).value || 'sin_chicas', repasar = !!($('adjRepasar') || {}).checked;
   if(!simular){
-    const est = E.adjConteo && E.adjConteo.clave === deps.join(',') + '|' + desde ? ` Según el conteo, son unos ${fmtMB(E.adjConteo.bytes)} que se guardan en la base de datos.` : ' Te recomiendo contar primero: los archivos ocupan espacio en la base de datos.';
+    const est = E.adjConteo && E.adjConteo.clave === deps.join(',') + '|' + desde + '|' + filtro ? ` Según el conteo, son unos ${fmtMB(E.adjConteo.bytes)} que se guardan en la base de datos.` : ' Te recomiendo contar primero: los archivos ocupan espacio en la base de datos.';
     if(!confirm(`Se copiarán los adjuntos de Zoho de los tickets creados desde ${desde}.${est} ¿Continuar?`)) return;
   }
   E.migCancel = false;
   ['btnAdjSim', 'btnAdjImp'].forEach(i => { const b = $(i); if(b) b.disabled = true; });
   const stop = $('btnMigStop'); if(stop) stop.style.display = '';
   let cursor = 0, total0 = null, revisados = 0, errores = [];
-  const t = { tickets: 0, conAdj: 0, archivos: 0, copiados: 0, yaEstaban: 0, omitidos: 0, bytes: 0 };
+  const t = { tickets: 0, conAdj: 0, archivos: 0, copiados: 0, yaEstaban: 0, omitidos: 0, bytes: 0, excluidos: 0, bytesExcl: 0, porTipo: {} };
   try{
     for(;;){
-      const j = await post({ accion:'adjuntos', depts: deps, desde, cursor, limite: 5, simular }, 'tickets-migracion');
+      const j = await post({ accion:'adjuntos', depts: deps, desde, cursor, limite: 5, simular, filtro, repasar }, 'tickets-migracion');
       if(total0 == null) total0 = j.pendientes;
-      revisados += j.procesados; t.conAdj += j.tickets_con_adjuntos; t.archivos += j.archivos; t.copiados += j.copiados; t.yaEstaban += j.ya_estaban; t.omitidos += j.omitidos; t.bytes += j.bytes;
+      revisados += j.procesados; t.conAdj += j.tickets_con_adjuntos; t.archivos += j.archivos; t.copiados += j.copiados; t.yaEstaban += j.ya_estaban; t.omitidos += j.omitidos; t.bytes += j.bytes; t.excluidos += j.excluidos || 0; t.bytesExcl += j.bytes_excluidos || 0;
+      for(const [k, v] of Object.entries(j.porTipo || {})){ const x = (t.porTipo[k] ||= { n: 0, bytes: 0 }); x.n += v.n; x.bytes += v.bytes; }
       for(const e of (j.errores || [])) errores.push(e);
       const pct = total0 ? Math.min(100, Math.round((revisados + errores.length) / total0 * 100)) : 100;
       $('migAdjProgreso').innerHTML = `<div class="sub" style="margin:10px 0 4px"><b>${pct} %</b> — ${simular ? 'contando' : 'copiando'} adjuntos: ${fmtN(revisados)} de ${fmtN(total0)} tickets · ${fmtN(t.archivos)} archivos · ${fmtMB(t.bytes)}</div><div class="barra" style="height:10px"><span style="width:${pct}%"></span></div>`;
       if(j.terminado || E.migCancel) break;
       cursor = j.siguiente;
     }
-    if(simular) E.adjConteo = { clave: deps.join(',') + '|' + desde, bytes: t.bytes };
+    if(simular) E.adjConteo = { clave: deps.join(',') + '|' + desde + '|' + filtro, bytes: t.bytes };
     $('migAdjProgreso').innerHTML = '';
     $('migAdjInforme').innerHTML = `<div class="seccion" style="margin-top:10px"><h3>${simular ? 'Conteo de adjuntos de Zoho' : 'Adjuntos copiados desde Zoho'}</h3>
       <div class="sub">${E.migCancel ? 'Detenido. ' : ''}${fmtN(revisados)} tickets revisados · ${fmtN(t.conAdj)} con archivos · ${fmtN(t.archivos)} archivos (${fmtMB(t.bytes)} según Zoho).${simular ? ' No se descargó ni se guardó nada.' : ` ${fmtN(t.copiados)} copiados · ${fmtN(t.yaEstaban)} ya estaban${t.omitidos ? ` · ${fmtN(t.omitidos)} no copiados (pesan más de 3 MB o no se pudieron descargar; quedó anotado en la Historia del ticket)` : ''}.`}</div>
+      <div class="tabla-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>Tipo de archivo</th><th class="num">Archivos</th><th class="num">Peso</th></tr></thead><tbody>
+        ${[['pdf', 'PDF (fichas y documentos)'], ['imagen', 'Imágenes (fotos)'], ['imagen_chica', 'Imágenes chicas (< 30 KB, logos de firmas)'], ['otros', 'Otros (Word, Excel, ZIP…)']].filter(([k]) => t.porTipo[k]).map(([k, n]) => `<tr><td>${n}</td><td class="num">${fmtN(t.porTipo[k].n)}</td><td class="num">${fmtMB(t.porTipo[k].bytes)}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">Sin archivos.</td></tr>'}
+      </tbody></table></div>
+      ${t.excluidos ? `<div class="sub" style="margin-top:6px">Excluidos por el filtro: ${fmtN(t.excluidos)} archivos (${fmtMB(t.bytesExcl)}). Se muestran solo los incluidos.</div>` : ''}
       ${errores.length ? `<div class="nota-box err">${errores.length} tickets con error (ej.: ${esc(errores[0].error)}). Esos quedan pendientes: repite ${simular ? 'el conteo' : 'la copia'} para reintentarlos.</div>` : ''}</div>`;
   }catch(err){ $('migAdjProgreso').innerHTML = `<div class="nota-box err" style="margin-top:10px">Se interrumpió: ${esc(err.message)}. Puedes volver a ejecutarlo: no duplica.</div>`; }
   finally{ ['btnAdjSim', 'btnAdjImp'].forEach(i => { const b = $(i); if(b) b.disabled = false; }); if(stop) stop.style.display = 'none'; }

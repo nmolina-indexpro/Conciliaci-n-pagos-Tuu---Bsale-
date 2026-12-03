@@ -129,3 +129,24 @@ test('respeta la fecha "desde" y exige un departamento válido', async () => {
   const e = await Z.procesarAdjuntos(sql, zoho, { depts: ['x'] });
   assert.equal(e.status, 400);
 });
+
+test('filtro: sin imágenes chicas (logos de firmas) y solo PDF; desglose por tipo; repasar amplía sin duplicar', async () => {
+  const { db, sql } = await crearBase();
+  const id = await ticketZoho(sql, '666');
+  const listado = { 666: [
+    { id: 'p', name: 'ficha.pdf', size: PDF.length }, { id: 'l', name: 'logo.png', size: 4000 }, { id: 'f', name: 'foto.jpg', size: 200 * 1024 }, { id: 'w', name: 'cotizacion.xlsx', size: 50000 },
+  ] };
+  const archivos = { '/tickets/666/attachments/p/content': PDF, '/tickets/666/attachments/l/content': Buffer.from('png'), '/tickets/666/attachments/f/content': Buffer.from('jpg'), '/tickets/666/attachments/w/content': Buffer.from('xls') };
+  const zoho = zohoSimulado({ listado, archivos });
+  let r = await Z.procesarAdjuntos(sql, zoho, { depts: [DEPTO], simular: true, filtro: 'sin_chicas' });
+  assert.equal(r.archivos, 3); assert.equal(r.excluidos, 1); assert.equal(r.bytes_excluidos, 4000);
+  assert.deepEqual(Object.keys(r.porTipo).sort(), ['imagen', 'otros', 'pdf']);
+  r = await Z.procesarAdjuntos(sql, zoho, { depts: [DEPTO], filtro: 'solo_pdf' });
+  assert.equal(r.copiados, 1);
+  assert.deepEqual((await T.leerTicket(sql, id)).adjuntos.map((a) => a.nombre), ['ficha.pdf']);
+  // El ticket quedó marcado: sin "repasar" no vuelve a entrar; con "repasar" y filtro más amplio copia lo que falta sin duplicar el PDF
+  assert.equal((await Z.procesarAdjuntos(sql, zoho, { depts: [DEPTO], filtro: 'todo' })).pendientes, 0);
+  r = await Z.procesarAdjuntos(sql, zoho, { depts: [DEPTO], filtro: 'todo', repasar: true });
+  assert.equal(r.copiados, 3); assert.equal(r.ya_estaban, 1);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM tk_adjuntos WHERE ticket_id = $1', [id])).rows[0].n, 4);
+});
