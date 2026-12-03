@@ -255,6 +255,9 @@
     }
 
     // ---- Globo: una sola vez por visitante ----
+    // En celulares no sale el globo de texto (se superponía con el del chat): solo los botones flotantes.
+    var angosto = false; try { angosto = window.matchMedia('(max-width:749px)').matches; } catch (e) { angosto = false; }
+    if (globo && (esMovil || angosto)) { globo.parentNode.removeChild(globo); globo = null; }
     if (globo && LS.get('erp_wa_globo') !== '1') {
       setTimeout(function () {
         globo.hidden = false; LS.set('erp_wa_globo', '1');

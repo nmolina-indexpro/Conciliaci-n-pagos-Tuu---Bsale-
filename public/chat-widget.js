@@ -466,7 +466,9 @@
       }).catch(function () { vista(); });
     } else {
       vista();
-      if (!LS.get('erp_chat_globo')) setTimeout(function () { if (!S.abierto && !S.token) el.globo.hidden = false; }, 4000);
+      // En celulares no sale el globo de texto (se superponía con el del widget de WhatsApp): solo los botones flotantes.
+      var angosto = false; try { angosto = window.matchMedia('(max-width:749px)').matches; } catch (e) { angosto = false; }
+      if (!angosto && !LS.get('erp_chat_globo')) setTimeout(function () { if (!S.abierto && !S.token) el.globo.hidden = false; }, 4000);
     }
   }
   if (document.body) arrancar(); else document.addEventListener('DOMContentLoaded', arrancar);
