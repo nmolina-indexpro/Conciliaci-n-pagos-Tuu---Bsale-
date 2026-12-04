@@ -1,0 +1,51 @@
+// Producto agotado en la tienda web: el bot no lo ofrece como disponible (aunque Bsale no diga nada) y sigue la regla «PRODUCTO AGOTADO» (WhatsApp y chat de la página).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { describirNodoCatalogo } from '../../lib/whatsapp-catalogo.js';
+import { construirSystemBot, CONOCIMIENTO_DEFECTO, HORARIO_BOT_DEFECTO } from '../../lib/whatsapp-bot.js';
+import { construirSystemChat } from '../../lib/chat-ia.js';
+
+const nodo = (variantes, extra = {}) => ({
+  title: 'Pantalla Asus Tuf Dash F15 FX516PC-HN021T | 144 HZ FHD | Sin soportes', status: 'ACTIVE', onlineStoreUrl: 'https://www.indexstore.cl/products/x', productType: 'Pantalla', tags: [],
+  variants: { edges: variantes.map((v, i) => ({ node: { id: `gid://shopify/ProductVariant/${i + 1}`, sku: `SKU${i}`, price: '109900', title: 'Default Title', ...v } })) }, ...extra,
+});
+
+test('catálogo: sin unidades y sin «seguir vendiendo» = agotado en la tienda', () => {
+  const d = describirNodoCatalogo(nodo([{ inventoryQuantity: 0, inventoryPolicy: 'DENY', inventoryItem: { tracked: true } }]));
+  assert.equal(d.agotadoTienda, true);
+  assert.equal(d.publicado, true);
+});
+
+test('catálogo: con unidades, o sin seguimiento, o seguir vendiendo, NO está agotado', () => {
+  assert.equal(describirNodoCatalogo(nodo([{ inventoryQuantity: 3, inventoryPolicy: 'DENY', inventoryItem: { tracked: true } }])).agotadoTienda, false);
+  assert.equal(describirNodoCatalogo(nodo([{ inventoryQuantity: 0, inventoryPolicy: 'DENY', inventoryItem: { tracked: false } }])).agotadoTienda, false);
+  assert.equal(describirNodoCatalogo(nodo([{ inventoryQuantity: 0, inventoryPolicy: 'CONTINUE', inventoryItem: { tracked: true } }])).agotadoTienda, false);
+});
+
+test('catálogo: sin dato de inventario no se afirma que esté agotado; un servicio nunca lo está', () => {
+  assert.equal(describirNodoCatalogo(nodo([{}])).agotadoTienda, false);
+  assert.equal(describirNodoCatalogo(nodo([{ inventoryQuantity: 0, inventoryPolicy: 'DENY' }], { title: 'Limpieza interna de notebook', productType: 'Servicio' })).agotadoTienda, false);
+});
+
+test('catálogo: con varias versiones, solo está agotado si lo están todas; las agotadas se marcan en opciones', () => {
+  const una = describirNodoCatalogo(nodo([
+    { title: 'HD', inventoryQuantity: 0, inventoryPolicy: 'DENY' },
+    { title: 'Full HD', inventoryQuantity: 5, inventoryPolicy: 'DENY' },
+  ]));
+  assert.equal(una.agotadoTienda, false);
+  assert.equal(una.opciones.find(o => o.nombre === 'HD').agotado, true);
+  assert.equal(una.opciones.find(o => o.nombre === 'Full HD').agotado, undefined);
+  const todas = describirNodoCatalogo(nodo([{ title: 'HD', inventoryQuantity: 0, inventoryPolicy: 'DENY' }, { title: 'Full HD', inventoryQuantity: 0, inventoryPolicy: 'DENY' }]));
+  assert.equal(todas.agotadoTienda, true);
+});
+
+test('la regla PRODUCTO AGOTADO está en el prompt de WhatsApp Y en el del chat', () => {
+  const wa = construirSystemBot({ conocimiento: CONOCIMIENTO_DEFECTO, horario: HORARIO_BOT_DEFECTO });
+  const chat = construirSystemChat({ conocimiento: CONOCIMIENTO_DEFECTO });
+  for (const s of [wa, chat]) {
+    assert.match(s, /PRODUCTO AGOTADO/);
+    assert.match(s, /debería llegar dentro de la semana/);
+    assert.match(s, /notificación de llegada de stock/);
+    assert.match(s, /NO digas que «un ejecutivo confirmará el stock»/);
+  }
+});

@@ -10307,7 +10307,7 @@ async function buscarProductosBot(consulta) {
   let acceso = null;
   try { acceso = await obtenerAccesoShopify(); } catch { /* sigue abajo */ }
   if (!acceso) return { productos: [], aviso: 'El catálogo no está disponible ahora: no afirmes precio ni disponibilidad y escala.' };
-  const query = `query($q: String!) { products(first: 8, query: $q) { edges { node { title description(truncateAt: 280) status productType tags onlineStoreUrl variants(first: 5) { edges { node { id sku price title } } } } } } }`;
+  const query = `query($q: String!) { products(first: 8, query: $q) { edges { node { title description(truncateAt: 280) status productType tags onlineStoreUrl variants(first: 5) { edges { node { id sku price title inventoryQuantity inventoryPolicy inventoryItem { tracked } } } } } } } }`;
   let nodos = [];
   try {
     for (const q of consultas) {
@@ -10321,7 +10321,10 @@ async function buscarProductosBot(consulta) {
   const productos = await Promise.all(nodos.slice(0, 6).map(async n => {
     const d = describirNodoCatalogo(n);
     // Un servicio (limpieza, reparación de bisagra...) no tiene stock: no se consulta Bsale.
-    const stock = d.esServicio ? 'no aplica (es un servicio)' : await stockBsaleDeSku(d.sku);
+    if (d.esServicio) return { ...d, stock: 'no aplica (es un servicio)' };
+    // Lo que ve el cliente en la ficha de la tienda web manda: si Shopify la muestra agotada, no se ofrece como disponible aunque Bsale diga otra cosa o no responda.
+    if (d.agotadoTienda) return { ...d, stock: 0, estado: 'AGOTADO en la tienda web (stock 0)' };
+    const stock = await stockBsaleDeSku(d.sku);
     return { ...d, stock: stock == null ? 'sin dato' : stock };
   }));
   return { productos, aviso: productos.length ? null : 'No se encontró ningún producto con esas palabras.' };
