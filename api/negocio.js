@@ -79,6 +79,7 @@ import { asegurarTablaNasBackup } from '../lib/db.js';
 import { CLIENTES as CLIENTES_NAS_BACKUP, consolidarEventos as consolidarEventosNasBackup, textoDesdeCorreoCrudo as textoCorreoNasBackup, parsearCorreoHbs as parsearCorreoHbsNasBackup, parsearAlertaNas as parsearAlertaNasBackup, clientePorNas as clientePorNasBackup, normalizarEvento as normalizarEventoNasBackup, resumirCliente as resumirClienteNasBackup, filasDesdeHistorial as filasHistorialNasBackup, esFalla as esFallaNasBackup, esAviso as esAvisoNasBackup } from '../lib/nas-backup.js';
 import { paginasEfectivas } from '../lib/paginas-perfil.js';
 import { contarSeguimientos, PAUSA_SEGUIMIENTO_MS } from '../lib/whatsapp-seguimientos.js';
+import { CLAVE_ASISTENTE, NOMBRE_ASISTENTE, consultarIndicadoresAsistente, resumirAsistente, resumirAsistentePeriodo, filaAsistente } from '../lib/whatsapp-asistente-ia.js';
 import { corregirCorreo } from '../lib/correos-corregidos.js';
 import { sqlOfertaLateral, PARAMS_OFERTA, sqlSolicitudLateral, PARAM_SOLICITUD, mejorNivelOferta, nivelConversacion, esConversion, esOfertaCompleta, nivelDesdeFilaSql, resumirConversionComercial } from '../lib/whatsapp-oferta.js';
 import { analizarCategoria as analizarCategoriaWhatsapp, CATEGORIAS_ANALIZABLES, analizarMotivo as analizarMotivoWhatsapp, MOTIVOS_ANALIZABLES, esCierreCordial, debeReclasificarPorCierre, RESULTADOS_DEBILES_CIERRE, MOTIVOS_DEBILES_CIERRE } from '../lib/whatsapp-motivos.js';
@@ -15419,6 +15420,9 @@ async function calcularWhatsappAnaliticaEjecutivos(sql, desde, hasta) {
   // Las conversaciones SIN responsable donde un ejecutivo se presentó por escrito ("Hola, soy David", "Hola, buenas tardes, habla Stephanie", "le habla Nathalia")
   // se le atribuyen a ese ejecutivo (mismo detector de firmas del Control de ejecutivos). Si el chat nombra a dos ejecutivos distintos, queda sin asignar.
   let reasignadasPorFirma = 0;
+  // El asistente IA es un ejecutivo más: las conversaciones sin responsable ni presentación de un ejecutivo donde respondió el asistente son suyas
+  // (dejan de contar como "sin ejecutivo asignado"). Las que además tienen ejecutivo asignado o presentado siguen siendo de esa persona.
+  const filaBot = { total: 0, nuevas: 0, clienteVuelveAHablar: 0 };
   if (sinAsignar && sinAsignar.total > 0) {
     const { ejecutivosFirma } = construirRosterEjecutivos(usuariosActivos);
     // clave de firma -> fila del ejecutivo del reporte
@@ -15438,10 +15442,16 @@ async function calcularWhatsappAnaliticaEjecutivos(sql, desde, hasta) {
     const ids = sinResp.map(r => r.id);
     const { rows: textos } = ids.length ? await sql.query(
       `SELECT conversacion_id, left(contenido_texto, 600) AS texto FROM whatsapp_mensajes
-       WHERE conversacion_id = ANY($1::int[]) AND direccion = 'out' AND contenido_texto IS NOT NULL AND contenido_texto <> ''
+       WHERE conversacion_id = ANY($1::int[]) AND direccion = 'out' AND COALESCE(origen, '') <> 'bot' AND contenido_texto IS NOT NULL AND contenido_texto <> ''
        ORDER BY conversacion_id, marca_tiempo LIMIT 20000;`,
       [ids]
     ) : { rows: [] };
+    const { rows: conBot } = ids.length ? await sql.query(
+      `SELECT DISTINCT conversacion_id FROM whatsapp_mensajes
+       WHERE conversacion_id = ANY($1::int[]) AND direccion = 'out' AND origen = 'bot' AND COALESCE(estado, '') <> 'failed';`,
+      [ids]
+    ) : { rows: [] };
+    const idsConBot = new Set(conBot.map(r => r.conversacion_id));
     const clavesPorConv = new Map();
     for (const r of textos) {
       const clave = detectarFirmaEnTexto(r.texto, ejecutivosFirma);
@@ -15449,14 +15459,21 @@ async function calcularWhatsappAnaliticaEjecutivos(sql, desde, hasta) {
     }
     for (const r of sinResp) {
       const set = clavesPorConv.get(r.id);
-      if (!set || set.size !== 1) continue;
-      const fila = filaPorClave.get([...set][0]);
-      if (!fila) continue; // se presentó alguien que no está en el reporte
-      fila.total++; reasignadasPorFirma++;
-      if (r.primer_mensaje_direccion === 'out') fila.inicia++;
-      if (r.es_primera_conversacion) fila.nuevas++;
-      else if (r.primer_mensaje_direccion === 'in') fila.clienteVuelveAHablar++;
-      else if (r.primer_mensaje_direccion === 'out') fila.recontactaProactivo++;
+      const paraBot = !set && idsConBot.has(r.id);
+      if (!paraBot && (!set || set.size !== 1)) continue;
+      const fila = paraBot ? null : filaPorClave.get([...set][0]);
+      if (!paraBot && !fila) continue; // se presentó alguien que no está en el reporte
+      if (paraBot) {
+        filaBot.total++;
+        if (r.es_primera_conversacion) filaBot.nuevas++;
+        else if (r.primer_mensaje_direccion === 'in') filaBot.clienteVuelveAHablar++;
+      } else {
+        fila.total++; reasignadasPorFirma++;
+        if (r.primer_mensaje_direccion === 'out') fila.inicia++;
+        if (r.es_primera_conversacion) fila.nuevas++;
+        else if (r.primer_mensaje_direccion === 'in') fila.clienteVuelveAHablar++;
+        else if (r.primer_mensaje_direccion === 'out') fila.recontactaProactivo++;
+      }
       sinAsignar.total--;
       if (r.primer_mensaje_direccion === 'out') sinAsignar.inicia--;
       if (r.es_primera_conversacion) sinAsignar.nuevas--;
@@ -15465,7 +15482,15 @@ async function calcularWhatsappAnaliticaEjecutivos(sql, desde, hasta) {
     }
   }
 
-  return { ejecutivos, sinAsignar, reasignadasPorFirma };
+  return { ejecutivos, sinAsignar, reasignadasPorFirma, asistente: filaAsistente(filaBot) };
+}
+
+// Indicadores propios del asistente IA (el bot) en un período [desde, hasta): conversaciones en que respondió, tiempo de respuesta, cuántas quedaron
+// solo con él y cuántas pasaron a un ejecutivo, enlaces entregados, ventas, mensajes de noche y el comportamiento de sus borradores. Clientes reales y
+// pruebas internas (números de la lista de prueba) por separado. La aritmética está en lib/whatsapp-asistente-ia.js (agregarAsistente).
+async function calcularIndicadoresAsistente(sql, desde, hasta) {
+  const cfg = await leerConfigBot(sql);
+  return { ...(await consultarIndicadoresAsistente(sql, desde, hasta, cfg.numerosPrueba)), modo: cfg.modo };
 }
 
 async function manejarWhatsappAnaliticaEjecutivos(req, res, sesion) {
@@ -15491,8 +15516,8 @@ async function manejarWhatsappAnaliticaEjecutivos(req, res, sesion) {
     const desde = rangoRows[0].desde_ts;
     const hasta = rangoRows[0].hasta_ts;
 
-    const { ejecutivos, sinAsignar } = await calcularWhatsappAnaliticaEjecutivos(sql, desde, hasta);
-    return res.status(200).json({ desde: qDesde, hasta: qHasta, ejecutivos, sinAsignar, hoyStr });
+    const { ejecutivos, sinAsignar, asistente } = await calcularWhatsappAnaliticaEjecutivos(sql, desde, hasta);
+    return res.status(200).json({ desde: qDesde, hasta: qHasta, ejecutivos, sinAsignar, asistente, hoyStr });
   } catch (err) {
     return res.status(200).json({ error: 'Error calculando la analítica de ejecutivos de WhatsApp', detail: String(err) });
   }
@@ -15535,7 +15560,7 @@ async function calcularSeguimientosWhatsapp(sql, desdeTs, hastaTs) {
   // Línea de tiempo de esos contactos (desde 36 h antes) para atribuir por firma dentro del mismo episodio, igual que el Control de ejecutivos
   const contactoIds = [...new Set(cand.map(r => r.contacto_id))];
   const { rows: msgRows } = await sql.query(
-    `SELECT m.id, c.contacto_id, m.marca_tiempo, m.direccion, m.autor_usuario_id, left(m.contenido_texto, 300) AS texto, aud.usuario_id AS auditoria_usuario_id
+    `SELECT m.id, c.contacto_id, m.marca_tiempo, m.direccion, m.origen, m.autor_usuario_id, left(m.contenido_texto, 300) AS texto, aud.usuario_id AS auditoria_usuario_id
      FROM whatsapp_mensajes m
      JOIN whatsapp_conversaciones c ON c.id = m.conversacion_id
      LEFT JOIN LATERAL (
@@ -15552,9 +15577,11 @@ async function calcularSeguimientosWhatsapp(sql, desdeTs, hastaTs) {
      ORDER BY c.contacto_id, m.marca_tiempo, m.id LIMIT 50000;`,
     [contactoIds, desdeTs, hastaTs]
   );
+  // Los mensajes del asistente IA (origen 'bot') son suyos: no se atribuyen a ningún ejecutivo ni por usuario ni por firma.
   const mensajes = msgRows.map(r => {
-    const autorId = r.direccion === 'out' ? (r.autor_usuario_id || r.auditoria_usuario_id || null) : null;
-    return { id: r.id, contactoId: r.contacto_id, t: new Date(r.marca_tiempo).getTime(), dir: r.direccion === 'out' ? 'out' : 'in', autorId, autorClave: null, texto: r.texto || null, origenAutor: autorId ? 'erp' : null };
+    const esBot = r.direccion === 'out' && r.origen === 'bot';
+    const autorId = r.direccion === 'out' && !esBot ? (r.autor_usuario_id || r.auditoria_usuario_id || null) : null;
+    return { id: r.id, contactoId: r.contacto_id, t: new Date(r.marca_tiempo).getTime(), dir: r.direccion === 'out' ? 'out' : 'in', autorId, autorClave: esBot ? CLAVE_ASISTENTE : null, texto: r.texto || null, origenAutor: esBot ? 'bot' : (autorId ? 'erp' : null) };
   });
   aplicarFirmas(mensajes, ejecutivosFirma);
   const claves = new Map(mensajes.filter(m => m.dir === 'out').map(m => [m.id, m.autorClave || (m.autorId ? claveUsuario(m.autorId) : null)]));
@@ -15596,7 +15623,20 @@ async function manejarWhatsappEjecutivosNotificarDiario(req, res) {
          (($1::date + 1))::timestamp AT TIME ZONE 'America/Santiago' AS hasta_ts;`,
       [ayerStr]
     );
-    const { ejecutivos, sinAsignar, reasignadasPorFirma } = await calcularWhatsappAnaliticaEjecutivos(sql, rangoRows[0].desde_ts, rangoRows[0].hasta_ts);
+    const { ejecutivos, sinAsignar, reasignadasPorFirma, asistente: asistenteFila } = await calcularWhatsappAnaliticaEjecutivos(sql, rangoRows[0].desde_ts, rangoRows[0].hasta_ts);
+
+    // El asistente IA (el bot) como un ejecutivo más: su fila en la tabla y su bloque de indicadores (ayer y últimos 7 días). Si falla, el correo sale igual sin él.
+    let asistente = null;
+    try {
+      const { rows: r7 } = await sql.query(`SELECT (($1::date - 6))::timestamp AT TIME ZONE 'America/Santiago' AS desde7_ts;`, [ayerStr]);
+      const [indAyer, indSemana] = await Promise.all([
+        calcularIndicadoresAsistente(sql, rangoRows[0].desde_ts, rangoRows[0].hasta_ts),
+        calcularIndicadoresAsistente(sql, r7[0].desde7_ts, rangoRows[0].hasta_ts),
+      ]);
+      asistente = resumirAsistente({ ayer: indAyer, semana: indSemana, modo: indSemana.modo });
+    } catch (e) {
+      console.error('[whatsapp-ejecutivos-diario] no se pudieron calcular los indicadores del asistente IA', e);
+    }
 
     // "Recontacta": seguimientos sin respuesta por ejecutivo (David, Stephanie, Nathalia y Nicolás)
     let seguimientos = null;
@@ -15618,7 +15658,7 @@ async function manejarWhatsappEjecutivosNotificarDiario(req, res) {
       semana = s7; serie14 = s14.serie || [];
     } catch (e) { avisoAnalitica = String(e.message || e); }
 
-    const { asunto, html } = armarCorreoWhatsapp({ dia: ayerStr, ejecutivos, sinAsignar, semana, serie14, seguimientos, reasignadasPorFirma, avisoAnalitica, urlBase: URL_BASE_APP });
+    const { asunto, html } = armarCorreoWhatsapp({ dia: ayerStr, ejecutivos, sinAsignar, semana, serie14, seguimientos, reasignadasPorFirma, avisoAnalitica, asistente, asistenteFila, urlBase: URL_BASE_APP });
     if (soloVer) return res.status(200).json({ ok: true, enviado: false, asunto, html, seguimientos });
 
     const destinatarios = destinatariosDePrueba(req) || await obtenerSuscriptoresEmail(sql, 'whatsapp-ejecutivos-diario');
@@ -19067,7 +19107,7 @@ async function armarControlEjecutivos(sql, query) {
     const ayerStr = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
     const qDesde = esFecha(query.desde) ? query.desde : ayerStr;
     const qHasta = esFecha(query.hasta) ? query.hasta : ayerStr;
-    const ejecutivoClave = /^(u\d+|nv|sa|n:[a-z0-9]+)$/.test(String(query.ejecutivo || '')) ? String(query.ejecutivo) : null;
+    const ejecutivoClave = /^(u\d+|nv|sa|bot|n:[a-z0-9]+)$/.test(String(query.ejecutivo || '')) ? String(query.ejecutivo) : null;
     // Atribución por firma en el texto ("soy Nathalia de Indexstore.cl"): ACTIVADA por defecto, se puede apagar con ?firmas=0.
     const usarFirmas = String(query.firmas ?? '1') !== '0';
 
@@ -19115,13 +19155,16 @@ async function armarControlEjecutivos(sql, query) {
       [new Date(desdeMs).toISOString(), new Date(horizonteMs).toISOString()]
     );
 
+    // Los mensajes del asistente IA (origen 'bot') son del asistente, que es un ejecutivo más del control: no quedan en "Autor no verificado"
+    // ni se le atribuyen a una persona por la firma.
     const mensajes = msgRows.map(r => {
-      const autorId = r.direccion === 'out' ? (r.autor_usuario_id || r.auditoria_usuario_id || null) : null;
+      const esBot = r.direccion === 'out' && r.origen === 'bot';
+      const autorId = r.direccion === 'out' && !esBot ? (r.autor_usuario_id || r.auditoria_usuario_id || null) : null;
       return {
         id: r.id, contactoId: r.contacto_id, conversacionId: r.conversacion_id, responsableId: r.responsable_id,
         t: new Date(r.marca_tiempo).getTime(), dir: r.direccion === 'out' ? 'out' : 'in',
-        autorId, autorClave: null, texto: r.texto || null,
-        origenAutor: autorId ? (r.autor_usuario_id ? 'erp' : 'auditoria_erp') : null,
+        autorId, autorClave: esBot ? CLAVE_ASISTENTE : null, texto: r.texto || null,
+        origenAutor: esBot ? 'bot' : (autorId ? (r.autor_usuario_id ? 'erp' : 'auditoria_erp') : null),
       };
     });
     // Salientes sin autor verificado: se intenta la firma del propio texto (probable, no verificada).
@@ -19227,6 +19270,7 @@ async function armarControlEjecutivos(sql, query) {
     const nombreUsuario = new Map(todosUsuarios.map(u => [u.id, u.nombre]));
     const nombreClave = clave => clave === CLAVE_NO_VERIFICADO ? 'Autor no verificado'
       : clave === CLAVE_SIN_ASIGNAR ? 'Sin asignar'
+      : clave === CLAVE_ASISTENTE ? NOMBRE_ASISTENTE
       : clave.startsWith('n:') ? (nombresPseudo.get(clave) || clave.slice(2))
       : (nombreUsuario.get(Number(clave.slice(1))) || 'Usuario ' + clave.slice(1));
     const esEjecutivo = clave => clave !== CLAVE_NO_VERIFICADO && clave !== CLAVE_SIN_ASIGNAR;
@@ -19234,9 +19278,12 @@ async function armarControlEjecutivos(sql, query) {
     // Filas: el roster siempre visible (aunque tenga 0), más quien tenga actividad, más las dos filas especiales.
     const filasPorClave = new Map(resultado.filas.map(f => [f.clave, f]));
     const vacia = clave => ({ clave, recibidas: 0, atendidas: 0, sinRespuesta: 0, nuevosProactivos: 0, intentos: 0, clientes: 0, respondieron: 0, ventanasAbiertas: 0, pctRespondieron: null, primeraRespuestaMedianaSeg: null });
-    const clavesFilas = [...new Set([...roster, ...resultado.filas.filter(f => esEjecutivo(f.clave)).map(f => f.clave)])];
-    clavesFilas.sort((a, b) => nombreClave(a).localeCompare(nombreClave(b), 'es'));
-    clavesFilas.push(CLAVE_SIN_ASIGNAR, CLAVE_NO_VERIFICADO);
+    // El asistente IA siempre figura como un ejecutivo más (aunque no haya respondido en el período).
+    const clavesFilas = [...new Set([...roster, CLAVE_ASISTENTE, ...resultado.filas.filter(f => esEjecutivo(f.clave)).map(f => f.clave)])];
+    // Las personas por orden alfabético y, después, el asistente IA y las dos filas especiales.
+    const clavesPersonas = clavesFilas.filter(c => c !== CLAVE_ASISTENTE).sort((a, b) => nombreClave(a).localeCompare(nombreClave(b), 'es'));
+    clavesFilas.length = 0;
+    clavesFilas.push(...clavesPersonas, CLAVE_ASISTENTE, CLAVE_SIN_ASIGNAR, CLAVE_NO_VERIFICADO);
     const filas = clavesFilas
       .filter(c => !ejecutivoClave || c === ejecutivoClave)
       .map(c => ({ ...(filasPorClave.get(c) || vacia(c)), nombre: nombreClave(c) }));
@@ -19274,6 +19321,15 @@ async function armarControlEjecutivos(sql, query) {
       };
     });
 
+    // Indicadores propios del asistente IA para el mismo rango (si falla, el control sale igual sin ellos).
+    let asistente = null;
+    try {
+      const ind = await calcularIndicadoresAsistente(sql, rangoRows[0].desde_ts, rangoRows[0].hasta_ts);
+      asistente = resumirAsistentePeriodo({ periodo: ind, modo: ind.modo });
+    } catch (e) {
+      console.error('[control-ejecutivos] no se pudieron calcular los indicadores del asistente IA', e);
+    }
+
     // Autoría: cuántos salientes tienen autor verificado y cuántos no (separado de la actividad confirmada).
     const salientes = mensajes.filter(m => m.dir === 'out' && m.t >= desdeMs && m.t < hastaMs);
     const autoria = {
@@ -19293,7 +19349,7 @@ async function armarControlEjecutivos(sql, query) {
         atribucionPorFirma: usarFirmas,
         motivosSugeridosPorIA: usarMotivosIA,
       },
-      ejecutivosDisponibles: [...roster, ...resultado.filas.filter(f => esEjecutivo(f.clave) && !roster.includes(f.clave)).map(f => f.clave)]
+      ejecutivosDisponibles: [...roster, CLAVE_ASISTENTE, ...resultado.filas.filter(f => esEjecutivo(f.clave) && !roster.includes(f.clave) && f.clave !== CLAVE_ASISTENTE).map(f => f.clave)]
         .map(c => ({ clave: c, nombre: nombreClave(c) })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
         .concat([{ clave: CLAVE_SIN_ASIGNAR, nombre: 'Sin asignar' }, { clave: CLAVE_NO_VERIFICADO, nombre: 'Autor no verificado' }]),
       filas, total: resultado.total, diagnostico: resultado.diagnostico,
@@ -19303,7 +19359,7 @@ async function armarControlEjecutivos(sql, query) {
         ? { disponible: true, ...resultado.cobertura, fuentes: fuentesElegibles }
         : { disponible: false, faltante: 'No hay cotizaciones sincronizadas ni seguimientos pendientes registrados en conversaciones para identificar oportunidades de seguimiento.' },
       coberturaNoIncluye: ['compatibilidad por confirmar', 'aviso de stock', 'rechazos de contacto distintos de "no interesado"'],
-      autoria, eventos, truncado,
+      autoria, eventos, truncado, asistente,
     });
 }
 

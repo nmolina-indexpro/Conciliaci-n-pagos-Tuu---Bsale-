@@ -287,6 +287,17 @@
     <div id="notaTabla"></div>
   </div>
 
+  <!-- Asistente IA (el bot) como un ejecutivo más, con sus propios indicadores -->
+  <div class="seccion">
+    <div class="seccion-head">
+      <div>
+        <h2>Asistente IA: indicadores propios</h2>
+        <div class="sub" id="asistenteSub">El bot de WhatsApp cuenta como un ejecutivo más en la tabla de arriba; acá se ve cómo le va.</div>
+      </div>
+    </div>
+    <div id="wrapAsistente"><p class="empty-note">Cargando...</p></div>
+  </div>
+
   <!-- 5. Tarjetas inferiores -->
   <div class="par-tarjetas">
     <div class="seccion" style="margin-bottom:0;">
@@ -434,6 +445,7 @@ async function cargar(){
   $('wrapEjecutivos').innerHTML = `<p class="empty-note">Cargando...</p>`;
   $('wrapMotivos').innerHTML = `<p class="empty-note">Cargando...</p>`;
   $('wrapIntentos').innerHTML = `<p class="empty-note">Cargando...</p>`;
+  $('wrapAsistente').innerHTML = `<p class="empty-note">Cargando...</p>`;
 
   try{
     const qs = new URLSearchParams({ recurso: 'whatsapp-control-ejecutivos' });
@@ -450,6 +462,7 @@ async function cargar(){
       $('wrapEjecutivos').innerHTML = `<p class="empty-note">Sin datos.</p>`;
       $('wrapMotivos').innerHTML = `<p class="empty-note">Sin datos.</p>`;
       $('wrapIntentos').innerHTML = `<p class="empty-note">Sin datos.</p>`;
+      $('wrapAsistente').innerHTML = `<p class="empty-note">Sin datos.</p>`;
       return;
     }
     datos = res;
@@ -461,6 +474,7 @@ async function cargar(){
     renderTabla(res);
     renderMotivos(res);
     renderIntentos(res);
+    renderAsistente(res.asistente);
     renderReglas(res);
     status.textContent = res.truncado ? 'Actualizado. Se muestran los 6.000 eventos más recientes en el detalle.' : 'Actualizado.';
     if($('modalDetalle').classList.contains('abierto')) renderDetalle();
@@ -535,7 +549,7 @@ function renderTabla(res){
     const prov = f.ventanasAbiertas ? `<span class="prov" title="Clientes recontactados cuya ventana de ${res.reglas.ventanaRespuestaHoras} h sigue abierta: el resultado es provisional">⏳ ${fmtNum(f.ventanasAbiertas)} abierta${f.ventanasAbiertas===1?'':'s'}</span>` : '';
     const especial = f.clave === 'sa' || f.clave === 'nv';
     return `<tr class="${especial ? 'fila-especial' : ''}">
-      <td class="nombre-ejec clicable" onclick="abrirDetalle(${esc(JSON.stringify(String(f.clave)))},'todos')"><b>${esc(f.nombre)}</b>${f.clave==='nv' ? '<div class="sub-mini">Mensajes salientes sin autor registrado</div>' : (f.clave==='sa' ? '<div class="sub-mini">Entrantes pendientes sin responsable</div>' : '')}</td>
+      <td class="nombre-ejec clicable" onclick="abrirDetalle(${esc(JSON.stringify(String(f.clave)))},'todos')"><b>${esc(f.nombre)}</b>${f.clave==='bot' ? '<div class="sub-mini">Bot automático: responde cuando el equipo no atiende</div>' : (f.clave==='nv' ? '<div class="sub-mini">Mensajes salientes sin autor registrado</div>' : (f.clave==='sa' ? '<div class="sub-mini">Entrantes pendientes sin responsable</div>' : ''))}</td>
       ${celdaClic(f.clave,'recibidas',fmtNum(f.recibidas))}
       ${celdaClic(f.clave,'atendidas',fmtNum(f.atendidas))}
       ${celdaClic(f.clave,'sin_respuesta',fmtNum(f.sinRespuesta) + (f.sinRespuestaVencidas ? `<br><span class="sub-mini" title="Entrantes sin atender de hace más de ${res.reglas.ventanaRespuestaTardiaHoras} h: la ventana de WhatsApp ya cerró">${fmtNum(f.sinRespuestaVencidas)} vencidas</span>` : ''))}
@@ -642,6 +656,56 @@ function renderIntentos(res){
     <tbody>${fila('Un intento', g.uno)}${fila('Dos o más intentos', g.dosOMas)}</tbody></table></div>
     <div class="sub" style="margin-top:10px;">Grupos excluyentes: cada cliente está en uno solo. Se cuentan los intentos hasta su primera respuesta o hasta que se cierra la ventana de ${res.reglas.ventanaRespuestaHoras} h.${res.total.ventanasAbiertas ? ` <b>Provisional:</b> ${fmtNum(res.total.ventanasAbiertas)} cliente${res.total.ventanasAbiertas===1?'':'s'} con ventana abierta.` : ''}</div>`;
 }
+// ---------- Asistente IA (el bot) ----------
+function renderAsistente(as){
+  const caja = $('wrapAsistente');
+  if(!as){ caja.innerHTML = `<div class="note-box err" style="margin-bottom:0;">No se pudieron calcular los indicadores del asistente en este momento.</div>`; return; }
+  $('asistenteSub').textContent = as.textoModo;
+  if(!as.hayDatos){ caja.innerHTML = `<p class="empty-note">El asistente no respondió ni preparó borradores en este período.</p>`; return; }
+  const aviso = as.alcance === 'pruebas'
+    ? `<div class="note-box amb"><b>Pruebas internas:</b> todavía no respondió a clientes reales en este período. Estas cifras son de los números de la lista de prueba.</div>`
+    : (as.hayPruebas ? `<div class="sub" style="margin-bottom:12px;">Las pruebas internas (números de la lista de prueba) no se cuentan acá.</div>` : '');
+  const kpi = (lbl, big, nota) => `<div class="kpi"><div class="lbl">${lbl}</div><div class="big">${big}</div><div class="nota">${nota}</div></div>`;
+  const fila = (etiqueta, valor, nota) => `<tr><td>${etiqueta}${nota ? `<div class="sub-mini">${nota}</div>` : ''}</td><td class="amount">${valor}</td></tr>`;
+  const cuenta = (n, p) => `${fmtNum(n)} · ${p}%`;
+  const hayAuto = as.auto.preparados > 0 || as.auto.noEnviados > 0;
+  const d = as.borradores;
+  const motivos = as.auto.motivos.map(m => `<tr><td>${esc(m.etiqueta)}</td><td class="amount">${fmtNum(m.n)}</td><td class="amount">${as.auto.noEnviados ? Math.round(m.n / as.auto.noEnviados * 1000) / 10 : 0}%</td><td class="barra-td"><div class="barra"><div style="width:${as.auto.noEnviados ? Math.round(m.n / as.auto.noEnviados * 100) : 0}%"></div></div></td></tr>`).join('');
+  const escalan = as.auto.motivosEscalamiento.map(m => `<tr><td>${esc(m.motivo)}</td><td class="amount">${fmtNum(m.n)}</td></tr>`).join('');
+  const alertas = as.alertas.map(m => `<tr><td>${esc(m.alerta)}</td><td class="amount">${fmtNum(m.n)}</td></tr>`).join('');
+  caja.innerHTML = `${aviso}
+    <div class="kpis-ejec">
+      ${kpi('Conversaciones atendidas', fmtNum(as.conversaciones), `${fmtNum(as.mensajes)} mensaje${as.mensajes===1?'':'s'} enviado${as.mensajes===1?'':'s'} · ${fmtNum(as.nuevas)} nueva${as.nuevas===1?'':'s'} · ${fmtNum(as.vuelven)} de clientes que vuelven`)}
+      ${kpi('Tiempo de respuesta', fmtDur(as.respuestaMedianaSeg), 'Mediana entre el mensaje del cliente y la respuesta del asistente')}
+      ${kpi('Solo con el asistente', fmtNum(as.soloAsistente), `${as.pctSolo}% de las que atendió: ningún ejecutivo escribió después`)}
+      ${kpi('Pasaron a un ejecutivo', fmtNum(as.conEjecutivo), `${as.pctEjecutivo}% de las que atendió`)}
+    </div>
+    <div class="par-tarjetas">
+      <div>
+        <h2 style="font-size:14px;">Qué pasó en sus conversaciones</h2>
+        <div class="tabla-wrap"><table class="tabla-chica no-tarjetas"><tbody>
+          ${fila('Enlace de compra entregado', cuenta(as.conEnlace, as.pctEnlace), 'Respondió con un link (conversaciones)')}
+          ${fila('Terminaron en venta', cuenta(as.ventas, as.pctVenta), `Venta detectada en la conversación; ${fmtNum(as.ventasSoloAsistente)} sin ejecutivo de por medio. No significa que la haya cerrado el asistente.`)}
+          ${fila('Mensajes de noche', `${as.pctNoche}%`, 'Entre las 22:00 y las 08:00, cuando el equipo no atiende')}
+          ${fila('Tokens usados', `${fmtNum(as.tokensEntrada)} / ${fmtNum(as.tokensSalida)}`, 'Entrada / salida de la IA al preparar borradores')}
+        </tbody></table></div>
+      </div>
+      <div>
+        <h2 style="font-size:14px;">Sus borradores</h2>
+        <div class="tabla-wrap"><table class="tabla-chica no-tarjetas"><tbody>
+          ${hayAuto ? fila('Preparó para responder solo', fmtNum(as.auto.preparados), '') + fila('Enviados solos', fmtNum(as.auto.enviados), '') + fila('No se enviaron solos', fmtNum(as.auto.noEnviados), 'Quedaron como borrador o no se preparó respuesta') + fila('Pidió ayuda a una persona', fmtNum(as.auto.escalados), 'Marcó que la conversación necesita un ejecutivo') : fila('Respuestas automáticas', '—', 'No envió solo en este período (modo sombra o sin clientes en su horario)')}
+          ${fila('Usados por un ejecutivo tal cual', `${fmtNum(d.usadosTalCual)}${d.decididos ? ' · ' + d.pctTalCual + '%' : ''}`, '')}
+          ${fila('Usados editados', `${fmtNum(d.usadosEditados)}${d.decididos ? ' · ' + d.pctEditados + '%' : ''}`, '')}
+          ${fila('Descartados', `${fmtNum(d.descartados)}${d.decididos ? ' · ' + d.pctDescartados + '%' : ''}`, '')}
+        </tbody></table></div>
+      </div>
+    </div>
+    ${motivos ? `<h2 style="font-size:14px;margin-top:18px;">Por qué no respondió solo</h2><div class="tabla-wrap"><table class="tabla-chica no-tarjetas"><thead><tr><th>Motivo</th><th class="amount">Veces</th><th class="amount">%</th><th></th></tr></thead><tbody>${motivos}</tbody></table></div>` : ''}
+    ${escalan ? `<h2 style="font-size:14px;margin-top:18px;">Por qué pidió ayuda a una persona</h2><div class="tabla-wrap"><table class="tabla-chica no-tarjetas"><thead><tr><th>Motivo</th><th class="amount">Veces</th></tr></thead><tbody>${escalan}</tbody></table></div>` : ''}
+    ${alertas ? `<h2 style="font-size:14px;margin-top:18px;">Revisiones automáticas que más lo frenan</h2><div class="tabla-wrap"><table class="tabla-chica no-tarjetas"><thead><tr><th>Revisión</th><th class="amount">Veces</th></tr></thead><tbody>${alertas}</tbody></table></div>` : ''}
+    <div class="note-box" style="margin-top:14px;margin-bottom:0;"><b>Cómo leerlo:</b> "Atendidas" son las conversaciones en que el asistente envió al menos un mensaje en el período. Las respuestas que un ejecutivo da desde el celular pueden no verse en el ERP, así que algunas "solo con el asistente" podrían estar ya atendidas. No incluye montos.</div>`;
+}
+
 function renderReglas(res){
   const r = res.reglas;
   $('listaReglas').innerHTML = `
@@ -654,7 +718,8 @@ function renderReglas(res){
     <li><b>Primera respuesta:</b> mediana entre el mensaje del cliente y la primera respuesta humana. ${r.horarioAtencionConfigurado ? 'Dentro del horario de atención configurado.' : '<b>Tiempo corrido:</b> el sistema no tiene un horario de atención configurado, así que se cuenta también la noche y los fines de semana.'}</li>
     <li><b>Motivo del seguimiento:</b> hay dos orígenes. <i>Confirmado</i>: lo eligió una persona en el detalle. <i>Sugerido por IA</i> (🤖): la IA lee los mensajes anteriores del cliente y el seguimiento del ejecutivo y propone uno de los motivos con una confianza; si la confianza es menor a 50% o no se puede determinar, queda como "Sin clasificar". Lo sugerido nunca pisa lo confirmado, se identifica en el detalle y se puede excluir con la casilla "Incluir motivos sugeridos por IA". Cada cliente cuenta en un solo motivo: el de su primer intento.</li>
     <li><b>Autor:</b> prioridad 1, el usuario autenticado que envió el mensaje desde el ERP (registro directo o auditoría de envíos) = <i>verificado</i>. Prioridad 2, la <b>firma del texto</b> ("soy Nathalia", "habla David", "Stefanie de Indexstore.cl", "Saludos, Fernando"): se atribuye ese mensaje y, si el ejecutivo se presentó en un mensaje del mismo episodio, los demás mensajes sin autor de ese episodio = <i>probable</i> (regla fija de texto, no IA; se puede apagar con la casilla). Si un mensaje nombra a dos personas, o dos usuarios comparten el primer nombre, no se atribuye. Sin ninguna de las dos queda en <i>Autor no verificado</i>; nunca se asigna por la conversación.</li>
-    <li><b>Mensajes excluidos:</b> envíos fallidos y contactos de demostración. El ERP no envía mensajes automáticos, pero si hay un saludo o mensaje de ausencia configurado en la app de WhatsApp Business no se puede distinguir de un mensaje humano (el sistema no guarda esa marca).</li>`;
+    <li><b>Asistente IA:</b> el bot de WhatsApp es un ejecutivo más. Sus mensajes llevan la marca "bot", así que se cuentan para él (nunca quedan en "Autor no verificado" ni se atribuyen a una persona por la firma). Si el asistente responde primero a un mensaje del cliente, esa entrante cuenta como atendida por él y su tiempo de primera respuesta es el suyo; si después escribe un ejecutivo, esa persona no se lleva la atención inicial. El asistente nunca inicia ni recontacta.</li>
+    <li><b>Mensajes excluidos:</b> envíos fallidos y contactos de demostración. Si hay un saludo o mensaje de ausencia configurado en la app de WhatsApp Business no se puede distinguir de un mensaje humano (el sistema no guarda esa marca); los del asistente IA del ERP sí van marcados.</li>`;
 }
 
 // ---------- Detalle de eventos ----------
@@ -674,7 +739,7 @@ const INDICADORES = [
 const TIPO_LABEL = { entrante_atendido: 'Entrante atendida', entrante_sin_respuesta: 'Entrante sin respuesta', nuevo_proactivo: 'Nuevo proactivo', recontacto: 'Recontacto' };
 function origenLabel(e){
   if(e.tipo === 'entrante_sin_respuesta') return 'Asignación actual (no es autoría)';
-  return { erp: 'ERP · usuario autenticado (verificado)', auditoria_erp: 'ERP · auditoría de envíos (verificado)', firma_mensaje: 'Firma en el mensaje (probable)', firma_episodio: 'Firma en el mismo episodio (probable)', sin_registro: 'Sin registro de autor' }[e.autorOrigen] || 'Sin registro de autor';
+  return { bot: 'Asistente IA (mensaje automático)', erp: 'ERP · usuario autenticado (verificado)', auditoria_erp: 'ERP · auditoría de envíos (verificado)', firma_mensaje: 'Firma en el mensaje (probable)', firma_episodio: 'Firma en el mismo episodio (probable)', sin_registro: 'Sin registro de autor' }[e.autorOrigen] || 'Sin registro de autor';
 }
 function filtrarEventos(clave, ind){
   if(!datos) return [];
@@ -785,11 +850,13 @@ async function cargarVistaAnterior(){
     const qs = (desde && hasta) ? `&desde=${desde}&hasta=${hasta}` : '';
     const res = await fetch(`/api/negocio?recurso=whatsapp-analitica-ejecutivos${qs}`).then(r => r.json());
     if(res.error){ $('wrapVistaAnterior').innerHTML = `<div class="note-box err"><b>No se pudo calcular:</b> ${esc(res.detail || res.error)}</div>`; return; }
-    renderVistaAnterior(res.ejecutivos || [], res.sinAsignar);
+    renderVistaAnterior(res.ejecutivos || [], res.sinAsignar, res.asistente);
   }catch(err){ $('wrapVistaAnterior').innerHTML = `<div class="note-box err">Error: ${esc(err.message)}</div>`; }
 }
-function renderVistaAnterior(ejecutivos, sinAsignar){
+function renderVistaAnterior(ejecutivos, sinAsignar, asistente){
   if(ejecutivos.length === 0 && !sinAsignar){ $('wrapVistaAnterior').innerHTML = `<p class="empty-note">Sin conversaciones en este período.</p>`; return; }
+  // El asistente IA es un ejecutivo más: va en la lista de ejecutivos (nunca inicia ni recontacta).
+  if(asistente) ejecutivos = [...ejecutivos, { ...asistente, nombre: asistente.nombre + ' (bot)' }];
   const filaEjec = e => `
     <tr>
       <td><b>${esc(e.nombre)}</b></td>
