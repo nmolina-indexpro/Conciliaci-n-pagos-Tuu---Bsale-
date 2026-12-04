@@ -112,6 +112,7 @@
   }
   function bloque(b) {
     var id = b.id;
+    if (b.automatico) return null; // lo llena el sistema (por ejemplo la fecha de ingreso): el cliente no lo ve
     if (b.tipo === 'aviso') return h('div', { class: 'aviso', text: b.texto });
     if (b.tipo === 'texto') {
       var el = b.multilinea ? h('textarea', { id: 'f_' + id }) : h('input', { id: 'f_' + id, type: b.subtipo === 'email' ? 'email' : b.subtipo === 'telefono' ? 'tel' : 'text', autocomplete: 'off' });
@@ -194,6 +195,8 @@
     return h('div', {}, [h('div', { class: 'firma-caja' }, [canvas]), h('div', { class: 'fila-btn' }, [limpiar])]);
   }
   function guardarFirma() { if (canvas && !firmaVacia) R._firma = canvas.toDataURL('image/png'); }
+  // La firma puede estar en cualquier paso (hoy el último): se guarda al salir de ese paso.
+  function pasoConFirma(i) { return DEF.esquema.pasos[i].bloques.some(function (b) { return b.tipo === 'firma'; }); }
 
   // ---- fotos (se reducen en el navegador antes de subirlas) ----
   function reducir(file, cb) {
@@ -245,7 +248,7 @@
   }
   function validarPaso() {
     var p = DEF.esquema.pasos[paso], falta = null;
-    if (paso === 0) guardarFirma();
+    if (pasoConFirma(paso)) guardarFirma();
     p.bloques.forEach(function (b) {
       var c = app.querySelector('.campo[data-id="' + b.id + '"]');
       var bien = valido(b); if (c) c.classList.toggle('invalido', !bien);
@@ -270,7 +273,7 @@
     var err = h('p', { class: 'error', id: 'err', role: 'alert' });
     app.appendChild(err);
     var ultimo = paso === pasos.length - 1;
-    var atras = paso > 0 ? h('button', { type: 'button', class: 'btn btn-sec', text: 'Anterior', onclick: function () { if (paso === 0) guardarFirma(); paso--; pintar(); window.scrollTo(0, 0); } }) : h('span');
+    var atras = paso > 0 ? h('button', { type: 'button', class: 'btn btn-sec', text: 'Anterior', onclick: function () { if (pasoConFirma(paso)) guardarFirma(); paso--; pintar(); window.scrollTo(0, 0); } }) : h('span');
     var sig = h('button', { type: 'button', class: 'btn btn-pri', id: 'sig', text: ultimo ? 'Enviar' : 'Siguiente', onclick: function () {
       var falta = validarPaso();
       if (falta) { err.textContent = 'Falta completar: ' + falta.etiqueta.replace(/\(\*\)/, ''); var c = app.querySelector('.campo.invalido'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
@@ -296,7 +299,7 @@
         app.textContent = '';
         var n = x.j.numero_os;
         app.appendChild(h('div', { class: 'ok' }, [h('div', { class: 'sello', text: '✓' }), h('h2', { text: n ? 'Orden de Servicio N°' + n + ' registrada' : 'Orden de Servicio registrada' }),
-          h('p', { text: 'Dejamos tu equipo ingresado con todo el detalle de la revisión.' + (R.email ? ' Te enviamos un correo a ' + R.email + ': respóndelo indicando si aceptas los términos y condiciones para comenzar con la reparación.' : ' Te avisaremos por teléfono cuando esté listo.') })]));
+          h('p', { text: 'Dejamos tu equipo ingresado con todo el detalle de la revisión.' + (R.email ? ' Te enviamos un correo a ' + R.email + ' con el detalle de tu orden y los términos y condiciones que aceptaste al firmar.' : ' Te avisaremos por teléfono cuando esté listo.') })]));
         window.scrollTo(0, 0); avisarAltura();
       })
       .catch(function () { enviando = false; btn.disabled = false; btn.textContent = 'Enviar'; err.textContent = 'Sin conexión. Revisa tu internet e intenta de nuevo.'; });

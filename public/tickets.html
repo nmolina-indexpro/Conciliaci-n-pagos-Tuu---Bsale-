@@ -1191,7 +1191,8 @@ function cerrarComposer(){ E.compOpen = false; E.borrador = null; renderMain(); 
 // Ficha de ingreso (formulario paso a paso del cliente): se dibuja con el mismo esquema que usa la página pública.
 const CSS_FICHA = '.fi-paso{margin:0 0 14px}.fi-paso h3{font-size:13px;margin:0 0 6px;color:var(--primary,#0F766E)}.fi-fila{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid #E3E7DE;font-size:13px}.fi-fila>span:first-child{flex:0 0 36%;color:#5B6558;font-weight:600}.fi-fila>span:last-child{flex:1;white-space:pre-wrap}.fi-tabla{border-collapse:collapse;font-size:12px;margin:2px 0}.fi-tabla th,.fi-tabla td{border:1px solid #D5DACD;padding:3px 8px;text-align:left}.fi-img{max-width:100%;max-height:90px;border:1px solid #D5DACD;border-radius:6px;background:#fff}.fi-fotos{display:flex;gap:8px;flex-wrap:wrap}.fi-fotos img{max-height:140px;max-width:200px;border:1px solid #D5DACD;border-radius:6px}.fi-mut{color:#8A9385}';
 function fichaHtml(d, impresion){
-  const f = d.orden && d.orden.ficha, esq = E.cfg && E.cfg.fichaEsquema;
+  // La ficha se dibuja con el esquema de la versión con que se llenó (así las órdenes antiguas no pierden datos).
+  const f = d.orden && d.orden.ficha, esq = E.cfg && ((E.cfg.fichaEsquemas && f && E.cfg.fichaEsquemas[f.version]) || E.cfg.fichaEsquema);
   if(!f || !esq) return '';
   const r = f.respuestas || {};
   const url = id => (impresion ? location.origin : '') + `${API}&adjunto=${id}`;
