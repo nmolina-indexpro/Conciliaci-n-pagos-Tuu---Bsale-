@@ -79,7 +79,7 @@ test('orden de servicio desde el formulario web', async () => {
   // la fecha de ingreso la pone el sistema (hora de Chile), no el navegador
   assert.match(t.orden.ficha.respuestas.fecha_ingreso, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/); assert.notEqual(t.orden.ficha.respuestas.fecha_ingreso, '2026-12-02T15:31');
   assert.equal(t.orden.ficha.version, E.ESQUEMA_FICHA_VERSION);
-  assert.match(t.descripcion, /Datos del cliente/); assert.match(t.descripcion, /TÉRMINOS Y CONDICIONES/);
+  assert.ok(t.descripcion.startsWith('Este ticket contiene una ficha adjunta') && t.descripcion.includes('Orden de Servicio N°' + r.numero_os + '.')); assert.match(t.descripcion, /Datos del cliente/); assert.match(t.descripcion, /TÉRMINOS Y CONDICIONES/);
   assert.equal(correos.length, 1); assert.equal(correos[0].para, 'maria@correo.cl'); assert.match(correos[0].asunto, /Orden de Servicio N°/); assert.match(correos[0].texto, /aceptaste al firmar/);
 
   r = await O.procesarOrdenServicio(sql, base());
