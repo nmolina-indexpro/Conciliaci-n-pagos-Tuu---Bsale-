@@ -27,3 +27,17 @@ Un ticket admite una sola NC. Emitirla desde el ERP requiere un paso aparte, con
 - **Catálogo de servicios** (administradores): los códigos SER003, SER009, SER013, SER020 y SER038 se cargaron con los nombres que salen del análisis del historial
   y **sin precio**; hay que completar nombres y precios. Las condiciones impresas son un texto genérico, también editable ahí; **revísalas antes de usarlas**.
 - Pendiente: emitir la boleta del servicio en Bsale al entregar (mismo motivo que la nota de crédito).
+
+## Editar ticket (pantalla completa, como Zoho Desk)
+
+Botón **Editar ticket** en la cabecera de cada ticket (acción `editar` de `?recurso=tickets`, función `editarTicket` en `lib/tickets.js`). Permite cambiar todo el contenido:
+tiquetera, contacto (nombre, correo, teléfono, RUT), asunto, descripción (texto plano), estado, propietario, prioridad, canal (origen), fecha de vencimiento, resolución y los
+datos propios de la tiquetera ("Información adicional": producto de interés, motivo, pedido, equipo, marca, modelo, diagnóstico, presupuesto, etc.).
+
+- La pantalla manda **solo lo que cambió**; el servidor valida todo antes de escribir y deja un único registro «Ticket editado: …» en Historia (además de los registros
+  propios de estado, asignación, prioridad y vencimiento).
+- El contacto es del **cliente**: cambiar nombre, correo o teléfono lo cambia en todos sus tickets.
+- Cambiar de tiquetera crea la ficha de la nueva (orden de servicio: N° correlativo nuevo) y conserva la anterior; si el estado actual no existe en la nueva vuelve a «abierto».
+- Lo editado en el ERP **no se pisa** con la sincronización de Zoho (la descripción solo se copia de Zoho si está vacía).
+- El PDF de la orden no se regenera solo al editar: usar «Regenerar PDF de la orden» en Adjuntos.
+- Pruebas: `tests/ordenes-servicio/editar-ticket.test.js`.

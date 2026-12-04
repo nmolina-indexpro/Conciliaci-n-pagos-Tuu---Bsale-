@@ -207,6 +207,12 @@
   .modal .campo input, .modal .campo select, .modal .campo textarea{width:100%;}
   .modal .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
   .modal .pie{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;}
+  .modal-ancho{width:860px;}
+  .ed-sec{font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;margin:18px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border,#E3E8DE);}
+  .ed-sec:first-child{margin-top:0;}
+  .ed-ayuda{font-size:11.5px;color:var(--muted);margin:-6px 0 12px;}
+  .modal .campo label .req{color:var(--red,#C0392B);}
+  .modal textarea.ed-largo{min-height:170px;}
   .err-msg{color:var(--red);font-size:12.5px;margin-top:6px;}
   #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1F2A24;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:200;display:none;max-width:90vw;}
   #toast.err{background:var(--red);}
@@ -537,6 +543,19 @@
     <div class="pie">
       <button class="btn-ghost" onclick="cerrarNuevo()">Cancelar</button>
       <button class="btn-primary" id="btnCrear" onclick="crearTicket()">Crear ticket</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: editar ticket (todos los campos, como "Editar ticket" de Zoho Desk) -->
+<div class="modal-fondo" id="modalEditar" onclick="if(event.target===this)cerrarEditar()">
+  <div class="modal modal-ancho" role="dialog" aria-modal="true" aria-labelledby="tituloEditar">
+    <h2 id="tituloEditar">Editar ticket</h2>
+    <div id="editarCuerpo"></div>
+    <div class="err-msg" id="eError"></div>
+    <div class="pie">
+      <button class="btn-ghost" onclick="cerrarEditar()">Cancelar</button>
+      <button class="btn-primary" id="btnGuardarEd" onclick="guardarEdicion()">Guardar</button>
     </div>
   </div>
 </div>
@@ -1105,14 +1124,15 @@ function renderMain(){
   const cintaEstilo = { zgris:'background:#F1F3EC;color:#4B5548', znaranja:'background:#FFF3E0;color:#D97706', zverde:'background:#E3F6E8;color:#15803D' }[claseEstadoZoho(d.tipo, d.estado)];
   const tel = limpiaTel(d.cliente_telefono);
   const btnWa = (tel && !d.cerrado) ? `<button class="btn-wa btn-compact" onclick="contactarWa()">💬 Contactar por WhatsApp</button>` : '';
-  const btnImprimir = d.tipo === 'servicio_tecnico' && d.orden ? `<button class="btn-ghost btn-compact" onclick="imprimirOrden()">🖨 Imprimir orden</button>` : '';
+  const btnEditar = `<button class="btn-ghost btn-compact" onclick="abrirEditar()" title="Editar el ticket y todo su contenido">✎ Editar ticket</button>`;
+  const btnImprimir = d.tipo === 'servicio_tecnico' && d.orden ?`<button class="btn-ghost btn-compact" onclick="imprimirOrden()">🖨 Imprimir orden</button>` : '';
   const btnResponder = `<button class="btn-resp" onclick="abrirComposer('contacto')" title="Registrar la respuesta o el contacto con el cliente (no envía ningún mensaje)">↩ Responder</button>`;
   $('colMain').innerHTML = `
     <div class="main-head">
       <button class="btn-ghost btn-compact btn-volver" onclick="volverALista()">← Volver a la lista</button>
       <span class="cinta" style="${cintaEstilo}">${esc(e.etiqueta)}</span>
       <div class="main-titulo"><h2>${esc(d.asunto || '(sin asunto)')}</h2>
-        <div class="main-acciones">${btnImprimir}${btnWa}${btnResponder}</div></div>
+        <div class="main-acciones">${btnEditar}${btnImprimir}${btnWa}${btnResponder}</div></div>
       <div class="main-meta">${d.origen === 'correo' ? '<span class="ico-correo" title="Ticket creado por correo">✉</span>' : ''}${pillTiquetera(d.tipo)}<span class="num">#${d.numero}</span>${d.zoho_ticket_id ? `<a href="https://desk.zoho.com/support/indexpro/ShowHomePage.do#Cases/dv/${encodeURIComponent(d.zoho_ticket_id)}" target="_blank" rel="noopener" style="font-size:12px;color:var(--primary);text-decoration:none" title="Abre el ticket original en Zoho Desk (conversación e historial completos)">Zoho${d.zoho_numero ? ' #' + d.zoho_numero : ''} ↗</a>` : ''}<span>${esc(d.cliente_nombre || 'Sin nombre')}</span><span>🕑 ${fmtFechaLarga(d.creado_en)}</span>
         <span class="chip-tiempo" title="Tiempo desde que se creó">${d.cerrado ? 'Duración' : 'Abierto'}: ${esc(fmtDur((d.cerrado ? new Date(d.cerrado_en) : Date.now()) - new Date(d.creado_en)))}</span>
         ${d.sin_asignar ? '<span class="badge rojo">Sin asignar</span>' : ''}${d.sin_movimiento ? '<span class="badge ambar">Sin movimiento +24 h</span>' : ''}</div>
@@ -1317,6 +1337,124 @@ function guardarDetalle(){
   }
   if(d.tipo === 'postventa') delete E.fichas[d.id]; // el N° de pedido pudo cambiar: se vuelve a consultar
   aplicar(cuerpo, 'Datos guardados');
+}
+// ---------- Editar ticket (formulario completo, como "Editar ticket" de Zoho Desk) ----------
+// Solo se envía lo que cambió (el servidor deja un registro en el historial con eso). Los campos de "Información adicional" dependen de la tiquetera elegida.
+const CAMPOS_TIPO = {
+  lead: [['producto_interes', 'Producto de interés', 'text', 200], ['canal_contacto', 'Canal de contacto', 'canal']],
+  postventa: [['motivo', 'Motivo', 'lista:motivosPostventa'], ['tipo_producto', 'Tipo de producto', 'lista:tiposProducto'], ['numero_pedido', 'N° de pedido', 'text', 40],
+    ['numero_documento', 'N° de boleta o factura', 'text', 40], ['resumen_resolucion', 'Resumen de resolución', 'area', 2000]],
+  servicio_tecnico: [['equipo_tipo', 'Equipo (tipo)', 'equipo', 40], ['marca', 'Marca del equipo', 'text', 60], ['modelo', 'Modelo', 'text', 100], ['numero_serie', 'N° de serie', 'text', 80],
+    ['accesorios_recibidos', 'Accesorios recibidos', 'area', 500], ['motivo_ingreso', 'Motivo de ingreso', 'area', 2000], ['servicio_codigo', 'Servicio del catálogo', 'servicio'],
+    ['diagnostico', 'Diagnóstico', 'area', 2000], ['presupuesto_clp', 'Presupuesto ($)', 'num'], ['aprobado_cliente', 'Aprobado por el cliente', 'aprobado'],
+    ['fecha_entrega_estimada', 'Entrega estimada', 'date'], ['retiro_inmediato', 'Retiro inmediato', 'chk']],
+};
+function datosDelTipo(d, tipo){ return (tipo === 'lead' ? d.lead : tipo === 'postventa' ? d.postventa : tipo === 'servicio_tecnico' ? d.orden : null) || {}; }
+function valorOrigTipo(d, tipo, k){
+  const o = datosDelTipo(d, tipo);
+  if(k === 'aprobado_cliente') return o.aprobado_cliente === true ? 'si' : o.aprobado_cliente === false ? 'no' : '';
+  if(k === 'retiro_inmediato') return !!o.retiro_inmediato;
+  if(k === 'fecha_entrega_estimada') return o.fecha_entrega_estimada ? String(o.fecha_entrega_estimada).slice(0, 10) : '';
+  return o[k] == null ? '' : String(o[k]);
+}
+function htmlCampoTipo(d, tipo, [k, etiqueta, clase, max]){
+  const val = valorOrigTipo(d, tipo, k), id = 'ed_' + k;
+  if(clase === 'chk') return `<div class="campo"><label style="display:flex;gap:6px;align-items:center;margin-top:20px"><input type="checkbox" id="${id}"${val ? ' checked' : ''} style="width:auto"> ${etiqueta}</label></div>`;
+  let ctl;
+  if(clase === 'area') ctl = `<textarea id="${id}" rows="3" maxlength="${max}">${esc(val)}</textarea>`;
+  else if(clase === 'num') ctl = `<input id="${id}" type="number" min="0" step="1" value="${esc(val)}">`;
+  else if(clase === 'date') ctl = `<input id="${id}" type="date" value="${esc(val)}">`;
+  else if(clase === 'canal') ctl = `<select id="${id}"><option value="">—</option>${[['whatsapp', 'WhatsApp'], ['correo', 'Correo'], ['telefono', 'Teléfono']].map(([v, t]) => `<option value="${v}"${v === val ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+  else if(clase === 'aprobado') ctl = `<select id="${id}"><option value="">Pendiente</option><option value="si"${val === 'si' ? ' selected' : ''}>Sí</option><option value="no"${val === 'no' ? ' selected' : ''}>No</option></select>`;
+  else if(clase === 'servicio') ctl = `<select id="${id}"><option value="">—</option>${(E.cfg.servicios || []).filter(s => s.activo || s.codigo === val).map(s => `<option value="${esc(s.codigo)}"${s.codigo === val ? ' selected' : ''}>${esc(s.codigo)} · ${esc(s.nombre)}${s.precio_clp ? ' · $' + Number(s.precio_clp).toLocaleString('es-CL') : ''}</option>`).join('')}</select>`;
+  else if(clase.startsWith('lista:')) ctl = selectLista(id, E.cfg[clase.slice(6)] || [], val, true);
+  else if(clase === 'equipo') ctl = `<input id="${id}" list="edListaEquipos" value="${esc(val)}" maxlength="${max}" placeholder="Notebook, PC…"><datalist id="edListaEquipos"><option>Notebook</option><option>PC de escritorio</option><option>All-in-one</option><option>Impresora</option><option>Tablet</option><option>Otro</option></datalist>`;
+  else ctl = `<input id="${id}" value="${esc(val)}" maxlength="${max}">`;
+  return `<div class="campo"${clase === 'area' ? ' style="grid-column:1/-1"' : ''}><label for="${id}">${etiqueta}</label>${ctl}</div>`;
+}
+function pintaAdicionalEd(tipo){
+  const campos = CAMPOS_TIPO[tipo] || [];
+  $('edAdicional').innerHTML = campos.length ? `<div class="dos">${campos.map(f => htmlCampoTipo(E.d, tipo, f)).join('')}</div>` : '<div class="sub" style="margin-bottom:8px">Esta tiquetera no tiene campos adicionales.</div>';
+}
+function opcionesEstadoEd(tipo, sel){
+  const lista = E.cfg.estados[tipo] || [], ok = lista.some(e => e.clave === sel);
+  return lista.map(e => `<option value="${e.clave}"${e.clave === (ok ? sel : 'abierto') ? ' selected' : ''}>${esc(e.etiqueta)}</option>`).join('');
+}
+function cambiaTipoEd(){
+  const tipo = $('ed_tipo').value;
+  $('ed_estado').innerHTML = opcionesEstadoEd(tipo, $('ed_estado').value);
+  pintaAdicionalEd(tipo);
+  $('edAvisoTipo').style.display = tipo !== E.d.tipo ? 'block' : 'none';
+}
+function abrirEditar(){
+  const d = E.d; if(!d) return;
+  const c = d.cliente || {};
+  const ags = '<option value="">Sin asignar</option>' + E.agentes.map(a => `<option value="${a.id}"${a.id === d.agente_id ? ' selected' : ''}>${esc(a.nombre)}</option>`).join('');
+  const campo = (id, etiqueta, html, req) => `<div class="campo"><label for="${id}">${etiqueta}${req ? ' <span class="req">*</span>' : ''}</label>${html}</div>`;
+  $('tituloEditar').textContent = `Editar ticket #${d.numero}`;
+  $('editarCuerpo').innerHTML = `
+    <div class="ed-sec">Información sobre el ticket</div>
+    <div class="dos">
+      ${campo('ed_tipo', 'Tiquetera', `<select id="ed_tipo" onchange="cambiaTipoEd()">${E.cfg.tipos.map(t => `<option value="${t.clave}"${t.clave === d.tipo ? ' selected' : ''}>${esc(t.etiqueta)}</option>`).join('')}</select>`, true)}
+      ${campo('ed_cliente_nombre', 'Nombre del contacto', `<input id="ed_cliente_nombre" maxlength="200" value="${esc(c.nombre || '')}">`, true)}
+      ${campo('ed_cliente_email', 'Correo electrónico', `<input id="ed_cliente_email" type="email" maxlength="200" value="${esc(c.email || '')}">`)}
+      ${campo('ed_cliente_telefono', 'Número de teléfono', `<input id="ed_cliente_telefono" inputmode="tel" maxlength="30" value="${esc(c.telefono || '')}">`)}
+      ${campo('ed_cliente_rut', 'RUT', `<input id="ed_cliente_rut" maxlength="20" value="${esc(c.rut || '')}">`)}
+    </div>
+    <div class="ed-ayuda">El contacto pertenece al cliente: si cambias su nombre, correo o teléfono, el cambio se ve en todos sus tickets.</div>
+    <div class="ed-ayuda" id="edAvisoTipo" style="display:none;color:var(--amber)">Al cambiar de tiquetera se crea la ficha de la nueva (sus datos propios empiezan vacíos) y los de la anterior quedan guardados. Si el estado actual no existe en la nueva tiquetera, vuelve a "abierto".</div>
+    ${campo('ed_asunto', 'Asunto', `<input id="ed_asunto" maxlength="200" value="${esc(d.asunto || '')}">`, true)}
+    ${campo('ed_descripcion', 'Descripción', `<textarea id="ed_descripcion" class="ed-largo" maxlength="20000">${esc(d.descripcion || '')}</textarea>`)}
+    <div class="dos">
+      ${campo('ed_estado', 'Estado', `<select id="ed_estado">${opcionesEstadoEd(d.tipo, d.estado)}</select>`, true)}
+      ${campo('ed_agente_id', 'Propietario del ticket', `<select id="ed_agente_id">${ags}</select>`)}
+      ${campo('ed_prioridad', 'Prioridad', `<select id="ed_prioridad">${E.cfg.prioridades.map(p => `<option value="${p}"${p === d.prioridad ? ' selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select>`)}
+      ${campo('ed_origen', 'Canal', `<select id="ed_origen">${E.cfg.origenes.map(o => `<option value="${o.clave}"${o.clave === d.origen ? ' selected' : ''}>${esc(o.etiqueta)}</option>`).join('')}</select>`)}
+      ${campo('ed_vencimiento', 'Fecha de vencimiento', `<input id="ed_vencimiento" type="datetime-local" value="${esc(valorVence(d.vencimiento_en))}">`)}
+    </div>
+    <div class="ed-sec">Información adicional</div>
+    <div id="edAdicional"></div>
+    ${campo('ed_resolucion', 'Resolución', `<textarea id="ed_resolucion" rows="3" maxlength="4000">${esc(d.resolucion || '')}</textarea>`)}`;
+  pintaAdicionalEd(d.tipo);
+  $('eError').textContent = '';
+  $('btnGuardarEd').disabled = false;
+  $('modalEditar').classList.add('abierto');
+  $('ed_asunto').focus();
+}
+function cerrarEditar(){ $('modalEditar').classList.remove('abierto'); }
+function leerEdicion(){
+  const d = E.d, c = d.cliente || {};
+  const val = id => { const n = $(id); return n ? n.value : undefined; };
+  const out = {};
+  const cmp = (clave, nuevo, orig) => { if(nuevo !== undefined && String(nuevo).trim() !== String(orig == null ? '' : orig).trim()) out[clave] = nuevo; };
+  const tipo = val('ed_tipo');
+  cmp('tipo', tipo, d.tipo); cmp('asunto', val('ed_asunto'), d.asunto); cmp('descripcion', val('ed_descripcion'), d.descripcion);
+  cmp('origen', val('ed_origen'), d.origen); cmp('estado', val('ed_estado'), d.estado); cmp('agente_id', val('ed_agente_id'), d.agente_id);
+  cmp('prioridad', val('ed_prioridad'), d.prioridad); cmp('vencimiento', val('ed_vencimiento'), valorVence(d.vencimiento_en)); cmp('resolucion', val('ed_resolucion'), d.resolucion);
+  cmp('cliente_nombre', val('ed_cliente_nombre'), c.nombre); cmp('cliente_email', val('ed_cliente_email'), c.email);
+  cmp('cliente_telefono', val('ed_cliente_telefono'), c.telefono); cmp('cliente_rut', val('ed_cliente_rut'), c.rut);
+  for(const [k, , clase] of (CAMPOS_TIPO[tipo] || [])){
+    const el = $('ed_' + k); if(!el) continue;
+    if(clase === 'chk'){ if(el.checked !== !!valorOrigTipo(d, tipo, k)) out[k] = el.checked; }
+    else cmp(k, el.value, valorOrigTipo(d, tipo, k));
+  }
+  // Al cerrar un lead como "Contactado" el servidor exige el canal: se manda el que esté elegido.
+  if(out.estado && tipo === 'lead' && $('ed_canal_contacto') && $('ed_canal_contacto').value) out.canal_contacto = $('ed_canal_contacto').value;
+  return out;
+}
+async function guardarEdicion(){
+  const d = E.d, cambios = leerEdicion();
+  if('asunto' in cambios && !cambios.asunto.trim()){ $('eError').textContent = 'El asunto no puede quedar vacío.'; return; }
+  if(!Object.keys(cambios).length){ cerrarEditar(); toast('No había cambios que guardar'); return; }
+  $('btnGuardarEd').disabled = true; $('eError').textContent = '';
+  try{
+    const j = await post({ id: d.id, accion:'editar', ...cambios });
+    delete E.fichas[d.id];
+    if(cambios.tipo) E.tab = 'conv';
+    E.d = j.ticket; cerrarEditar(); renderDetalle(); cargarLista();
+    toast('Ticket guardado');
+  }catch(err){ $('eError').textContent = err.message; }
+  finally{ $('btnGuardarEd').disabled = false; }
 }
 async function enviarRespuesta(){
   const x = $('txtRespuesta'); const texto = x.value.trim();
