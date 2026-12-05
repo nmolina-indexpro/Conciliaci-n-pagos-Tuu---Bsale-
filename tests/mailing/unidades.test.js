@@ -112,6 +112,13 @@ test('plantilla: preheader oculto y pie de baja obligatorio (Ley 19.496) si falt
   assert.equal((con.match(/unsubscribe_url/g) || []).length, 1, 'no se duplica el enlace si la plantilla ya lo trae');
 });
 
+test('plantilla: no repite el preheader si el HTML ya lo trae oculto (diseñador de bloques)', () => {
+  const yaTiene = '<html><body><div style="display:none">¿Tu notebook tiene fallas? Lo reparamos</div><p>Hola</p><a href="{{unsubscribe_url}}">baja</a></body></html>';
+  const h = congelarHtml({ html: yaTiene, preheader: '¿Tu notebook tiene fallas? Lo reparamos', fromName: 'X', fromEmail: 'x@y.cl' });
+  assert.equal((h.match(/Lo reparamos/g) || []).length, 1);
+  assert.equal((congelarHtml({ html: '<html><body><p>Hola</p></body></html>', preheader: 'Lo reparamos', fromName: 'X', fromEmail: 'x@y.cl' }).match(/Lo reparamos/g) || []).length, 1, 'sin preheader previo sí lo agrega');
+});
+
 test('htmlATexto: versión de texto con los enlaces visibles', () => {
   assert.equal(htmlATexto('<style>p{}</style><p>Hola <b>Ana</b></p><p><a href="https://x.cl/o">Ver oferta</a></p>'), 'Hola Ana\nVer oferta (https://x.cl/o)');
 });
