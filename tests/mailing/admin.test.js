@@ -201,6 +201,10 @@ test('prueba: envía a correos internos con [PRUEBA], enlace de baja inofensivo 
   assert.match(enviados[0].html, /Hola Camila/);
   assert.match(enviados[0].urlBaja, /^https:\/\/erp\.indexstore\.cl\/u\//);
   assert.ok(enviados[0].html.includes(enviados[0].urlBaja));
+  assert.equal('configurationSet' in enviados[0], false, 'por defecto usa el configuration set de la cuenta');
+
+  await call(sql, 'mk-campana-probar', { id, para: 'sin@x.cl', sin_seguimiento: true }, { enviar });
+  assert.equal(enviados.pop().configurationSet, '', 'sin_seguimiento envía sin configuration set (sin píxel ni redireccionamiento de clics)');
 
   assert.equal((await call(sql, 'mk-campana-probar', { id, para: '' }, { enviar })).status, 400);
   assert.equal((await call(sql, 'mk-campana-probar', { id, para: 'malo' }, { enviar })).status, 400);

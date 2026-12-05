@@ -565,12 +565,13 @@ function formProgramar(id){
 function formPrueba(id){
   abrirModal(cabeceraModal('Enviar prueba') + `<div class="campo"><label class="l">Correos de prueba (hasta 5, separados por coma)</label><input type="text" id="tPara" value="${escapeHtml(correoActual)}"></div>
     <div class="nota">Sale con el asunto «[PRUEBA] …», datos de muestra (Camila Soto) y un enlace de baja que no afecta a ningún contacto. Revisa también la carpeta de spam.</div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0;font-size:13px;"><input type="checkbox" id="tSinSeg" style="margin-top:3px;"><span>Sin seguimiento de aperturas ni clics (enlaces directos, sin pasar por awstrack.me). Solo para diagnosticar spam: esta prueba no registra eventos.</span></label>
     <div class="error-form" id="tError"></div><div id="tResultado"></div>
     <div class="acciones" style="justify-content:flex-end;"><button class="btn-ghost" onclick="abrirCampana('${id}')">Volver</button><button class="btn-primary" id="tOk">Enviar prueba</button></div>`, 'medio');
   $('tOk').onclick = async () => {
     $('tOk').disabled = true; $('tError').textContent = '';
     try{
-      const r = await api('mk-campana-probar', { metodo: 'POST', body: { id, para: $('tPara').value } });
+      const r = await api('mk-campana-probar', { metodo: 'POST', body: { id, para: $('tPara').value, sin_seguimiento: $('tSinSeg').checked } });
       $('tResultado').innerHTML = '<div class="resultado">' + r.resultados.map(x => x.enviado ? `✅ ${escapeHtml(x.para)} enviado` : `❌ ${escapeHtml(x.para)}: ${escapeHtml(x.error)}`).join('<br>') + '</div>';
     }catch(e){ $('tError').textContent = e.message; }
     $('tOk').disabled = false;
