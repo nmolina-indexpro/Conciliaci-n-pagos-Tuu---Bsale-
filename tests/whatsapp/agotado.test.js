@@ -60,3 +60,15 @@ test('la regla «LO QUE YA NO TRABAJAMOS» (cargadores y baterías de ciertas ma
     assert.match(s, /cargadores Lenovo y Acer, y las baterías de otras marcas, SÍ los trabajamos/);
   }
 });
+
+test('la regla «ATENCIÓN COMPLETA» (sin hablar de horario salvo que pidan un ejecutivo o no se pueda resolver) está en el prompt de WhatsApp Y en el del chat', () => {
+  const wa = construirSystemBot({ conocimiento: CONOCIMIENTO_DEFECTO, horario: HORARIO_BOT_DEFECTO });
+  const chat = construirSystemChat({ conocimiento: CONOCIMIENTO_DEFECTO });
+  for (const s of [wa, chat]) {
+    assert.match(s, /ATENCIÓN COMPLETA DESDE EL PRIMER MENSAJE/);
+    assert.match(s, /NO menciones el horario de atención/);
+    assert.match(s, /¿en qué te puedo ayudar\? ¿qué repuesto o servicio estás buscando\?/);
+    assert.match(s, /dejas la conversación pendiente/);
+  }
+  assert.doesNotMatch(wa, /atiendes por WhatsApp FUERA del horario/);
+});
