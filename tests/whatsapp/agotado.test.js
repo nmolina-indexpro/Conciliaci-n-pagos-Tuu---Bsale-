@@ -49,3 +49,14 @@ test('la regla PRODUCTO AGOTADO está en el prompt de WhatsApp Y en el del chat'
     assert.match(s, /NO digas que «un ejecutivo confirmará el stock»/);
   }
 });
+
+test('la regla «LO QUE YA NO TRABAJAMOS» (cargadores y baterías de ciertas marcas) está en el prompt de WhatsApp Y en el del chat', () => {
+  const wa = construirSystemBot({ conocimiento: CONOCIMIENTO_DEFECTO, horario: HORARIO_BOT_DEFECTO });
+  const chat = construirSystemChat({ conocimiento: CONOCIMIENTO_DEFECTO });
+  for (const s of [wa, chat]) {
+    assert.match(s, /LO QUE YA NO TRABAJAMOS/);
+    assert.match(s, /cargadores de las marcas Toshiba, Sony Vaio, Samsung ni Packard Bell/);
+    assert.match(s, /baterías de las marcas Toshiba, Lenovo, Acer ni Sony/);
+    assert.match(s, /cargadores Lenovo y Acer, y las baterías de otras marcas, SÍ los trabajamos/);
+  }
+});
