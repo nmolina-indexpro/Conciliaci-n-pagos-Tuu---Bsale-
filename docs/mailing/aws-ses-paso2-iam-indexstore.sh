@@ -1,8 +1,10 @@
 #!/bin/bash
 # Paso 2 (AWS CloudShell): usuario IAM PROPIO del ERP de IndexStore, solo con permiso de envío por SES.
 # No comparte nada con el usuario de IndexScale/Magua: si un día se rotan o se cortan las claves de uno, el otro no se entera.
-# El permiso se limita a la identidad news.indexstore.cl y al configuration set mk-marketing.
+# El permiso cubre identidades de la cuenta (en sandbox SES también exige permiso sobre la dirección DESTINATARIA, no solo sobre el remitente)
+# y el configuration set mk-marketing.
 # Se puede ejecutar más de una vez: no duplica el usuario ni la política, y no crea una clave nueva si ya hay dos.
+# (Con el sandbox, el remitente lo limita el ERP: solo envía desde los dominios de MK_FROM_DOMAINS.)
 #
 # IMPORTANTE: al final imprime la clave secreta UNA SOLA VEZ. Cópiala directo a Vercel; no la pegues en chats ni en correos.
 
@@ -19,7 +21,7 @@ aws iam create-user --user-name "$USUARIO" >/dev/null 2>&1 && echo "Usuario crea
 
 echo "--- 2. Política de envío (solo SES, solo este dominio y este configuration set) ---"
 POLITICA=$(cat <<EOF
-{"Version":"2012-10-17","Statement":[{"Sid":"EnviarCorreoDelERP","Effect":"Allow","Action":["ses:SendEmail","ses:SendRawEmail"],"Resource":["arn:aws:ses:$REGION:$CUENTA:identity/$DOMINIO","arn:aws:ses:$REGION:$CUENTA:configuration-set/$CS"]}]}
+{"Version":"2012-10-17","Statement":[{"Sid":"EnviarCorreoDelERP","Effect":"Allow","Action":["ses:SendEmail","ses:SendRawEmail"],"Resource":["arn:aws:ses:$REGION:$CUENTA:identity/*","arn:aws:ses:$REGION:$CUENTA:configuration-set/$CS"]}]}
 EOF
 )
 aws iam put-user-policy --user-name "$USUARIO" --policy-name "enviar-correo-erp" --policy-document "$POLITICA" && echo "Política aplicada"
