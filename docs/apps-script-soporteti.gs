@@ -71,9 +71,12 @@ function enviarPendientes(url, clave) {
   lista.forEach(function (x) {
     var ok = false, error = '';
     try {
-      var opciones = { name: 'Soporte TI · IndexPro', replyTo: DIRECCION };
+      var opciones = { name: x.nombre_remitente || 'Soporte TI · IndexPro', replyTo: DIRECCION };
+      // Archivos adjuntos elegidos en el ERP (por ejemplo el PDF de la orden de servicio).
+      var blobs = (x.adjuntos || []).map(function (a) { return Utilities.newBlob(Utilities.base64Decode(a.base64), a.tipo || 'application/octet-stream', a.nombre); });
+      if (blobs.length) opciones.attachments = blobs;
       try {
-        GmailApp.sendEmail(x.para, x.asunto, x.cuerpo, { name: opciones.name, replyTo: opciones.replyTo, from: DIRECCION });
+        GmailApp.sendEmail(x.para, x.asunto, x.cuerpo, { name: opciones.name, replyTo: opciones.replyTo, from: DIRECCION, attachments: opciones.attachments });
       } catch (e1) {
         // Si soporteti@ no está configurada como "Enviar como" en esta cuenta, se envía con la dirección principal de la cuenta.
         GmailApp.sendEmail(x.para, x.asunto, x.cuerpo, opciones);

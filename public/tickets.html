@@ -1075,7 +1075,7 @@ function aplicarMacro(i){
   const m = (E.cfg.macros || [])[i]; if(!m) return;
   const previo = ($('txtRespuesta') || {}).value || E.borrador || '';
   E.borrador = (previo ? previo + '\n\n' : '') + rellenarVariables(m.texto, E.d);
-  abrirComposer(E.compOpen ? E.modo : (E.d.tipo === 'soporte_ti' ? 'correo' : 'contacto'));
+  abrirComposer(E.compOpen ? E.modo : (E.d.cliente && E.d.cliente.email ? 'correo' : 'contacto'));
 }
 document.addEventListener('click', () => { const m = $('listaMacros'); if(m) m.style.display = 'none'; });
 
@@ -1126,7 +1126,7 @@ function renderMain(){
   const btnWa = (tel && !d.cerrado) ? `<button class="btn-wa btn-compact" onclick="contactarWa()">💬 Contactar por WhatsApp</button>` : '';
   const btnEditar = `<button class="btn-ghost btn-compact" onclick="abrirEditar()" title="Editar el ticket y todo su contenido">✎ Editar ticket</button>`;
   const btnImprimir = d.tipo === 'servicio_tecnico' && d.orden ?`<button class="btn-ghost btn-compact" onclick="imprimirOrden()">🖨 Imprimir orden</button>` : '';
-  const btnResponder = `<button class="btn-resp" onclick="abrirComposer('contacto')" title="Registrar la respuesta o el contacto con el cliente (no envía ningún mensaje)">↩ Responder</button>`;
+  const btnResponder = `<button class="btn-resp" onclick="abrirComposer('${d.cliente && d.cliente.email ? 'correo' : 'contacto'}')" title="${d.cliente && d.cliente.email ? 'Responder al cliente por correo (sale desde soporteti@indexpro.cl)' : 'Registrar la respuesta o el contacto con el cliente (no envía ningún mensaje)'}">↩ Responder</button>`;
   $('colMain').innerHTML = `
     <div class="main-head">
       <button class="btn-ghost btn-compact btn-volver" onclick="volverALista()">← Volver a la lista</button>
@@ -1158,11 +1158,18 @@ function vistaConversacion(d, conv){
   const esTI = d.tipo === 'soporte_ti';
   if(esTI && E.modo === 'contacto') E.modo = 'correo';
   const emailCliente = (d.cliente && d.cliente.email) || '';
+  // Archivos del ticket que se pueden mandar con el correo (la firma no: es parte de la ficha). El PDF de la orden va marcado la primera vez.
+  const adjCorreo = (d.adjuntos || []).filter(a => a.nombre !== 'Firma del cliente.png');
+  const yaEscribio = (d.salidas || []).length > 0;
+  if(!E.adjCorreo || E.adjCorreoTicket !== d.id){ E.adjCorreoTicket = d.id; E.adjCorreo = (d.tipo === 'servicio_tecnico' && !yaEscribio) ? adjCorreo.filter(a => /^Orden de Servicio N°d+.pdf$/.test(a.nombre)).map(a => a.id) : []; }
+  const listaAdjCorreo = !adjCorreo.length ? '' : `<div class="adj-correo" style="margin:0 0 8px;font-size:12.5px"><span style="color:var(--muted);font-weight:600">Adjuntar al correo:</span>
+        ${adjCorreo.map(a => `<label style="display:inline-flex;gap:5px;align-items:center;margin:2px 12px 2px 0"><input type="checkbox" style="width:auto" ${E.adjCorreo.includes(a.id) ? 'checked' : ''} onchange="alternarAdjCorreo(${a.id}, this.checked)"> ${esc(a.nombre)} <span class="sub">(${Math.max(1, Math.round(a.bytes / 1024))} KB)</span></label>`).join('')}
+        <div class="sub">Entre todos pueden pesar hasta 2,5 MB.</div></div>`;
   const campoCorreo = E.modo !== 'correo' ? '' : `
       <div class="dos" style="margin-bottom:8px">
         <div class="campo-comp"><label for="correoPara">Para</label><input id="correoPara" type="email" value="${esc(E.correoPara != null ? E.correoPara : emailCliente)}" placeholder="correo del cliente"></div>
         <div class="campo-comp"><label for="correoAsunto">Asunto</label><input id="correoAsunto" value="${esc(E.correoAsunto != null ? E.correoAsunto : 'Re: ' + (d.asunto || '').replace(/^(re|rv|fw|fwd)\s*:\s*/i, '') + ' [#' + d.numero + ']')}"></div>
-      </div>`;
+      </div>${listaAdjCorreo}`;
   const nota = E.modo === 'privada' ? 'Solo visible para el equipo.'
     : E.modo === 'correo' ? 'Se envía por correo desde soporteti@indexpro.cl en hasta 1 minuto, con tu nombre como firma. Si el cliente responde, su mensaje se suma a este ticket.'
     : 'Queda registrado en el ticket; no envía ningún mensaje al cliente.';
@@ -1170,8 +1177,8 @@ function vistaConversacion(d, conv){
     <div class="composer${E.modo === 'privada' ? ' priv' : ''}" id="composer">
       <div class="modos">
         <button class="modo${E.modo === 'privada' ? ' activo' : ''}" onclick="setModo('privada')">🔒 Nota privada</button>
-        ${esTI ? `<button class="modo${E.modo === 'correo' ? ' activo' : ''}" onclick="setModo('correo')">✉ Responder por correo</button>`
-               : `<button class="modo${E.modo === 'contacto' ? ' activo' : ''}" onclick="setModo('contacto')">💬 Contacto con cliente</button>`}
+        <button class="modo${E.modo === 'correo' ? ' activo' : ''}" onclick="setModo('correo')">✉ Responder por correo</button>
+        ${esTI ? '' : `<button class="modo${E.modo === 'contacto' ? ' activo' : ''}" onclick="setModo('contacto')">💬 Contacto con cliente</button>`}
       </div>${campoCorreo}
       <textarea id="txtRespuesta" rows="4" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente…' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}">${esc(E.borrador || '')}</textarea>
       <div class="acciones">
@@ -1189,7 +1196,7 @@ function vistaConversacion(d, conv){
     ${editor}
     <div class="barra-accion">
       <div class="izq">
-        ${esTI ? `<button class="btn-link" onclick="abrirComposer('correo')">✉ Responder por correo</button>` : ''}
+        <button class="btn-link" onclick="abrirComposer('correo')">✉ Responder por correo</button>
         <button class="btn-link" onclick="abrirComposer('privada')">🔒 Nota privada</button>
         <label class="btn-link" style="margin:0">📎 Adjuntar<input type="file" id="inpAdjunto" multiple style="display:none" onchange="subirArchivos(this.files)"></label>
         <span class="menu-macros"><button class="btn-link" onclick="alternarMacros(event)">⚡ Aplicar macro</button>
@@ -1208,6 +1215,7 @@ function abrirComposer(modo){
   const x = $('txtRespuesta'); if(x){ x.focus(); const sc = $('scrollMain'); if(sc) sc.scrollTop = sc.scrollHeight; }
 }
 function cerrarComposer(){ E.compOpen = false; E.borrador = null; renderMain(); }
+function alternarAdjCorreo(id, marcado){ E.adjCorreo = (E.adjCorreo || []).filter(x => x !== id); if(marcado) E.adjCorreo.push(id); }
 // Ficha de ingreso (formulario paso a paso del cliente): se dibuja con el mismo esquema que usa la página pública.
 const CSS_FICHA = '.fi-paso{margin:0 0 14px}.fi-paso h3{font-size:13px;margin:0 0 6px;color:var(--primary,#0F766E)}.fi-fila{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid #E3E7DE;font-size:13px}.fi-fila>span:first-child{flex:0 0 36%;color:#5B6558;font-weight:600}.fi-fila>span:last-child{flex:1;white-space:pre-wrap}.fi-tabla{border-collapse:collapse;font-size:12px;margin:2px 0}.fi-tabla th,.fi-tabla td{border:1px solid #D5DACD;padding:3px 8px;text-align:left}.fi-img{max-width:100%;max-height:90px;border:1px solid #D5DACD;border-radius:6px;background:#fff}.fi-fotos{display:flex;gap:8px;flex-wrap:wrap}.fi-fotos img{max-height:140px;max-width:200px;border:1px solid #D5DACD;border-radius:6px}.fi-mut{color:#8A9385}';
 function fichaHtml(d, impresion){
@@ -1466,8 +1474,9 @@ async function enviarRespuesta(){
     $('btnEnviar').disabled = true;
     E.borrador = null; E.compOpen = false; E.correoPara = null; E.correoAsunto = null;
     const idTicket = E.sel;
-    const ok = await aplicar({ accion:'responder', contenido: texto, para: para.trim(), asunto }, 'Correo en cola: sale en hasta 1 minuto');
-    if(!ok){ E.borrador = texto; E.compOpen = true; E.correoPara = para; E.correoAsunto = asunto; renderMain(); return; }
+    const adjuntos = (E.adjCorreo || []).slice(); E.adjCorreo = null;
+    const ok = await aplicar({ accion:'responder', contenido: texto, para: para.trim(), asunto, adjuntos }, 'Correo en cola: sale en hasta 1 minuto');
+    if(!ok){ E.borrador = texto; E.compOpen = true; E.correoPara = para; E.correoAsunto = asunto; E.adjCorreo = adjuntos; renderMain(); return; }
     // Se vuelve a mirar el ticket para mostrar si ya se envió
     [45000, 90000, 180000].forEach(ms => setTimeout(() => { if(E.sel === idTicket) refrescarSeleccionado(); }, ms));
     return;

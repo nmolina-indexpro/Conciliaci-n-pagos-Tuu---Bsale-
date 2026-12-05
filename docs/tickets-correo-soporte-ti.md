@@ -66,8 +66,21 @@ En un ticket de **Soporte TI**, el botón **✉ Responder por correo** abre el r
 
 **Para activarlo:** pega de nuevo el contenido actualizado de `docs/apps-script-soporteti.gs` en el proyecto de Apps Script, guarda y ejecuta `procesarSoporteTI` una vez (Google pedirá el permiso adicional para **enviar correo**; acepta).
 
+## Todas las tiqueteras, adjuntos y respuestas a correos antiguos (dic-2026)
+
+- **Responder por correo sirve en todas las tiqueteras** (Soporte TI, Servicio técnico, Postventa y Lead), no solo en Soporte TI. La firma cambia según la tiquetera
+  ("Servicio Técnico · IndexStore", etc.); siempre sale desde soporteti@indexpro.cl, que es el buzón que el ERP lee.
+- **Adjuntos en la respuesta:** el redactor lista los archivos del ticket (menos la firma) para marcarlos; en Servicio técnico el **PDF de la orden** viene marcado la primera vez.
+  Entre todos hasta 2,5 MB. **Hay que pegar de nuevo `docs/apps-script-soporteti.gs`** en el proyecto de Apps Script (ahora arma los adjuntos y el nombre del remitente);
+  con el script antiguo el correo sale igual, pero **sin** los archivos.
+- **Correo de confirmación de la orden (formulario web):** ahora lleva el **PDF de la orden adjunto**, el N° del ticket en el asunto (`[#N]`) y *Reply-To* soporteti@indexpro.cl,
+  así que si el cliente responde, su mensaje se suma al ticket de su orden. Si falla el envío, la Historia del ticket deja el motivo.
+- **Cómo se reconoce a qué ticket pertenece un correo del cliente** (de cualquier tiquetera): `[#N]` (N° del ERP) → `[## N ##]` (N° de **Zoho**, de correos enviados desde Zoho
+  antes del corte) → `#N` suelto (ERP o Zoho) → hilo de Gmail → `Orden de Servicio N°N`. Antes solo se buscaba en Soporte TI y solo por el N° del ERP: una respuesta a
+  `[## 26995 ##]` no encontraba su ticket (#26714) y creaba uno nuevo (#26768).
+
 ## Lo que no hace (todavía)
 
-- No envía archivos adjuntos desde el redactor del ERP (los adjuntos del cliente sí se reciben) y solo funciona en la tiquetera Soporte TI.
-- No manda confirmación automática al cliente cuando crea un ticket.
+- No envía archivos que no estén en el ticket (hay que subirlos antes con "Adjuntar").
+- No manda confirmación automática al cliente cuando crea un ticket (salvo la orden de servicio del formulario web).
 - Los tickets que lleguen a Zoho por otro correo (por ejemplo soporte@) siguen entrando a Zoho; durante el paralelo se copian al ERP con la sincronización de Zoho.
