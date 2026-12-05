@@ -1,13 +1,19 @@
 /**
- * Envía al ERP de IndexStore los correos que llegan a soporteti@indexpro.cl, para que se conviertan en tickets de la tiquetera "Soporte TI".
- * Se instala UNA vez en la cuenta de Google que recibe ese correo (ver docs/tickets-correo-soporte-ti.md).
+ * Envía al ERP de IndexStore los correos que llegan a un buzón, para que se conviertan en tickets o se sumen al ticket que corresponde. Es el MISMO script para los dos buzones:
+ *   BUZON = soporteti   (por defecto)  soporteti@indexpro.cl     -> SOLO Soporte TI: correo nuevo = ticket nuevo; además envía las respuestas escritas en el ERP.
+ *   BUZON = soporteapp                 soporteapp@indexstore.cl  -> las demás tiqueteras (orden de servicio, postventa, lead): solo recibe las RESPUESTAS de los clientes
+ *                                      y las suma a su ticket; un correo que no es respuesta a ningún ticket no crea nada. (Lo que el ERP le envía al cliente desde
+ *                                      soporteapp@ sale directo desde el servidor, no pasa por este script.)
+ * Se instala UNA vez en la cuenta de Google que recibe cada dirección (ver docs/tickets-correo-soporte-ti.md).
  *
  * Propiedades del script (Configuración del proyecto > Propiedades del script):
  *   ERP_URL   = https://DOMINIO-DEL-ERP/api/negocio?recurso=tickets-correo
  *   ERP_KEY   = la misma clave que TICKETS_CORREO_KEY en Vercel
+ *   BUZON     = (opcional) "soporteapp" para el buzón soporteapp@indexstore.cl; sin esta propiedad es el de soporteti@indexpro.cl
  *   ULTIMO    = (opcional) fecha en milisegundos desde la que revisar la primera vez; si no existe, se toman las últimas 24 horas
  */
-var DIRECCION = 'soporteti@indexpro.cl';
+var DIRECCION = 'soporteti@indexpro.cl'; // se reemplaza según la propiedad BUZON al empezar
+var BUZON = 'soporteti';
 var MAX_ADJUNTO_BYTES = 2 * 1024 * 1024;       // un adjunto más grande no se envía (queda anotado su nombre en el ticket)
 var MAX_TOTAL_ADJUNTOS_BYTES = 2.8 * 1024 * 1024; // el ERP recibe como máximo ~4,5 MB por envío
 var SOLAPE_MS = 10 * 60 * 1000;                // se revisa 10 minutos hacia atrás por seguridad; el ERP ignora lo que ya recibió
@@ -17,6 +23,7 @@ function procesarSoporteTI() {
   var url = props.getProperty('ERP_URL');
   var clave = props.getProperty('ERP_KEY');
   if (!url || !clave) throw new Error('Faltan ERP_URL y ERP_KEY en las propiedades del script');
+  if (props.getProperty('BUZON') === 'soporteapp') { BUZON = 'soporteapp'; DIRECCION = 'soporteapp@indexstore.cl'; }
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return; // ya hay una pasada en curso
@@ -48,7 +55,8 @@ function procesarSoporteTI() {
     props.setProperty('ULTIMO', String(ultimo));
 
     // Respuestas escritas en el ERP (ticket > "Responder por correo"): se envían desde esta cuenta.
-    try { enviarPendientes(url, clave); } catch (e) { Logger.log('Respuestas pendientes: ' + e); }
+    // (solo el buzón de Soporte TI: las demás tiqueteras responden directo desde el servidor del ERP)
+    if (BUZON === 'soporteti') { try { enviarPendientes(url, clave); } catch (e) { Logger.log('Respuestas pendientes: ' + e); } }
   } finally {
     lock.releaseLock();
   }
@@ -104,7 +112,7 @@ function armarMensaje(m, hilo) {
   });
 
   return {
-    id: m.getId(), hilo: hilo.getId(), de: parsearRemitente(m.getFrom()), para: m.getTo(), asunto: m.getSubject(),
+    buzon: BUZON, id: m.getId(), hilo: hilo.getId(), de: parsearRemitente(m.getFrom()), para: m.getTo(), asunto: m.getSubject(),
     fecha: m.getDate().toISOString(), texto: String(m.getPlainBody() || '').slice(0, 30000), auto: auto,
     adjuntos: adjuntos, adjuntosOmitidos: omitidos
   };

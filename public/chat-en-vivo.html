@@ -517,11 +517,12 @@ function buscarConRetraso(){ clearTimeout(_bt); _bt = setTimeout(() => cargarLis
 function cambiarVista(v){ E.vista = v; cargarLista(); }
 function renderVistas(){
   const c = E.contadores || {};
-  const n = { activos:c.activos, cola:c.cola, mios:c.mios, cerrados:c.perdidos_24h };
+  const n = { activos:c.activos, cola:c.cola, mios:c.mios, cerrados:c.cerrados };
   $('vistas').innerHTML = VISTAS.map(([k, t]) => {
     const num = n[k] || 0;
-    const hay = (k === 'cola' && num > 0) || (k === 'cerrados' && num > 0);
-    const extra = k === 'cerrados' ? ` title="Chats perdidos en las últimas 24 horas"` : '';
+    // Rojo: chats en cola, o chats perdidos (sin atender) en las últimas 24 horas.
+    const hay = (k === 'cola' && num > 0) || (k === 'cerrados' && (c.perdidos_24h || 0) > 0);
+    const extra = k === 'cerrados' ? ` title="Chats cerrados${c.perdidos_24h ? ' · ' + c.perdidos_24h + ' perdidos (sin atender) en las últimas 24 horas' : ''}"` : '';
     return `<button class="vista${E.vista === k ? ' activa' : ''}" onclick="cambiarVista('${k}')"${extra}>${t}<span class="n${hay ? ' hay' : ''}">${num}</span></button>`;
   }).join('');
 }

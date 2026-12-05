@@ -66,21 +66,31 @@ En un ticket de **Soporte TI**, el botón **✉ Responder por correo** abre el r
 
 **Para activarlo:** pega de nuevo el contenido actualizado de `docs/apps-script-soporteti.gs` en el proyecto de Apps Script, guarda y ejecuta `procesarSoporteTI` una vez (Google pedirá el permiso adicional para **enviar correo**; acepta).
 
-## Todas las tiqueteras, adjuntos y respuestas a correos antiguos (dic-2026)
+## Dos buzones: soporteti@ solo para Soporte TI, soporteapp@ para todo lo demás
 
-- **Responder por correo sirve en todas las tiqueteras** (Soporte TI, Servicio técnico, Postventa y Lead), no solo en Soporte TI. La firma cambia según la tiquetera
-  ("Servicio Técnico · IndexStore", etc.); siempre sale desde soporteti@indexpro.cl, que es el buzón que el ERP lee.
-- **Adjuntos en la respuesta:** el redactor lista los archivos del ticket (menos la firma) para marcarlos; en Servicio técnico el **PDF de la orden** viene marcado la primera vez.
-  Entre todos hasta 2,5 MB. **Hay que pegar de nuevo `docs/apps-script-soporteti.gs`** en el proyecto de Apps Script (ahora arma los adjuntos y el nombre del remitente);
-  con el script antiguo el correo sale igual, pero **sin** los archivos.
-- **Correo de confirmación de la orden (formulario web):** ahora lleva el **PDF de la orden adjunto**, el N° del ticket en el asunto (`[#N]`) y *Reply-To* soporteti@indexpro.cl,
-  así que si el cliente responde, su mensaje se suma al ticket de su orden. Si falla el envío, la Historia del ticket deja el motivo.
-- **Cómo se reconoce a qué ticket pertenece un correo del cliente** (de cualquier tiquetera): `[#N]` (N° del ERP) → `[## N ##]` (N° de **Zoho**, de correos enviados desde Zoho
-  antes del corte) → `#N` suelto (ERP o Zoho) → hilo de Gmail → `Orden de Servicio N°N`. Antes solo se buscaba en Soporte TI y solo por el N° del ERP: una respuesta a
-  `[## 26995 ##]` no encontraba su ticket (#26714) y creaba uno nuevo (#26768).
+| Tiquetera | Correo desde el que se le escribe al cliente | A dónde responde el cliente | Cómo sale |
+|---|---|---|---|
+| **Soporte TI** | soporteti@indexpro.cl | soporteti@indexpro.cl | Cola + Apps Script del buzón (hasta 1 min) |
+| Servicio técnico, Postventa, Lead | **soporteapp@indexstore.cl** | soporteapp@indexstore.cl (Reply-To) | **Inmediato**, por el servidor de correo del ERP (Brevo) |
+
+- El botón **Responder por correo** existe en todas las tiqueteras; el redactor dice desde qué dirección sale. En las que no son Soporte TI, si el envío falla no queda nada registrado y se muestra el error.
+- El **correo de confirmación de la orden** (formulario web) también sale de soporteapp@indexstore.cl, con el **PDF de la orden adjunto**, `[#N]` en el asunto y Reply-To a esa dirección. Si falla, la Historia deja el motivo.
+- **Adjuntos en la respuesta:** el redactor lista los archivos del ticket (menos la firma) para marcarlos; en Servicio técnico el PDF de la orden viene marcado la primera vez. Hasta 2,5 MB en total.
+- **Respuestas de los clientes:** se suman al ticket de **cualquier tiquetera**. El ERP reconoce, en este orden: `[#N]` (N° del ERP) → `[## N ##]` (N° de **Zoho**, de correos enviados desde Zoho antes del corte) → `#N` suelto (ERP o Zoho) → hilo de Gmail → `Orden de Servicio N°N`.
+  Antes solo se buscaba en Soporte TI y por el N° del ERP: una respuesta a `[## 26995 ##]` no encontraba su ticket (#26714) y creaba uno nuevo (#26768).
+- **Buzón soporteapp@:** un correo que no es respuesta a ningún ticket **no crea nada** (queda "ignorado" en `tk_correos`, resultado `sin_ticket`). Solo en soporteti@ un correo nuevo crea un ticket de Soporte TI.
+- El aviso al equipo ("respondió el ticket") indica la tiquetera real del ticket.
+
+### Instalar el buzón soporteapp@indexstore.cl (una sola vez)
+
+Es el **mismo script** (`docs/apps-script-soporteti.gs`) en un proyecto aparte, dentro de la cuenta de Google que recibe soporteapp@indexstore.cl:
+1. Nuevo proyecto en <https://script.google.com> y pegar el contenido del archivo.
+2. Propiedades del script: `ERP_URL` y `ERP_KEY` (iguales a las del buzón de Soporte TI) y **`BUZON` = `soporteapp`**.
+3. Ejecutar `procesarSoporteTI` una vez (aceptar permisos de Gmail y servicio externo) y luego `instalarDisparador`.
+Este buzón solo recibe: no envía nada desde el script (las respuestas del equipo salen directo del servidor).
 
 ## Lo que no hace (todavía)
 
-- No envía archivos que no estén en el ticket (hay que subirlos antes con "Adjuntar").
+- Soporte TI: los adjuntos de la respuesta requieren el script actualizado en soporteti@ (sin él el correo sale sin archivos). No envía archivos que no estén en el ticket (hay que subirlos antes con "Adjuntar").
 - No manda confirmación automática al cliente cuando crea un ticket (salvo la orden de servicio del formulario web).
 - Los tickets que lleguen a Zoho por otro correo (por ejemplo soporte@) siguen entrando a Zoho; durante el paralelo se copian al ERP con la sincronización de Zoho.

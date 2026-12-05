@@ -42,7 +42,7 @@ test('el correo de confirmación de la orden lleva el PDF, el N° del ticket y a
   assert.equal(enviados.length, 1);
   const c = enviados[0];
   assert.match(c.asunto, new RegExp(`Orden de Servicio N°${r.numero_os} — IndexStore \\[#${r.numero}\\]`));
-  assert.equal(c.responderA, 'soporteti@indexpro.cl');
+  assert.equal(c.responderA, 'soporteapp@indexstore.cl'); assert.equal(c.nombreRemitente, 'Servicio Técnico · IndexStore');
   assert.equal(c.adjuntos.length, 1); assert.equal(c.adjuntos[0].nombre, `Orden de Servicio N°${r.numero_os}.pdf`); assert.equal(c.adjuntos[0].tipo, 'application/pdf');
   assert.equal(Buffer.from(c.adjuntos[0].base64, 'base64').slice(0, 5).toString(), '%PDF-');
   assert.match(c.texto, /Adjuntamos tu orden en PDF/); assert.match(c.html, /responde este correo/);
@@ -83,44 +83,65 @@ test('la respuesta del cliente se suma al ticket correcto (ERP, Zoho u orden de 
   // sin ninguna referencia sigue creando un ticket de Soporte TI
   r = await C.procesarCorreo(sql, correo('m6', 'Consulta nueva sin número', { hilo: 'H-nuevo' }));
   assert.equal(r.accion, 'creado');
+  // buzón soporteapp@ (las demás tiqueteras): suma las respuestas a su ticket, pero un correo que no es respuesta de nada NO crea un ticket de Soporte TI
+  const n0 = (await db.query('SELECT count(*)::int AS n FROM tickets')).rows[0].n;
+  r = await C.procesarCorreo(sql, correo('m7', 'Hola, quiero cotizar algo', { buzon: 'soporteapp', hilo: 'H-libre' }));
+  assert.equal(r.accion, 'ignorado'); assert.equal((await db.query('SELECT count(*)::int AS n FROM tickets')).rows[0].n, n0);
+  assert.equal((await db.query(`SELECT resultado FROM tk_correos WHERE mensaje_id = 'm7'`)).rows[0].resultado, 'sin_ticket');
+  r = await C.procesarCorreo(sql, correo('m8', `Re: Orden de Servicio N°${os.numero_os} — IndexStore [#${os.numero}]`, { buzon: 'soporteapp' }));
+  assert.equal(r.accion, 'agregado'); assert.equal(r.numero, os.numero); assert.equal(r.aviso.tiquetera, 'Servicio técnico');
   assert.deepEqual(C.referenciasDeAsunto('Re: [## 26995 ##] Orden de Servicio N°3172 [#26791] #12345'), { erp: 26791, zoho: 26995, os: 3172, suelto: 12345 });
 });
 
-test('el equipo responde por correo desde cualquier tiquetera, con el PDF de la orden adjunto', async () => {
+test('Soporte TI responde por la cola de soporteti@; las demás tiqueteras envían directo desde soporteapp@ con el PDF', async () => {
   const { db, sql } = await crearBase();
   const os = await O.procesarOrdenServicio(sql, fichaWeb());
   const { rows: [tk] } = await db.query('SELECT id, numero FROM tickets WHERE numero = $1', [os.numero]);
   const t = await T.leerTicket(sql, tk.id);
   const pdf = t.adjuntos.find((a) => a.mime === 'application/pdf');
-  const firma = t.adjuntos.find((a) => a.nombre === 'Firma del cliente.png');
-  assert.ok(pdf && firma);
+  assert.ok(pdf);
 
-  // adjunto de otro ticket o inexistente: rechazado, y no se encola nada
+  // adjunto de otro ticket o inexistente: rechazado, y no se envía ni se guarda nada
   const otro = await T.crearTicket(sql, { tipo: 'lead', cliente: { nombre: 'Eva', email: 'eva@correo.cl' }, asunto: 'Consulta' }, autor);
-  let r = await T.encolarRespuesta(sql, otro.ticket.id, { texto: 'Hola', adjuntos: [pdf.id] }, autor);
-  assert.match(r.error, /ya no está/);
-  assert.equal((await db.query('SELECT count(*)::int AS n FROM tk_salida')).rows[0].n, 0);
+  const llamadas = [];
+  const enviar = async (c) => { llamadas.push(c); return { enviado: true }; };
+  let r = await T.encolarRespuesta(sql, otro.ticket.id, { texto: 'Hola', adjuntos: [pdf.id] }, autor, { enviar });
+  assert.match(r.error, /ya no está/); assert.equal(llamadas.length, 0);
 
-  r = await T.encolarRespuesta(sql, tk.id, { texto: 'Tu equipo ya fue diagnosticado.', adjuntos: [pdf.id] }, { id: null, nombre: 'Luiggi' });
-  assert.ok(r.ok, JSON.stringify(r));
-  const { rows: [s] } = await db.query('SELECT * FROM tk_salida WHERE id = $1', [r.salidaId]);
-  assert.equal(s.para, 'maria@correo.cl'); assert.match(s.asunto, new RegExp(`^Re: Orden de Servicio N°${os.numero_os} \\[#${os.numero}\\]$`));
-  assert.match(s.cuerpo, /Servicio Técnico · IndexStore/); assert.equal(s.nombre_remitente, 'Servicio Técnico · IndexStore');
-  // también un lead
-  const l = await T.encolarRespuesta(sql, otro.ticket.id, { texto: 'Hola Eva' }, autor);
-  assert.ok(l.ok, JSON.stringify(l));
-
-  // el script del buzón recibe el PDF en base64 y el nombre del remitente
-  process.env.TICKETS_CORREO_KEY = 'clave-de-prueba';
-  const res = { c: 200, status(c) { this.c = c; return this; }, json(o) { this.o = o; return this; } };
-  await C.manejarTicketsCorreo({ method: 'POST', headers: { 'x-api-key': 'clave-de-prueba' }, body: { accion: 'salida_pendientes' } }, res, { getSql: async () => sql });
-  assert.equal(res.c, 200);
-  const m = res.o.mensajes.find((x) => x.id === r.salidaId);
-  assert.equal(m.adjuntos.length, 1); assert.equal(m.adjuntos[0].nombre, pdf.nombre); assert.equal(Buffer.from(m.adjuntos[0].base64, 'base64').slice(0, 5).toString(), '%PDF-');
-  assert.equal(m.nombre_remitente, 'Servicio Técnico · IndexStore'); assert.ok(!('ticket_id' in m));
-  assert.equal(res.o.mensajes.find((x) => x.id === l.salidaId).adjuntos.length, 0);
-
-  // la conversación deja constancia de los adjuntos
+  // Servicio técnico: sale al tiro desde soporteapp@indexstore.cl, con Reply-To a esa dirección, el PDF y el [#N] en el asunto
+  r = await T.encolarRespuesta(sql, tk.id, { texto: 'Tu equipo ya fue diagnosticado.', adjuntos: [pdf.id] }, { id: null, nombre: 'Luiggi' }, { enviar });
+  assert.ok(r.ok && r.enviado, JSON.stringify(r));
+  assert.equal(llamadas.length, 1);
+  const c = llamadas[0];
+  assert.equal(c.para, 'maria@correo.cl'); assert.equal(c.responderA, 'soporteapp@indexstore.cl'); assert.equal(c.nombreRemitente, 'Servicio Técnico · IndexStore');
+  assert.match(c.asunto, new RegExp(`^Re: Orden de Servicio N°${os.numero_os} \\[#${os.numero}\\]$`)); assert.match(c.texto, /Servicio Técnico · IndexStore/);
+  assert.equal(c.adjuntos.length, 1); assert.equal(c.adjuntos[0].nombre, pdf.nombre); assert.equal(Buffer.from(c.adjuntos[0].base64, 'base64').slice(0, 5).toString(), '%PDF-');
+  const { rows: [s] } = await db.query('SELECT estado, enviado_en FROM tk_salida WHERE id = $1', [r.salidaId]);
+  assert.equal(s.estado, 'enviado'); assert.ok(s.enviado_en);
   const t2 = await T.leerTicket(sql, tk.id);
   assert.ok(t2.eventos.some((e) => /Correo enviado a maria@correo.cl/.test(e.contenido || '') && /\[Adjuntos: Orden de Servicio/.test(e.contenido)));
+  assert.equal(t2.salidas[0].estado, 'enviado');
+  // un lead también (misma dirección)
+  const l = await T.encolarRespuesta(sql, otro.ticket.id, { texto: 'Hola Eva' }, autor, { enviar });
+  assert.ok(l.ok); assert.equal(llamadas[1].responderA, 'soporteapp@indexstore.cl');
+
+  // si el servidor de correo falla: error claro y no queda registrado como enviado
+  const antes = (await db.query('SELECT count(*)::int AS n FROM tk_eventos WHERE ticket_id = $1', [tk.id])).rows[0].n;
+  r = await T.encolarRespuesta(sql, tk.id, { texto: 'Otra' }, autor, { enviar: async () => ({ enviado: false, motivo: 'Brevo API respondió 401' }) });
+  assert.equal(r.status, 502); assert.match(r.error, /No se pudo enviar el correo.*401/);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM tk_eventos WHERE ticket_id = $1', [tk.id])).rows[0].n, antes);
+
+  // Soporte TI sigue por la cola: el script del buzón soporteti@ recibe el mensaje, con adjuntos, y las demás no aparecen ahí
+  const ti = await T.crearTicket(sql, { tipo: 'soporte_ti', origen: 'correo', asunto: 'Impresora', cliente: { nombre: 'Víctor', email: 'v@mvs.cl' } }, autor);
+  await T.agregarAdjunto(sql, ti.ticket.id, { nombre: 'captura.png', mime: 'image/png', datos: PNG.toString('base64') }, autor);
+  const capt = (await T.leerTicket(sql, ti.ticket.id)).adjuntos[0];
+  const q = await T.encolarRespuesta(sql, ti.ticket.id, { texto: 'Revisamos y listo', adjuntos: [capt.id] }, { id: null, nombre: 'Luiggi' }, { enviar });
+  assert.ok(q.ok && !q.enviado); assert.equal(llamadas.length, 2, 'Soporte TI no se envía desde el servidor');
+  process.env.TICKETS_CORREO_KEY = 'clave-de-prueba';
+  const res = { c: 200, status(x) { this.c = x; return this; }, json(o) { this.o = o; return this; } };
+  await C.manejarTicketsCorreo({ method: 'POST', headers: { 'x-api-key': 'clave-de-prueba' }, body: { accion: 'salida_pendientes' } }, res, { getSql: async () => sql });
+  assert.equal(res.o.mensajes.length, 1);
+  const m = res.o.mensajes[0];
+  assert.equal(m.id, q.salidaId); assert.equal(m.nombre_remitente, 'Soporte TI · IndexPro'); assert.equal(m.adjuntos[0].nombre, 'captura.png'); assert.ok(!('ticket_id' in m));
+  assert.equal(T.direccionDeTipo('soporte_ti'), 'soporteti@indexpro.cl'); assert.equal(T.direccionDeTipo('servicio_tecnico'), 'soporteapp@indexstore.cl');
 });

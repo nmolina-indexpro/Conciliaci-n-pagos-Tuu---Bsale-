@@ -1126,7 +1126,7 @@ function renderMain(){
   const btnWa = (tel && !d.cerrado) ? `<button class="btn-wa btn-compact" onclick="contactarWa()">💬 Contactar por WhatsApp</button>` : '';
   const btnEditar = `<button class="btn-ghost btn-compact" onclick="abrirEditar()" title="Editar el ticket y todo su contenido">✎ Editar ticket</button>`;
   const btnImprimir = d.tipo === 'servicio_tecnico' && d.orden ?`<button class="btn-ghost btn-compact" onclick="imprimirOrden()">🖨 Imprimir orden</button>` : '';
-  const btnResponder = `<button class="btn-resp" onclick="abrirComposer('${d.cliente && d.cliente.email ? 'correo' : 'contacto'}')" title="${d.cliente && d.cliente.email ? 'Responder al cliente por correo (sale desde soporteti@indexpro.cl)' : 'Registrar la respuesta o el contacto con el cliente (no envía ningún mensaje)'}">↩ Responder</button>`;
+  const btnResponder = `<button class="btn-resp" onclick="abrirComposer('${d.cliente && d.cliente.email ? 'correo' : 'contacto'}')" title="${d.cliente && d.cliente.email ? 'Responder al cliente por correo (sale desde ' + (d.tipo === 'soporte_ti' ? 'soporteti@indexpro.cl' : 'soporteapp@indexstore.cl') + ')' : 'Registrar la respuesta o el contacto con el cliente (no envía ningún mensaje)'}">↩ Responder</button>`;
   $('colMain').innerHTML = `
     <div class="main-head">
       <button class="btn-ghost btn-compact btn-volver" onclick="volverALista()">← Volver a la lista</button>
@@ -1171,7 +1171,8 @@ function vistaConversacion(d, conv){
         <div class="campo-comp"><label for="correoAsunto">Asunto</label><input id="correoAsunto" value="${esc(E.correoAsunto != null ? E.correoAsunto : 'Re: ' + (d.asunto || '').replace(/^(re|rv|fw|fwd)\s*:\s*/i, '') + ' [#' + d.numero + ']')}"></div>
       </div>${listaAdjCorreo}`;
   const nota = E.modo === 'privada' ? 'Solo visible para el equipo.'
-    : E.modo === 'correo' ? 'Se envía por correo desde soporteti@indexpro.cl en hasta 1 minuto, con tu nombre como firma. Si el cliente responde, su mensaje se suma a este ticket.'
+    : E.modo === 'correo' ? (esTI ? 'Se envía por correo desde soporteti@indexpro.cl en hasta 1 minuto, con tu nombre como firma. Si el cliente responde, su mensaje se suma a este ticket.'
+        : 'Se envía ahora mismo desde soporteapp@indexstore.cl, con tu nombre como firma. Si el cliente responde a ese correo, su mensaje se suma a este ticket.')
     : 'Queda registrado en el ticket; no envía ningún mensaje al cliente.';
   const editor = !E.compOpen ? '' : `
     <div class="composer${E.modo === 'privada' ? ' priv' : ''}" id="composer">
@@ -1475,7 +1476,7 @@ async function enviarRespuesta(){
     E.borrador = null; E.compOpen = false; E.correoPara = null; E.correoAsunto = null;
     const idTicket = E.sel;
     const adjuntos = (E.adjCorreo || []).slice(); E.adjCorreo = null;
-    const ok = await aplicar({ accion:'responder', contenido: texto, para: para.trim(), asunto, adjuntos }, 'Correo en cola: sale en hasta 1 minuto');
+    const ok = await aplicar({ accion:'responder', contenido: texto, para: para.trim(), asunto, adjuntos }, E.d.tipo === 'soporte_ti' ? 'Correo en cola: sale en hasta 1 minuto' : 'Correo enviado al cliente');
     if(!ok){ E.borrador = texto; E.compOpen = true; E.correoPara = para; E.correoAsunto = asunto; E.adjCorreo = adjuntos; renderMain(); return; }
     // Se vuelve a mirar el ticket para mostrar si ya se envió
     [45000, 90000, 180000].forEach(ms => setTimeout(() => { if(E.sel === idTicket) refrescarSeleccionado(); }, ms));
