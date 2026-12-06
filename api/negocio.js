@@ -37,6 +37,7 @@ import { manejarTickets } from '../lib/tickets.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
+import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
 import { manejarWaWidgetPublico, manejarWaWidgetAdmin, vincularToques as vincularToquesWaWidget, limpiarAntiguos as limpiarAntiguosWaWidget } from '../lib/wa-widget.js';
 import { armarResumenChatSemanal, leerDatosResumenChat, ejemploResumenChat, TIPO_RESUMEN_CHAT } from '../lib/chat-resumen-correo.js';
 import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } from '../lib/correo-chat.js';
@@ -20893,6 +20894,7 @@ async function manejarWaClicAdsResumen(req, res, _sesion) {
     try { await asegurarTablaWaClicsAds(sql); await borrarClicsDePruebaWaAds(sql); await vincularMensajesWaAds(sql); } catch (e) { /* si falla, se muestra lo ya vinculado */ }
     const d = await detalleWaClics(sql, desde, hasta, numeroConectadoWaAds());
     d.conversion_configurada = Boolean(String(process.env.GOOGLE_ADS_WHATSAPP_CONVERSION_ID || '').trim() && String(process.env.GOOGLE_DATAMANAGER_REFRESH_TOKEN || '').trim());
+    try { d.diagnostico = await diagnosticoToquesAds(sql, desde, hasta); } catch (e) { d.diagnostico = null; } // por qué un toque no termina en mensaje; si falla, el resto de la página igual se muestra
     return res.status(200).json(d);
   } catch (err) {
     return res.status(200).json({ error: 'Error calculando los mensajes de WhatsApp desde Google Ads', detail: String(err.message || err).slice(0, 200) });

@@ -425,6 +425,7 @@
     <div id="adswaEstado" class="empty-note">Cargando…</div>
     <div id="adswaContenido" style="display:none;">
       <div class="envio-kpis" id="adswaKpis"></div>
+      <div id="adswaDiag"></div>
       <p class="envio-sub">Por campaña de Google Ads</p>
       <div class="tabla-wrap"><table class="envio-tabla" id="adswaCampanas"></table></div>
       <div class="envio-dos" style="margin-top:14px;">
@@ -702,6 +703,7 @@ async function cargarAdsWa(){
       ['Por subir', fmtNum(d.por_subir), 'se suben en la próxima ejecución diaria (11:30 UTC)'],
       ['Con error', fmtNum(d.con_error), d.con_error ? 'ver el motivo en la tabla de abajo' : 'sin errores'],
     ].map(k => '<div class="envio-kpi"><div class="lbl">' + k[0] + '</div><div class="big">' + k[1] + '</div><div class="nota">' + k[2] + '</div></div>').join('');
+    pintarDiagnosticoAds(d.diagnostico, pctAds);
     const cols2 = [{ t:'Toques', cls:'num', f: x => fmtNum(x.toques) }, { t:'Con mensaje', cls:'num', f: x => fmtNum(x.con_mensaje) }, { t:'% con mensaje', cls:'num', f: x => pctAds(x.con_mensaje, x.toques) }];
     const nomPagina = u => { try{ return new URL(u).pathname.replace(/^\/(pages|collections|products)\//, ''); }catch(e){ return u; } };
     const NOM_RED = { SEARCH: 'Búsqueda de Google', CONTENT: 'Display (sitios y apps asociados)', YOUTUBE: 'YouTube', YOUTUBE_SEARCH: 'Búsqueda de YouTube', YOUTUBE_WATCH: 'YouTube', SEARCH_PARTNERS: 'Socios de búsqueda', MIXED: 'Mixta', 'sin atribuir': 'Sin atribuir todavía' };
@@ -731,6 +733,32 @@ async function cargarAdsWa(){
       { t:'Estado', f: x => envioEsc(ESTADO[x.estado] || x.estado) + (x.error ? '<div class="empty-note" style="margin:2px 0 0;">' + envioEsc(x.error) + '</div>' : '') },
     ], d.recientes, 'Sin toques.');
   }catch(err){ estado.className = 'note-box err'; estado.textContent = err.message; contenido.style.display = 'none'; setResumen('adswa', 'atencion', 'No se pudo cargar: ' + err.message, []); }
+}
+// Por qué un toque no termina en mensaje: se mide por persona (mismo clic de anuncio), no por toque, y se separan las causas que el sistema puede ver.
+function pintarDiagnosticoAds(g, pctAds){
+  const cont = $('adswaDiag');
+  if(!g || !g.personas || !g.personas.personas){ cont.innerHTML = ''; return; }
+  const p = g.personas, n = g.conversaciones_nuevas || {};
+  const sinMsg = p.personas - p.con_mensaje;
+  const kpis = [
+    ['Personas distintas', fmtNum(p.personas), 'los toques de una misma persona (mismo clic de anuncio) cuentan una vez'],
+    ['Personas que escribieron', fmtNum(p.con_mensaje), pctAds(p.con_mensaje, p.personas) + ' de las personas (mínimo: sin contar a quien borró el código)'],
+    ['Tocaron más de una vez', fmtNum(p.con_varios_toques), fmtNum(p.varios_y_escribieron) + ' escribieron después; ' + fmtNum(p.varios_sin_mensaje) + ' no. Suele ser que WhatsApp no abrió o dudaron'],
+    ['Aún pueden escribir', fmtNum(p.en_espera), 'tocaron hace menos de ' + g.minutos_en_espera + ' minutos y todavía no tienen mensaje'],
+    ['Primer mensaje sin código', fmtNum(n.sin_codigo || 0), 'de ' + fmtNum(n.total || 0) + ' conversaciones nuevas; ' + fmtNum(n.sin_codigo_texto_sitio || 0) + ' traen el texto del sitio (probable código borrado)'],
+  ].map(k => '<div class="envio-kpi"><div class="lbl">' + k[0] + '</div><div class="big">' + k[1] + '</div><div class="nota">' + k[2] + '</div></div>').join('');
+  const tbl = (cab, filas) => '<div class="tabla-wrap"><table class="envio-tabla"><thead><tr>' + cab.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + c.t + '</th>').join('') + '</tr></thead><tbody>' + filas + '</tbody></table></div>';
+  const franjas = (g.por_franja || []).length ? tbl([{ t:'Hora del toque (Chile)' }, { t:'Toques', num:1 }, { t:'Con mensaje', num:1 }, { t:'% con mensaje', num:1 }],
+    g.por_franja.map(f => '<tr><td>' + envioEsc(f.franja) + '</td><td class="num">' + fmtNum(f.toques) + '</td><td class="num">' + fmtNum(f.con_mensaje) + '</td><td class="num">' + pctAds(f.con_mensaje, f.toques) + '</td></tr>').join('')) : '<div class="empty-note">Sin datos.</div>';
+  const nomP = u => { try{ return new URL(u).pathname.replace(/^\/(pages|collections|products)\//, ''); }catch(e){ return u; } };
+  const paginas = (g.por_pagina || []).length ? tbl([{ t:'Página de destino' }, { t:'Personas', num:1 }, { t:'Escribieron', num:1 }, { t:'% que escribió', num:1 }],
+    g.por_pagina.map(x => '<tr><td>' + envioEsc(nomP(x.pagina)) + '</td><td class="num">' + fmtNum(x.personas) + '</td><td class="num">' + fmtNum(x.con_mensaje) + '</td><td class="num">' + pctAds(x.con_mensaje, x.personas) + '</td></tr>').join('')) : '<div class="empty-note">Sin datos.</div>';
+  let lectura = 'De ' + fmtNum(p.toques_repetidos + p.personas) + ' toques, ' + fmtNum(p.personas) + ' son personas distintas: ' + fmtNum(p.toques_repetidos) + ' fueron reintentos de la misma persona. ';
+  lectura += sinMsg > 0 ? 'Quedan ' + fmtNum(sinMsg) + ' personas sin mensaje vinculado' + (p.en_espera ? ' (' + fmtNum(p.en_espera) + ' todavía a tiempo de escribir)' : '') + '. ' : 'Todas las personas escribieron. ';
+  if(n.sin_codigo_texto_sitio) lectura += 'Además llegaron ' + fmtNum(n.sin_codigo_texto_sitio) + ' primeros mensajes con el texto del sitio pero sin código: son clientes que tocaron el botón y borraron el "(ref …)", así que la tasa real es mayor que la que se ve.';
+  cont.innerHTML = '<p class="envio-sub" style="margin-top:14px;">Por qué un toque no termina en mensaje</p><div class="envio-kpis">' + kpis + '</div>' +
+    '<div class="note-box" style="margin:10px 0 14px;">' + lectura + '</div>' +
+    '<div class="envio-dos"><div><p class="envio-sub">Por hora del toque</p>' + franjas + '</div><div><p class="envio-sub">Por página de destino, contando personas</p>' + paginas + '</div></div>';
 }
 let tokenEnvio = 0;
 async function cargarEnvioEstimado(){

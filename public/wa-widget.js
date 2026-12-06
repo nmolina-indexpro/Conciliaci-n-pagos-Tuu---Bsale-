@@ -36,7 +36,8 @@
     mensaje_general: 'Hola, necesito ayuda con mi notebook.\nMarca y modelo:',
     mensaje_producto: 'Hola, quiero consultar por este producto:\n{producto}\n{url}\nMi notebook es (marca y modelo):',
     mensaje_coleccion: 'Hola, estoy viendo {coleccion} y necesito ayuda para elegir.\nMi notebook es (marca y modelo):',
-    ocultar_en: []
+    ocultar_en: [],
+    prueba_activa: false, b_mensaje_general: '', b_mensaje_producto: '', b_mensaje_coleccion: ''
   };
 
   // ---------- Almacenamiento (si el navegador lo bloquea, funciona en memoria) ----------
@@ -132,12 +133,19 @@
   function rellenar(plantilla, datos) {
     return String(plantilla).replace(/\{(producto|url|coleccion)\}/g, function (_, k) { return datos[k] || ''; });
   }
-  function textoBase(C) {
-    var t = tipoPagina();
-    if (t === 'producto') return rellenar(C.mensaje_producto, { producto: tituloProducto(), url: urlLimpia() });
-    if (t === 'coleccion') return rellenar(C.mensaje_coleccion, { coleccion: tituloColeccion() });
-    return C.mensaje_general;
+  // Prueba de textos (A/B): con prueba_activa, la mitad de los visitantes (fijo por navegador) ve el mensaje B. Si el B de esa página está vacío, ve el A.
+  function grupoPrueba() {
+    var v = LS.get('erp_wa_var');
+    if (v !== 'A' && v !== 'B') { v = Math.random() < 0.5 ? 'A' : 'B'; LS.set('erp_wa_var', v); }
+    return v;
   }
+  function elegirTexto(C) {
+    var t = tipoPagina(), clave = t === 'producto' ? 'mensaje_producto' : t === 'coleccion' ? 'mensaje_coleccion' : 'mensaje_general';
+    var usaB = !!(C.prueba_activa && grupoPrueba() === 'B' && C['b_' + clave]);
+    var datos = t === 'producto' ? { producto: tituloProducto(), url: urlLimpia() } : t === 'coleccion' ? { coleccion: tituloColeccion() } : {};
+    return { texto: rellenar(usaB ? C['b_' + clave] : C[clave], datos), variante: C.prueba_activa ? (usaB ? 'B' : 'A') : null };
+  }
+  function textoBase(C) { return elegirTexto(C).texto; }
   function enlace(C, texto) { return 'https://wa.me/' + C.numero + '?text=' + encodeURIComponent(texto); }
 
   // ---------- Configuración (ERP) ----------
@@ -195,7 +203,7 @@
     btn.href = enlace(C, textoBase(C));
 
     // ---- Toque: código ref + aviso al ERP ----
-    var ultimoMio = null;
+    var ultimoMio = null, ultimoCodigo = null;
     function alToque() {
       try {
         var texto = '';
@@ -208,14 +216,17 @@
           cod = aleatorio(6); ultimoMio = cod;
           btn.href = enlace(C, textoBase(C) + ' (ref ' + cod + ')');
         }
+        ultimoCodigo = cod;
         var s = visita0;
         var t = tipoPagina();
+        var vr = elegirTexto(C).variante;
         enviar({
           accion: 'toque', codigo: cod, numero: C.numero, pagina: location.pathname, producto: t === 'producto' ? tituloProducto() : null,
           dispositivo: dispositivo(), origen: s.origen, campana: s.campana, con_gclid: s.gclid, paginas_sesion: s.n,
-          segundos_sesion: Math.round((Date.now() - s.t0) / 1000), busqueda: /^\/search/.test(location.pathname) ? (qs.get('q') || null) : null, sesion: s.id
+          segundos_sesion: Math.round((Date.now() - s.t0) / 1000), busqueda: /^\/search/.test(location.pathname) ? (qs.get('q') || null) : null, sesion: s.id,
+          variante: vr
         });
-        dl('erp_wa_widget_clic', { erp_wa_tipo_pagina: t, erp_wa_origen: s.origen });
+        dl('erp_wa_widget_clic', { erp_wa_tipo_pagina: t, erp_wa_origen: s.origen, erp_wa_variante: vr });
       } catch (e) { /* nunca debe impedir abrir WhatsApp */ }
     }
     btn.addEventListener('click', alToque);
@@ -237,8 +248,9 @@
           setTimeout(function () {
             var web = btn.href, m = /^https:\/\/wa\.me\/(\d+)\?text=(.*)$/.exec(web);
             if (!m) { location.href = web; return; }
-            var salio = false;
-            function marca() { salio = true; }
+            var salio = false, cod = ultimoCodigo;
+            // Se avisa al ERP cómo terminó el toque (abrió la app o cayó a la web): sirve para medir cuánto se pierde en celulares.
+            function marca() { if (salio) return; salio = true; if (cod) enviar({ accion: 'apertura', codigo: cod, apertura: 'app' }); }
             document.addEventListener('visibilitychange', marca);
             window.addEventListener('pagehide', marca);
             window.addEventListener('blur', marca);
@@ -246,7 +258,7 @@
               document.removeEventListener('visibilitychange', marca);
               window.removeEventListener('pagehide', marca);
               window.removeEventListener('blur', marca);
-              if (!salio && !document.hidden) location.href = web; // la app no abrió: página de WhatsApp como respaldo
+              if (!salio && !document.hidden) { if (cod) enviar({ accion: 'apertura', codigo: cod, apertura: 'web' }); location.href = web; } // la app no abrió: página de WhatsApp como respaldo
             }, 1800);
             location.href = 'whatsapp://send?phone=' + m[1] + '&text=' + m[2];
           }, 0);

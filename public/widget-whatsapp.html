@@ -270,6 +270,7 @@
     <section class="ads-bloque" id="bloqueSegmentos"></section>
     <section class="ads-bloque" id="bloqueProductos"></section>
     <section class="ads-bloque" id="bloqueComportamiento"></section>
+    <section class="ads-bloque" id="bloquePerdidas"></section>
     <section class="ads-bloque" id="bloqueConfig"></section>
     <section class="ads-bloque" id="bloqueComoLeer"></section>
     <p class="ads-pie" id="wwPie"></p>
@@ -446,14 +447,48 @@ function bloqueComportamiento(d){
   return html;
 }
 
-// ---------- 7) Configuración e instalación ----------
+// ---------- 7) Qué texto convierte más y dónde se pierden los toques ----------
+function bloquePerdidas(d){
+  const r = d.resumen, v = r.por_visita || {}, cel = r.celular_apertura_directa, ap = r.por_apertura || [], pv = r.por_variante || [];
+  let html = cabBloque(7, 'Dónde se pierden los toques', 'Lo que se puede medir entre el toque y el mensaje: los textos que se prueban, cómo abrió WhatsApp en Android y las personas que tocaron varias veces.');
+  html += '<div class="ads-kpis">' + [
+    kpi('Visitas que tocaron', fmtNum(v.visitas), 'una visita = una pestaña del navegador'),
+    kpi('Escribieron', fmtNum(v.con_mensaje), v.visitas ? fmtPct(v.tasa_mensaje) + ' de las visitas que tocaron' : 'sin datos'),
+    kpi('Tocaron más de una vez', fmtNum(v.con_varios_toques), fmtNum(v.varios_sin_mensaje) + ' sin mensaje: suele ser que WhatsApp no abrió'),
+  ].join('') + '</div>';
+  const filaV = x => `<tr><td data-valor="${escapeHtml(x.variante)}">Texto ${escapeHtml(x.variante)}</td><td class="amount" data-valor="${x.toques}">${fmtNum(x.toques)}</td><td class="amount" data-valor="${x.mensajes}">${fmtNum(x.mensajes)}</td><td class="amount" data-valor="${N(x.tasa_mensaje)}">${fmtPct(x.tasa_mensaje)}</td></tr>`;
+  html += '<h3 class="sub-titulo">Prueba de textos (A contra B)</h3>' + (pv.length
+    ? `<div class="tabla-wrap"><table><thead><tr><th></th><th class="amount">Toques</th><th class="amount">Mensajes</th><th class="amount">Mensajes por toque</th></tr></thead><tbody>${pv.map(filaV).join('')}</tbody></table></div>` + lectura(textoVariantes(pv))
+    : '<div class="empty-note">No hay una prueba en este período. Se activa en la configuración (más abajo): la mitad de los visitantes ve un texto distinto y aquí se compara cuántos terminan en mensaje.</div>');
+  const NOM_AP = { app: 'Abrió la app de WhatsApp', web: 'No abrió: cayó a la página web de WhatsApp' };
+  html += '<h3 class="sub-titulo">Cómo abrió WhatsApp en Android</h3>' + (ap.length
+    ? `<div class="tabla-wrap"><table><thead><tr><th></th><th class="amount">Toques</th><th class="amount">Mensajes</th><th class="amount">Mensajes por toque</th></tr></thead><tbody>${ap.map(x => `<tr><td data-valor="${escapeHtml(x.apertura)}">${escapeHtml(NOM_AP[x.apertura] || x.apertura)}</td><td class="amount" data-valor="${x.toques}">${fmtNum(x.toques)}</td><td class="amount" data-valor="${x.mensajes}">${fmtNum(x.mensajes)}</td><td class="amount" data-valor="${N(x.tasa_mensaje)}">${fmtPct(x.tasa_mensaje)}</td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty-note">Todavía no hay toques en Android con este dato.</div>');
+  html += '<h3 class="sub-titulo">Celulares antes y después de abrir la app directo</h3>' + (cel && (cel.antes.toques || cel.despues.toques)
+    ? `<div class="tabla-wrap"><table><thead><tr><th></th><th class="amount">Toques</th><th class="amount">Mensajes</th><th class="amount">Mensajes por toque</th></tr></thead><tbody>
+        <tr><td>Antes del ${fLarga(cel.desde)}</td><td class="amount">${fmtNum(cel.antes.toques)}</td><td class="amount">${fmtNum(cel.antes.mensajes)}</td><td class="amount">${fmtPct(cel.antes.tasa_mensaje)}</td></tr>
+        <tr><td>Desde el ${fLarga(cel.desde)}</td><td class="amount">${fmtNum(cel.despues.toques)}</td><td class="amount">${fmtNum(cel.despues.mensajes)}</td><td class="amount">${fmtPct(cel.despues.tasa_mensaje)}</td></tr></tbody></table></div>` +
+      lectura('Desde esa fecha el botón abre la app de WhatsApp directo en Android, sin la página «Continuar al chat». Con pocos toques la diferencia puede ser azar: espera a tener varias decenas por lado antes de concluir.')
+    : '<div class="empty-note">Sin toques de celular en este período.</div>');
+  return html;
+}
+function textoVariantes(pv){
+  const a = pv.find(x => x.variante === 'A'), b = pv.find(x => x.variante === 'B');
+  if(!a || !b) return 'Falta que ambos textos tengan toques para compararlos.';
+  if(a.toques < 30 || b.toques < 30) return `Todavía hay pocos toques (A: ${fmtNum(a.toques)}, B: ${fmtNum(b.toques)}). Con menos de unas 30 por texto la diferencia puede ser azar: sigue midiendo.`;
+  const ga = a.tasa_mensaje || 0, gb = b.tasa_mensaje || 0;
+  if(Math.abs(ga - gb) < 0.05) return 'La diferencia entre los dos textos es menor de 5 puntos: por ahora no hay un ganador claro.';
+  return `El texto <b>${gb > ga ? 'B' : 'A'}</b> lleva ventaja: ${fmtPct(Math.max(ga, gb))} de sus toques terminan en mensaje contra ${fmtPct(Math.min(ga, gb))}.`;
+}
+
+// ---------- 8) Configuración e instalación ----------
 const MARCAS = '{producto} = nombre de la ficha · {url} = dirección de la ficha · {coleccion} = nombre de la colección';
 function pintarConfig(){
   if(!datos) return;
   const c = datos.config, esAdmin = rolActual === 'admin', dis = esAdmin ? '' : ' disabled';
   const origen = location.origin;
   const linea = `<script src="${origen}/wa-widget.js" defer><\/script>`;
-  $('bloqueConfig').innerHTML = cabBloque(7, 'Configuración e instalación', esAdmin ? 'Lo que guardes aquí lo recibe el sitio en menos de un minuto, sin tocar el tema de Shopify.' : 'Solo un administrador puede cambiar la configuración.') +
+  $('bloqueConfig').innerHTML = cabBloque(8, 'Configuración e instalación', esAdmin ? 'Lo que guardes aquí lo recibe el sitio en menos de un minuto, sin tocar el tema de Shopify.' : 'Solo un administrador puede cambiar la configuración.') +
   `<div class="cfg-grid">
     <label class="cfg-check"><input type="checkbox" id="cfgActivo"${c.activo ? ' checked' : ''}${dis}> <span><b>Mostrar el widget</b><br><small>Si lo desmarcas, no aparece y se sigue viendo el de la app antigua.</small></span></label>
     <label>Número de WhatsApp<input type="text" id="cfgNumero" value="${escapeHtml(c.numero)}" inputmode="numeric"${dis}><small>Con código de país, solo dígitos (56993155114). El ERP recibe los mensajes de este número.</small></label>
@@ -467,6 +502,13 @@ function pintarConfig(){
     <label>Mensaje en una ficha de producto<textarea id="cfgMsgProducto" rows="4"${dis}>${escapeHtml(c.mensaje_producto)}</textarea></label>
     <label>Mensaje en una colección<textarea id="cfgMsgColeccion" rows="4"${dis}>${escapeHtml(c.mensaje_coleccion)}</textarea></label>
     <label>No mostrar en estas rutas (una por línea)<textarea id="cfgOcultar" rows="4" placeholder="/pages/orden-servicio"${dis}>${escapeHtml((c.ocultar_en || []).join('\n'))}</textarea></label>
+  </div>
+  <h3 class="sub-titulo">Prueba de textos (A contra B)</h3>
+  <div class="cfg-grid">
+    <label class="cfg-check"><input type="checkbox" id="cfgPrueba"${c.prueba_activa ? ' checked' : ''}${dis}> <span><b>Probar otro texto</b><br><small>La mitad de los visitantes (fijo por navegador) ve el texto B en lugar del de arriba (A). Un B vacío usa el A. Los resultados salen en «Dónde se pierden los toques».</small></span></label>
+    <label>Texto B en inicio y otras<textarea id="cfgBGeneral" rows="3" placeholder="Hola, busco un repuesto para mi notebook.&#10;Marca y modelo:"${dis}>${escapeHtml(c.b_mensaje_general || '')}</textarea></label>
+    <label>Texto B en una ficha de producto<textarea id="cfgBProducto" rows="3"${dis}>${escapeHtml(c.b_mensaje_producto || '')}</textarea></label>
+    <label>Texto B en una colección<textarea id="cfgBColeccion" rows="3"${dis}>${escapeHtml(c.b_mensaje_coleccion || '')}</textarea></label>
   </div>
   <p class="ads-pie">Marcadores que se pueden usar en los mensajes: ${MARCAS}. Al tocar, el sitio agrega al final <code>(ref K7P4Q2)</code>: ese código es lo que une el toque con el mensaje que llega.</p>
   <div id="cfgVista" class="ads-lectura"></div>
@@ -501,6 +543,7 @@ async function guardarConfig(){
     globo_activo: $('cfgGloboActivo').checked, globo_texto: $('cfgGlobo').value,
     mensaje_general: $('cfgMsgGeneral').value, mensaje_producto: $('cfgMsgProducto').value, mensaje_coleccion: $('cfgMsgColeccion').value,
     ocultar_en: $('cfgOcultar').value.split('\n').map(s => s.trim()).filter(Boolean),
+    prueba_activa: $('cfgPrueba').checked, b_mensaje_general: $('cfgBGeneral').value, b_mensaje_producto: $('cfgBProducto').value, b_mensaje_coleccion: $('cfgBColeccion').value,
   };
   const msg = $('cfgMsg'); msg.style.color = ''; msg.textContent = 'Guardando…';
   try{
@@ -513,7 +556,7 @@ async function guardarConfig(){
 
 // ---------- 8) Cómo leer ----------
 function bloqueComoLeer(){
-  return cabBloque(8, 'Cómo leer esta página', 'Para no sacar conclusiones de más.') + `<ul class="como-leer">
+  return cabBloque(9, 'Cómo leer esta página', 'Para no sacar conclusiones de más.') + `<ul class="como-leer">
     <li><b>Visitas con widget:</b> solo cuentan las visitas en las que el widget se dibujó. En modo piloto son las de quien lo activó con <code>?wa=erp</code>; cuando se muestre a todos, serán todas.</li>
     <li><b>Mensaje real:</b> un toque se vincula cuando llega a WhatsApp un mensaje que trae su código <code>(ref …)</code>. Si la persona borra el código antes de enviar, o escribe sin usar el botón, no se vincula: las cifras de mensajes son un mínimo, nunca un número inventado.</li>
     <li><b>Google Ads:</b> la conversión de Ads por mensaje de WhatsApp sigue funcionando aparte (Análisis > Google Ads). Si la visita viene de un anuncio, el widget reutiliza el mismo código que ya pone la etiqueta de Google, así que un toque nunca se cuenta dos veces.</li>
@@ -542,6 +585,7 @@ async function cargar(){
     $('bloqueSegmentos').innerHTML = bloqueSegmentos(d);
     $('bloqueProductos').innerHTML = bloqueProductos(d);
     $('bloqueComportamiento').innerHTML = bloqueComportamiento(d);
+    $('bloquePerdidas').innerHTML = bloquePerdidas(d);
     if(!$('cfgActivo')) pintarConfig();
     $('bloqueComoLeer').innerHTML = bloqueComoLeer();
     const r = d.resumen;
