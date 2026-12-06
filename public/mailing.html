@@ -386,6 +386,19 @@ async function recargar(){
   pintarResumen(); pintarCampanas(); pintarContactos(); pintarPlantillas(); pintarZoho(); pintarDiseno();
 }
 
+// Prueba la cola de envío con las variables que tiene el servidor (no muestra secretos: solo forma del token, endpoint y respuesta de QStash).
+async function probarCola(){
+  const b = $('colaProbar'), out = $('colaResultado'); b.disabled = true; out.textContent = 'Probando…';
+  try{
+    const r = await api('mk-cola-probar', { metodo: 'POST', body: {} });
+    const f = r.claves_firma;
+    out.innerHTML = `<div class="resultado" style="${r.ok ? '' : 'background:var(--red-bg);color:var(--red);'}"><b>${r.ok ? 'Conexión correcta' : 'Falla la conexión'}</b><br>${escapeHtml(r.mensaje)}</div>
+      Endpoint: <b>${escapeHtml(r.base)}</b> (${r.endpoint_regional ? 'regional' : 'global: falta QSTASH_URL'}) · Token: ${r.token_largo} caracteres, ${escapeHtml(r.token_forma)}${r.http ? ' · HTTP ' + r.http : ''}<br>
+      Claves de firma: actual ${f.actual ? 'cargada' : 'FALTA'}, siguiente ${f.siguiente ? 'cargada' : 'FALTA'}${f.iguales_al_token ? ' · <b style="color:var(--red)">una clave de firma es igual al token: se pegó la misma clave en dos variables</b>' : ''}`;
+  }catch(e){ out.textContent = e.message; }
+  b.disabled = false;
+}
+
 // ---------- Resumen ----------
 function faltantes(){
   const c = P.config, f = [];
@@ -413,6 +426,8 @@ function pintarResumen(){
       ${item(c.ia, 'Diseño con IA (Gemini)', c.ia ? 'Listo: el panel «Diseño con IA» puede generar correos con la marca de IndexStore' : 'Falta GEMINI_API_KEY en Vercel: sin ella no se puede generar con IA (sí editar y guardar plantillas).')}
       ${item(c.programadas, 'Campañas programadas', c.programadas ? 'Se revisan cada hora (Vercel Cron puede demorar hasta una hora dentro de la hora indicada).' : 'Falta CRON_SECRET: las campañas programadas no se lanzarían solas.')}
       ${item(c.dominios_remitente.length > 0, 'Dominios de remitente', c.dominios_remitente.length ? 'Solo se puede enviar desde: ' + c.dominios_remitente.map(escapeHtml).join(', ') : 'Sin restricción (MK_FROM_DOMAINS vacío). Conviene limitarlo a los subdominios verificados en SES.')}
+      <div style="margin-top:10px;"><button type="button" class="btn-ghost" id="colaProbar" onclick="probarCola()">Probar conexión con QStash</button></div>
+      <div id="colaResultado" class="nota" style="margin-top:8px;"></div>
     </div>
     <div class="panel"><h3>Últimas campañas</h3>${P.campanas.length ? tablaCampanas(P.campanas.slice(0, 5)) : '<p class="nota">Aún no hay campañas.</p>'}</div>`;
 }

@@ -8,7 +8,7 @@ import { parsearCsv, leerFilasCsv } from '../../lib/mailing/csv.js';
 import { prepararImportacion, categoriaSupresion } from '../../lib/mailing/importar.js';
 import { personalizar, congelarHtml, htmlATexto, agregarUtm } from '../../lib/mailing/plantilla.js';
 import { estadisticaBotones } from '../../lib/mailing/admin.js';
-import { encolarLotes } from '../../lib/mailing/firma-qstash.js';
+import { encolarLotes, diagnosticarCola } from '../../lib/mailing/firma-qstash.js';
 import { normalizarEventoSes, motivoDePausa } from '../../lib/mailing/eventos-ses.js';
 import { validarAudiencia, planDeLotes } from '../../lib/mailing/lanzar.js';
 import { armarSolicitud, remitente, clasificarRespuesta } from '../../lib/mailing/ses.js';
@@ -173,6 +173,21 @@ test('QStash: limpia el token pegado, usa el endpoint regional y explica el 401'
   await assert.rejects(encolarLotes([{ destino: 'https://e.cl/w', cuerpo: {} }], { token: 't', base: 'https://qstash.upstash.io', fetchFn: malo }), /401.*QSTASH_URL/s);
   await assert.rejects(encolarLotes([{ destino: 'https://e.cl/w', cuerpo: {} }], { token: 't', base: 'https://qstash-eu-central-1.upstash.io', fetchFn: malo }), /misma región/);
   await assert.rejects(encolarLotes([{ destino: 'x', cuerpo: {} }], { token: '', fetchFn: ok }), /QSTASH_TOKEN no está configurada/);
+});
+
+test('QStash: el diagnóstico dice qué está mal sin revelar el token', async () => {
+  const tokenOk = Buffer.from(JSON.stringify({ UserID: 'u', Password: 'p' })).toString('base64');
+  const env = { QSTASH_TOKEN: tokenOk, QSTASH_URL: 'https://qstash-us-east-1.upstash.io', QSTASH_CURRENT_SIGNING_KEY: 'sig_a', QSTASH_NEXT_SIGNING_KEY: 'sig_b' };
+  const bueno = await diagnosticarCola({ env, fetchFn: async () => ({ ok: true, status: 200 }) });
+  assert.equal(bueno.ok, true); assert.equal(bueno.endpoint_regional, true); assert.match(bueno.token_forma, /formato esperado/);
+  assert.ok(!JSON.stringify(bueno).includes(tokenOk), 'no devuelve el token');
+  const firma = await diagnosticarCola({ env: { ...env, QSTASH_TOKEN: 'sig_abc' }, fetchFn: async () => ({ ok: false, status: 401 }) });
+  assert.equal(firma.ok, false); assert.match(firma.token_forma, /CLAVE DE FIRMA/); assert.match(firma.mensaje, /401/);
+  const repetida = await diagnosticarCola({ env: { ...env, QSTASH_CURRENT_SIGNING_KEY: tokenOk }, fetchFn: async () => ({ ok: true, status: 200 }) });
+  assert.equal(repetida.claves_firma.iguales_al_token, true);
+  assert.equal((await diagnosticarCola({ env: {}, fetchFn: async () => { throw new Error('no debe llamar'); } })).ok, false);
+  const global = await diagnosticarCola({ env: { QSTASH_TOKEN: tokenOk }, fetchFn: async () => ({ ok: false, status: 401 }) });
+  assert.equal(global.endpoint_regional, false);
 });
 
 test('htmlATexto: versión de texto con los enlaces visibles', () => {
