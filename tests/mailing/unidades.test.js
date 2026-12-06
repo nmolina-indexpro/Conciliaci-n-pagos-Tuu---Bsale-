@@ -7,6 +7,7 @@ import { normalizarEmail, emailValido, excluirSuprimidos } from '../../lib/maili
 import { parsearCsv, leerFilasCsv } from '../../lib/mailing/csv.js';
 import { prepararImportacion, categoriaSupresion } from '../../lib/mailing/importar.js';
 import { personalizar, congelarHtml, htmlATexto, agregarUtm } from '../../lib/mailing/plantilla.js';
+import { estadisticaBotones } from '../../lib/mailing/admin.js';
 import { normalizarEventoSes, motivoDePausa } from '../../lib/mailing/eventos-ses.js';
 import { validarAudiencia, planDeLotes } from '../../lib/mailing/lanzar.js';
 import { armarSolicitud, remitente, clasificarRespuesta } from '../../lib/mailing/ses.js';
@@ -148,6 +149,18 @@ test('UTM: cada botón sale con source/medium/campaign/content y no se tocan baj
   assert.equal(hrefs[8], '{{unsubscribe_url}}');
   assert.equal(q(9).get('utm_content'), '5-banner-dell', 'un enlace de imagen usa el alt');
   assert.equal(agregarUtm(h, { campana: 'otra' }), h, 'repetirlo no cambia nada (idempotente)');
+});
+
+test('estadística por botón: lista todos (también con 0 clics), con UTM o sin ella (campañas antiguas)', () => {
+  const nuevo = congelarHtml({ html: '<a href="https://wa.me/569">WhatsApp</a><a href="https://x.cl/web">Ir a la web</a>', fromName: 'X', fromEmail: 'x@y.cl', campana: 'Prueba' });
+  const urlWa = [...nuevo.matchAll(/href="([^"]+)"/g)].map(m => m[1].replace(/&amp;/g, '&'))[0];
+  const r = estadisticaBotones(nuevo, [{ url: urlWa, clics: 5, personas: 4 }], 200);
+  assert.deepEqual(r.map(b => [b.boton, b.clics, b.personas, b.ctr]), [['1-whatsapp', 5, 4, 2], ['2-ir-a-la-web', 0, 0, 0]], 'el botón sin clics aparece con 0');
+  // campaña enviada antes de las UTM: el HTML guardado no las trae y los clics llegan con la URL original
+  const viejo = '<a href="https://wa.me/569">WhatsApp</a><a href="https://x.cl/web">Ir a la web</a>';
+  const r2 = estadisticaBotones(viejo, [{ url: 'https://x.cl/web', clics: 3, personas: 3 }], 100);
+  assert.deepEqual(r2.map(b => [b.boton, b.clics, b.ctr]), [['1-whatsapp', 0, 0], ['2-ir-a-la-web', 3, 3]]);
+  assert.deepEqual(estadisticaBotones(null, [], 0), []);
 });
 
 test('htmlATexto: versión de texto con los enlaces visibles', () => {

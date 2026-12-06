@@ -235,6 +235,11 @@ test('reporte: totales, tasas, enlaces más clicados, rebotes y estados', async 
   assert.deepEqual(r.totales, { destinatarios: 4, enviados: 4, entregados: 3, rebotes: 1, quejas: 0, aperturas: 1, clics: 2, bajas: 0 });
   assert.equal(r.tasas.entrega, 75); assert.equal(r.tasas.rebote, 25); assert.equal(r.tasas.apertura, 33.3); assert.equal(r.tasas.clic, 66.7);
   assert.deepEqual(r.enlaces, [{ url: 'https://indexstore.cl/x', clics: 2, personas: 2, boton: null }], 'sin UTM en el enlace (campañas anteriores) el botón queda en null');
+  assert.ok(Array.isArray(r.botones), 'el reporte trae la estadística por botón');
+  const g = await despachar('mk-botones', { metodo: 'GET', query: {}, sql });
+  assert.equal(g.status, 200);
+  assert.ok(Array.isArray(g.cuerpo.botones));
+  assert.ok(g.cuerpo.botones.every(b => b.campana_id === id && 'clics' in b && 'ctr' in b), 'cada fila trae campaña, clics y % de clic');
   assert.deepEqual(r.problemas.map(p => [p.email, p.tipo]), [['d@x.cl', 'bounce']]);
   assert.equal(r.estados.bounced, 1); assert.equal(r.estados.delivered, 3);
   assert.equal(r.curva.length, 1);

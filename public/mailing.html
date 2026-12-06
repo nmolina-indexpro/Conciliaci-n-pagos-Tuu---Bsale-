@@ -274,6 +274,7 @@
     <button type="button" class="tab activo" data-tab="resumen">Resumen</button>
     <button type="button" class="tab" data-tab="campanas">Campañas</button>
     <button type="button" class="tab" data-tab="contactos">Contactos y listas</button>
+    <button type="button" class="tab" data-tab="botones">Botones</button>
     <button type="button" class="tab" data-tab="plantillas">Plantillas</button>
     <button type="button" class="tab" data-tab="diseno">Diseño con IA</button>
     <button type="button" class="tab" data-tab="zoho">Referencia Zoho</button>
@@ -282,6 +283,7 @@
   <section id="vista-resumen"></section>
   <section id="vista-campanas" class="oculto"></section>
   <section id="vista-contactos" class="oculto"></section>
+  <section id="vista-botones" class="oculto"></section>
   <section id="vista-plantillas" class="oculto"></section>
   <section id="vista-diseno" class="oculto"></section>
   <section id="vista-zoho" class="oculto"></section>
@@ -350,12 +352,31 @@ function confirmar(titulo, cuerpoHtml, textoOk, peligro){
 }
 
 // ---------- Pestañas ----------
-const TABS = ['resumen', 'campanas', 'contactos', 'plantillas', 'diseno', 'zoho'];
+const TABS = ['resumen', 'campanas', 'contactos', 'botones', 'plantillas', 'diseno', 'zoho'];
 function verTab(t){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
   TABS.forEach(x => $('vista-' + x).classList.toggle('oculto', x !== t));
   history.replaceState(null, '', '#' + t);
   if(t === 'zoho') cargarCampanasZoho();
+  if(t === 'botones') cargarBotones();
+}
+
+// ---------- Botones (rendimiento de cada botón por campaña) ----------
+// Veredicto simple: sin clics = no funciona; con clics se compara contra la mediana de los botones de esa campaña.
+const veredictoBoton = (b, mediana) => b.entregados < 100 ? '<span class="nota">Pocos envíos</span>' : b.clics === 0 ? '<span style="color:var(--red);font-weight:600;">No funciona (0 clics)</span>' : (b.ctr !== null && b.ctr >= mediana && b.ctr > 0) ? '<span style="color:var(--green);font-weight:600;">Funciona</span>' : '<span class="nota">Bajo la mediana</span>';
+async function cargarBotones(){
+  $('vista-botones').innerHTML = '<p class="nota">Cargando…</p>';
+  let lista;
+  try{ lista = (await api('mk-botones')).botones; }catch(e){ $('vista-botones').innerHTML = `<p class="nota">${escapeHtml(e.message)}</p>`; return; }
+  if(!lista.length){ $('vista-botones').innerHTML = '<div class="panel"><p class="nota">Aún no hay campañas enviadas. Cuando salga la primera, aquí verás cada botón con sus clics y si funciona.</p></div>'; return; }
+  const porCampana = {};
+  lista.forEach(b => (porCampana[b.campana_id] = porCampana[b.campana_id] || []).push(b));
+  const med = arr => { const v = arr.map(x => x.ctr || 0).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+  $('vista-botones').innerHTML = `<div class="panel"><div class="nota" style="margin:0;">Cada botón sale con UTM automática (utm_source=mailing, utm_medium=email, utm_campaign=nombre de la campaña, utm_content=N-texto del botón). «% clic» = personas distintas que lo tocaron ÷ entregados. Se listan también los botones sin clics. En campañas enviadas antes de la UTM el botón se identifica por su destino.</div></div>` +
+    Object.values(porCampana).map(bs => { const m = med(bs); return `<div class="panel"><h3>${escapeHtml(bs[0].campana)} <span class="nota">· ${fechaHora(bs[0].fecha)} · ${fmtNum(bs[0].entregados)} entregados</span></h3>
+      <div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Botón</th><th>Destino</th><th class="amount">Clics</th><th class="amount">Personas</th><th class="amount">% clic</th><th>¿Funciona?</th></tr></thead><tbody>` +
+      bs.map(b => `<tr><td><b>${b.boton ? escapeHtml(b.boton) : '—'}</b></td><td style="word-break:break-all;">${escapeHtml(b.url)}</td><td class="amount" data-valor="${b.clics}">${fmtNum(b.clics)}</td><td class="amount" data-valor="${b.personas}">${fmtNum(b.personas)}</td><td class="amount" data-valor="${b.ctr ?? -1}">${b.ctr === null ? '—' : fmtPct(b.ctr)}</td><td>${veredictoBoton(b, m)}</td></tr>`).join('') + '</tbody></table></div></div>'; }).join('');
+  if(window.__ordenarTablas) window.__ordenarTablas();
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => verTab(b.dataset.tab)));
 
@@ -508,7 +529,7 @@ async function pintarDetalle(silencioso){
     </div>
     <div class="nota">Estados de envío: ${Object.entries(r.estados).map(([k, v]) => `${escapeHtml(k)} ${fmtNum(v)}`).join(' · ') || '—'}. Se pausa sola si los rebotes superan 5 % o las quejas 0,1 % (con al menos 200 envíos).</div>
     ${r.curva.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Actividad por hora (aperturas y clics)</h3><div class="barras">${(() => { const max = Math.max(...r.curva.map(x => x.aperturas + x.clics), 1); return r.curva.map(x => `<div style="height:${Math.max(3, (x.aperturas + x.clics) / max * 100)}%" title="${fechaHora(x.hora)}: ${x.aperturas} aperturas, ${x.clics} clics"></div>`).join(''); })()}</div>` : ''}
-    ${r.enlaces.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Clics por botón</h3><div class="nota" style="margin-bottom:6px;">Cada enlace sale con UTM automática: utm_source=mailing, utm_medium=email, utm_campaign=nombre de la campaña y utm_content=N-texto del botón (N = orden en el correo). El mismo dato llega a Google Analytics en las visitas a la web. Las campañas enviadas antes no la traen («—»).</div><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Botón (utm_content)</th><th>Enlace</th><th class="amount">Clics</th><th class="amount">Personas</th></tr></thead><tbody>${r.enlaces.map(e => `<tr><td><b>${e.boton ? escapeHtml(e.boton) : '—'}</b></td><td style="word-break:break-all;">${escapeHtml(e.url)}</td><td class="amount">${e.clics}</td><td class="amount">${e.personas}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${(r.botones || []).length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Clics por botón</h3><div class="nota" style="margin-bottom:6px;">Cada botón sale con UTM automática: utm_source=mailing, utm_medium=email, utm_campaign=nombre de la campaña y utm_content=N-texto del botón (N = orden en el correo). El mismo dato llega a Google Analytics en las visitas a la web. Se listan también los botones sin clics. «% clic» = personas distintas ÷ entregados. Comparación entre campañas: pestaña «Botones».</div><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Botón (utm_content)</th><th>Destino</th><th class="amount">Clics</th><th class="amount">Personas</th><th class="amount">% clic</th></tr></thead><tbody>${r.botones.map(e => `<tr><td><b>${e.boton ? escapeHtml(e.boton) : '—'}</b></td><td style="word-break:break-all;">${escapeHtml(e.url)}</td><td class="amount" data-valor="${e.clics}">${fmtNum(e.clics)}</td><td class="amount" data-valor="${e.personas}">${fmtNum(e.personas)}</td><td class="amount" data-valor="${e.ctr ?? -1}">${e.ctr === null ? '—' : fmtPct(e.ctr)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${r.problemas.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Rebotes permanentes y quejas (ya excluidos de futuras campañas)</h3><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Correo</th><th>Tipo</th><th>Fecha</th></tr></thead><tbody>${r.problemas.map(p => `<tr><td>${escapeHtml(p.email)}</td><td>${p.tipo === 'complaint' ? 'Queja' : 'Rebote'}</td><td>${fechaHora(p.occurred_at)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${r.fallidos.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Envíos fallidos</h3><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Correo</th><th>Motivo</th></tr></thead><tbody>${r.fallidos.map(p => `<tr><td>${escapeHtml(p.email)}</td><td>${escapeHtml(p.error || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}` : ''), 'ancho');
 }
