@@ -393,7 +393,7 @@ async function probarCola(){
     const r = await api('mk-cola-probar', { metodo: 'POST', body: {} });
     const f = r.claves_firma;
     out.innerHTML = `<div class="resultado" style="${r.ok ? '' : 'background:var(--red-bg);color:var(--red);'}"><b>${r.ok ? 'Conexión correcta' : 'Falla la conexión'}</b><br>${escapeHtml(r.mensaje)}</div>
-      Endpoint: <b>${escapeHtml(r.base)}</b> (${r.endpoint_regional ? 'regional' : 'global: falta QSTASH_URL'}) · Token: ${r.token_largo} caracteres, ${escapeHtml(r.token_forma)}${r.http ? ' · HTTP ' + r.http : ''}<br>${(r.otras_regiones || []).length ? 'Probado también en: ' + r.otras_regiones.map(o => escapeHtml(o.base) + ' → ' + (o.http || 'sin respuesta')).join(' · ') + '<br>' : ''}
+      Endpoint: <b>${escapeHtml(r.base)}</b> (${r.endpoint_regional ? 'regional' : 'global: falta QSTASH_URL'}) · Token: ${r.token_largo} caracteres, ${escapeHtml(r.token_forma)}${r.token_final ? ', termina en «<b>' + escapeHtml(r.token_final) + '</b>» (compáralo con el final del token en Upstash)' : ''}${r.http ? ' · HTTP ' + r.http : ''}<br>${(r.otras_regiones || []).length ? 'Probado también en: ' + r.otras_regiones.map(o => escapeHtml(o.base) + ' → ' + (o.http || 'sin respuesta')).join(' · ') + '<br>' : ''}
       Claves de firma: actual ${f.actual ? 'cargada' : 'FALTA'}, siguiente ${f.siguiente ? 'cargada' : 'FALTA'}${f.iguales_al_token ? ' · <b style="color:var(--red)">una clave de firma es igual al token: se pegó la misma clave en dos variables</b>' : ''}`;
   }catch(e){ out.textContent = e.message; }
   b.disabled = false;

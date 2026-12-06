@@ -181,6 +181,7 @@ test('QStash: el diagnóstico dice qué está mal sin revelar el token', async (
   const bueno = await diagnosticarCola({ env, fetchFn: async () => ({ ok: true, status: 200 }) });
   assert.equal(bueno.ok, true); assert.equal(bueno.endpoint_regional, true); assert.match(bueno.token_forma, /formato esperado/);
   assert.ok(!JSON.stringify(bueno).includes(tokenOk), 'no devuelve el token');
+  assert.equal(bueno.token_final, tokenOk.slice(-6), 'solo los últimos 6 caracteres, para comparar con Upstash');
   const firma = await diagnosticarCola({ env: { ...env, QSTASH_TOKEN: 'sig_abc' }, fetchFn: async () => ({ ok: false, status: 401 }) });
   assert.equal(firma.ok, false); assert.match(firma.token_forma, /CLAVE DE FIRMA/); assert.match(firma.mensaje, /401/);
   const repetida = await diagnosticarCola({ env: { ...env, QSTASH_CURRENT_SIGNING_KEY: tokenOk }, fetchFn: async () => ({ ok: true, status: 200 }) });
