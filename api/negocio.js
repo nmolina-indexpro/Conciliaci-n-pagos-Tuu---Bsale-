@@ -20807,9 +20807,9 @@ async function manejarSearchConsole(req, res, _sesion) {
     const pais = /^[A-Za-z]{3}$/.test(String(req.query.pais || '')) ? String(req.query.pais).toUpperCase() : (req.query.pais === 'todos' ? 'todos' : 'CHL');
     // Search Console tampoco es en tiempo real: la misma consulta se guarda 5 minutos en memoria, salvo la inspección de una URL (que se pide para ver su estado de ahora).
     const seccionSc = String(req.query.seccion || 'resumen');
-    const consultaSc = () => consultarSearchConsole({ seccion: seccionSc, desde: req.query.desde, hasta: req.query.hasta, pais, extra, url: req.query.url, tema: req.query.tema });
+    const consultaSc = () => consultarSearchConsole({ seccion: seccionSc, desde: req.query.desde, hasta: req.query.hasta, pais, extra, url: req.query.url, tema: req.query.tema, consulta: req.query.consulta, exacta: req.query.exacta === '1' });
     const r = seccionSc === 'inspeccion' ? await consultaSc()
-      : await conCacheMemoria(`sc|${JSON.stringify([seccionSc, req.query.desde || '', req.query.hasta || '', pais, extra, req.query.url || '', req.query.tema || ''])}`, 5 * 60 * 1000, consultaSc, x => !(x && (x.error || x.sin_configurar)));
+      : await conCacheMemoria(`sc|${JSON.stringify([seccionSc, req.query.desde || '', req.query.hasta || '', pais, extra, req.query.url || '', req.query.tema || '', req.query.consulta || '', req.query.exacta || ''])}`, 5 * 60 * 1000, consultaSc, x => !(x && (x.error || x.sin_configurar)));
     if (r.sin_configurar) return res.status(200).json({ error: 'Search Console no está configurado: faltan GOOGLE_ANALYTICS_CLIENT_EMAIL / GOOGLE_ANALYTICS_PRIVATE_KEY en Vercel (se usa la misma cuenta de servicio de Google Analytics)' });
     return res.status(200).json(r);
   } catch (err) {
