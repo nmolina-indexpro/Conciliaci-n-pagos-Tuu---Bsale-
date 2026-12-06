@@ -1181,7 +1181,7 @@ function vistaConversacion(d, conv){
         <button class="modo${E.modo === 'correo' ? ' activo' : ''}" onclick="setModo('correo')">✉ Responder por correo</button>
         ${esTI ? '' : `<button class="modo${E.modo === 'contacto' ? ' activo' : ''}" onclick="setModo('contacto')">💬 Contacto con cliente</button>`}
       </div>${campoCorreo}
-      <textarea id="txtRespuesta" rows="4" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente…' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}">${esc(E.borrador || '')}</textarea>
+      <textarea id="txtRespuesta" rows="4" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente… (puedes pegar capturas con Ctrl+V o arrastrar archivos aquí)' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}" onpaste="pegarEnRespuesta(event)" ondragover="event.preventDefault()" ondrop="soltarEnRespuesta(event)">${esc(E.borrador || '')}</textarea>
       <div class="acciones">
         <span class="nota">${nota}</span>
         <span style="display:flex;gap:8px;align-items:center">
@@ -1216,6 +1216,37 @@ function abrirComposer(modo){
   const x = $('txtRespuesta'); if(x){ x.focus(); const sc = $('scrollMain'); if(sc) sc.scrollTop = sc.scrollHeight; }
 }
 function cerrarComposer(){ E.compOpen = false; E.borrador = null; renderMain(); }
+// Capturas de pantalla y archivos pegados (Ctrl+V) o arrastrados sobre el editor: se suben como adjuntos del ticket y, al responder por correo, quedan marcados para ir con el mensaje.
+// Pegar texto normal no se toca. El texto ya escrito se conserva.
+async function pegarEnRespuesta(ev){
+  const archivos = [...(((ev.clipboardData || {}).files) || [])];
+  if(!archivos.length) return;
+  ev.preventDefault();
+  await adjuntarDesdeEditor(archivos);
+}
+async function soltarEnRespuesta(ev){
+  const archivos = [...(((ev.dataTransfer || {}).files) || [])];
+  if(!archivos.length) return;
+  ev.preventDefault();
+  await adjuntarDesdeEditor(archivos);
+}
+async function adjuntarDesdeEditor(archivos){
+  const x = $('txtRespuesta'); if(x) E.borrador = x.value;
+  const idTicket = E.sel, antes = new Set(((E.d && E.d.adjuntos) || []).map(a => a.id));
+  const ahora = new Date(), p = n => String(n).padStart(2, '0');
+  const sello = `${ahora.getFullYear()}-${p(ahora.getMonth() + 1)}-${p(ahora.getDate())} ${p(ahora.getHours())}-${p(ahora.getMinutes())}-${p(ahora.getSeconds())}`;
+  // El portapapeles entrega todas las capturas como "image.png": se les da un nombre con la hora para distinguirlas.
+  const lista = archivos.map((f, i) => /^image.(png|jpe?g|webp|gif)$/i.test(f.name)
+    ? new File([f], 'Captura ' + sello + (archivos.length > 1 ? ' (' + (i + 1) + ')' : '') + '.' + f.name.split('.').pop().toLowerCase(), { type: f.type }) : f);
+  await subirArchivos(lista);
+  if(E.sel !== idTicket) return;
+  if(E.modo === 'correo'){
+    E.adjCorreo = E.adjCorreo || [];
+    ((E.d && E.d.adjuntos) || []).forEach(a => { if(!antes.has(a.id) && !E.adjCorreo.includes(a.id)) E.adjCorreo.push(a.id); });
+  }
+  renderMain();
+  const t = $('txtRespuesta'); if(t){ t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+}
 function alternarAdjCorreo(id, marcado){ E.adjCorreo = (E.adjCorreo || []).filter(x => x !== id); if(marcado) E.adjCorreo.push(id); }
 // Ficha de ingreso (formulario paso a paso del cliente): se dibuja con el mismo esquema que usa la página pública.
 const CSS_FICHA = '.fi-paso{margin:0 0 14px}.fi-paso h3{font-size:13px;margin:0 0 6px;color:var(--primary,#0F766E)}.fi-fila{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid #E3E7DE;font-size:13px}.fi-fila>span:first-child{flex:0 0 36%;color:#5B6558;font-weight:600}.fi-fila>span:last-child{flex:1;white-space:pre-wrap}.fi-tabla{border-collapse:collapse;font-size:12px;margin:2px 0}.fi-tabla th,.fi-tabla td{border:1px solid #D5DACD;padding:3px 8px;text-align:left}.fi-img{max-width:100%;max-height:90px;border:1px solid #D5DACD;border-radius:6px;background:#fff}.fi-fotos{display:flex;gap:8px;flex-wrap:wrap}.fi-fotos img{max-height:140px;max-width:200px;border:1px solid #D5DACD;border-radius:6px}.fi-mut{color:#8A9385}';
