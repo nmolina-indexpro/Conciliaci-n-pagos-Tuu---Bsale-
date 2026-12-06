@@ -1225,7 +1225,7 @@ function pintarConfiguracion(){
           <button class="btn-primary btn-compact" id="lgSubir" onclick="subirLogoCfg()">⬆ Subir logo</button>
         </div>
       </div>
-      <div class="cfg-vista"><div class="nota" style="margin:0 0 6px;">Vista previa con tus cambios (aún sin guardar):</div><iframe id="cfgVista" title="Vista previa del correo"></iframe></div>
+      <div class="cfg-vista"><div class="nota" style="margin:0 0 6px;">Vista previa (incluye los cambios que aún no guardas):</div><iframe id="cfgVista" title="Vista previa del correo"></iframe></div>
     </div>
     <div class="panel" style="margin-top:16px;"><h3>Logos subidos ${CFG.logos.length ? `<span class="nota">· ${CFG.logos.length}</span>` : ''}</h3>
       ${CFG.logos.length ? `<div class="logos-grid">${CFG.logos.map(l => `<div class="logo-card"><div class="img cuadro"><img src="${escapeHtml(rutaLogo(l))}" alt="${escapeHtml(l.nombre)}"></div>
