@@ -8,7 +8,7 @@ import { parsearCsv, leerFilasCsv } from '../../lib/mailing/csv.js';
 import { prepararImportacion, categoriaSupresion } from '../../lib/mailing/importar.js';
 import { personalizar, congelarHtml, htmlATexto, agregarUtm } from '../../lib/mailing/plantilla.js';
 import { estadisticaBotones } from '../../lib/mailing/admin.js';
-import { encolarLotes, diagnosticarCola } from '../../lib/mailing/firma-qstash.js';
+import { encolarLotes, diagnosticarCola, limpiarToken } from '../../lib/mailing/firma-qstash.js';
 import { normalizarEventoSes, motivoDePausa } from '../../lib/mailing/eventos-ses.js';
 import { validarAudiencia, planDeLotes } from '../../lib/mailing/lanzar.js';
 import { armarSolicitud, remitente, clasificarRespuesta } from '../../lib/mailing/ses.js';
@@ -173,6 +173,20 @@ test('QStash: limpia el token pegado, usa el endpoint regional y explica el 401'
   await assert.rejects(encolarLotes([{ destino: 'https://e.cl/w', cuerpo: {} }], { token: 't', base: 'https://qstash.upstash.io', fetchFn: malo }), /401.*QSTASH_URL/s);
   await assert.rejects(encolarLotes([{ destino: 'https://e.cl/w', cuerpo: {} }], { token: 't', base: 'https://qstash-eu-central-1.upstash.io', fetchFn: malo }), /misma región/);
   await assert.rejects(encolarLotes([{ destino: 'x', cuerpo: {} }], { token: '', fetchFn: ok }), /QSTASH_TOKEN no está configurada/);
+});
+
+test('QStash: si al copiar el token se perdió el «=» final, el servidor lo repone', async () => {
+  const completo = Buffer.from(JSON.stringify({ UserID: 'u-1', Password: 'clave-larga' })).toString('base64'); // termina en «=»
+  assert.ok(completo.endsWith('=') && completo.length % 4 === 0);
+  const sinIgual = completo.replace(/=+$/, '');
+  assert.equal(limpiarToken(sinIgual), completo);
+  assert.equal(limpiarToken(completo), completo, 'uno completo no se toca');
+  assert.equal(limpiarToken(` "${sinIgual}"\n`), completo);
+  const auth = [];
+  await encolarLotes([{ destino: 'https://e.cl/w', cuerpo: {} }], { token: sinIgual, base: 'https://qstash-us-east-1.upstash.io', fetchFn: async (u, init) => { auth.push(init.headers.Authorization); return { ok: true, text: async () => '' }; } });
+  assert.deepEqual(auth, ['Bearer ' + completo]);
+  const d = await diagnosticarCola({ env: { QSTASH_TOKEN: sinIgual, QSTASH_URL: 'https://qstash-us-east-1.upstash.io' }, fetchFn: async (u, init) => ({ ok: init.headers.Authorization === 'Bearer ' + completo, status: init.headers.Authorization === 'Bearer ' + completo ? 200 : 401 }) });
+  assert.equal(d.ok, true); assert.match(d.token_forma, /falta el «=»/);
 });
 
 test('QStash: el diagnóstico dice qué está mal sin revelar el token', async () => {
