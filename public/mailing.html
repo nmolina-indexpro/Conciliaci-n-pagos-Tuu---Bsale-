@@ -407,7 +407,7 @@ function pintarResumen(){
     </div>
     <div class="panel"><h3>Estado de la configuración</h3>
       ${item(c.ses, 'Envío por Amazon SES', c.ses ? 'Credenciales cargadas' + (c.configuration_set ? ' · configuration set «' + escapeHtml(c.configuration_set) + '»' : ' · falta SES_CONFIGURATION_SET (sin él no llegan aperturas, clics ni rebotes)') : 'Faltan las claves de AWS en Vercel. Sin ellas no se puede enviar.')}
-      ${item(c.cola, 'Cola de lotes (QStash)', c.cola ? 'Lista' : 'Faltan QSTASH_TOKEN, QSTASH_CURRENT_SIGNING_KEY y QSTASH_NEXT_SIGNING_KEY. Sin cola no se puede lanzar una campaña.')}
+      ${item(c.cola, 'Cola de lotes (QStash)', c.cola ? 'Variables cargadas · endpoint ' + (c.cola_url ? escapeHtml(c.cola_url) : 'global (falta QSTASH_URL: si el envío falla con «invalid token», es porque la cuenta de Upstash es regional)') : 'Faltan QSTASH_TOKEN, QSTASH_CURRENT_SIGNING_KEY y QSTASH_NEXT_SIGNING_KEY. Sin cola no se puede lanzar una campaña.')}
       ${item(c.eventos, 'Eventos de SES (entregas, rebotes, aperturas, clics)', c.eventos ? 'Tópico de SNS configurado' : 'Falta MK_SNS_TOPIC_ARN: sin él no se valida que los eventos vengan de tu tópico.')}
       ${item(c.baja, 'Enlace de baja', c.baja ? 'Los correos llevan un enlace de baja firmado en <b>' + escapeHtml(c.base_publica) + '/u/…</b>' : 'Falta MK_UNSUB_SECRET. Sin él no se pueden armar los enlaces de baja.')}
       ${item(c.ia, 'Diseño con IA (Gemini)', c.ia ? 'Listo: el panel «Diseño con IA» puede generar correos con la marca de IndexStore' : 'Falta GEMINI_API_KEY en Vercel: sin ella no se puede generar con IA (sí editar y guardar plantillas).')}

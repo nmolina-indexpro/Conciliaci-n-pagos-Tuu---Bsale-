@@ -8,6 +8,7 @@ import { parsearCsv, leerFilasCsv } from '../../lib/mailing/csv.js';
 import { prepararImportacion, categoriaSupresion } from '../../lib/mailing/importar.js';
 import { personalizar, congelarHtml, htmlATexto, agregarUtm } from '../../lib/mailing/plantilla.js';
 import { estadisticaBotones } from '../../lib/mailing/admin.js';
+import { encolarLotes } from '../../lib/mailing/firma-qstash.js';
 import { normalizarEventoSes, motivoDePausa } from '../../lib/mailing/eventos-ses.js';
 import { validarAudiencia, planDeLotes } from '../../lib/mailing/lanzar.js';
 import { armarSolicitud, remitente, clasificarRespuesta } from '../../lib/mailing/ses.js';
@@ -161,6 +162,17 @@ test('estadística por botón: lista todos (también con 0 clics), con UTM o sin
   const r2 = estadisticaBotones(viejo, [{ url: 'https://x.cl/web', clics: 3, personas: 3 }], 100);
   assert.deepEqual(r2.map(b => [b.boton, b.clics, b.ctr]), [['1-whatsapp', 0, 0], ['2-ir-a-la-web', 3, 3]]);
   assert.deepEqual(estadisticaBotones(null, [], 0), []);
+});
+
+test('QStash: limpia el token pegado, usa el endpoint regional y explica el 401', async () => {
+  const llamadas = [];
+  const ok = async (url, init) => { llamadas.push({ url, auth: init.headers.Authorization }); return { ok: true, text: async () => '' }; };
+  await encolarLotes([{ destino: 'https://e.cl/w', cuerpo: { a: 1 } }], { token: '  "Bearer tok123"\n', base: ' https://qstash-us-east-1.upstash.io/ ', fetchFn: ok });
+  assert.deepEqual(llamadas, [{ url: 'https://qstash-us-east-1.upstash.io/v2/batch', auth: 'Bearer tok123' }]);
+  const malo = async () => ({ ok: false, status: 401, text: async () => '{"error":"unable to authenticate: invalid token"}' });
+  await assert.rejects(encolarLotes([{ destino: 'https://e.cl/w', cuerpo: {} }], { token: 't', base: 'https://qstash.upstash.io', fetchFn: malo }), /401.*QSTASH_URL/s);
+  await assert.rejects(encolarLotes([{ destino: 'https://e.cl/w', cuerpo: {} }], { token: 't', base: 'https://qstash-eu-central-1.upstash.io', fetchFn: malo }), /misma región/);
+  await assert.rejects(encolarLotes([{ destino: 'x', cuerpo: {} }], { token: '', fetchFn: ok }), /QSTASH_TOKEN no está configurada/);
 });
 
 test('htmlATexto: versión de texto con los enlaces visibles', () => {
