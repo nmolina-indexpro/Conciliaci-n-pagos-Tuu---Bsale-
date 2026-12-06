@@ -93,8 +93,9 @@ function esWebhookWhatsappPublico(pathname, searchParams) {
 // se autentican dentro del handler: firma SNS, firma QStash y token HMAC (lib/mailing/manejar.js). Los recursos mk-* con sesión (importar, lanzar) NO están aquí.
 function esMailingPublico(pathname, searchParams) {
   if (pathname.startsWith('/u/')) return true;
+  if (/^\/logos\/[0-9a-f-]{36}\.(png|jpg)$/i.test(pathname)) return true; // logos de la biblioteca de Mailing (los ve quien recibe el correo)
   const recurso = searchParams.get('recurso');
-  return pathname === '/api/negocio' && (recurso === 'mk-webhook-ses' || recurso === 'mk-worker-enviar-lote' || recurso === 'mk-baja' || recurso === 'mk-programadas-cron');
+  return pathname === '/api/negocio' && (recurso === 'mk-logo' || recurso === 'mk-webhook-ses' || recurso === 'mk-worker-enviar-lote' || recurso === 'mk-baja' || recurso === 'mk-programadas-cron');
 }
 
 // El cron diario de alertas de Sitio Web (ver vercel.json y

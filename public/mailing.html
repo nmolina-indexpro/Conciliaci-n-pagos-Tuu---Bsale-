@@ -147,6 +147,15 @@
   .asunto-op{display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 0;} .asunto-op input[type=text]{flex:1;}
   .generando{color:var(--primary);font-weight:600;font-size:13px;}
   .ref-lista{margin:0;padding-left:18px;font-size:13px;line-height:1.7;} .ref-codigo{font-family:'IBM Plex Mono',monospace;font-size:12px;background:var(--surface-2);padding:1px 6px;border-radius:5px;}
+  .cfg-grid{display:grid;grid-template-columns:minmax(340px,520px) 1fr;gap:16px;align-items:start;} @media (max-width:1100px){.cfg-grid{grid-template-columns:1fr;}}
+  .cfg-grid .campo input[type=text],.cfg-grid .campo input[type=number],.cfg-grid .campo select,.cfg-grid .campo textarea{width:100%;}
+  .cfg-barra{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;} .cfg-estado{font-size:12.5px;color:var(--muted);} .cfg-estado.sucio{color:var(--amber);font-weight:600;}
+  .cfg-vista{position:sticky;top:56px;} .cfg-vista iframe{width:100%;height:calc(100vh - 150px);min-height:520px;border:1.5px solid var(--line);border-radius:10px;background:#fff;}
+  .cuadro{background-color:#fff;background-image:linear-gradient(45deg,#e5e7eb 25%,transparent 25%),linear-gradient(-45deg,#e5e7eb 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e5e7eb 75%),linear-gradient(-45deg,transparent 75%,#e5e7eb 75%);background-size:14px 14px;background-position:0 0,0 7px,7px -7px,-7px 0;}
+  .logos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;} .logo-card{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;display:flex;flex-direction:column;}
+  .logo-card .img{height:96px;display:flex;align-items:center;justify-content:center;padding:8px;} .logo-card .img img{max-width:100%;max-height:80px;} .logo-card .info{padding:10px 12px;font-size:12.5px;flex:1;} .logo-card .info b{display:block;font-size:13px;}
+  .logo-card .acc{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 12px;} .uso{display:inline-block;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px;background:var(--primary-dim);color:var(--primary);margin-right:4px;}
+  .red-fila{display:grid;grid-template-columns:1fr 2fr auto;gap:8px;margin-bottom:8px;align-items:center;}
   .muestra-color{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line);vertical-align:-2px;margin-right:4px;}
 </style>
 <meta name="theme-color" content="#0F766E">
@@ -278,6 +287,7 @@
     <button type="button" class="tab" data-tab="plantillas">Plantillas</button>
     <button type="button" class="tab" data-tab="diseno">Diseño con IA</button>
     <button type="button" class="tab" data-tab="zoho">Referencia Zoho</button>
+    <button type="button" class="tab" data-tab="configuracion">Configuración</button>
   </div>
 
   <section id="vista-resumen"></section>
@@ -287,6 +297,7 @@
   <section id="vista-plantillas" class="oculto"></section>
   <section id="vista-diseno" class="oculto"></section>
   <section id="vista-zoho" class="oculto"></section>
+  <section id="vista-configuracion" class="oculto"></section>
   </div>
 </div>
 
@@ -352,13 +363,14 @@ function confirmar(titulo, cuerpoHtml, textoOk, peligro){
 }
 
 // ---------- Pestañas ----------
-const TABS = ['resumen', 'campanas', 'contactos', 'botones', 'plantillas', 'diseno', 'zoho'];
+const TABS = ['resumen', 'campanas', 'contactos', 'botones', 'plantillas', 'diseno', 'zoho', 'configuracion'];
 function verTab(t){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
   TABS.forEach(x => $('vista-' + x).classList.toggle('oculto', x !== t));
   history.replaceState(null, '', '#' + t);
   if(t === 'zoho') cargarCampanasZoho();
   if(t === 'botones') cargarBotones();
+  if(t === 'configuracion') cargarConfiguracion();
 }
 
 // ---------- Botones (rendimiento de cada botón por campaña) ----------
@@ -383,6 +395,7 @@ document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () =>
 let sinAcceso = '';
 async function recargar(){
   try{ P = await api('mk-panel'); }catch(e){ if(e.estado === 403){ sinAcceso = e.message; return; } aviso(e.message, 'err'); return; }
+  if(!D.bloques.length && !D.nombre) remitenteDiseno(); // el remitente por defecto sale de Configuración
   pintarResumen(); pintarCampanas(); pintarContactos(); pintarPlantillas(); pintarZoho(); pintarDiseno();
 }
 
@@ -472,12 +485,12 @@ function formCampana(c){
       <div class="campo"><label class="l">Asunto</label><input type="text" id="fAsunto" maxlength="200" value="${escapeHtml(c.subject || '')}"></div>
     </div>
     <div class="fila2">
-      <div class="campo"><label class="l">Nombre del remitente</label><input type="text" id="fDeNombre" maxlength="80" value="${escapeHtml(c.from_name || 'IndexStore')}"></div>
-      <div class="campo"><label class="l">Correo del remitente</label><input type="email" id="fDeCorreo" value="${escapeHtml(c.from_email || '')}" placeholder="ofertas@news.indexstore.cl">
+      <div class="campo"><label class="l">Nombre del remitente</label><input type="text" id="fDeNombre" maxlength="80" value="${escapeHtml(c.from_name || (P.remitente && P.remitente.nombre) || 'IndexStore')}"></div>
+      <div class="campo"><label class="l">Correo del remitente</label><input type="email" id="fDeCorreo" value="${escapeHtml(c.from_email || (P.remitente && P.remitente.correo) || '')}" placeholder="ofertas@news.indexstore.cl">
         <div class="nota">${dominios.length ? 'Dominios permitidos: ' + dominios.map(escapeHtml).join(', ') : 'Debe ser un correo de un dominio verificado en SES.'}</div></div>
     </div>
     <div class="fila2">
-      <div class="campo"><label class="l">Responder a (opcional)</label><input type="email" id="fResponder" value="${escapeHtml(c.reply_to || '')}" placeholder="ventas@indexstore.cl"></div>
+      <div class="campo"><label class="l">Responder a (opcional)</label><input type="email" id="fResponder" value="${escapeHtml(c.reply_to || (c.id ? '' : (P.remitente && P.remitente.responder_a) || ''))}" placeholder="ventas@indexstore.cl"></div>
       <div class="campo"><label class="l">Velocidad (correos por segundo)</label><input type="number" id="fRate" min="1" max="200" value="${c.rate_per_sec || 14}"><div class="nota">SES parte con 14 por segundo; no la subas hasta que AWS suba el límite de tu cuenta.</div></div>
     </div>
     <div class="fila2">
@@ -829,7 +842,8 @@ function pintarPlantillas(){
 const D = { baseId: '', briefing: '', datos: '', instruccion: '', bloques: [], asuntos: [], asunto: '', preheader: '', alertas: [], html: '', templateId: null, modelo: '',
   nombre: '', deNombre: 'IndexStore', deCorreo: 'tienda@indexstore.cl', listas: [], excluir: [], porLista: true, ocupado: '', errorVista: '', productos: [], erroresProductos: [], editando: '' };
 const D_VACIO = JSON.stringify(D);
-function dNuevo(){ Object.assign(D, JSON.parse(D_VACIO)); pintarDiseno(); }
+function remitenteDiseno(){ if(P && P.remitente){ D.deNombre = P.remitente.nombre || D.deNombre; if(P.remitente.correo) D.deCorreo = P.remitente.correo; } }
+function dNuevo(){ Object.assign(D, JSON.parse(D_VACIO)); remitenteDiseno(); pintarDiseno(); }
 const ETIQUETA_BLOQUE = { titulo: 'Título', parrafo: 'Párrafo', nota: 'Nota', pasos: 'Pasos', destacado: 'Destacado', tarjetas: 'Tarjetas', whatsapp: 'WhatsApp', aviso: 'Aviso', lista: 'Lista', boton: 'Botón', cierre: 'Cierre' };
 const CAMPOS_BLOQUE = {
   titulo: [['texto', 'Texto']], parrafo: [['texto', 'Texto', 'area']], nota: [['texto', 'Texto', 'area']],
@@ -1115,6 +1129,177 @@ async function eliminarPlantilla(id){
   const t = P.plantillas.find(x => x.id === id);
   if(!(await confirmar('Eliminar plantilla', `Se elimina «${escapeHtml(t.name)}». Esta acción no se puede deshacer.`, 'Sí, eliminar', true))) return;
   try{ await api('mk-plantillas', { metodo: 'POST', body: { accion: 'eliminar', id } }); await recargar(); aviso('Plantilla eliminada', 'ok'); }catch(e){ aviso(e.message, 'err'); }
+}
+
+// ---------- Configuración general (cabecera, pie, logos, colores, remitente) ----------
+// Una sola configuración para todos los correos: se guarda en el servidor y se aplica al probar y lanzar (plantillas con bloques: todo el diseño; HTML propio: la cabecera y el pie marcados).
+const CFG = { marca: null, logos: [], guardada: false, sucio: false, fuentes: [], cargando: false };
+const cfgGet = p => p.split('.').reduce((o, k) => (o == null ? o : o[k]), CFG.marca);
+function cfgSet(p, v){
+  const ks = p.split('.'); let o = CFG.marca; ks.slice(0, -1).forEach(k => { o = o[k]; }); o[ks[ks.length - 1]] = v;
+  CFG.sucio = true; cfgEstado(); cfgVistaPronto();
+}
+function cfgEstado(){
+  const e = $('cfgEstado'); if(!e) return;
+  e.className = 'cfg-estado' + (CFG.sucio ? ' sucio' : ''); e.textContent = CFG.sucio ? 'Cambios sin guardar' : (CFG.guardada ? 'Configuración guardada' : 'Usando el diseño original (aún no guardas cambios)');
+}
+let cfgTimer = null;
+function cfgVistaPronto(){ clearTimeout(cfgTimer); cfgTimer = setTimeout(cfgVista, 350); }
+async function cfgVista(){
+  const f = $('cfgVista'); if(!f || !CFG.marca) return;
+  try{ const r = await api('mk-marca', { metodo: 'POST', body: { accion: 'vista', marca: CFG.marca } }); f.srcdoc = r.html; }
+  catch(e){ aviso(e.message, 'err'); }
+}
+const rutaLogo = l => { try{ return new URL(l.url).pathname; }catch(e){ return l.url; } };
+const cfgT = (l, p, extra = '', nota = '') => `<div class="campo"><label class="l">${l}</label><input type="text" value="${escapeHtml(cfgGet(p))}" oninput="cfgSet('${p}', this.value)" ${extra}>${nota ? `<div class="nota">${nota}</div>` : ''}</div>`;
+const cfgN = (l, p, min, max, nota = '') => `<div class="campo"><label class="l">${l}</label><input type="number" min="${min}" max="${max}" value="${escapeHtml(cfgGet(p))}" oninput="cfgSet('${p}', Number(this.value))">${nota ? `<div class="nota">${nota}</div>` : ''}</div>`;
+const cfgC = (l, p) => `<div class="campo"><label class="l">${l}</label><div style="display:flex;gap:6px;align-items:center;"><input type="color" value="${escapeHtml(String(cfgGet(p)).toLowerCase())}" oninput="cfgColor('${p}', this.value, this)" style="width:44px;height:34px;padding:2px;cursor:pointer;"><input type="text" value="${escapeHtml(cfgGet(p))}" maxlength="7" style="width:96px !important;font-family:'IBM Plex Mono',monospace;" oninput="cfgColorTxt('${p}', this)"></div></div>`;
+function cfgColor(p, v, el){ cfgSet(p, v.toUpperCase()); el.parentNode.querySelector('input[type=text]').value = v.toUpperCase(); }
+function cfgColorTxt(p, el){ const v = el.value.trim(); if(/^#[0-9a-fA-F]{6}$/.test(v)){ cfgSet(p, v.toUpperCase()); el.parentNode.querySelector('input[type=color]').value = v.toLowerCase(); } }
+const cfgCheck = (l, p) => `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 10px;cursor:pointer;"><input type="checkbox" ${cfgGet(p) ? 'checked' : ''} onchange="cfgSet('${p}', this.checked)"> ${l}</label>`;
+const cfgSelLogo = (l, p) => `<div class="campo"><label class="l">${l}</label><select onchange="cfgSet('${p}', this.value || null)"><option value="">Logo de IndexStore (predeterminado del sitio)</option>${CFG.logos.map(x => `<option value="${x.id}" ${cfgGet(p) === x.id ? 'selected' : ''}>${escapeHtml(x.nombre)}${x.etiqueta ? ' · ' + escapeHtml(x.etiqueta) : ''}</option>`).join('')}</select></div>`;
+
+async function cargarConfiguracion(forzar){
+  if(CFG.cargando) return;
+  if(CFG.marca && CFG.sucio && !forzar){ pintarConfiguracion(); return; }
+  CFG.cargando = true; $('vista-configuracion').innerHTML = '<p class="nota">Cargando…</p>';
+  try{
+    const r = await api('mk-marca');
+    CFG.marca = r.marca; CFG.logos = r.logos; CFG.guardada = r.guardada; CFG.fuentes = r.fuentes; CFG.sucio = false;
+  }catch(e){ $('vista-configuracion').innerHTML = `<p class="nota">${escapeHtml(e.message)}</p>`; CFG.cargando = false; return; }
+  CFG.cargando = false; pintarConfiguracion();
+}
+function pintarConfiguracion(){
+  const y = window.scrollY;
+  const redes = cfgGet('pie.redes');
+  $('vista-configuracion').innerHTML = `
+    <div class="cfg-barra"><button class="btn-primary" id="cfgGuardar" onclick="guardarConfiguracion()">Guardar configuración</button><button class="btn-ghost" onclick="restaurarConfiguracion()">Restaurar diseño original</button><span id="cfgEstado" class="cfg-estado"></span></div>
+    <div class="nota" style="margin:0 0 12px;">Esta es la configuración general de todos los correos. Al guardar, alcanza a las <b>pruebas y envíos futuros</b> (las campañas ya lanzadas no cambian). Las plantillas armadas con bloques (Diseño con IA y las de IndexStore) toman cabecera, pie, colores, botones, tipografía y WhatsApp; las plantillas con HTML propio toman la cabecera y el pie solo si traen las zonas marcadas <span class="ref-codigo">&lt;!--mk:cabecera--&gt;…&lt;!--/mk:cabecera--&gt;</span> y <span class="ref-codigo">&lt;!--mk:pie--&gt;…&lt;!--/mk:pie--&gt;</span>.</div>
+    <div class="cfg-grid">
+      <div>
+        <div class="panel"><h3>Cabecera</h3>
+          ${cfgSelLogo('Logo de la cabecera', 'cabecera.logo_id')}
+          <div class="fila2">${cfgN('Ancho del logo (px)', 'cabecera.ancho', 60, 400)}
+            <div class="campo"><label class="l">Alineación</label><select onchange="cfgSet('cabecera.alineacion', this.value)"><option value="center" ${cfgGet('cabecera.alineacion') === 'center' ? 'selected' : ''}>Centrado</option><option value="left" ${cfgGet('cabecera.alineacion') === 'left' ? 'selected' : ''}>A la izquierda</option></select></div></div>
+          <div class="fila2">${cfgC('Color de fondo', 'cabecera.fondo')}${cfgC('Color del eslogan', 'cabecera.color_eslogan')}</div>
+          ${cfgT('Eslogan bajo el logo (opcional)', 'cabecera.eslogan', 'maxlength="100" placeholder="Repuestos y servicio técnico para tu notebook"')}
+          <hr style="border:none;border-top:1px solid var(--line);margin:12px 0;">
+          ${cfgCheck('Mostrar una barra de anuncio sobre el logo (por ejemplo «Envío gratis este domingo»)', 'cabecera.anuncio.activo')}
+          ${cfgT('Texto del anuncio', 'cabecera.anuncio.texto', 'maxlength="140"')}
+          ${cfgT('Enlace del anuncio (opcional, https://…)', 'cabecera.anuncio.enlace', 'maxlength="500" placeholder="https://indexstore.cl/…"')}
+          <div class="fila2">${cfgC('Fondo del anuncio', 'cabecera.anuncio.fondo')}${cfgC('Texto del anuncio ', 'cabecera.anuncio.color')}</div>
+        </div>
+        <div class="panel"><h3>Pie</h3>
+          ${cfgCheck('Mostrar el logo en el pie', 'pie.mostrar_logo')}
+          <div class="fila2">${cfgSelLogo('Logo del pie', 'pie.logo_id')}${cfgN('Ancho del logo (px)', 'pie.ancho', 60, 400)}</div>
+          ${cfgT('Frase del pie (opcional)', 'pie.frase', 'maxlength="100" placeholder="Amamos lo que hacemos."')}
+          <div class="fila2">${cfgC('Color de fondo', 'pie.fondo')}${cfgC('Color del texto', 'pie.color')}</div>
+          ${cfgT('Aviso legal', 'pie.legal', 'maxlength="300"', 'Es el aviso de publicidad que va junto al enlace de baja.')}
+          <div class="fila2">${cfgT('Texto antes del enlace de baja', 'pie.texto_baja', 'maxlength="80"')}${cfgT('Texto del enlace de baja', 'pie.enlace_baja', 'maxlength="60"')}</div>
+          ${cfgT('Dirección', 'pie.direccion', 'maxlength="200"')}
+          <label class="l">Redes y enlaces del pie (hasta 6)</label>
+          ${redes.map((r, i) => `<div class="red-fila"><input type="text" value="${escapeHtml(r.nombre)}" maxlength="30" placeholder="Instagram" oninput="cfgRed(${i}, 'nombre', this.value)"><input type="text" value="${escapeHtml(r.url)}" maxlength="500" placeholder="https://instagram.com/…" oninput="cfgRed(${i}, 'url', this.value)"><button class="btn-ghost btn-compact" onclick="cfgQuitarRed(${i})" title="Quitar">✕</button></div>`).join('')}
+          ${redes.length < 6 ? '<button class="btn-ghost btn-compact" onclick="cfgAgregarRed()">➕ Agregar enlace</button>' : ''}
+        </div>
+        <div class="panel"><h3>Colores y tipografía</h3>
+          <div class="fila2">${cfgC('Color de acento (etiquetas y precios)', 'colores.acento')}${cfgC('Fondo de bloques destacados', 'colores.acentoClaro')}</div>
+          <div class="fila2">${cfgC('Color de los botones', 'colores.boton')}${cfgC('Texto de los botones', 'colores.textoBoton')}</div>
+          <div class="fila2">${cfgC('Títulos', 'colores.titulo')}${cfgC('Texto', 'colores.texto')}</div>
+          <div class="fila2">${cfgC('Texto secundario', 'colores.apagado')}${cfgC('Fondo del correo', 'colores.fondoCorreo')}</div>
+          <div class="fila2">${cfgC('Fondo alrededor del correo', 'colores.fondoPagina')}
+            <div class="campo"><label class="l">Tipografía</label><select onchange="cfgSet('fuente', this.value)">${CFG.fuentes.map(f => `<option ${cfgGet('fuente') === f ? 'selected' : ''}>${escapeHtml(f)}</option>`).join('')}</select><div class="nota">Solo tipos que casi todos los programas de correo tienen instalados.</div></div></div>
+          ${cfgN('Redondeo de los botones (px)', 'radioBoton', 0, 30, '0 = botones rectos; 6 es el diseño actual; 20 o más = botones tipo píldora.')}
+        </div>
+        <div class="panel"><h3>Marca, enlaces y remitente</h3>
+          ${cfgT('Nombre de la marca', 'nombre', 'maxlength="60"', 'Se usa como texto alternativo del logo y en «Saludos, Equipo …».')}
+          <div class="fila2">${cfgT('Sitio web (https://…)', 'enlaces.sitio', 'maxlength="500"', 'Es el destino del logo.')}${cfgT('Enlace de WhatsApp (https://wa.me/…)', 'enlaces.whatsapp', 'maxlength="500"', 'Lo usan los bloques de WhatsApp.')}</div>
+          <hr style="border:none;border-top:1px solid var(--line);margin:12px 0;">
+          <div class="fila2">${cfgT('Nombre del remitente por defecto', 'remitente.nombre', 'maxlength="80"')}${cfgT('Correo del remitente por defecto', 'remitente.correo', 'maxlength="120" placeholder="ofertas@news.indexstore.cl"')}</div>
+          ${cfgT('Responder a por defecto (opcional)', 'remitente.responder_a', 'maxlength="120" placeholder="ventas@indexstore.cl"', 'Se propone al crear una campaña nueva; en cada campaña se puede cambiar.')}
+        </div>
+        <div class="panel"><h3>Biblioteca de logos</h3>
+          <div class="nota" style="margin:-4px 0 10px;">Sube los logos de cada campaña o temporada (Navidad, Black Friday, aniversario…) con su nombre, y elígelos arriba en la cabecera o el pie. Formato PNG o JPG (los programas de correo no leen SVG ni WebP); se reducen solos a 800 px de ancho. Un PNG con fondo transparente se ve bien sobre cualquier color.</div>
+          <div class="fila2"><div class="campo"><label class="l">Nombre</label><input type="text" id="lgNombre" maxlength="80" placeholder="Navidad 2026"></div><div class="campo"><label class="l">Campaña o temporada (opcional)</label><input type="text" id="lgEtiqueta" maxlength="60" placeholder="Diciembre"></div></div>
+          <div class="campo"><label class="l">Imagen</label><input type="file" id="lgArchivo" accept="image/png,image/jpeg,image/webp,image/gif"></div>
+          <div class="error-form" id="lgError"></div>
+          <button class="btn-primary btn-compact" id="lgSubir" onclick="subirLogoCfg()">⬆ Subir logo</button>
+        </div>
+      </div>
+      <div class="cfg-vista"><div class="nota" style="margin:0 0 6px;">Vista previa con tus cambios (aún sin guardar):</div><iframe id="cfgVista" title="Vista previa del correo"></iframe></div>
+    </div>
+    <div class="panel" style="margin-top:16px;"><h3>Logos subidos ${CFG.logos.length ? `<span class="nota">· ${CFG.logos.length}</span>` : ''}</h3>
+      ${CFG.logos.length ? `<div class="logos-grid">${CFG.logos.map(l => `<div class="logo-card"><div class="img cuadro"><img src="${escapeHtml(rutaLogo(l))}" alt="${escapeHtml(l.nombre)}"></div>
+        <div class="info"><b>${escapeHtml(l.nombre)}</b>${l.etiqueta ? `<span class="nota">${escapeHtml(l.etiqueta)}</span><br>` : ''}<span class="nota">${l.ancho} × ${l.alto} px · ${Math.max(1, Math.round(l.bytes / 1024))} KB</span><div style="margin-top:4px;">${cfgGet('cabecera.logo_id') === l.id ? '<span class="uso">En la cabecera</span>' : ''}${cfgGet('pie.logo_id') === l.id ? '<span class="uso">En el pie</span>' : ''}</div></div>
+        <div class="acc"><button class="btn-ghost btn-compact" onclick="usarLogo('${l.id}', 'cabecera')">Usar en cabecera</button><button class="btn-ghost btn-compact" onclick="usarLogo('${l.id}', 'pie')">Usar en pie</button><button class="btn-ghost btn-compact" onclick="renombrarLogoCfg('${l.id}')">Renombrar</button><button class="btn-peligro btn-compact" onclick="eliminarLogoCfg('${l.id}')">Eliminar</button></div></div>`).join('')}</div>`
+        : '<p class="nota">Aún no subes logos: los correos usan el logo de IndexStore del sitio. Sube el primero en «Biblioteca de logos».</p>'}
+    </div>`;
+  cfgEstado(); cfgVista(); window.scrollTo(0, y);
+}
+function cfgRed(i, campo, v){ cfgGet('pie.redes')[i][campo] = v; CFG.sucio = true; cfgEstado(); cfgVistaPronto(); }
+function cfgAgregarRed(){ cfgGet('pie.redes').push({ nombre: '', url: '' }); CFG.sucio = true; pintarConfiguracion(); }
+function cfgQuitarRed(i){ cfgGet('pie.redes').splice(i, 1); CFG.sucio = true; pintarConfiguracion(); }
+function usarLogo(id, donde){
+  cfgSet(donde + '.logo_id', id); if(donde === 'pie') cfgSet('pie.mostrar_logo', true);
+  pintarConfiguracion(); aviso('Logo elegido para ' + (donde === 'pie' ? 'el pie' : 'la cabecera') + '. Pulsa «Guardar configuración» para aplicarlo.', 'ok');
+}
+async function guardarConfiguracion(){
+  const b = $('cfgGuardar'); b.disabled = true;
+  try{
+    const r = await api('mk-marca', { metodo: 'POST', body: { accion: 'guardar', marca: CFG.marca } });
+    CFG.marca = r.marca; CFG.guardada = true; CFG.sucio = false; await recargar(); pintarConfiguracion(); aviso('Configuración guardada: se aplica a las pruebas y envíos desde ahora', 'ok');
+  }catch(e){ aviso(e.message, 'err'); b.disabled = false; }
+}
+async function restaurarConfiguracion(){
+  if(!(await confirmar('Restaurar el diseño original', 'Se borra la configuración guardada (cabecera, pie, colores, remitente) y los correos vuelven al diseño original de IndexStore. Los logos subidos se conservan.', 'Sí, restaurar', true))) return;
+  try{ await api('mk-marca', { metodo: 'POST', body: { accion: 'restaurar' } }); await cargarConfiguracion(true); await recargar(); aviso('Diseño original restaurado', 'ok'); }catch(e){ aviso(e.message, 'err'); }
+}
+// Reduce la imagen en el navegador (máx. 800 px de ancho) y la entrega como PNG o JPG (conserva la transparencia del PNG).
+function prepararLogo(file){
+  return new Promise((ok, mal) => {
+    if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return mal(new Error('Sube una imagen PNG o JPG (no se admiten SVG ni otros formatos)'));
+    const lector = new FileReader();
+    lector.onerror = () => mal(new Error('No se pudo leer el archivo'));
+    lector.onload = () => {
+      const img = new Image();
+      img.onerror = () => mal(new Error('No se pudo leer la imagen'));
+      img.onload = () => {
+        const esc = Math.min(1, 800 / img.width);
+        if(esc === 1 && /^image\/(png|jpeg)$/.test(file.type) && file.size <= 900000) return ok(lector.result);
+        const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.width * esc)); cv.height = Math.max(1, Math.round(img.height * esc));
+        const cx = cv.getContext('2d'); const jpg = file.type === 'image/jpeg';
+        if(jpg){ cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); }
+        cx.drawImage(img, 0, 0, cv.width, cv.height); ok(cv.toDataURL(jpg ? 'image/jpeg' : 'image/png', 0.92));
+      };
+      img.src = lector.result;
+    };
+    lector.readAsDataURL(file);
+  });
+}
+async function subirLogoCfg(){
+  const f = $('lgArchivo').files[0], nombre = $('lgNombre').value.trim(), err = $('lgError'); err.textContent = '';
+  if(!nombre){ err.textContent = 'Ponle un nombre al logo (por ejemplo «Navidad 2026»).'; return; }
+  if(!f){ err.textContent = 'Elige la imagen del logo.'; return; }
+  $('lgSubir').disabled = true;
+  try{
+    const imagen = await prepararLogo(f);
+    await api('mk-marca', { metodo: 'POST', body: { accion: 'logo_subir', nombre, etiqueta: $('lgEtiqueta').value, imagen } });
+    CFG.logos = (await api('mk-marca')).logos; pintarConfiguracion(); aviso('Logo subido. Elígelo en la cabecera o el pie y guarda.', 'ok');
+  }catch(e){ err.textContent = e.message; $('lgSubir').disabled = false; }
+}
+async function recargarLogos(){ CFG.logos = (await api('mk-marca')).logos; pintarConfiguracion(); }
+function renombrarLogoCfg(id){
+  const l = CFG.logos.find(x => x.id === id); if(!l) return;
+  abrirModal(cabeceraModal('Renombrar logo') + `<div class="campo"><label class="l">Nombre</label><input type="text" id="rlNombre" maxlength="80" value="${escapeHtml(l.nombre)}"></div><div class="campo"><label class="l">Campaña o temporada</label><input type="text" id="rlEtiqueta" maxlength="60" value="${escapeHtml(l.etiqueta || '')}"></div><div class="error-form" id="rlError"></div>
+    <div class="acciones" style="justify-content:flex-end;"><button class="btn-ghost" onclick="cerrarModal()">Cancelar</button><button class="btn-primary" onclick="guardarNombreLogo('${id}')">Guardar</button></div>`, 'medio');
+}
+async function guardarNombreLogo(id){
+  try{ await api('mk-marca', { metodo: 'POST', body: { accion: 'logo_renombrar', id, nombre: $('rlNombre').value, etiqueta: $('rlEtiqueta').value } }); cerrarModal(); await recargarLogos(); }
+  catch(e){ $('rlError').textContent = e.message; }
+}
+async function eliminarLogoCfg(id){
+  const l = CFG.logos.find(x => x.id === id); if(!l) return;
+  if(!(await confirmar('Eliminar logo', `Se elimina «${escapeHtml(l.nombre)}» de la biblioteca. Si algún correo ya enviado lo muestra, esa imagen dejará de verse: elimina solo logos que no se hayan usado en campañas enviadas.`, 'Sí, eliminar', true))) return;
+  try{ await api('mk-marca', { metodo: 'POST', body: { accion: 'logo_eliminar', id } }); await recargarLogos(); aviso('Logo eliminado', 'ok'); }catch(e){ aviso(e.message, 'err'); }
 }
 
 // ---------- Inicio ----------

@@ -226,7 +226,8 @@
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 23 * * *" }
   ],
   "rewrites": [
-    { "source": "/u/:token", "destination": "/api/negocio?recurso=mk-baja&token=:token" }
+    { "source": "/u/:token", "destination": "/api/negocio?recurso=mk-baja&token=:token" },
+    { "source": "/logos/:archivo", "destination": "/api/negocio?recurso=mk-logo&archivo=:archivo" }
   ],
   "headers": [
     {

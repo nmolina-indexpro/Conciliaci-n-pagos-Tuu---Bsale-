@@ -39,7 +39,7 @@ test('migración: idempotente (se puede correr varias veces, también en instanc
   await asegurarTablasMailing(sql);
   reiniciarUnaVez();
   await asegurarTablasMailing(sql);
-  assert.equal(await escalar(sql, `SELECT count(*)::int FROM information_schema.tables WHERE table_name LIKE 'mk\\_%'`), 9);
+  assert.equal(await escalar(sql, `SELECT count(*)::int FROM information_schema.tables WHERE table_name LIKE 'mk\\_%'`), 11); // + mk_settings y mk_logos (configuración de la marca)
   await cerrar();
 });
 

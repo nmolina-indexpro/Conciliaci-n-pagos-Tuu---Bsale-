@@ -1,8 +1,10 @@
 // Genera docs/mailing/plantilla-soluciones-notebook.html (correo «Soluciones notebook», 600 px, tablas con estilos en línea).
+// La cabecera (logo + eslogan) y el pie (logo, frase, aviso legal y baja) NO van fijos: salen de Mailing > Configuración (marcas <!--mk:cabecera--> y <!--mk:pie-->).
 // Uso: node docs/mailing/generar-plantilla-soluciones-notebook.mjs
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { renderCabecera, renderPie } from '../../lib/mailing/marca.js';
 
 const CDN = 'https://cdn.shopify.com/s/files/1/0522/7436/4595/files/';
 const SITIO = 'https://www.indexstore.cl';
@@ -29,7 +31,7 @@ const html = `<!DOCTYPE html>
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Cargadores, pantallas, baterías y servicio técnico para tu notebook, con garantía y atención por WhatsApp.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F4F6;"><tr><td align="center" style="padding:20px 10px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#FFFFFF;border-radius:12px;">
-<tr><td align="center" style="background:${AZUL};border-radius:12px 12px 0 0;padding:22px 28px;"><a href="${SITIO}"><img src="${LOGO}" width="200" alt="IndexStore" style="display:block;border:0;height:auto;"></a><div style="${F}font-size:13px;color:#BFD3EA;margin-top:8px;">Repuestos y servicio técnico para tu notebook</div></td></tr>
+${renderCabecera(null)}
 <tr><td style="padding:0;"><a href="${SITIO}"><img src="${jpg('Limpieza_Dell.webp', 1200)}" width="600" alt="Técnico de IndexStore limpiando la placa de un notebook Dell abierto" style="display:block;border:0;width:100%;height:auto;"></a></td></tr>
 <tr><td align="center" style="${F}padding:26px 28px 6px;"><span style="display:inline-block;background:${CELESTE};color:${AZUL_BTN};font-size:11px;font-weight:bold;letter-spacing:1.5px;padding:5px 12px;border-radius:20px;">SOLUCIONES NOTEBOOK</span>
 <div style="font-size:26px;line-height:1.25;font-weight:bold;color:${AZUL};margin:14px 0 8px;">Todo lo que tu notebook necesita, en un solo lugar</div>
@@ -38,8 +40,7 @@ const html = `<!DOCTYPE html>
 <tr><td style="padding:0 22px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${celda(tarjetas[0])}${celda(tarjetas[1])}</tr><tr>${celda(tarjetas[2])}${celda(tarjetas[3])}</tr></table></td></tr>
 <tr><td style="padding:18px 28px 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${AZUL};border-radius:10px;"><tr><td align="center" style="${F}padding:24px 24px 26px;"><div style="font-size:20px;font-weight:bold;color:#FFFFFF;">¿No sabes qué repuesto necesitas?</div><div style="font-size:14px;line-height:1.6;color:#D6E4F5;margin:8px 0 16px;">Cuéntanos la marca y el modelo de tu notebook y te ayudamos a encontrar la pieza correcta.</div>${boton('Escribir por WhatsApp', WA, '#1FA855')}</td></tr></table></td></tr>
 <tr><td style="padding:18px 22px 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${beneficio('Garantía real', 'En repuestos y servicios')}${beneficio('Servicio técnico propio', 'En Providencia, Santiago')}${beneficio('Atención por WhatsApp', 'Respuesta de un ejecutivo')}</tr></table></td></tr>
-<tr><td align="center" style="background:${AZUL};border-radius:0 0 12px 12px;padding:24px 28px;"><a href="${SITIO}"><img src="${LOGO}" width="150" alt="IndexStore" style="display:block;border:0;height:auto;"></a><div style="${F}font-size:14px;font-weight:bold;color:#FFFFFF;margin-top:10px;">Amamos lo que hacemos.</div>
-<div style="${F}font-size:11px;line-height:1.6;color:#9FB6D1;margin-top:12px;">Este es un correo publicitario enviado por IndexStore (tienda@indexstore.cl). ¿No está interesado? <a href="{{unsubscribe_url}}" style="color:#9FB6D1;">Cancelar suscripción</a><br>INDEXSTORE | Casa Matriz: La Concepción 81, Oficina 1904, Piso 19, Providencia - Santiago</div></td></tr>
+${renderPie(null)}
 </table></td></tr></table></body></html>`;
 
 const salida = join(dirname(fileURLToPath(import.meta.url)), 'plantilla-soluciones-notebook.html');
