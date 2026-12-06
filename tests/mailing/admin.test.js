@@ -234,7 +234,7 @@ test('reporte: totales, tasas, enlaces más clicados, rebotes y estados', async 
   const r = (await despachar('mk-campana-reporte', { query: { id }, sql })).cuerpo;
   assert.deepEqual(r.totales, { destinatarios: 4, enviados: 4, entregados: 3, rebotes: 1, quejas: 0, aperturas: 1, clics: 2, bajas: 0 });
   assert.equal(r.tasas.entrega, 75); assert.equal(r.tasas.rebote, 25); assert.equal(r.tasas.apertura, 33.3); assert.equal(r.tasas.clic, 66.7);
-  assert.deepEqual(r.enlaces, [{ url: 'https://indexstore.cl/x', clics: 2, personas: 2 }]);
+  assert.deepEqual(r.enlaces, [{ url: 'https://indexstore.cl/x', clics: 2, personas: 2, boton: null }], 'sin UTM en el enlace (campañas anteriores) el botón queda en null');
   assert.deepEqual(r.problemas.map(p => [p.email, p.tipo]), [['d@x.cl', 'bounce']]);
   assert.equal(r.estados.bounced, 1); assert.equal(r.estados.delivered, 3);
   assert.equal(r.curva.length, 1);

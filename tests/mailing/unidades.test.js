@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { normalizarEmail, emailValido, excluirSuprimidos } from '../../lib/mailing/email.js';
 import { parsearCsv, leerFilasCsv } from '../../lib/mailing/csv.js';
 import { prepararImportacion, categoriaSupresion } from '../../lib/mailing/importar.js';
-import { personalizar, congelarHtml, htmlATexto } from '../../lib/mailing/plantilla.js';
+import { personalizar, congelarHtml, htmlATexto, agregarUtm } from '../../lib/mailing/plantilla.js';
 import { normalizarEventoSes, motivoDePausa } from '../../lib/mailing/eventos-ses.js';
 import { validarAudiencia, planDeLotes } from '../../lib/mailing/lanzar.js';
 import { armarSolicitud, remitente, clasificarRespuesta } from '../../lib/mailing/ses.js';
@@ -117,6 +117,37 @@ test('plantilla: no repite el preheader si el HTML ya lo trae oculto (diseñador
   const h = congelarHtml({ html: yaTiene, preheader: '¿Tu notebook tiene fallas? Lo reparamos', fromName: 'X', fromEmail: 'x@y.cl' });
   assert.equal((h.match(/Lo reparamos/g) || []).length, 1);
   assert.equal((congelarHtml({ html: '<html><body><p>Hola</p></body></html>', preheader: 'Lo reparamos', fromName: 'X', fromEmail: 'x@y.cl' }).match(/Lo reparamos/g) || []).length, 1, 'sin preheader previo sí lo agrega');
+});
+
+test('UTM: cada botón sale con source/medium/campaign/content y no se tocan baja, mailto ni variables', () => {
+  const html = '<body>' +
+    '<a href="https://wa.me/56993155114?utm_source=ERP&amp;utm_medium=erp-mailing" style="x"><b>WhatsApp Principal</b></a>' +
+    '<a href="https://www.indexstore.cl/collections/cargadores?marca=dell">Ir a la web 🛒</a>' +
+    '<a href="https://www.indexstore.cl/">Ir a la web 🛒</a>' +
+    '<a href="https://x.cl/?utm_campaign=manual&utm_source=google">Mantiene lo escrito</a>' +
+    '<a href="mailto:tienda@indexstore.cl">Correo</a><a href="tel:+56993155114">Llamar</a><a href="#arriba">Subir</a>' +
+    '<a href="https://x.cl/?e={{email}}">Con variable</a><a href="{{unsubscribe_url}}">Baja</a>' +
+    '<a href="https://y.cl/p"><img src="i.png" alt="Banner Dell"></a></body>';
+  const h = congelarHtml({ html, fromName: 'X', fromEmail: 'x@y.cl', campana: 'Aviso Horario Feriado – Julio 2026' });
+  const hrefs = [...h.matchAll(/href="([^"]+)"/g)].map(m => m[1].replace(/&amp;/g, '&'));
+  const q = i => new URL(hrefs[i]).searchParams;
+  assert.equal(q(0).get('utm_source'), 'mailing', 'la marca antigua ERP / erp-mailing se reemplaza');
+  assert.equal(q(0).get('utm_medium'), 'email');
+  assert.equal(q(0).get('utm_campaign'), 'aviso-horario-feriado-julio-2026');
+  assert.equal(q(0).get('utm_content'), '1-whatsapp-principal');
+  assert.equal(q(1).get('marca'), 'dell', 'conserva los parámetros que ya tenía');
+  assert.equal(q(1).get('utm_content'), '2-ir-a-la-web', 'el emoji no entra al nombre');
+  assert.equal(q(2).get('utm_content'), '3-ir-a-la-web', 'mismo texto, otro orden: no se mezclan');
+  assert.equal(q(3).get('utm_source'), 'google', 'una UTM escrita a mano se respeta');
+  assert.equal(q(3).get('utm_campaign'), 'manual');
+  assert.equal(q(3).get('utm_medium'), 'email');
+  assert.equal(hrefs[4], 'mailto:tienda@indexstore.cl');
+  assert.equal(hrefs[5], 'tel:+56993155114');
+  assert.equal(hrefs[6], '#arriba');
+  assert.equal(hrefs[7], 'https://x.cl/?e={{email}}');
+  assert.equal(hrefs[8], '{{unsubscribe_url}}');
+  assert.equal(q(9).get('utm_content'), '5-banner-dell', 'un enlace de imagen usa el alt');
+  assert.equal(agregarUtm(h, { campana: 'otra' }), h, 'repetirlo no cambia nada (idempotente)');
 });
 
 test('htmlATexto: versión de texto con los enlaces visibles', () => {
