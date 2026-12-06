@@ -844,7 +844,7 @@ const D = { baseId: '', briefing: '', datos: '', instruccion: '', bloques: [], a
 const D_VACIO = JSON.stringify(D);
 function remitenteDiseno(){ if(P && P.remitente){ D.deNombre = P.remitente.nombre || D.deNombre; if(P.remitente.correo) D.deCorreo = P.remitente.correo; } }
 function dNuevo(){ Object.assign(D, JSON.parse(D_VACIO)); remitenteDiseno(); pintarDiseno(); }
-const ETIQUETA_BLOQUE = { titulo: 'Título', parrafo: 'Párrafo', nota: 'Nota', pasos: 'Pasos', destacado: 'Destacado', tarjetas: 'Tarjetas', whatsapp: 'WhatsApp', aviso: 'Aviso', lista: 'Lista', boton: 'Botón', cierre: 'Cierre' };
+const ETIQUETA_BLOQUE = { titulo: 'Título', parrafo: 'Párrafo', nota: 'Nota', pasos: 'Pasos', destacado: 'Destacado', tarjetas: 'Tarjetas', whatsapp: 'WhatsApp', aviso: 'Aviso', lista: 'Lista', boton: 'Botón', portada: 'Portada con foto', cuadricula: 'Rejilla de tarjetas', banner: 'Banner oscuro', beneficios: 'Beneficios', cierre: 'Cierre' };
 const CAMPOS_BLOQUE = {
   titulo: [['texto', 'Texto']], parrafo: [['texto', 'Texto', 'area']], nota: [['texto', 'Texto', 'area']],
   pasos: [['titulo', 'Título'], ['items', 'Pasos (uno por línea)', 'lineas']], lista: [['items', 'Líneas (una por línea)', 'lineas']],
@@ -852,10 +852,20 @@ const CAMPOS_BLOQUE = {
   tarjetas: [['titulo', 'Título'], ['subtitulo', 'Subtítulo'], ['cta.texto', 'Botón final (texto)'], ['cta.url', 'Botón final (enlace)']],
   whatsapp: [['titulo', 'Título'], ['texto', 'Texto', 'area'], ['url', 'Enlace de WhatsApp']], aviso: [['superior', 'Línea superior'], ['titulo', 'Título'], ['inferior', 'Línea inferior']],
   boton: [['texto', 'Texto'], ['url', 'Enlace']], cierre: [],
+  portada: [['imagen', 'Foto grande (enlace de la imagen)'], ['alt', 'Texto alternativo de la foto'], ['url', 'Enlace de la foto'], ['etiqueta', 'Etiqueta (pastilla en mayúsculas)'], ['titulo', 'Título'], ['texto', 'Texto', 'area'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón']],
+  cuadricula: [], banner: [['titulo', 'Título'], ['texto', 'Texto', 'area'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón (WhatsApp o sitio)']], beneficios: [],
 };
 const CAMPOS_TARJETA = [['nombre', 'Nombre'], ['detalle', 'Detalle', 'area'], ['precio', 'Precio'], ['precioAntes', 'Precio anterior (tachado)'], ['imagen', 'Foto (enlace de la imagen)'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón (producto de indexstore.cl)']];
+const CAMPOS_REJILLA = [['nombre', 'Nombre'], ['detalle', 'Texto corto', 'area'], ['imagen', 'Foto (enlace de la imagen)'], ['alt', 'Texto alternativo de la foto'], ['cta.texto', 'Texto del enlace (Ver … →)'], ['cta.url', 'Enlace de la tarjeta']];
+const CAMPOS_BENEFICIO = [['nombre', 'Título'], ['detalle', 'Línea de apoyo']];
+// Bloques con elementos repetibles: etiqueta de cada elemento, campos y valor de uno nuevo.
+const SUBITEMS = { tarjetas: { etiqueta: 'Tarjeta', campos: CAMPOS_TARJETA, nuevo: { nombre: '', detalle: '', precio: '' }, agregar: 'Agregar tarjeta' },
+  cuadricula: { etiqueta: 'Tarjeta', campos: CAMPOS_REJILLA, nuevo: { nombre: '', detalle: '', imagen: '', cta: { texto: 'Ver más →', url: 'https://indexstore.cl' } }, agregar: 'Agregar tarjeta (máx. 8)' },
+  beneficios: { etiqueta: 'Beneficio', campos: CAMPOS_BENEFICIO, nuevo: { nombre: '', detalle: '' }, agregar: 'Agregar beneficio (máx. 4)' } };
 const BLOQUE_NUEVO = { titulo: { texto: '' }, parrafo: { texto: '' }, nota: { texto: '' }, pasos: { titulo: 'Así funciona:', items: [''] }, lista: { items: [''] }, destacado: { etiqueta: 'DESTACADO', titulo: '', texto: '' },
-  tarjetas: { titulo: '', items: [{ nombre: '', detalle: '', precio: '' }] }, whatsapp: { titulo: '¿Tienes dudas?', texto: 'Escríbenos por WhatsApp y te ayudamos.', url: 'https://wa.me/56993155114?utm_source=ERP&utm_medium=erp-mailing' }, aviso: { superior: '', titulo: '', inferior: '' }, boton: { texto: '', url: 'https://indexstore.cl' } };
+  tarjetas: { titulo: '', items: [{ nombre: '', detalle: '', precio: '' }] }, whatsapp: { titulo: '¿Tienes dudas?', texto: 'Escríbenos por WhatsApp y te ayudamos.', url: 'https://wa.me/56993155114?utm_source=ERP&utm_medium=erp-mailing' }, aviso: { superior: '', titulo: '', inferior: '' }, boton: { texto: '', url: 'https://indexstore.cl' },
+  portada: { imagen: '', alt: '', url: 'https://indexstore.cl', etiqueta: '', titulo: '', texto: '', cta: { texto: 'Ver más →', url: 'https://indexstore.cl' } }, cuadricula: { items: [{ nombre: '', detalle: '', imagen: '', cta: { texto: 'Ver más →', url: 'https://indexstore.cl' } }] },
+  banner: { titulo: '', texto: '', cta: { texto: 'Escribir por WhatsApp', url: 'https://wa.me/56993155114?utm_source=ERP&utm_medium=erp-mailing' } }, beneficios: { items: [{ nombre: '', detalle: '' }] } };
 const getRuta = (o, ruta) => ruta.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
 function setRuta(o, ruta, v){
   const ks = ruta.split('.'); let a = o;
@@ -874,8 +884,9 @@ function bloqueDiseno(b, i){
   const botones = `<span style="margin-left:auto;display:flex;gap:4px;"><button type="button" class="btn-ghost btn-compact" onclick="event.preventDefault();dMover(${i},-1)" title="Subir">↑</button><button type="button" class="btn-ghost btn-compact" onclick="event.preventDefault();dMover(${i},1)" title="Bajar">↓</button>` +
     (b.tipo !== 'cierre' ? `<button type="button" class="btn-peligro btn-compact" onclick="event.preventDefault();dQuitar(${i})">Quitar</button>` : '') + '</span>';
   const campos = (CAMPOS_BLOQUE[b.tipo] || []).map(c => campoDiseno(String(i), c)).join('');
-  const tarjetas = b.tipo === 'tarjetas' ? (b.items || []).map((it, j) => `<div class="sub-item"><b style="font-size:12px;">Tarjeta ${j + 1}</b> <button type="button" class="btn-peligro btn-compact" onclick="dQuitarTarjeta(${i},${j})">Quitar</button>${CAMPOS_TARJETA.map(c => campoDiseno(`${i}.items.${j}`, c)).join('')}</div>`).join('') +
-    `<div style="margin-top:8px;"><button type="button" class="btn-ghost btn-compact" onclick="dAgregarTarjeta(${i})">Agregar tarjeta</button></div>` : '';
+  const sub = SUBITEMS[b.tipo];
+  const tarjetas = sub ? (b.items || []).map((it, j) => `<div class="sub-item"><b style="font-size:12px;">${sub.etiqueta} ${j + 1}</b> <button type="button" class="btn-peligro btn-compact" onclick="dQuitarTarjeta(${i},${j})">Quitar</button>${sub.campos.map(c => campoDiseno(`${i}.items.${j}`, c)).join('')}</div>`).join('') +
+    `<div style="margin-top:8px;"><button type="button" class="btn-ghost btn-compact" onclick="dAgregarTarjeta(${i})">${sub.agregar}</button></div>` : '';
   return `<details class="bloque"><summary>${ETIQUETA_BLOQUE[b.tipo] || b.tipo}<small>${resumenBloque(b)}</small>${botones}</summary>${campos}${tarjetas}</details>`;
 }
 function pintarDiseno(){
@@ -957,7 +968,7 @@ function dAgregarBloque(){
   const tipo = $('dNuevoBloque').value; const nuevo = { tipo, ...JSON.parse(JSON.stringify(BLOQUE_NUEVO[tipo])) };
   const fin = D.bloques.findIndex(b => b.tipo === 'cierre'); D.bloques.splice(fin < 0 ? D.bloques.length : fin, 0, nuevo); pintarDiseno();
 }
-function dAgregarTarjeta(i){ (D.bloques[i].items = D.bloques[i].items || []).push({ nombre: '', detalle: '', precio: '' }); pintarDiseno(); }
+function dAgregarTarjeta(i){ const sub = SUBITEMS[D.bloques[i].tipo]; (D.bloques[i].items = D.bloques[i].items || []).push(JSON.parse(JSON.stringify(sub.nuevo))); pintarDiseno(); }
 function dQuitarTarjeta(i, j){ D.bloques[i].items.splice(j, 1); pintarDiseno(); dProgramarVista(); }
 async function dCargarBase(){
   if(!D.baseId) return aviso('Elige primero un correo anterior', 'err');
