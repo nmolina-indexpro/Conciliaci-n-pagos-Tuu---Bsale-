@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crearBase } from './_pg.js';
 import { despachar } from '../../lib/mailing/admin.js';
-import { clasificarDocumentoCliente, importarClientesBsale, NOMBRE_LISTA_BSALE } from '../../lib/mailing/bsale-clientes.js';
+import { clasificarDocumentoCliente, importarClientesBsale, NOMBRE_LISTA_BSALE, NOTA_CREDITO_DETALLE } from '../../lib/mailing/bsale-clientes.js';
 
 const ENV = { BSALE_ACCESS_TOKEN: 'tok' };
 const escalar = async (sql, texto, params = []) => Object.values((await sql.query(texto, params)).rows[0])[0];
@@ -34,9 +34,11 @@ test('clasificarDocumentoCliente: solo ventas reales con cliente y correo válid
   assert.equal(ok.contacto.company_rut, '11.111.111-1'); assert.deepEqual(ok.contacto.tags, ['bsale', 'bsale-comprador']);
   assert.equal(clasificarDocumentoCliente(doc(2, '2024-05-10', 'a@b.cl', { state: 1 })).motivo, 'anulado');
   assert.equal(clasificarDocumentoCliente(doc(2, '2024-05-10', 'a@b.cl', { cancellationStatus: 1 })).motivo, 'anulado');
-  for (const tipo of [{ name: 'COTIZACIÓN' }, { name: 'NOTA VENTA' }, { name: 'Pedido ML' }, { name: 'GUÍA DE DESPACHO ELECTRÓNICA' }, { name: 'NOTA DE CRÉDITO ELECTRÓNICA', isCreditNote: 1 }]) {
+  for (const tipo of [{ name: 'COTIZACIÓN' }, { name: 'NOTA VENTA' }, { name: 'Pedido ML' }, { name: 'GUÍA DE DESPACHO ELECTRÓNICA' }]) {
     assert.equal(clasificarDocumentoCliente(doc(3, '2024-05-10', 'a@b.cl', { document_type: tipo })).motivo, 'no_es_venta', tipo.name);
   }
+  const nc = clasificarDocumentoCliente(doc(3, '2024-05-10', ' Cli@B.cl ', { document_type: { name: 'NOTA DE CRÉDITO ELECTRÓNICA', isCreditNote: 1 } }));
+  assert.equal(nc.motivo, 'nota_de_credito'); assert.equal(nc.email, 'cli@b.cl');
   assert.equal(clasificarDocumentoCliente(doc(4, '2024-05-10', undefined)).motivo, 'sin_cliente');
   assert.equal(clasificarDocumentoCliente(doc(5, '2024-05-10', '')).motivo, 'sin_correo');
   assert.equal(clasificarDocumentoCliente(doc(5, '2024-05-10', 'no-es-correo')).motivo, 'sin_correo');
@@ -62,7 +64,7 @@ test('importar: arma la lista, une al mismo cliente con etiquetas por año y no 
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.terminado, true); assert.equal(r.total_documentos, 9); assert.equal(r.documentos_revisados, 9);
   assert.equal(r.ventas, 4); assert.equal(r.correos_unicos, 3);
-  assert.equal(r.anulados, 1); assert.equal(r.no_es_venta, 2); assert.equal(r.sin_cliente, 1); assert.equal(r.sin_correo, 1);
+  assert.equal(r.anulados, 1); assert.equal(r.no_es_venta, 1); assert.equal(r.nota_de_credito, 1); assert.equal(r.sin_cliente, 1); assert.equal(r.sin_correo, 1);
   assert.match(llamadas[0], /emissiondaterange=\[1672531200,1796601599\]/, 'rango en UTM crudo: 1-ene-2023 00:00 a 6-dic-2026 23:59:59');
   assert.match(llamadas[0], /expand=\[client,document_type\]/);
 
@@ -92,6 +94,30 @@ test('importar: un proveedor (factura de compra) no es comprador: sale de la lis
   // si en la MISMA tanda también compró, se queda
   const c = await importarClientesBsale(sql, { lista_id: a.lista_id, desde: '2024-01-01', hasta: '2024-12-31' }, { env: ENV, fetchFn: bsaleFalso([doc(5, '2024-05-14', 'prov@ejemplo.cl', { document_type: FACTURA_COMPRA }), doc(6, '2024-05-15', 'prov@ejemplo.cl')]).fetchFn });
   assert.equal(c.proveedores_quitados, 0);
+  await cerrar();
+});
+
+test('importar: quien tiene una nota de crédito queda excluido de los envíos y fuera de la lista, aunque también haya comprado', async () => {
+  const { sql, cerrar } = await crearBase();
+  const NC = { name: 'NOTA DE CRÉDITO ELECTRÓNICA', isCreditNote: 1 };
+  const a = await importarClientesBsale(sql, { desde: '2024-01-01', hasta: '2024-12-31' }, { env: ENV, fetchFn: bsaleFalso([doc(1, '2024-02-01', 'devolvio@ejemplo.cl'), doc(2, '2024-02-02', 'bueno@ejemplo.cl')]).fetchFn });
+  assert.equal(a.agregados_a_lista, 2);
+  // otra tanda: aparece la nota de crédito de «devolvio» (más una anulada y una sin correo, que no excluyen a nadie)
+  const b = await importarClientesBsale(sql, { lista_id: a.lista_id, desde: '2024-01-01', hasta: '2024-12-31' }, { env: ENV, fetchFn: bsaleFalso([
+    doc(3, '2024-03-01', 'DEVOLVIO@ejemplo.cl', { document_type: NC }),
+    doc(4, '2024-03-02', 'anulada@ejemplo.cl', { document_type: NC, state: 1 }),
+    doc(5, '2024-03-03', '', { document_type: NC }),
+    doc(6, '2024-03-04', 'propio@indexstore.cl', { document_type: NC }),
+  ]).fetchFn });
+  assert.equal(b.nota_de_credito, 3); assert.equal(b.anulados, 1); assert.equal(b.correos_con_nota_credito, 1); assert.equal(b.excluidos_nc_nuevos, 1); assert.equal(b.quitados_por_nc, 1);
+  assert.deepEqual((await sql.query(`SELECT c.email::text AS e FROM mk_list_members m JOIN mk_contacts c ON c.id = m.contact_id WHERE m.list_id = $1 ORDER BY 1`, [a.lista_id])).rows.map(x => x.e), ['bueno@ejemplo.cl']);
+  const s = (await sql.query(`SELECT reason, detail FROM mk_suppressions WHERE email = 'devolvio@ejemplo.cl'`)).rows;
+  assert.deepEqual(s, [{ reason: 'manual', detail: NOTA_CREDITO_DETALLE }]);
+  assert.equal(await escalar(sql, `SELECT count(*)::int FROM mk_suppressions WHERE email IN ('anulada@ejemplo.cl','propio@indexstore.cl')`), 0);
+  // si más tarde una venta lo vuelve a traer (otra tanda), no vuelve a la lista
+  const c = await importarClientesBsale(sql, { lista_id: a.lista_id, desde: '2024-01-01', hasta: '2024-12-31' }, { env: ENV, fetchFn: bsaleFalso([doc(7, '2024-05-01', 'devolvio@ejemplo.cl'), doc(8, '2024-05-02', 'nuevo@ejemplo.cl')]).fetchFn });
+  assert.equal(c.agregados_a_lista, 1);
+  assert.deepEqual((await sql.query(`SELECT c.email::text AS e FROM mk_list_members m JOIN mk_contacts c ON c.id = m.contact_id WHERE m.list_id = $1 ORDER BY 1`, [a.lista_id])).rows.map(x => x.e), ['bueno@ejemplo.cl', 'nuevo@ejemplo.cl']);
   await cerrar();
 });
 
