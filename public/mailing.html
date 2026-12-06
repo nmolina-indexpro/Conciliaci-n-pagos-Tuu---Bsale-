@@ -635,6 +635,16 @@ function pintarContactos(){
       <div id="sProgreso" class="oculto"><div class="progreso"><i id="sBarra"></i></div><div class="nota" id="sTexto"></div></div>
       <div id="sResultado"></div>
     </div>
+    <div class="panel"><h3>Importar compradores de Bsale</h3>
+      <div class="nota" style="margin:-4px 0 10px;">Lee las <b>ventas de Bsale</b> del rango y arma la lista «Bsale - Compradores desde 2023» con el correo de cada cliente que compró. Solo cuentan ventas reales (boletas, facturas…): no cotizaciones, notas de venta, pedidos, notas de crédito ni documentos anulados. Los clientes sin correo se omiten. Las bajas, rebotes y quejas ya registradas mandan: nadie se reactiva. Cada contacto queda con las etiquetas «bsale», «bsale-comprador» y «compra-AAAA» (el año en que compró). Puede tardar varios minutos y se puede repetir sin duplicar.</div>
+      <div class="fila2">
+        <div class="campo"><label class="l">Desde</label><input type="date" id="bDesde" value="2023-01-01"></div>
+        <div class="campo"><label class="l">Hasta (vacío = hoy)</label><input type="date" id="bHasta"></div>
+      </div>
+      <button class="btn-primary" id="bBoton" onclick="importarBsale()">Importar compradores de Bsale</button>
+      <div id="bProgreso" class="oculto"><div class="progreso"><i id="bBarra"></i></div><div class="nota" id="bTexto"></div></div>
+      <div id="bResultadoImp"></div>
+    </div>
     <div class="panel"><h3>Importar desde CSV (Zoho Campaigns u otro)</h3>
       <div class="nota" style="margin:-4px 0 10px;">Importa primero el archivo de <b>bajas, rebotes y quejas</b> y después los contactos: así nadie que ya se dio de baja vuelve a recibir correos. Un contacto que ya existe no se reactiva ni se le pisan los datos. Se puede repetir sin duplicar.</div>
       <div class="fila2">
@@ -700,6 +710,39 @@ async function importarShopify(){
     $('sResultado').innerHTML = `<div class="error-form">${escapeHtml(e.message)}</div><div class="nota">Lo ya importado quedó guardado. Puedes volver a pulsar el botón: no duplica.</div>`;
   }
   $('sBoton').disabled = false;
+}
+
+// Compradores de Bsale -> lista del Mailing. El servidor revisa varios miles de documentos por llamada (unos 38 s) y devuelve el cursor; aquí se repite hasta terminar.
+async function importarBsale(){
+  const desde = $('bDesde').value || '2023-01-01', hasta = $('bHasta').value || '';
+  if(!(await confirmar('Importar compradores de Bsale', `Se revisarán las <b>ventas de Bsale desde ${escapeHtml(desde.split('-').reverse().join('-'))}${hasta ? ' hasta ' + escapeHtml(hasta.split('-').reverse().join('-')) : ' hasta hoy'}</b> (puede tardar varios minutos: no cierres esta pantalla). Entran los clientes con correo que compraron; las bajas y rebotes ya registrados no se reactivan. Se puede repetir sin duplicar.`, 'Importar'))) return;
+  const S = { documentos_revisados: 0, ventas: 0, correos_unicos: 0, anulados: 0, no_es_venta: 0, sin_cliente: 0, sin_correo: 0, contactos_nuevos: 0, contactos_existentes: 0, agregados_a_lista: 0 };
+  let cursor, listaId, total = null, rango = { desde, hasta: hasta || undefined };
+  $('bBoton').disabled = true; $('bResultadoImp').innerHTML = ''; $('bProgreso').classList.remove('oculto');
+  const mostrar = () => {
+    const p = total ? Math.min(100, Math.round(S.documentos_revisados / total * 100)) : null;
+    $('bBarra').style.width = (p || 0) + '%';
+    $('bTexto').textContent = p === null ? `${fmtNum(S.documentos_revisados)} documentos revisados…` : `${p}% — ${fmtNum(S.documentos_revisados)} de ${fmtNum(total)} documentos revisados · ${fmtNum(S.correos_unicos)} correos hasta ahora`;
+  };
+  mostrar();
+  try{
+    for(;;){
+      const r = await api('mk-bsale-importar', { metodo: 'POST', body: { cursor, lista_id: listaId, desde: rango.desde, hasta: rango.hasta } });
+      for(const k of Object.keys(S)) S[k] += r[k] || 0;
+      if(r.total_documentos) total = r.total_documentos;
+      cursor = r.cursor || undefined; listaId = r.lista_id; rango = { desde: r.desde, hasta: r.hasta }; // el «hasta» queda fijo desde la primera llamada
+      mostrar();
+      if(r.terminado) break;
+    }
+    await recargar();
+    $('bResultadoImp').innerHTML = `<div class="resultado">✅ Listo: se revisaron <b>${fmtNum(S.documentos_revisados)}</b> documentos de Bsale (${escapeHtml(rango.desde.split('-').reverse().join('-'))} al ${escapeHtml(rango.hasta.split('-').reverse().join('-'))}).<br>
+      Ventas con correo: <b>${fmtNum(S.ventas)}</b> (${fmtNum(S.contactos_nuevos)} contactos nuevos, ${fmtNum(S.contactos_existentes)} ya existían, ${fmtNum(S.agregados_a_lista)} sumados a la lista).<br>
+      Omitidos: ${fmtNum(S.sin_correo)} ventas sin correo válido, ${fmtNum(S.sin_cliente)} sin cliente, ${fmtNum(S.no_es_venta)} que no son venta (cotizaciones, notas de venta, notas de crédito…) y ${fmtNum(S.anulados)} anulados.<br>
+      <span class="nota">Un mismo cliente puede aparecer en varias ventas: el total de la lista queda en «Listas» (suscritos reales, sin bajas ni rebotes).</span></div>`;
+  }catch(e){
+    $('bResultadoImp').innerHTML = `<div class="error-form">${escapeHtml(e.message)}</div><div class="nota">Lo ya importado quedó guardado. Puedes volver a pulsar el botón: no duplica.</div>`;
+  }
+  $('bBoton').disabled = false;
 }
 
 // partirCsv() (tandas de filas respetando comillas) está en csv-lineas.js, con las mismas reglas que el lector del servidor.
