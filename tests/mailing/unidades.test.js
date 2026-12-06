@@ -186,6 +186,11 @@ test('QStash: el diagnóstico dice qué está mal sin revelar el token', async (
   const repetida = await diagnosticarCola({ env: { ...env, QSTASH_CURRENT_SIGNING_KEY: tokenOk }, fetchFn: async () => ({ ok: true, status: 200 }) });
   assert.equal(repetida.claves_firma.iguales_al_token, true);
   assert.equal((await diagnosticarCola({ env: {}, fetchFn: async () => { throw new Error('no debe llamar'); } })).ok, false);
+  // 401 en la región configurada: prueba las otras y dice dónde sí sirve (o que ninguna lo reconoce)
+  const enEu = await diagnosticarCola({ env, fetchFn: async (url) => ({ ok: url.includes('eu-central-1'), status: url.includes('eu-central-1') ? 200 : 401 }) });
+  assert.equal(enEu.ok, false); assert.match(enEu.mensaje, /SÍ en https:\/\/qstash-eu-central-1\.upstash\.io/);
+  const ninguna = await diagnosticarCola({ env, fetchFn: async () => ({ ok: false, status: 401 }) });
+  assert.match(ninguna.mensaje, /ninguna|tampoco/); assert.equal(ninguna.otras_regiones.length, 2);
   const global = await diagnosticarCola({ env: { QSTASH_TOKEN: tokenOk }, fetchFn: async () => ({ ok: false, status: 401 }) });
   assert.equal(global.endpoint_regional, false);
 });
