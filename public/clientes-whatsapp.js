@@ -331,6 +331,9 @@ async function cargarSesionUsuario(){
       if (motivo) { convState.filtros = { motivoPerdida: motivo }; convState.filtroMotivoLabel = params.get('motivoLabel') || MOTIVO_PERDIDA_LABEL[motivo] || motivo; }
       cambiarVistaModulo('conversaciones');
       const idDesdeUrl = params.get('abrirConversacion');
+      // ?texto= (desde el botón "Contactar por WhatsApp" de Tickets): mensaje sugerido; queda escrito en la caja si se puede responder, o se ofrece enviarlo desde WhatsApp.
+      textoSugeridoWa = (params.get('texto') || '').slice(0, 1000);
+      if (idDesdeUrl && textoSugeridoWa && !borradoresComposer[idDesdeUrl + ':responder']) borradoresComposer[idDesdeUrl + ':responder'] = textoSugeridoWa;
       if (idDesdeUrl) seleccionarConversacionBandeja(Number(idDesdeUrl));
     } else {
       // Configuración WhatsApp: Dashboard, Clientes, Analítica y Configuración (el # de la dirección elige la pestaña)
@@ -513,6 +516,7 @@ let convState = {
 let conversacionSeleccionadaId = null;
 let detalleBandejaActual = null;
 let composerModoActual = {}; // {[conversacionId]: 'responder'|'nota'}
+let textoSugeridoWa = ''; // mensaje sugerido que llega en la dirección (?texto=) desde Tickets
 const borradoresComposer = {}; // {[conversacionId+':'+modo]: texto} -- sobrevive a cambios de vista/ficha mientras la pestaña siga abierta
 let sugerenciaIaActual = null; // {conversacionId, texto} -- se descarta al cambiar de conversación
 let botModo = null; // modo del bot nocturno ('sombra' | 'apagado' | null si no se pudo leer)
@@ -1775,7 +1779,11 @@ function renderChatBandeja(data, opts){
       ${cajaTexto('Escribe un mensaje o pega una imagen', 'responder')}${btnEnviar('Enviar')}`;
   } else {
     composerClase = 'cerrado';
-    composerHtml = `<div class="composer-cerrado">🔒 Pasaron más de 24h desde el último mensaje del cliente — WhatsApp ya no permite texto libre acá (se necesita una plantilla pre-aprobada, no disponible todavía).<br><button class="btn-ghost btn-compact" style="margin-top:8px;" onclick="cambiarComposerModo(${c.id}, 'nota')">Escribir una nota interna</button></div>`;
+    const telWa = String(ct?.telefono || '').replace(/\D/g, '');
+    const sinMensajes = !(data.mensajes || []).length;
+    composerHtml = `<div class="composer-cerrado">🔒 ${sinMensajes ? 'Todavía no hay mensajes del cliente en esta conversación' : 'Pasaron más de 24h desde el último mensaje del cliente'} — WhatsApp no permite escribir texto libre desde acá (se necesita una plantilla pre-aprobada, no disponible todavía).<br>
+      <button class="btn-ghost btn-compact" style="margin-top:8px;" onclick="cambiarComposerModo(${c.id}, 'nota')">Escribir una nota interna</button>
+      ${telWa ? `<button class="btn-ghost btn-compact" style="margin-top:8px;" onclick="window.open('https://wa.me/${telWa}${textoSugeridoWa ? '?text=' + encodeURIComponent(textoSugeridoWa) : ''}', '_blank', 'noopener')" title="Abre WhatsApp para escribirle desde la aplicación del negocio">Escribir desde WhatsApp</button>` : ''}</div>`;
   }
 
   const nombreChat = ct?.nombre || fmtTelefonoLista(ct?.telefono) || 'Sin nombre';

@@ -485,6 +485,7 @@ export default async function handler(req, res) {
   if (recurso === 'whatsapp-etiquetas') return manejarWhatsappEtiquetas(req, res, sesion);
   if (recurso === 'whatsapp-venta') return manejarWhatsappVenta(req, res, sesion);
   if (recurso === 'whatsapp-enviar-mensaje') return manejarWhatsappEnviarMensaje(req, res, sesion);
+  if (recurso === 'whatsapp-conversacion-telefono') return manejarWhatsappConversacionTelefono(req, res, sesion);
   if (recurso === 'whatsapp-nota-interna') return manejarWhatsappNotaInterna(req, res, sesion);
   if (recurso === 'whatsapp-mensaje-accion') return manejarWhatsappMensajeAccion(req, res, sesion);
   if (recurso === 'whatsapp-enviar-imagen') return manejarWhatsappEnviarImagen(req, res, sesion);
@@ -11588,6 +11589,25 @@ async function manejarWhatsappEnviarMensaje(req, res, sesion) {
     return res.status(200).json({ ok: true });
   } catch (err) {
     return res.status(500).json({ error: 'Error al enviar el mensaje', detail: String(err) });
+  }
+}
+
+// Botón "Contactar por WhatsApp" de Tickets: GET ?telefono= dice si ya hay una conversación con ese número; POST { telefono, nombre } la crea (vacía, sin enviar nada) si no existe.
+async function manejarWhatsappConversacionTelefono(req, res, sesion) {
+  try {
+    const sql = await getSql();
+    await asegurarTablaWhatsapp(sql);
+    const { buscarConversacionDeTelefono, crearConversacionParaTelefono } = await import('../lib/whatsapp-vincular.js');
+    if (req.method === 'GET') return res.status(200).json({ conversacion: await buscarConversacionDeTelefono(sql, req.query.telefono) });
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    const { telefono, nombre } = req.body || {};
+    const conversacion = await crearConversacionParaTelefono(sql, { telefono, nombre: nombre ? String(nombre).slice(0, 120) : null, usuarioId: sesion.uid || null });
+    if (conversacion.creada) {
+      await sql`INSERT INTO whatsapp_auditoria (conversacion_id, usuario_email, accion, detalle) VALUES (${conversacion.id}, ${sesion.nombre || sesion.email}, 'conversacion_creada', 'Conversación creada desde un ticket (sin mensajes)');`;
+    }
+    return res.status(200).json({ conversacion });
+  } catch (err) {
+    return res.status(err.status || 500).json({ error: err.status ? err.message : 'No se pudo buscar o crear la conversación', detail: err.status ? undefined : String(err) });
   }
 }
 

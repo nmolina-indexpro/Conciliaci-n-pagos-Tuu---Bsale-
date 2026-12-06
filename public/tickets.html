@@ -1521,7 +1521,24 @@ async function enviarRespuesta(){
 async function contactarWa(){
   const d = E.d, tel = limpiaTel(d.cliente_telefono);
   const num = tel.length === 9 ? '56' + tel : tel;
-  window.open(`https://wa.me/${num}?text=${encodeURIComponent(mensajeWa(d))}`, '_blank', 'noopener');
+  // El botón abre el chat de WhatsApp del ERP vinculado a este cliente (por su teléfono). Si todavía no hay conversación, ofrece crearla.
+  // La ventana se abre antes de consultar para que el navegador no la bloquee; si se cancela, se cierra.
+  const ventana = window.open('about:blank', '_blank');
+  let idConv = null;
+  try{
+    const j = await api('/api/negocio?recurso=whatsapp-conversacion-telefono&telefono=' + encodeURIComponent(num));
+    idConv = j.conversacion && j.conversacion.id;
+    if(!idConv){
+      if(!confirm(`Todavía no hay una conversación de WhatsApp con ${d.cliente_nombre || 'este cliente'} (+${num}) en el ERP.\n\n¿Crearla ahora y abrirla?`)){ if(ventana) ventana.close(); return; }
+      const c = await post({ telefono: num, nombre: d.cliente_nombre || '' }, 'whatsapp-conversacion-telefono');
+      idConv = c.conversacion.id; toast('Conversación de WhatsApp creada');
+    }
+  }catch(err){
+    if(ventana) ventana.close();
+    toast('No se pudo abrir la conversación de WhatsApp: ' + err.message, true); return;
+  }
+  const urlChat = `clientes-whatsapp.html?abrirConversacion=${idConv}&texto=${encodeURIComponent(mensajeWa(d))}`;
+  if(ventana) ventana.location.href = urlChat; else window.open(urlChat, '_blank');
   const cuerpoRegistro = 'Contacto por WhatsApp iniciado desde el ticket';
   await aplicar({ accion:'contacto', contenido: cuerpoRegistro });
   if(d.tipo === 'lead') await aplicar({ accion:'detalle', canal_contacto:'whatsapp' });
