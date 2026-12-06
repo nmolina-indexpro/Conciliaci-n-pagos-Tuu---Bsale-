@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crearBase, crearLista } from './_pg.js';
-import { validarBloques, urlSegura, revisarDatos, renderizar, textoDeBloques, MAX_BLOQUES } from '../../lib/mailing/bloques.js';
+import { WHATSAPP_MAILING } from '../../lib/mailing/plantillas-indexstore.js';
+import { validarBloques, urlSegura, urlWhatsapp, revisarDatos, renderizar, textoDeBloques, MAX_BLOQUES } from '../../lib/mailing/bloques.js';
 import { generarCorreo, normalizarSalida, HERRAMIENTA_CORREO, reestructurarCorreo, limpiarHtmlParaIA, HERRAMIENTA_REESTRUCTURAR, MAX_HTML_IA } from '../../lib/mailing/ia.js';
 import { despachar } from '../../lib/mailing/admin.js';
 
@@ -51,7 +52,16 @@ test('enlaces: solo https de dominios de la empresa o WhatsApp; lo demás vuelve
   }
   const { bloques } = validarBloques([{ tipo: 'boton', texto: 'Ver', url: 'javascript:alert(1)' }, { tipo: 'whatsapp', titulo: 'x', texto: 'y', url: 'https://evil.com' }]);
   assert.equal(bloques[0].url, 'https://indexstore.cl/');
-  assert.equal(bloques[1].url, 'https://wa.me/');
+  assert.equal(bloques[1].url, WHATSAPP_MAILING);
+});
+
+test('WhatsApp del mailing: enlace permanente por defecto; uno específico escrito a propósito se respeta', () => {
+  assert.equal(WHATSAPP_MAILING, 'https://wa.me/56993155114?utm_source=ERP&utm_medium=erp-mailing');
+  for (const v of [undefined, '', 'https://wa.me/', 'https://wa.me', 'no es url']) assert.equal(urlWhatsapp(v), WHATSAPP_MAILING, String(v));
+  assert.equal(urlWhatsapp('https://wa.me/56912345678?text=hola'), 'https://wa.me/56912345678?text=hola');
+  assert.equal(urlWhatsapp('https://indexstore.cl/x'), WHATSAPP_MAILING, 'un enlace que no es de WhatsApp no sirve para este botón');
+  const html = renderizar({ bloques: [{ tipo: 'whatsapp', titulo: 'Hola', texto: 'Escríbenos' }] });
+  assert.ok(html.includes('https://wa.me/56993155114?utm_source=ERP&amp;utm_medium=erp-mailing'));
 });
 
 test('render: el HTML sale con el diseño de IndexStore y todo el texto escapado (la IA no puede inyectar HTML)', () => {
