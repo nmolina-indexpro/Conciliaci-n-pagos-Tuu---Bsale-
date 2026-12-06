@@ -497,20 +497,65 @@ function formCampana(c){
       <div class="campo"><label class="l">Enviar a (listas)</label><div class="lista-checks">${checks('fListas', sel)}</div></div>
       <div class="campo"><label class="l">Excluir (listas)</label><div class="lista-checks">${checks('fExcluir', exc)}</div><div class="nota">Quienes estén en alguna de estas no reciben el correo.</div></div>
     </div>
+    ${seccionCuponCampana(c)}
     <div class="error-form" id="fError"></div>
     <div class="acciones" style="justify-content:flex-end;"><button class="btn-ghost" onclick="cerrarModal()">Cancelar</button><button class="btn-primary" id="fGuardar" onclick="guardarCampana('${c.id || ''}')">Guardar</button></div>`, 'ancho');
   if(!c.id) alCambiarPlantilla(true);
+  cuponForm();
 }
 function alCambiarPlantilla(soloSiVacio){
   const t = P.plantillas.find(x => x.id === $('fPlantilla').value);
   if(t && (!soloSiVacio || !$('fAsunto').value)) $('fAsunto').value = t.subject;
+  // Si la plantilla trae un bloque de cupón, la campaña parte con esa configuración (se puede cambiar).
+  if(t && t.cupon && $('fCuponOn') && !$('fCuponOn').checked && !$('fCuponOn').disabled){
+    $('fCuponOn').checked = true; cuponForm();
+    $('fCDesc').value = t.cupon.descuento || 'porcentaje'; $('fCValor').value = t.cupon.valor || ''; $('fCDias').value = t.cupon.dias || 7; $('fCMinimo').value = t.cupon.minimo || '';
+  }
+  avisoCuponPlantilla();
+}
+// Cupón de la campaña: casilla + tipo de descuento, valor, código opcional (si queda vacío se genera uno), vigencia, compra mínima y límite de usos.
+// Una vez creado en Shopify ya no se edita aquí: se desactiva desde el detalle de la campaña y se crea otro.
+function textoCupon(cu){
+  const d = cu.descuento === 'envio' ? 'Envío gratis' : cu.descuento === 'monto' ? '$' + fmtNum(cu.valor) + ' de descuento' : fmtNum(cu.valor) + '% de descuento';
+  return d + ' en todo el catálogo';
+}
+function seccionCuponCampana(c){
+  const cu = c.cupon, creado = cu && cu.shopify_id && !cu.desactivado_at;
+  if(creado) return `<div class="panel" style="margin:10px 0;"><b>Cupón de descuento</b><div class="nota">Ya está creado en Shopify: <b>${escapeHtml(cu.codigo)}</b> · ${escapeHtml(textoCupon(cu))} · vence el ${escapeHtml(cu.vence)}. Para cambiarlo, desactívalo desde el detalle de la campaña y crea otro.</div></div>`;
+  const v = cu || {};
+  return `<div class="panel" style="margin:10px 0;"><label style="display:flex;gap:8px;align-items:center;font-weight:600;"><input type="checkbox" id="fCuponOn" onchange="cuponForm()" ${cu ? 'checked' : ''}> Incluir un cupón de descuento (un código único de esta campaña, válido en todo el catálogo)</label>
+    <div id="fCuponCampos" style="display:${cu ? 'block' : 'none'};margin-top:10px;">
+      <div class="fila2"><div class="campo"><label class="l">Tipo de descuento</label><select id="fCDesc" onchange="cuponForm()"><option value="porcentaje" ${v.descuento === 'porcentaje' || !v.descuento ? 'selected' : ''}>Porcentaje (%)</option><option value="monto" ${v.descuento === 'monto' ? 'selected' : ''}>Monto en pesos ($)</option><option value="envio" ${v.descuento === 'envio' ? 'selected' : ''}>Envío gratis</option></select></div>
+        <div class="campo" id="fCValorBox"><label class="l">Valor (% de 1 a 90, o pesos)</label><input type="number" id="fCValor" min="1" value="${v.valor || ''}" placeholder="Ej: 10"></div></div>
+      <div class="fila2"><div class="campo"><label class="l">Código (opcional)</label><input type="text" id="fCCodigo" maxlength="24" value="${escapeHtml(v.codigo || '')}" placeholder="Vacío = se genera uno (ej: MAIL-7K3QF)"></div>
+        <div class="campo"><label class="l">Vigencia (días desde que creas el cupón)</label><input type="number" id="fCDias" min="1" max="365" value="${v.dias || 7}"></div></div>
+      <div class="fila2"><div class="campo"><label class="l">Vence el (opcional, manda sobre los días)</label><input type="date" id="fCVence" value="${escapeHtml(v.vence || '')}"></div>
+        <div class="campo"><label class="l">Compra mínima en pesos (opcional)</label><input type="number" id="fCMinimo" min="0" value="${v.minimo || ''}"></div></div>
+      <div class="campo"><label class="l">Límite de usos en total (opcional)</label><input type="number" id="fCLimite" min="0" value="${v.limite || ''}" style="max-width:200px;"><div class="nota">Cada cliente puede usarlo una sola vez. El código se crea en Shopify con el botón «Crear cupón» del detalle de la campaña (debe existir antes de lanzar si la plantilla lo muestra).</div></div>
+    </div><div class="nota" id="fCuponAviso" style="color:var(--red);"></div></div>`;
+}
+function cuponForm(){
+  const on = $('fCuponOn'); if(!on) return;
+  $('fCuponCampos').style.display = on.checked ? 'block' : 'none';
+  $('fCValorBox').style.display = $('fCDesc').value === 'envio' ? 'none' : 'block';
+  avisoCuponPlantilla();
+}
+function avisoCuponPlantilla(){
+  const a = $('fCuponAviso'), t = P.plantillas.find(x => x.id === $('fPlantilla').value); if(!a) return;
+  const necesita = t && (t.cupon || t.html_cupon);
+  a.textContent = necesita && !$('fCuponOn').checked ? 'Esta plantilla muestra un cupón: actívalo y configúralo, o la campaña no podrá lanzarse.' : '';
+}
+function cuponDeFormulario(){
+  const on = $('fCuponOn'); if(!on) return undefined; // ya creado: no se toca
+  if(!on.checked) return null;
+  return { descuento: $('fCDesc').value, valor: $('fCValor').value, codigo: $('fCCodigo').value, dias: $('fCDias').value, vence: $('fCVence').value, minimo: $('fCMinimo').value, limite: $('fCLimite').value };
 }
 async function guardarCampana(id){
   const marcadas = n => [...document.querySelectorAll(`input[name=${n}]:checked`)].map(x => x.value);
   const btn = $('fGuardar'); btn.disabled = true; $('fError').textContent = '';
   try{
     const r = await api('mk-campanas', { metodo: 'POST', body: { accion: 'guardar', id: id || undefined, name: $('fNombre').value, template_id: $('fPlantilla').value, subject: $('fAsunto').value, from_name: $('fDeNombre').value,
-      from_email: $('fDeCorreo').value, reply_to: $('fResponder').value, rate_per_sec: $('fRate').value, lists: marcadas('fListas'), exclude_lists: marcadas('fExcluir') } });
+      from_email: $('fDeCorreo').value, reply_to: $('fResponder').value, rate_per_sec: $('fRate').value, lists: marcadas('fListas'), exclude_lists: marcadas('fExcluir'), cupon: cuponDeFormulario() } });
     await recargar(); aviso('Campaña guardada', 'ok'); abrirCampana(r.id);
   }catch(e){ $('fError').textContent = e.message; btn.disabled = false; }
 }
@@ -536,6 +581,16 @@ function botonesCampana(c){
   if((['draft', 'cancelled'].includes(s)) && !c.total_sent) l.push(b('Eliminar', `accion('${c.id}','eliminar',true)`, 'btn-peligro'));
   return l.join('');
 }
+function panelCuponCampana(c, r){
+  const cu = c.cupon; if(!cu) return '';
+  const info = r && r.cupon, b = (txt, fn, clase) => `<button class="${clase || 'btn-ghost'} btn-compact" onclick="${fn}">${txt}</button>`;
+  const editable = ['draft', 'scheduled'].includes(c.status);
+  let cuerpo;
+  if(!cu.shopify_id) cuerpo = `<b>Cupón de descuento:</b> ${escapeHtml(textoCupon(cu))}${cu.codigo ? ' · código ' + escapeHtml(cu.codigo) : ' · el código se genera al crearlo'}. <span style="color:var(--red);">Aún no está creado en Shopify.</span> ${editable ? b('Crear cupón en Shopify', `accion('${c.id}','cupon_crear')`, 'btn-primary') : ''}`;
+  else if(cu.desactivado_at) cuerpo = `<b>Cupón ${escapeHtml(cu.codigo)}</b> (${escapeHtml(textoCupon(cu))}) <b>desactivado</b>. ${editable ? b('Crear un cupón nuevo', `accion('${c.id}','cupon_crear')`) : ''}`;
+  else cuerpo = `<b>Cupón ${escapeHtml(cu.codigo)}</b> · ${escapeHtml(textoCupon(cu))} · vence el ${escapeHtml(cu.vence)} · ${info && info.usos !== null && info.usos !== undefined ? 'usado <b>' + fmtNum(info.usos) + '</b> ' + (info.usos === 1 ? 'vez' : 'veces') + ' en la tienda' : 'usos no disponibles'}${info && info.estado && info.estado !== 'ACTIVE' ? ' · estado ' + escapeHtml(info.estado) : ''} ${b('Desactivar', `accion('${c.id}','cupon_desactivar',true)`, 'btn-peligro')}`;
+  return `<div class="resultado" style="margin-top:10px;">${cuerpo}</div>`;
+}
 async function pintarDetalle(silencioso){
   const c = P.campanas.find(x => x.id === campanaAbierta);
   if(!c) return cerrarModal();
@@ -548,7 +603,7 @@ async function pintarDetalle(silencioso){
     (c.status === 'paused' && c.pause_reason ? `<div class="resultado" style="background:var(--red-bg);color:var(--red);">⏸ ${escapeHtml(c.pause_reason)}</div>` : '') +
     (c.status === 'scheduled' ? `<div class="resultado" style="background:var(--blue-bg);">🕒 Programada para ${fechaHora(c.scheduled_at)} (se lanza en la primera revisión horaria después de esa hora)</div>` : '') +
     `<div class="nota" style="margin-top:8px;">Enviar a: ${listasNombres((c.audience || {}).lists)} · Excluir: ${listasNombres((c.audience || {}).exclude_lists)}</div>
-    <div class="acciones">${botonesCampana(c)}</div>` +
+    <div class="acciones">${botonesCampana(c)}</div>` + panelCuponCampana(c, r) +
     (r ? `<div class="kpis">
       ${kpi('Enviado', fmtNum(ts.enviados), 'de ' + fmtNum(ts.destinatarios) + ' destinatarios')}${kpi('Entregado', fmtNum(ts.entregados), fmtPct(tasas.entrega))}
       ${kpi('Abierto', fmtNum(ts.aperturas), fmtPct(tasas.apertura))}${kpi('Sin abrir', fmtNum(Math.max(0, (ts.entregados || 0) - (ts.aperturas || 0))))}
@@ -563,14 +618,14 @@ async function pintarDetalle(silencioso){
 }
 
 async function accion(id, acc, peligro){
-  const textos = { cancelar: ['Cancelar campaña', 'La campaña dejará de enviarse y no se podrá reanudar. Los correos ya enviados no se pueden retirar.', 'Sí, cancelar'], eliminar: ['Eliminar campaña', 'Se borra la campaña. Esta acción no se puede deshacer.', 'Sí, eliminar'] };
+  const textos = { cancelar: ['Cancelar campaña', 'La campaña dejará de enviarse y no se podrá reanudar. Los correos ya enviados no se pueden retirar.', 'Sí, cancelar'], eliminar: ['Eliminar campaña', 'Se borra la campaña. Esta acción no se puede deshacer.', 'Sí, eliminar'], cupon_desactivar: ['Desactivar cupón', 'El código deja de funcionar en la tienda de inmediato, también para quienes ya recibieron el correo.', 'Sí, desactivar'] };
   if(textos[acc] && !(await confirmar(textos[acc][0], textos[acc][1], textos[acc][2], true))) return;
   try{
     const r = await api('mk-campanas', { metodo: 'POST', body: { accion: acc, id } });
     await recargar();
     if(acc === 'duplicar'){ aviso('Campaña duplicada como borrador', 'ok'); return abrirCampana(r.id); }
     if(acc === 'eliminar'){ cerrarModal(); return aviso('Campaña eliminada', 'ok'); }
-    aviso('Listo', 'ok'); campanaAbierta = id; await pintarDetalle(true);
+    aviso(acc === 'cupon_crear' ? 'Cupón creado en Shopify' : 'Listo', 'ok'); campanaAbierta = id; await pintarDetalle(true);
   }catch(e){ aviso(e.message, 'err'); }
 }
 
@@ -844,7 +899,7 @@ const D = { baseId: '', briefing: '', datos: '', instruccion: '', bloques: [], a
 const D_VACIO = JSON.stringify(D);
 function remitenteDiseno(){ if(P && P.remitente){ D.deNombre = P.remitente.nombre || D.deNombre; if(P.remitente.correo) D.deCorreo = P.remitente.correo; } }
 function dNuevo(){ Object.assign(D, JSON.parse(D_VACIO)); remitenteDiseno(); pintarDiseno(); }
-const ETIQUETA_BLOQUE = { titulo: 'Título', parrafo: 'Párrafo', nota: 'Nota', pasos: 'Pasos', destacado: 'Destacado', tarjetas: 'Tarjetas', whatsapp: 'WhatsApp', aviso: 'Aviso', lista: 'Lista', boton: 'Botón', portada: 'Portada con foto', cuadricula: 'Rejilla de tarjetas', banner: 'Banner oscuro', beneficios: 'Beneficios', cierre: 'Cierre' };
+const ETIQUETA_BLOQUE = { titulo: 'Título', parrafo: 'Párrafo', nota: 'Nota', pasos: 'Pasos', destacado: 'Destacado', tarjetas: 'Tarjetas', whatsapp: 'WhatsApp', aviso: 'Aviso', lista: 'Lista', boton: 'Botón', portada: 'Portada con foto', cuadricula: 'Rejilla de tarjetas', banner: 'Banner oscuro', beneficios: 'Beneficios', cupon: 'Cupón de descuento', cierre: 'Cierre' };
 const CAMPOS_BLOQUE = {
   titulo: [['texto', 'Texto']], parrafo: [['texto', 'Texto', 'area']], nota: [['texto', 'Texto', 'area']],
   pasos: [['titulo', 'Título'], ['items', 'Pasos (uno por línea)', 'lineas']], lista: [['items', 'Líneas (una por línea)', 'lineas']],
@@ -853,6 +908,9 @@ const CAMPOS_BLOQUE = {
   whatsapp: [['titulo', 'Título'], ['texto', 'Texto', 'area'], ['url', 'Enlace de WhatsApp']], aviso: [['superior', 'Línea superior'], ['titulo', 'Título'], ['inferior', 'Línea inferior']],
   boton: [['texto', 'Texto'], ['url', 'Enlace']], cierre: [],
   portada: [['imagen', 'Foto grande (enlace de la imagen)'], ['alt', 'Texto alternativo de la foto'], ['url', 'Enlace de la foto'], ['etiqueta', 'Etiqueta (pastilla en mayúsculas)'], ['titulo', 'Título'], ['texto', 'Texto', 'area'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón']],
+  cupon: [['etiqueta', 'Etiqueta (ej: TU CUPÓN)'], ['titulo', 'Título (si lo dejas vacío sale el descuento, ej: «10% de descuento en todo el catálogo»)'], ['texto', 'Mensaje (opcional)', 'area'],
+    ['descuento', 'Tipo de descuento', ['porcentaje=Porcentaje (%)', 'monto=Monto en pesos ($)', 'envio=Envío gratis']], ['valor', 'Valor (% o pesos; vacío si es envío gratis)', 'numero'], ['dias', 'Vigencia en días desde que se crea el cupón', 'numero'],
+    ['minimo', 'Compra mínima en pesos (opcional)', 'numero'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón']],
   cuadricula: [], banner: [['titulo', 'Título'], ['texto', 'Texto', 'area'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón (WhatsApp o sitio)']], beneficios: [],
 };
 const CAMPOS_TARJETA = [['nombre', 'Nombre'], ['detalle', 'Detalle', 'area'], ['precio', 'Precio'], ['precioAntes', 'Precio anterior (tachado)'], ['imagen', 'Foto (enlace de la imagen)'], ['cta.texto', 'Texto del botón'], ['cta.url', 'Enlace del botón (producto de indexstore.cl)']];
@@ -865,6 +923,7 @@ const SUBITEMS = { tarjetas: { etiqueta: 'Tarjeta', campos: CAMPOS_TARJETA, nuev
 const BLOQUE_NUEVO = { titulo: { texto: '' }, parrafo: { texto: '' }, nota: { texto: '' }, pasos: { titulo: 'Así funciona:', items: [''] }, lista: { items: [''] }, destacado: { etiqueta: 'DESTACADO', titulo: '', texto: '' },
   tarjetas: { titulo: '', items: [{ nombre: '', detalle: '', precio: '' }] }, whatsapp: { titulo: '¿Tienes dudas?', texto: 'Escríbenos por WhatsApp y te ayudamos.', url: 'https://wa.me/56993155114?utm_source=ERP&utm_medium=erp-mailing' }, aviso: { superior: '', titulo: '', inferior: '' }, boton: { texto: '', url: 'https://indexstore.cl' },
   portada: { imagen: '', alt: '', url: 'https://indexstore.cl', etiqueta: '', titulo: '', texto: '', cta: { texto: 'Ver más →', url: 'https://indexstore.cl' } }, cuadricula: { items: [{ nombre: '', detalle: '', imagen: '', cta: { texto: 'Ver más →', url: 'https://indexstore.cl' } }] },
+  cupon: { etiqueta: 'TU CUPÓN', titulo: '', texto: '', descuento: 'porcentaje', valor: 10, dias: 7, cta: { texto: 'Usar mi cupón', url: 'https://indexstore.cl' } },
   banner: { titulo: '', texto: '', cta: { texto: 'Escribir por WhatsApp', url: 'https://wa.me/56993155114?utm_source=ERP&utm_medium=erp-mailing' } }, beneficios: { items: [{ nombre: '', detalle: '' }] } };
 const getRuta = (o, ruta) => ruta.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
 function setRuta(o, ruta, v){
@@ -875,8 +934,9 @@ function setRuta(o, ruta, v){
 function campoDiseno(ruta, [clave, etiqueta, modo]){
   const r = ruta + '.' + clave; let v = getRuta(D.bloques, r);
   if(modo === 'lineas') v = (v || []).join('\n');
-  const attrs = `data-r="${escapeHtml(r)}" ${modo === 'lineas' ? 'data-lineas="1"' : ''} oninput="dEditar(this)"`;
-  const ctl = modo === 'area' || modo === 'lineas' ? `<textarea rows="${modo === 'lineas' ? 4 : 3}" ${attrs}>${escapeHtml(v ?? '')}</textarea>` : `<input type="text" ${attrs} value="${escapeHtml(v ?? '')}">`;
+  const attrs = `data-r="${escapeHtml(r)}" ${modo === 'lineas' ? 'data-lineas="1"' : ''} ${modo === 'numero' ? 'data-numero="1"' : ''} oninput="dEditar(this)"`;
+  if(Array.isArray(modo)) return `<div class="campo"><label class="l">${etiqueta}</label><select ${attrs}>${modo.map(o => { const [val, txt] = o.split('='); return `<option value="${val}" ${String(v ?? '') === val ? 'selected' : ''}>${txt}</option>`; }).join('')}</select></div>`;
+  const ctl = modo === 'numero' ? `<input type="number" min="0" step="1" ${attrs} value="${escapeHtml(v ?? '')}">` : modo === 'area' || modo === 'lineas' ? `<textarea rows="${modo === 'lineas' ? 4 : 3}" ${attrs}>${escapeHtml(v ?? '')}</textarea>` : `<input type="text" ${attrs} value="${escapeHtml(v ?? '')}">`;
   return `<div class="campo"><label class="l">${etiqueta}</label>${ctl}</div>`;
 }
 function resumenBloque(b){ return escapeHtml(String(b.texto || b.titulo || b.superior || (b.items && b.items.length ? (b.items[0].nombre || b.items[0]) : '') || '').slice(0, 70)); }
@@ -950,7 +1010,8 @@ function pintarDiseno(){
 function dEstado(){ const e = $('dEstado'); if(e) e.textContent = D.ocupado; if(D.ocupado) document.querySelectorAll('#vista-diseno .d-btn, #vista-diseno button').forEach(b => { b.disabled = true; }); }
 function dListas(){ D.listas = [...document.querySelectorAll('input[name=dListas]:checked')].map(x => x.value); D.excluir = [...document.querySelectorAll('input[name=dExcluir]:checked')].map(x => x.value); }
 function dEditar(el){
-  let v = el.value; if(el.dataset.lineas) v = v.split('\n').filter(x => x.trim());
+  let v = el.value; if(el.dataset.numero) v = v === '' ? undefined : Number(v);
+  if(el.dataset.lineas) v = v.split('\n').filter(x => x.trim());
   setRuta(D.bloques, el.dataset.r, v); dProgramarVista();
 }
 function dProgramarVista(){ clearTimeout(dTimer); dTimer = setTimeout(dVista, 600); }
@@ -1040,6 +1101,10 @@ async function dGuardarPlantilla(){
 async function dGuardar(){
   try{ await dGuardarPlantilla(); await recargar(); aviso('Plantilla guardada: ya sirve de base para futuras campañas', 'ok'); }catch(e){ aviso(e.message, 'err'); }
 }
+function cuponDeDiseno(){
+  const b = D.bloques.find(x => x.tipo === 'cupon'); if(!b) return undefined;
+  return { descuento: b.descuento || 'porcentaje', valor: b.valor, dias: b.dias || 7, minimo: b.minimo };
+}
 async function dCrearCampanas(){
   dListas();
   if(!D.listas.length) return aviso('Elige al menos una lista a la que enviar', 'err');
@@ -1049,7 +1114,7 @@ async function dCrearCampanas(){
     const objetivos = D.porLista && D.listas.length > 1 ? D.listas.map(id => [id, ' · ' + (P.listas.find(l => l.id === id) || {}).name]) : [[null, '']];
     const ids = [];
     for(const [lista, sufijo] of objetivos){
-      const r = await api('mk-campanas', { metodo: 'POST', body: { accion: 'guardar', name: D.nombre.trim() + sufijo, template_id: plantilla, subject: D.asunto, from_name: D.deNombre, from_email: D.deCorreo, reply_to: '', rate_per_sec: 14, lists: lista ? [lista] : D.listas, exclude_lists: D.excluir } });
+      const r = await api('mk-campanas', { metodo: 'POST', body: { accion: 'guardar', name: D.nombre.trim() + sufijo, template_id: plantilla, subject: D.asunto, from_name: D.deNombre, from_email: D.deCorreo, reply_to: '', rate_per_sec: 14, lists: lista ? [lista] : D.listas, exclude_lists: D.excluir, cupon: cuponDeDiseno() } });
       ids.push(r.id);
     }
     await recargar(); verTab('campanas');
