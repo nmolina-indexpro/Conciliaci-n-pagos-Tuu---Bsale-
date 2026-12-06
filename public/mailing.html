@@ -716,7 +716,7 @@ async function importarShopify(){
 async function importarBsale(){
   const desde = $('bDesde').value || '2023-01-01', hasta = $('bHasta').value || '';
   if(!(await confirmar('Importar compradores de Bsale', `Se revisarán las <b>ventas de Bsale desde ${escapeHtml(desde.split('-').reverse().join('-'))}${hasta ? ' hasta ' + escapeHtml(hasta.split('-').reverse().join('-')) : ' hasta hoy'}</b> (puede tardar varios minutos: no cierres esta pantalla). Entran los clientes con correo que compraron; las bajas y rebotes ya registrados no se reactivan. Se puede repetir sin duplicar.`, 'Importar'))) return;
-  const S = { documentos_revisados: 0, ventas: 0, correos_unicos: 0, anulados: 0, no_es_venta: 0, sin_cliente: 0, sin_correo: 0, contactos_nuevos: 0, contactos_existentes: 0, agregados_a_lista: 0 };
+  const S = { documentos_revisados: 0, ventas: 0, correos_unicos: 0, anulados: 0, no_es_venta: 0, compra_a_proveedor: 0, proveedores_quitados: 0, sin_cliente: 0, sin_correo: 0, contactos_nuevos: 0, contactos_existentes: 0, agregados_a_lista: 0 };
   let cursor, listaId, total = null, rango = { desde, hasta: hasta || undefined };
   $('bBoton').disabled = true; $('bResultadoImp').innerHTML = ''; $('bProgreso').classList.remove('oculto');
   const mostrar = () => {
@@ -737,7 +737,7 @@ async function importarBsale(){
     await recargar();
     $('bResultadoImp').innerHTML = `<div class="resultado">✅ Listo: se revisaron <b>${fmtNum(S.documentos_revisados)}</b> documentos de Bsale (${escapeHtml(rango.desde.split('-').reverse().join('-'))} al ${escapeHtml(rango.hasta.split('-').reverse().join('-'))}).<br>
       Ventas con correo: <b>${fmtNum(S.ventas)}</b> (${fmtNum(S.contactos_nuevos)} contactos nuevos, ${fmtNum(S.contactos_existentes)} ya existían, ${fmtNum(S.agregados_a_lista)} sumados a la lista).<br>
-      Omitidos: ${fmtNum(S.sin_correo)} ventas sin correo válido, ${fmtNum(S.sin_cliente)} sin cliente, ${fmtNum(S.no_es_venta)} que no son venta (cotizaciones, notas de venta, notas de crédito…) y ${fmtNum(S.anulados)} anulados.<br>
+      Omitidos: ${fmtNum(S.sin_correo)} ventas sin correo válido, ${fmtNum(S.sin_cliente)} sin cliente, ${fmtNum(S.no_es_venta)} que no son venta (cotizaciones, notas de venta, notas de crédito…) ${fmtNum(S.compra_a_proveedor)} facturas de compra a proveedores (sus correos no entran como compradores) y ${fmtNum(S.anulados)} anulados.<br>
       <span class="nota">Un mismo cliente puede aparecer en varias ventas: el total de la lista queda en «Listas» (suscritos reales, sin bajas ni rebotes).</span></div>`;
   }catch(e){
     $('bResultadoImp').innerHTML = `<div class="error-form">${escapeHtml(e.message)}</div><div class="nota">Lo ya importado quedó guardado. Puedes volver a pulsar el botón: no duplica.</div>`;

@@ -76,6 +76,25 @@ test('importar: arma la lista, une al mismo cliente con etiquetas por año y no 
   await cerrar();
 });
 
+test('importar: un proveedor (factura de compra) no es comprador: sale de la lista y pierde la etiqueta', async () => {
+  const { sql, cerrar } = await crearBase();
+  const FACTURA_COMPRA = { name: 'Factura de Compra Electrónica', isCreditNote: 0 };
+  assert.equal(clasificarDocumentoCliente(doc(1, '2024-05-10', 'prov@ejemplo.cl', { document_type: FACTURA_COMPRA })).motivo, 'compra_a_proveedor');
+  // primera importación (con el error antiguo): el proveedor entró como comprador
+  const a = await importarClientesBsale(sql, { desde: '2024-01-01', hasta: '2024-12-31' }, { env: ENV, fetchFn: bsaleFalso([doc(1, '2024-05-10', 'prov@ejemplo.cl'), doc(2, '2024-05-11', 'cliente@ejemplo.cl')]).fetchFn });
+  assert.equal(a.agregados_a_lista, 2);
+  // ahora Bsale muestra que prov@ aparece en una factura de compra
+  const b = await importarClientesBsale(sql, { lista_id: a.lista_id, desde: '2024-01-01', hasta: '2024-12-31' }, { env: ENV, fetchFn: bsaleFalso([doc(3, '2024-05-12', 'prov@ejemplo.cl', { document_type: FACTURA_COMPRA }), doc(4, '2024-05-13', 'cliente@ejemplo.cl')]).fetchFn });
+  assert.equal(b.compra_a_proveedor, 1); assert.equal(b.proveedores_quitados, 1);
+  const miembros = (await sql.query(`SELECT c.email::text AS e FROM mk_list_members m JOIN mk_contacts c ON c.id = m.contact_id WHERE m.list_id = $1 ORDER BY 1`, [a.lista_id])).rows.map(x => x.e);
+  assert.deepEqual(miembros, ['cliente@ejemplo.cl']);
+  assert.ok(!(await sql.query(`SELECT tags FROM mk_contacts WHERE email = 'prov@ejemplo.cl'`)).rows[0].tags.includes('bsale-comprador'));
+  // si en la MISMA tanda también compró, se queda
+  const c = await importarClientesBsale(sql, { lista_id: a.lista_id, desde: '2024-01-01', hasta: '2024-12-31' }, { env: ENV, fetchFn: bsaleFalso([doc(5, '2024-05-14', 'prov@ejemplo.cl', { document_type: FACTURA_COMPRA }), doc(6, '2024-05-15', 'prov@ejemplo.cl')]).fetchFn });
+  assert.equal(c.proveedores_quitados, 0);
+  await cerrar();
+});
+
 test('importar: por tandas con cursor sin repetir ni saltar, y repetirlo no duplica', async () => {
   const { sql, cerrar } = await crearBase();
   const docs = Array.from({ length: 620 }, (_, i) => doc(i + 1, '2024-06-01', `c${i + 1}@ejemplo.cl`)); // 13 páginas de 50
