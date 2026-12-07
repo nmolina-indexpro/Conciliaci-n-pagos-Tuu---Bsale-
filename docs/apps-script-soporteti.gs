@@ -41,17 +41,22 @@ function procesarSoporteTI() {
     });
     pendientes.sort(function (a, b) { return a.m.getDate().getTime() - b.m.getDate().getTime(); });
 
-    var ultimo = desde;
+    // Un correo que falla NO frena a los demás: se sigue con el resto y el que falló se reintenta en las pasadas siguientes
+    // mientras esté dentro de la ventana de solape (10 minutos); después se deja y queda anotado en el registro de ejecuciones.
+    var ultimo = desde, fallas = 0;
     for (var i = 0; i < pendientes.length; i++) {
-      var r = UrlFetchApp.fetch(url, {
-        method: 'post', contentType: 'application/json', headers: { 'x-api-key': clave }, muteHttpExceptions: true,
-        payload: JSON.stringify({ mensajes: [armarMensaje(pendientes[i].m, pendientes[i].hilo)] })
-      });
-      if (r.getResponseCode() !== 200) { Logger.log('El ERP respondió ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200)); break; }
-      var res = JSON.parse(r.getContentText()).resultados[0];
-      if (res.accion === 'error') { Logger.log('El ERP no pudo procesar ' + res.id + ': ' + res.error); break; } // se reintenta en la próxima pasada
+      try {
+        var r = UrlFetchApp.fetch(url, {
+          method: 'post', contentType: 'application/json', headers: { 'x-api-key': clave }, muteHttpExceptions: true,
+          payload: JSON.stringify({ mensajes: [armarMensaje(pendientes[i].m, pendientes[i].hilo)] })
+        });
+        if (r.getResponseCode() !== 200) { fallas++; Logger.log('El ERP respondió ' + r.getResponseCode() + ' para "' + pendientes[i].m.getSubject() + '": ' + r.getContentText().slice(0, 200)); continue; }
+        var res = JSON.parse(r.getContentText()).resultados[0];
+        if (res.accion === 'error') { fallas++; Logger.log('El ERP no pudo procesar ' + res.id + ': ' + res.error); continue; }
+      } catch (e) { fallas++; Logger.log('No se pudo enviar "' + pendientes[i].m.getSubject() + '": ' + e); continue; }
       ultimo = Math.max(ultimo, pendientes[i].m.getDate().getTime());
     }
+    if (fallas > 0) Logger.log('Pasada con ' + fallas + ' correo(s) que el ERP no recibió.');
     props.setProperty('ULTIMO', String(ultimo));
 
     // Respuestas escritas en el ERP (ticket > "Responder por correo"): se envían desde esta cuenta.
