@@ -120,8 +120,13 @@ function armarMensaje(m, hilo) {
     }
   });
 
+  // Los correos dirigidos a soporteapp@indexstore.cl (que el hosting reenvía a esta cuenta) se tratan como del buzón soporteapp:
+  // solo se suman a un ticket existente, nunca crean un ticket nuevo de Soporte TI.
+  var destinatarios = (String(m.getTo() || '') + ' ' + String(m.getCc() || '')).toLowerCase();
+  var buzonDelMensaje = destinatarios.indexOf('soporteapp@indexstore.cl') >= 0 ? 'soporteapp' : BUZON;
+
   return {
-    buzon: BUZON, id: m.getId(), hilo: hilo.getId(), de: parsearRemitente(m.getFrom()), para: m.getTo(), asunto: m.getSubject(),
+    buzon: buzonDelMensaje, id: m.getId(), hilo: hilo.getId(), de: parsearRemitente(m.getFrom()), para: m.getTo(), asunto: m.getSubject(),
     fecha: m.getDate().toISOString(), texto: String(m.getPlainBody() || '').slice(0, 30000), auto: auto,
     adjuntos: adjuntos, adjuntosOmitidos: omitidos
   };
