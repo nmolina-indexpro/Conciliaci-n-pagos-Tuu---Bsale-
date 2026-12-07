@@ -85,6 +85,11 @@
   #bannerCola{display:none;position:fixed;top:0;left:0;right:0;z-index:150;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;background:var(--red);color:#fff;padding:9px 16px;font-size:13.5px;animation:parpadeoCola 1s steps(2,jump-none) infinite;}
   #bannerCola button{background:#fff;color:var(--red);border:0;border-radius:8px;padding:4px 12px;font-weight:700;cursor:pointer;}
   @keyframes parpadeoCola{50%{background:#B91C1C;}}
+  /* Equipo del chat: quién tiene la bandeja abierta (punto verde/rojo/ámbar) y quién no (gris). Vive a la derecha de la barra del título. */
+  .equipo-chat{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;padding:4px 0;}
+  .equipo-chat .eq{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;line-height:1.5;padding:1px 9px 1px 7px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);white-space:nowrap;cursor:default;}
+  .equipo-chat .eq.off{color:var(--muted);font-weight:500;background:transparent;}
+  .equipo-chat .eq .punto{width:8px;height:8px;box-shadow:none;}
   .btn-volver{display:none;}
 
   /* ---- Chat en vivo: layout de 3 columnas (lista | conversación | contexto) ---- */
@@ -500,6 +505,25 @@ function alternarSonido(){
   $('btnSonido').textContent = 'Avisos: ' + (E.sonido ? 'sí' : 'no');
 }
 
+// ---------- Equipo conectado ----------
+const NOMBRE_ESTADO = { disponible:'Disponible', ocupado:'Ocupado', descanso:'Descanso', desconectado:'Desconectado' };
+function primerNombre(n){ const t = String(n || '').split('@')[0].trim().split(/[\s._-]+/)[0] || '?'; return t.charAt(0).toUpperCase() + t.slice(1); }
+function pintarEquipo(){
+  let caja = $('equipoChat');
+  if(!caja){ caja = document.createElement('div'); caja.id = 'equipoChat'; caja.className = 'equipo-chat'; }
+  const barra = document.querySelector('.zd-sub'); // barra fina del título (la arma menu-herramientas.js); si no existe, queda sobre la barra de herramientas
+  if(barra){ if(caja.parentNode !== barra) barra.appendChild(caja); }
+  else if(!caja.parentNode){ const tb = document.querySelector('.toolbar'); if(tb) tb.parentNode.insertBefore(caja, tb); }
+  const eq = E.equipo || [];
+  caja.title = eq.length ? 'Ejecutivos del chat: el punto de color indica quién tiene la bandeja abierta' : '';
+  caja.innerHTML = eq.map(a => {
+    const on = a.en_linea && a.estado !== 'desconectado';
+    const est = on ? a.estado : 'desconectado';
+    const tip = `${a.nombre} · ${NOMBRE_ESTADO[est] || est}${on ? '' : ' (sin la bandeja abierta)'}${a.activos ? ' · ' + a.activos + ' chat(s) en atención' : ''}`;
+    return `<span class="eq${on ? '' : ' off'}" title="${esc(tip)}"><span class="punto ${est}"></span>${esc(primerNombre(a.nombre))}</span>`;
+  }).join('');
+}
+
 // ---------- Mi estado ----------
 function renderEstado(){
   const e = E.yo?.estado || 'desconectado';
@@ -507,7 +531,7 @@ function renderEstado(){
 }
 async function cambiarMiEstado(){
   const e = $('selEstado').value;
-  try{ await post({ accion:'estado', estado:e }); E.yo.estado = e; renderEstado(); toast(e === 'disponible' ? 'Estás disponible: te llegarán chats mientras esta página esté abierta' : 'Estado: ' + e); }
+  try{ await post({ accion:'estado', estado:e }); E.yo.estado = e; renderEstado(); cargarLista(); toast(e === 'disponible' ? 'Estás disponible: te llegarán chats mientras esta página esté abierta' : 'Estado: ' + e); }
   catch(err){ toast(err.message, true); renderEstado(); }
 }
 
@@ -576,11 +600,11 @@ async function cargarLista(){
   try{
     const qs = new URLSearchParams({ vista:E.vista }); const q = $('inpBuscar').value.trim(); if(q) qs.set('q', q);
     const j = await api(API + '&' + qs);
-    E.yo = j.yo; E.agentes = j.agentes; E.rapidas = j.rapidas; E.cfg = j.config; E.contadores = j.contadores; E.sesiones = j.sesiones;
+    E.yo = j.yo; E.agentes = j.agentes; E.equipo = j.equipo || []; E.rapidas = j.rapidas; E.cfg = j.config; E.contadores = j.contadores; E.sesiones = j.sesiones;
     E.ia = { ...(E.ia || {}), ...j.ia }; pintarBotonIA();
     E.delta = new Date(j.ahora).getTime() - Date.now();
     $('status').textContent = ''; $('status').className = '';
-    avisarNovedades(); renderLista(); renderEstado();
+    avisarNovedades(); renderLista(); renderEstado(); pintarEquipo();
     E.inicializado = true;
   }catch(err){
     $('status').textContent = 'Error: ' + err.message; $('status').className = 'err';
