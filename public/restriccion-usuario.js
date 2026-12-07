@@ -23,6 +23,8 @@ function aplicarRestriccionesUsuario(rol) {
 
   // 2) Bloquear copiar/cortar/menú contextual y desactivar selección de
   //    texto en toda la página (donde vive la información de negocio).
+  //    Una página queda libre si su <body> lleva el atributo data-copia-permitida (Chat en vivo, 7-dic-2026).
+  if (document.body.hasAttribute('data-copia-permitida')) return;
   const estilo = document.createElement('style');
   //    Excepciones: los campos de texto (para el corrector ortográfico y pegar) y lo marcado con
   //    la clase "permitir-copia" (por ejemplo los datos de contacto de un cliente en Tickets).
