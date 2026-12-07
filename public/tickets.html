@@ -851,7 +851,7 @@ function renderLista(){
         <td class="fec${t.sin_movimiento ? ' alerta' : ''}" data-valor="${new Date(t.ultimo_movimiento_en).getTime()}" title="${esc(fmtFechaLarga(t.ultimo_movimiento_en))}">${esc(fmtRelativa(t.ultimo_movimiento_en))}${t.sin_movimiento ? ' · sin movimiento' : ''}</td>
         ${celdaVence(t)}
         <td data-valor="${esc(estadoInfo(t.tipo, t.estado).etiqueta)}"><span class="est-btn" role="button" tabindex="0" title="Cambiar el estado sin abrir el ticket" onclick="abrirMenuEstado(event, ${t.id})" onkeydown="if(event.key==='Enter'||event.key===' '){abrirMenuEstado(event, ${t.id});}">${badgeEstado(t.tipo, t.estado, true)}<span class="est-caret">▾</span></span></td>
-        <td data-valor="${esc(t.agente_nombre || '')}"><div class="dueno${t.agente_nombre ? '' : ' sin'}">${avatar(t.agente_nombre)}${esc(t.agente_nombre || 'Sin asignar')}</div></td>
+        <td data-valor="${esc(t.agente_nombre || '')}"><div class="dueno est-btn${t.agente_nombre ? '' : ' sin'}" role="button" tabindex="0" title="Cambiar el propietario sin abrir el ticket" onclick="abrirMenuAgente(event, ${t.id})" onkeydown="if(event.key==='Enter'||event.key===' '){abrirMenuAgente(event, ${t.id});}">${avatar(t.agente_nombre)}${esc(t.agente_nombre || 'Sin asignar')}<span class="est-caret">▾</span></div></td>
       </tr>`).join('')}</tbody></table>`;
     return;
   }
@@ -935,6 +935,35 @@ function abrirMenuEstado(ev, id){
   const r = ev.currentTarget.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth;
   m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
   m.style.top = (r.bottom + 6 + h > window.innerHeight && r.top - h - 6 > 0 ? r.top - h - 6 : r.bottom + 6) + 'px';
+}
+// Propietario del ticket desde la tabla: mismo menú desplegable, con "Sin asignar" y los agentes.
+function abrirMenuAgente(ev, id){
+  ev.stopPropagation();
+  const t = (E.tickets || []).find(x => x.id === id); if(!t) return;
+  const abierto = $('menuEstado') && $('menuEstado').dataset.id === 'a' + id;
+  cerrarMenuEstado(); if(abierto) return;
+  const m = document.createElement('div'); m.id = 'menuEstado'; m.className = 'menu-estado'; m.dataset.id = 'a' + id;
+  m.addEventListener('click', e => e.stopPropagation());
+  const opcion = (agId, nombre) => {
+    const act = (agId || null) === (t.agente_id || null);
+    return `<button type="button" class="me-op${act ? ' act' : ''}" onclick="cambiarAgenteDesdeLista(${id}, ${agId === null ? 'null' : agId})">${nombre === null ? '<span class="avatar sin" style="margin:0">?</span>' : avatar(nombre)}${esc(nombre === null ? 'Sin asignar' : nombre)}${act ? '<span class="me-ok">✓</span>' : ''}</button>`;
+  };
+  m.innerHTML = '<div class="me-tit">PROPIETARIO</div>' + opcion(null, null) + (E.agentes || []).map(a => opcion(a.id, a.nombre)).join('');
+  document.body.appendChild(m);
+  const r = ev.currentTarget.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth;
+  m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  m.style.top = (r.bottom + 6 + h > window.innerHeight && r.top - h - 6 > 0 ? r.top - h - 6 : Math.max(8, r.bottom + 6)) + 'px';
+}
+async function cambiarAgenteDesdeLista(id, agenteId){
+  cerrarMenuEstado();
+  const t = (E.tickets || []).find(x => x.id === id); if(!t || (t.agente_id || null) === agenteId) return;
+  try{
+    await post({ id, accion:'asignar', agente_id: agenteId });
+    const nom = agenteId === null ? 'Sin asignar' : ((E.agentes || []).find(a => a.id === agenteId) || {}).nombre;
+    toast('Propietario actualizado: ' + nom);
+    await cargarLista();
+    if(E.sel === id) refrescarSeleccionado(true);
+  }catch(err){ toast(err.message, true); }
 }
 document.addEventListener('click', cerrarMenuEstado);
 document.addEventListener('keydown', e => { if(e.key === 'Escape') cerrarMenuEstado(); });
