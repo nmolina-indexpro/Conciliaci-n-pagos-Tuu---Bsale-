@@ -64,8 +64,12 @@ function procesarSoporteTI() {
 
 function esPropio(m) {
   var de = String(m.getFrom() || '').toLowerCase();
+  // En soporteapp@ el script no envía nada: lo propio es solo lo que sale desde soporteapp@. Así una respuesta escrita desde la misma cuenta de Google
+  // que ejecuta el script (por ejemplo una prueba del equipo) NO se descarta. En soporteti@ el script sí envía (a veces con la dirección principal de la cuenta), por eso allí se compara también con ella.
+  if (de.indexOf(DIRECCION) >= 0) return true;
+  if (BUZON === 'soporteapp') return false;
   var yo = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
-  return de.indexOf(DIRECCION) >= 0 || (yo !== '' && de.indexOf(yo) >= 0);
+  return yo !== '' && de.indexOf(yo) >= 0;
 }
 
 /** Pide al ERP las respuestas que el equipo escribió en un ticket y las envía como correo desde esta cuenta. Informa el resultado de cada una. */

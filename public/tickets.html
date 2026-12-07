@@ -156,12 +156,15 @@
   .badge.zgris{background:#fff;color:#4B5548;border-color:#CBD2C6;font-weight:600;}
   .badge.znaranja{background:#FFF4E5;color:#D97706;border-color:#F3D9A8;font-weight:600;}
   .badge.zverde{background:#fff;color:#15803D;border-color:#B8E2C4;font-weight:600;}
+  .badge.znegro{background:#1F2937;color:#fff;border-color:#1F2937;font-weight:600;}
+  .badge.zvioleta{background:#F3EEFF;color:#6D28D9;border-color:#D9CCF7;font-weight:600;}
   /* Detalles al estilo de Zoho: título de la lista, píldoras con flecha, propietario con avatar, estado como píldora de color, hora relativa y menú de macros */
   .lista-titulo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:16px;margin:0 2px 2px;}
   .lista-head .fila select, .lista-head > .campo-lista select{border-radius:999px;font-weight:600;font-size:12.5px;padding-left:12px;}
   .prop-dueno{display:flex;gap:8px;align-items:center;} .prop-dueno select{flex:1;min-width:0;}
   .sel-estado{border-radius:999px!important;font-weight:700;font-family:'Space Grotesk',sans-serif;font-size:12.5px;}
   .sel-estado.zgris{background:#fff;color:#4B5548;border-color:#CBD2C6;} .sel-estado.znaranja{background:#FFF4E5;color:#D97706;border-color:#F3D9A8;} .sel-estado.zverde{background:#E3F6E8;color:#15803D;border-color:#B8E2C4;}
+  .sel-estado.znegro{background:#1F2937;color:#fff;border-color:#1F2937;} .sel-estado.zvioleta{background:#F3EEFF;color:#6D28D9;border-color:#D9CCF7;}
   .conv-head .cuando .hace{margin-left:4px;color:var(--muted);opacity:.85;}
   .ico-correo{font-size:15px;margin-right:2px;}
   .menu-macros{position:relative;display:inline-block;}
@@ -175,6 +178,24 @@
   .composer .modo{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);padding:6px 12px;font-size:12px;}
   .composer .modo.activo{background:var(--primary-dim);border-color:var(--primary);color:var(--primary-dark);}
   .composer.priv textarea{background:#FFFAEF;border-color:var(--amber-line);}
+  .composer textarea#txtRespuesta{min-height:230px;height:230px;font-size:14px;line-height:1.5;padding:12px 14px;}
+  .badge-resp{display:inline-block;background:#E0F2FE;color:#0369A1;border:1px solid #BAE6FD;border-radius:999px;padding:0 8px;font-size:10.5px;font-weight:700;vertical-align:middle;}
+  .btn-resp-nuevas{background:#0369A1;color:#fff;border:none;border-radius:9px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;animation:latido 2s ease-in-out infinite;}
+  .btn-resp-nuevas:hover{background:#075985;}
+  @keyframes latido{0%,100%{box-shadow:0 0 0 0 rgba(3,105,161,.45);}50%{box-shadow:0 0 0 6px rgba(3,105,161,0);}}
+  .est-btn{display:inline-flex;align-items:center;gap:4px;cursor:pointer;border-radius:999px;}
+  .est-btn:hover .badge{filter:brightness(.96);}
+  .est-caret{font-size:10px;color:var(--muted);}
+  .menu-estado{position:fixed;z-index:60;min-width:230px;max-height:70vh;overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:8px 6px;}
+  .menu-estado .me-tit{font-size:10.5px;font-weight:700;letter-spacing:.8px;color:var(--text);padding:2px 10px 6px;border-bottom:2px solid var(--line);margin:0 4px 6px;}
+  .menu-estado .me-op{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:7px;padding:9px 10px;font-size:13px;color:var(--text);cursor:pointer;}
+  .menu-estado .me-op:hover, .menu-estado .me-op.act{background:var(--primary-dim);}
+  .menu-estado .me-dot{width:8px;height:8px;border-radius:50%;flex:none;}
+  .menu-estado .me-ok{margin-left:auto;color:#16A34A;font-weight:700;}
+  .fila-copia{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .btn-copiar{background:var(--surface);border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:1px 8px;font-size:11px;font-weight:600;cursor:pointer;}
+  .btn-copiar:hover{border-color:var(--primary);color:var(--primary-dark);}
+  .contacto-nombre .btn-copiar{vertical-align:middle;margin-left:4px;}
   .composer .acciones{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:8px;flex-wrap:wrap;}
   .composer .nota{font-size:11.5px;color:var(--muted);}
   .composer .dos{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;}
@@ -447,6 +468,7 @@
     </div>
     <span id="status"></span>
     <div class="subbar-acc" id="accBandeja">
+      <button class="btn-resp-nuevas" id="btnRespNuevas" style="display:none" onclick="verRespuestasSinLeer()" title="Clientes que respondieron y cuyo ticket nadie ha abierto todavía">Respuestas de clientes: <b id="nRespNuevas">0</b></button>
       <button class="btn-ghost btn-compact" id="btnCarritos" style="display:none" onclick="revisarCarritos()" title="Busca en Shopify los carritos abandonados y crea un lead por cada uno nuevo">🛒 Revisar carritos</button>
       <button class="btn-ghost btn-compact" onclick="cargarLista(true)">↻ Actualizar</button>
     </div>
@@ -485,6 +507,7 @@
         <div class="fila">
           <select id="selVista" onchange="cambiarFiltro()" aria-label="Vista">
             <option value="abiertos">Abiertos</option>
+            <option value="resp">Respuestas sin leer</option>
             <option value="mios">Mis tickets</option>
             <option value="sin_asignar">Sin asignar</option>
             <option value="sin_mov">Sin movimiento +24 h</option>
@@ -665,8 +688,12 @@ function claseEstado(tipo, clave){
 // Colores de estado como en Zoho Desk (bandeja y ticket): Abierto y los que cierran sin resolver, neutro; en gestión, naranja; Cerrado/Entregado, verde.
 function claseEstadoZoho(tipo, clave){
   const e = estadoInfo(tipo, clave);
+  if(clave === 'cerrado') return 'zverde';            // Cerrado siempre en verde
   if(e.sinResolucion) return 'zgris';
   if(e.cierra) return 'zverde';
+  if(clave === 'designado') return 'znegro';          // Designado en negro
+  if(clave === 'extension') return 'zvioleta';        // Extensión en su propio color
+  if(clave === 'por_retirar') return 'znaranja';      // Por retirar en naranja
   return clave === 'abierto' ? 'zgris' : 'znaranja';
 }
 function badgeEstado(tipo, clave, zoho){ return `<span class="badge ${zoho ? claseEstadoZoho(tipo, clave) : claseEstado(tipo, clave)}">${esc(estadoInfo(tipo, clave).etiqueta)}</span>`; }
@@ -745,6 +772,7 @@ function paramsLista(){
   const v = $('selVista').value;
   const qs = new URLSearchParams();
   if(v === 'abiertos' || v === 'sin_mov') qs.set('estado', 'abiertos');
+  else if(v === 'resp') qs.set('estado', 'todos');
   else if(v === 'mios'){ qs.set('estado', 'abiertos'); qs.set('agente', 'yo'); }
   else if(v === 'sin_asignar'){ qs.set('estado', 'abiertos'); qs.set('agente', 'sin'); }
   else if(v === 'cerrados') qs.set('estado', 'cerrados');
@@ -772,6 +800,7 @@ async function cargarLista(manual){
     }
     $('status').textContent = ''; $('status').className = '';
     renderLista();
+    avisarRespuestas(j.contadores.respuestasSinVer || 0);
     // Primera carga: abrir el ticket indicado en la URL (#t=ID) o el primero de la lista (solo en pantalla ancha)
     if(!E.inicializado){
       E.inicializado = true;
@@ -802,9 +831,10 @@ function ordenar(lista){
 function renderLista(){
   let lista = E.tickets;
   if($('selVista').value === 'sin_mov') lista = lista.filter(t => t.sin_movimiento);
+  if($('selVista').value === 'resp') lista = lista.filter(t => t.respuesta_sin_ver);
   lista = ordenar(lista);
   const c = E.contadores || {};
-  const nombreVista = { abiertos:'Tickets abiertos', mios:'Mis tickets', sin_asignar:'Tickets sin asignar', sin_mov:'Sin movimiento +24 h', cerrados:'Tickets cerrados', todos:'Todos los tickets' }[$('selVista').value] || 'Tickets';
+  const nombreVista = { resp:'Respuestas de clientes sin leer', abiertos:'Tickets abiertos', mios:'Mis tickets', sin_asignar:'Tickets sin asignar', sin_mov:'Sin movimiento +24 h', cerrados:'Tickets cerrados', todos:'Todos los tickets' }[$('selVista').value] || 'Tickets';
   $('listaTitulo').textContent = `${nombreVista} (${lista.length})`;
   $('listaMeta').innerHTML = `<span>${lista.length} ticket${lista.length === 1 ? '' : 's'}</span><span>${c.sinAsignar || 0} sin asignar · ${c.sinMovimiento || 0} sin movimiento</span>`;
   if(!lista.length){ $('listaScroll').innerHTML = '<div class="empty-note">No hay tickets con estos filtros.</div>'; return; }
@@ -815,12 +845,12 @@ function renderLista(){
     </tr></thead><tbody>${lista.map(t => `
       <tr data-id="${t.id}" onclick="abrirTicket(${t.id})">
         <td class="id" data-valor="${t.numero}">#${t.numero}${t.numero_os ? ` <span style="color:var(--muted);font-weight:400">· OS ${esc(String(t.numero_os))}</span>` : ''}</td>
-        <td><div class="asu" title="${esc(t.asunto || '')}">${esc(t.asunto || '(sin asunto)')}</div></td>
+        <td><div class="asu" title="${esc(t.asunto || '')}">${t.respuesta_sin_ver ? '<span class="badge-resp" title="El cliente respondió y nadie ha abierto el ticket">Respondió</span> ' : ''}${esc(t.asunto || '(sin asunto)')}</div></td>
         <td><div class="cli">${esc(t.cliente_nombre || 'Sin nombre')}</div></td>
         <td>${pillTiquetera(t.tipo)}</td>
         <td class="fec${t.sin_movimiento ? ' alerta' : ''}" data-valor="${new Date(t.ultimo_movimiento_en).getTime()}" title="${esc(fmtFechaLarga(t.ultimo_movimiento_en))}">${esc(fmtRelativa(t.ultimo_movimiento_en))}${t.sin_movimiento ? ' · sin movimiento' : ''}</td>
         ${celdaVence(t)}
-        <td data-valor="${esc(estadoInfo(t.tipo, t.estado).etiqueta)}">${badgeEstado(t.tipo, t.estado, true)}</td>
+        <td data-valor="${esc(estadoInfo(t.tipo, t.estado).etiqueta)}"><span class="est-btn" role="button" tabindex="0" title="Cambiar el estado sin abrir el ticket" onclick="abrirMenuEstado(event, ${t.id})" onkeydown="if(event.key==='Enter'||event.key===' '){abrirMenuEstado(event, ${t.id});}">${badgeEstado(t.tipo, t.estado, true)}<span class="est-caret">▾</span></span></td>
         <td data-valor="${esc(t.agente_nombre || '')}"><div class="dueno${t.agente_nombre ? '' : ' sin'}">${avatar(t.agente_nombre)}${esc(t.agente_nombre || 'Sin asignar')}</div></td>
       </tr>`).join('')}</tbody></table>`;
     return;
@@ -828,7 +858,7 @@ function renderLista(){
   $('listaScroll').innerHTML = lista.map(t => `
     <div class="tk-card tq-${t.tipo}${t.id === E.sel ? ' sel' : ''}" data-id="${t.id}" onclick="abrirTicket(${t.id})">
       <div class="fila1">
-        <div class="asunto">${esc(t.asunto || '(sin asunto)')}</div>
+        <div class="asunto">${t.respuesta_sin_ver ? '<span class="badge-resp" title="El cliente respondió y nadie ha abierto el ticket">Respondió</span> ' : ''}${esc(t.asunto || '(sin asunto)')}</div>
         ${avatar(t.agente_nombre)}
       </div>
       <div class="meta">${pillTiquetera(t.tipo)}<span class="num">#${t.numero}</span>${t.numero_os ? `<span class="num">OS ${t.numero_os}</span>` : ''}<span>·</span><span>${esc(t.cliente_nombre || 'Sin nombre')}</span>${t.retiro_inmediato ? '<span class="badge ambar" style="padding:1px 7px;font-size:10px">Retiro inmediato</span>' : ''}</div>
@@ -849,6 +879,75 @@ async function abrirTicket(id){
     const j = await api(API + '&id=' + id);
     E.d = j.ticket;
     renderDetalle();
+    // Abrir el ticket apaga el aviso de "el cliente respondió" (el servidor ya lo anotó como visto).
+    const enLista = (E.tickets || []).find(x => x.id === id);
+    if(enLista && enLista.respuesta_sin_ver){
+      enLista.respuesta_sin_ver = false;
+      if(E.contadores) E.contadores.respuestasSinVer = Math.max(0, (E.contadores.respuestasSinVer || 0) - 1);
+      avisarRespuestas(E.contadores ? E.contadores.respuestasSinVer : 0, true);
+      renderLista();
+    }
+  }catch(err){ toast(err.message, true); }
+}
+
+// ---------- Aviso: el cliente respondió ----------
+// Botón con el número de respuestas sin leer, aviso emergente (y del navegador, si se permitió) cuando llega una nueva, y el título de la pestaña.
+E.respPrevias = null;
+function avisarRespuestas(n, silencioso){
+  const btn = $('btnRespNuevas');
+  if(btn){ btn.style.display = n > 0 ? '' : 'none'; $('nRespNuevas').textContent = n; }
+  document.title = (n > 0 ? `(${n}) ` : '') + 'Tickets — IndexStore';
+  if(!silencioso && E.respPrevias !== null && n > E.respPrevias){
+    const nuevas = n - E.respPrevias;
+    toast(nuevas === 1 ? 'Un cliente respondió un ticket' : `${nuevas} clientes respondieron sus tickets`);
+    try{
+      if('Notification' in window && Notification.permission === 'granted' && document.hidden){
+        const nt = new Notification('Tickets · IndexStore', { body: nuevas === 1 ? 'Un cliente respondió un ticket.' : `${nuevas} clientes respondieron sus tickets.`, tag: 'tickets-respuesta' });
+        nt.onclick = () => { window.focus(); verRespuestasSinLeer(); nt.close(); };
+      }
+    }catch{ /* el aviso del navegador es opcional */ }
+  }
+  E.respPrevias = n;
+}
+function verRespuestasSinLeer(){
+  if('Notification' in window && Notification.permission === 'default'){ try{ Notification.requestPermission(); }catch{ /* opcional */ } }
+  cambiarVista('bandeja');
+  $('selVista').value = 'resp'; $('selTipo').value = '';
+  cargarLista(true);
+}
+// Revisa cada minuto si llegaron respuestas (solo con la pestaña visible, para no gastar de más).
+setInterval(() => { if(!document.hidden && E.inicializado && !E.cargando && (E.vista || 'bandeja') === 'bandeja') cargarLista(); }, 60000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden && E.inicializado && !E.cargando && (E.vista || 'bandeja') === 'bandeja') cargarLista(); });
+
+// ---------- Cambiar el estado desde la tabla (sin abrir el ticket) ----------
+const COLOR_PUNTO = { zgris:'#9CA3AF', znaranja:'#F59E0B', zverde:'#16A34A', znegro:'#111827', zvioleta:'#7C3AED' };
+function cerrarMenuEstado(){ const m = $('menuEstado'); if(m) m.remove(); }
+function abrirMenuEstado(ev, id){
+  ev.stopPropagation();
+  const t = (E.tickets || []).find(x => x.id === id); if(!t) return;
+  const abierto = $('menuEstado') && $('menuEstado').dataset.id === String(id);
+  cerrarMenuEstado(); if(abierto) return;
+  const m = document.createElement('div'); m.id = 'menuEstado'; m.className = 'menu-estado'; m.dataset.id = id;
+  m.addEventListener('click', e => e.stopPropagation());
+  m.innerHTML = '<div class="me-tit">ESTADO</div>' + (E.cfg.estados[t.tipo] || []).map(e =>
+    `<button type="button" class="me-op${e.clave === t.estado ? ' act' : ''}" onclick="cambiarEstadoDesdeLista(${id}, '${e.clave}')"><span class="me-dot" style="background:${COLOR_PUNTO[claseEstadoZoho(t.tipo, e.clave)]}"></span>${esc(e.etiqueta)}${e.clave === t.estado ? '<span class="me-ok">✓</span>' : ''}</button>`).join('');
+  document.body.appendChild(m);
+  const r = ev.currentTarget.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth;
+  m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  m.style.top = (r.bottom + 6 + h > window.innerHeight && r.top - h - 6 > 0 ? r.top - h - 6 : r.bottom + 6) + 'px';
+}
+document.addEventListener('click', cerrarMenuEstado);
+document.addEventListener('keydown', e => { if(e.key === 'Escape') cerrarMenuEstado(); });
+async function cambiarEstadoDesdeLista(id, clave){
+  cerrarMenuEstado();
+  const t = (E.tickets || []).find(x => x.id === id); if(!t || t.estado === clave) return;
+  // Cerrar un lead como "contactado" pide el canal: se abre el ticket y sigue el flujo normal.
+  if(t.tipo === 'lead' && clave === 'cerrado_contactado'){ await abrirTicket(id); cambiarEstado(clave); return; }
+  try{
+    await post({ id, accion:'estado', estado: clave });
+    toast('Estado actualizado: ' + estadoInfo(t.tipo, clave).etiqueta);
+    await cargarLista();
+    if(E.sel === id) refrescarSeleccionado(true);
   }catch(err){ toast(err.message, true); }
 }
 async function refrescarSeleccionado(silencioso){
@@ -877,14 +976,40 @@ function tiempoEspera(d){
   const desde = new Date(d.en_estado_desde);
   return { fecha: fmtFechaLarga(d.en_estado_desde), hace: fmtDur((d.cerrado ? new Date(d.cerrado_en) : Date.now()) - desde) };
 }
+// Corrector ortográfico del navegador (clic derecho sobre la palabra marcada) en todos los campos de texto, en español.
+document.addEventListener('focusin', ev => {
+  const el = ev.target;
+  if(el && el.matches && el.matches('textarea, input[type=text], input:not([type]), input[type=search]')){ el.spellcheck = true; if(!el.lang) el.lang = 'es'; }
+});
+// Portapapeles: copia un dato (o todos los del cliente) para pegarlo en Bsale. Funciona también con el perfil "usuario", que no puede copiar el resto de la pantalla.
+async function copiarTexto(texto, etiqueta){
+  texto = String(texto || '');
+  if(!texto) return;
+  try{ await navigator.clipboard.writeText(texto); }
+  catch{
+    const ta = document.createElement('textarea'); ta.value = texto; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); }catch{ toast('No se pudo copiar: tu navegador no lo permitió', true); ta.remove(); return; }
+    ta.remove();
+  }
+  toast((etiqueta || 'Dato') + ' copiado: ya puedes pegarlo (Ctrl+V)');
+}
+function copiaDato(valor, etiqueta){
+  return valor ? `<button type="button" class="btn-copiar" title="Copiar ${esc(etiqueta)}" aria-label="Copiar ${esc(etiqueta)}" data-t="${esc(valor)}" onclick="copiarTexto(this.dataset.t, '${esc(etiqueta)}')">Copiar</button>` : '';
+}
+function copiarDatosCliente(){
+  const c = (E.d && E.d.cliente) || {};
+  const lineas = [c.nombre && ('Nombre: ' + c.nombre), c.rut && ('RUT: ' + c.rut), c.email && ('Correo: ' + c.email), c.telefono && ('Teléfono: ' + c.telefono)].filter(Boolean);
+  copiarTexto(lineas.join('\n'), 'Datos del cliente');
+}
 function panelContacto(d){
   const c = d.cliente || {};
   const tel = c.telefono;
-  return `<details class="panel" open><summary>Información de contacto</summary><div class="cuerpo">
-    <div class="prop"><div class="contacto-nombre">${esc(c.nombre || 'Sin nombre')}</div>
-      ${c.email ? `<div class="valor"><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>` : ''}
-      ${tel ? `<div class="valor">${esc(tel)}</div>` : '<div class="valor" style="color:var(--muted)">Sin teléfono</div>'}
-      ${c.rut ? `<div class="valor" style="color:var(--muted)">RUT ${esc(c.rut)}</div>` : ''}</div>
+  return `<details class="panel" open><summary>Información de contacto</summary><div class="cuerpo permitir-copia">
+    <div class="prop"><div class="contacto-nombre">${esc(c.nombre || 'Sin nombre')} ${copiaDato(c.nombre, 'nombre')}</div>
+      ${c.rut ? `<div class="valor fila-copia"><span>RUT ${esc(c.rut)}</span> ${copiaDato(c.rut, 'RUT')}</div>` : ''}
+      ${c.email ? `<div class="valor fila-copia"><a href="mailto:${esc(c.email)}">${esc(c.email)}</a> ${copiaDato(c.email, 'correo')}</div>` : ''}
+      ${tel ? `<div class="valor fila-copia"><span>${esc(tel)}</span> ${copiaDato(tel, 'teléfono')}</div>` : '<div class="valor" style="color:var(--muted)">Sin teléfono</div>'}</div>
+    <button class="btn-ghost btn-compact" onclick="copiarDatosCliente()" title="Copia nombre, RUT, correo y teléfono para pegarlos en Bsale">Copiar todos los datos</button>
     ${c.id ? `<button class="btn-ghost btn-compact" onclick="abrirCliente(${c.id})">Ver cliente 360 →</button>` : ''}</div></details>`;
 }
 function panelClave(d){
@@ -1121,7 +1246,7 @@ function renderMain(){
   const conv = conversaciones(d);
   const t = tiempoEspera(d);
   const e = estadoInfo(d.tipo, d.estado);
-  const cintaEstilo = { zgris:'background:#F1F3EC;color:#4B5548', znaranja:'background:#FFF3E0;color:#D97706', zverde:'background:#E3F6E8;color:#15803D' }[claseEstadoZoho(d.tipo, d.estado)];
+  const cintaEstilo = { zgris:'background:#F1F3EC;color:#4B5548', znaranja:'background:#FFF3E0;color:#D97706', zverde:'background:#E3F6E8;color:#15803D', znegro:'background:#1F2937;color:#fff', zvioleta:'background:#F3EEFF;color:#6D28D9' }[claseEstadoZoho(d.tipo, d.estado)];
   const tel = limpiaTel(d.cliente_telefono);
   const btnWa = (tel && !d.cerrado) ? `<button class="btn-wa btn-compact" onclick="contactarWa()">💬 Contactar por WhatsApp</button>` : '';
   const btnEditar = `<button class="btn-ghost btn-compact" onclick="abrirEditar()" title="Editar el ticket y todo su contenido">✎ Editar ticket</button>`;
@@ -1181,7 +1306,7 @@ function vistaConversacion(d, conv){
         <button class="modo${E.modo === 'correo' ? ' activo' : ''}" onclick="setModo('correo')">✉ Responder por correo</button>
         ${esTI ? '' : `<button class="modo${E.modo === 'contacto' ? ' activo' : ''}" onclick="setModo('contacto')">💬 Contacto con cliente</button>`}
       </div>${campoCorreo}
-      <textarea id="txtRespuesta" rows="4" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente… (puedes pegar capturas con Ctrl+V o arrastrar archivos aquí)' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}" onpaste="pegarEnRespuesta(event)" ondragover="event.preventDefault()" ondrop="soltarEnRespuesta(event)">${esc(E.borrador || '')}</textarea>
+      <textarea id="txtRespuesta" rows="10" spellcheck="true" lang="es" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente… (puedes pegar capturas con Ctrl+V o arrastrar archivos aquí)' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}" onpaste="pegarEnRespuesta(event)" ondragover="event.preventDefault()" ondrop="soltarEnRespuesta(event)">${esc(E.borrador || '')}</textarea>
       <div class="acciones">
         <span class="nota">${nota}</span>
         <span style="display:flex;gap:8px;align-items:center">
@@ -1857,8 +1982,26 @@ function renderConfig(){
     <div class="seccion"><h3>Macros (respuestas guardadas)</h3><div class="sub">Aparecen en "Aplicar macro" dentro del ticket y rellenan el editor. Puedes usar <b>{nombre}</b>, <b>{producto}</b>, <b>{pedido}</b> y <b>{orden}</b>.</div>
       <div id="listaMacrosCfg">${(E.cfg.macros || []).map(m => filaMacro(m, dis)).join('')}</div>
       ${admin ? '<button class="btn-ghost btn-compact" onclick="agregarMacro()">+ Agregar macro</button> <button class="btn-primary btn-compact" onclick="guardarMacrosConfig()">Guardar macros</button>' : ''}</div>
+    ${admin ? '<div class="seccion"><h3>Correos recibidos</h3><div class="sub">Los últimos correos que llegaron desde los buzones soporteti@ y soporteapp@ y qué hizo el ERP con cada uno. Si una respuesta de un cliente no aparece aquí, el correo no llegó al ERP (revisa el script del buzón); si aparece como "sin ticket", el ERP no supo a qué ticket pertenece.</div><div id="cfgCorreos"><div class="sub">Cargando…</div></div></div>' : ''}
     ${admin ? '<div id="cfgMigracion"><div class="seccion"><h3>Migración desde Zoho Desk</h3><div class="sub">Cargando…</div></div></div>' : ''}`;
-  if(admin) cargarMigracion();
+  if(admin){ cargarMigracion(); cargarCorreosRecibidos(); }
+}
+const RESULTADO_CORREO = { agregado:'Sumado al ticket', creado:'Ticket nuevo', enlazado:'Unido a un ticket de Zoho', sin_ticket:'Sin ticket (no se guardó)', ignorado:'Ignorado (automático o propio)' };
+async function cargarCorreosRecibidos(){
+  const el = $('cfgCorreos'); if(!el) return;
+  try{
+    const j = await api(API + '&correos=1');
+    el.innerHTML = j.correos.length
+      ? `<div class="tabla-wrap"><table class="t"><thead><tr><th>Recibido</th><th>Buzón</th><th>De</th><th>Asunto</th><th>Resultado</th><th>Ticket</th></tr></thead><tbody>${j.correos.map(c => `<tr>
+          <td data-valor="${new Date(c.recibido_en).getTime()}">${esc(fmtFechaLarga(c.recibido_en))}</td><td>${esc(c.buzon || '—')}</td><td>${esc(c.remitente || '—')}</td><td>${esc(c.asunto || '—')}</td>
+          <td>${esc(RESULTADO_CORREO[c.resultado] || c.resultado || '—')}</td><td>${c.numero ? `<a href="#t=${c.numero}" onclick="event.preventDefault();verTicketPorNumero(${c.numero})">#${c.numero}</a>` : '—'}</td></tr>`).join('')}</tbody></table></div>
+        <div style="margin-top:8px"><button class="btn-ghost btn-compact" onclick="cargarCorreosRecibidos()">Actualizar</button></div>`
+      : '<div class="sub">Todavía no hay correos registrados (el registro empieza desde esta versión).</div>';
+  }catch(err){ el.innerHTML = `<div class="nota-box err">${esc(err.message)}</div>`; }
+}
+function verTicketPorNumero(numero){
+  const t = (E.tickets || []).find(x => x.numero === numero);
+  if(t){ cambiarVista('bandeja'); abrirTicket(t.id); } else toast('Ese ticket no está en la lista cargada: búscalo por su número', true);
 }
 
 // ---------- Migración desde Zoho Desk (administradores) ----------

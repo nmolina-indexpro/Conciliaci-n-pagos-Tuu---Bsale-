@@ -81,6 +81,12 @@ En un ticket de **Soporte TI**, el botón **✉ Responder por correo** abre el r
 - **Buzón soporteapp@:** un correo que no es respuesta a ningún ticket **no crea nada** (queda "ignorado" en `tk_correos`, resultado `sin_ticket`). Solo en soporteti@ un correo nuevo crea un ticket de Soporte TI.
 - El aviso al equipo ("respondió el ticket") indica la tiquetera real del ticket.
 
+### Aviso "el cliente respondió" y registro de correos
+
+- Cuando una respuesta del cliente se suma a un ticket, la bandeja lo marca con la etiqueta **Respondió**, aparece el botón **Respuestas de clientes: N** arriba (con la vista "Respuestas sin leer"), un aviso emergente (y del navegador si se permitió) y el N° en el título de la pestaña. La bandeja se revisa sola cada minuto. El aviso se apaga cuando alguien abre el ticket.
+- **Configuración > Correos recibidos** (solo administradores) lista los últimos 40 correos que llegaron desde los buzones: remitente, asunto, buzón y resultado (sumado a un ticket, ticket nuevo, sin ticket, ignorado). Si una respuesta no figura ahí, nunca llegó al ERP (el script del buzón no la envió).
+- En el script del buzón **soporteapp@**, una respuesta escrita desde la misma cuenta de Google que ejecuta el script ya no se descarta como "propia" (solo se descarta lo que sale desde soporteapp@). Hay que volver a pegar `docs/apps-script-soporteti.gs` en ese proyecto de Apps Script.
+
 ### Instalar el buzón soporteapp@indexstore.cl (una sola vez)
 
 Es el **mismo script** (`docs/apps-script-soporteti.gs`) en un proyecto aparte, dentro de la cuenta de Google que recibe soporteapp@indexstore.cl:

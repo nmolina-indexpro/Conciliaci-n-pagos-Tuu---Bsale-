@@ -24,11 +24,21 @@ function aplicarRestriccionesUsuario(rol) {
   // 2) Bloquear copiar/cortar/menú contextual y desactivar selección de
   //    texto en toda la página (donde vive la información de negocio).
   const estilo = document.createElement('style');
-  estilo.textContent = `body.restringido-copia{-webkit-user-select:none;user-select:none;}`;
+  //    Excepciones: los campos de texto (para el corrector ortográfico y pegar) y lo marcado con
+  //    la clase "permitir-copia" (por ejemplo los datos de contacto de un cliente en Tickets).
+  estilo.textContent = `body.restringido-copia{-webkit-user-select:none;user-select:none;}
+    body.restringido-copia input, body.restringido-copia textarea, body.restringido-copia .permitir-copia, body.restringido-copia .permitir-copia *{-webkit-user-select:text;user-select:text;}`;
   document.head.appendChild(estilo);
   document.body.classList.add('restringido-copia');
 
-  const bloquear = e => e.preventDefault();
+  const EXCEPCION = 'input, textarea, [contenteditable="true"], .permitir-copia';
+  const bloquear = e => {
+    let el = e.target;
+    if (el && el.nodeType === 3) el = el.parentElement;
+    if (!(el && el.closest)) { const s = window.getSelection && window.getSelection(); const n = s && s.anchorNode; el = n && (n.nodeType === 3 ? n.parentElement : n); }
+    if (el && el.closest && el.closest(EXCEPCION)) return; // permitido
+    e.preventDefault();
+  };
   document.addEventListener('copy', bloquear);
   document.addEventListener('cut', bloquear);
   document.addEventListener('contextmenu', bloquear);
