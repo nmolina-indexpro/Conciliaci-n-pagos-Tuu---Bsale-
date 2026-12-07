@@ -1,7 +1,7 @@
 /* Conecta un formulario HTML al módulo de Tickets del ERP (reemplaza a Zoho Forms).
  * Uso: <script src="https://URL-DEL-ERP/tickets-formulario.js" defer></script>
  *      <form data-erp-ticket="pantallas"> ... campos con name="nombre", "telefono", "email", "producto", "mensaje" ... </form>
- * Valores de data-erp-ticket: pantallas | cargadores | baterias | bisagras | nas | postventa.
+ * Valores de data-erp-ticket: pantallas | cargadores | baterias | bisagras | limpieza | servicio | nas | postventa.
  * Campos reconocidos (name): nombre, telefono, email, producto (o modelo), marca, cantidad, empresa, mensaje, rut;
  *   y para postventa: pedido (obligatorio), motivo, tipo_producto.
  * Opcional dentro del formulario: un elemento con data-erp-exito (se muestra al enviar bien) y otro con data-erp-error (recibe el mensaje de error).
@@ -93,7 +93,21 @@
     });
   }
 
-  function iniciar() { Array.prototype.forEach.call(document.querySelectorAll('form[data-erp-ticket]'), activar); }
+  // Buscador de las landings (#cxf): si la URL trae ?marca=hp (lo usan los anuncios por marca), deja esa marca elegida y actualiza el enlace de WhatsApp.
+  function marcaDesdeUrl() {
+    try {
+      var m = (new URLSearchParams(location.search).get('marca') || '').trim().toLowerCase();
+      var f = document.getElementById('cxf');
+      if (!m || !f) return;
+      var r = Array.prototype.filter.call(f.querySelectorAll('input[type=radio][name=marca]'), function (x) { return String(x.value).toLowerCase() === m; })[0];
+      if (!r || r.checked) return;
+      r.checked = true;
+      f.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (e) { /* nunca molesta */ }
+  }
+
+  function iniciar() {
+    marcaDesdeUrl(); Array.prototype.forEach.call(document.querySelectorAll('form[data-erp-ticket]'), activar); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   window.erpTicketsActivar = iniciar; // por si el formulario se agrega después (popups, carruseles)
 })();
