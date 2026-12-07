@@ -937,6 +937,8 @@ function abrirMenuEstado(ev, id){
   m.style.top = (r.bottom + 6 + h > window.innerHeight && r.top - h - 6 > 0 ? r.top - h - 6 : r.bottom + 6) + 'px';
 }
 // Propietario del ticket desde la tabla: mismo menú desplegable, con "Sin asignar" y los agentes.
+// Usuarios que no aparecen en este menú (ids): 16 Alvaro Molina, 15 Aymara Carrasco, 14 Jose Guerra, 9 Lesly Celis, 8 Patricia Olivares.
+const AGENTES_FUERA_DEL_MENU = [16, 15, 14, 9, 8];
 function abrirMenuAgente(ev, id){
   ev.stopPropagation();
   const t = (E.tickets || []).find(x => x.id === id); if(!t) return;
@@ -948,7 +950,9 @@ function abrirMenuAgente(ev, id){
     const act = (agId || null) === (t.agente_id || null);
     return `<button type="button" class="me-op${act ? ' act' : ''}" onclick="cambiarAgenteDesdeLista(${id}, ${agId === null ? 'null' : agId})">${nombre === null ? '<span class="avatar sin" style="margin:0">?</span>' : avatar(nombre)}${esc(nombre === null ? 'Sin asignar' : nombre)}${act ? '<span class="me-ok">✓</span>' : ''}</button>`;
   };
-  m.innerHTML = '<div class="me-tit">PROPIETARIO</div>' + opcion(null, null) + (E.agentes || []).map(a => opcion(a.id, a.nombre)).join('');
+  // El menú solo ofrece a quienes hoy atienden tickets. Si el ticket ya lo tiene alguien de la lista oculta, se muestra igual para que se vea quién es.
+  const visibles = (E.agentes || []).filter(a => !AGENTES_FUERA_DEL_MENU.includes(a.id) || a.id === t.agente_id);
+  m.innerHTML = '<div class="me-tit">PROPIETARIO</div>' + opcion(null, null) + visibles.map(a => opcion(a.id, a.nombre)).join('');
   document.body.appendChild(m);
   const r = ev.currentTarget.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth;
   m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
