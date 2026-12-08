@@ -100,3 +100,10 @@ Este buzón solo recibe: no envía nada desde el script (las respuestas del equi
 - Soporte TI: los adjuntos de la respuesta requieren el script actualizado en soporteti@ (sin él el correo sale sin archivos). No envía archivos que no estén en el ticket (hay que subirlos antes con "Adjuntar").
 - No manda confirmación automática al cliente cuando crea un ticket (salvo la orden de servicio del formulario web).
 - Los tickets que lleguen a Zoho por otro correo (por ejemplo soporte@) siguen entrando a Zoho; durante el paralelo se copian al ERP con la sincronización de Zoho.
+
+## Actualización automática de la bandeja (liviana)
+
+- Cada 30 s (solo con la pestaña a la vista y con alguien usando la página) Tickets hace **una consulta pequeña** (`?recurso=tickets&cambios=1&id=N`) que devuelve una "huella" de la bandeja y del ticket abierto. Solo si cambió se recarga lo que cambió; la bandeja completa se recarga cada 5 minutos como red de seguridad.
+- La recarga de la bandeja ya no vuelve a pedir la configuración (`?liviano=1`), y se quitó un segundo sondeo que duplicaba las consultas.
+- Si alguien está escribiendo una respuesta, el ticket se actualiza igual y el texto y el cursor se conservan. Si tiene abierto otro selector o campo, se espera a la próxima revisión.
+- Al abrir un ticket siempre se lee de nuevo desde el servidor.

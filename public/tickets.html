@@ -792,8 +792,10 @@ async function cargarLista(manual){
   E.cargando = true;
   if(manual) $('status').textContent = 'Actualizando…';
   try{
-    const j = await api(API + '&' + paramsLista());
-    E.tickets = j.tickets; E.truncado = !!j.truncado; E.contadores = j.contadores; E.agentes = j.agentes; E.cfg = j.config; E.yo = j.yo;
+    // Con la configuración ya cargada se pide la versión liviana (sin tiqueteras, servicios ni macros)
+    const j = await api(API + '&' + paramsLista() + (E.cfg ? '&liviano=1' : ''));
+    E.tickets = j.tickets; E.truncado = !!j.truncado; E.contadores = j.contadores; E.agentes = j.agentes; if(j.config) E.cfg = j.config; E.yo = j.yo;
+    E.huellaLista = j.huella || null; E.ultimaCargaLista = Date.now();
     if(!$('selTipo').dataset.listo){
       $('selTipo').innerHTML = '<option value="">Todas las tiqueteras</option>' + E.cfg.tipos.map(t => `<option value="${t.clave}">${esc(t.etiqueta)}</option>`).join('');
       $('selTipo').dataset.listo = '1';
@@ -877,7 +879,7 @@ async function abrirTicket(id){
   $('app').classList.add('movil-detalle');
   try{
     const j = await api(API + '&id=' + id);
-    E.d = j.ticket;
+    E.d = j.ticket; E.huellaTicket = j.ticket.huella || null;
     renderDetalle();
     // Abrir el ticket apaga el aviso de "el cliente respondió" (el servidor ya lo anotó como visto).
     const enLista = (E.tickets || []).find(x => x.id === id);
@@ -915,9 +917,26 @@ function verRespuestasSinLeer(){
   $('selVista').value = 'resp'; $('selTipo').value = '';
   cargarLista(true);
 }
-// Revisa cada minuto si llegaron respuestas (solo con la pestaña visible, para no gastar de más).
-setInterval(() => { if(!document.hidden && E.inicializado && !E.cargando && (E.vista || 'bandeja') === 'bandeja') cargarLista(); }, 60000);
-document.addEventListener('visibilitychange', () => { if(!document.hidden && E.inicializado && !E.cargando && (E.vista || 'bandeja') === 'bandeja') cargarLista(); });
+// ---------- Actualización automática (liviana) ----------
+// Cada 30 s se hace UNA consulta pequeña que devuelve una "huella" de la bandeja y del ticket abierto. Solo si la huella cambió se recarga lo que cambió
+// (la bandeja y/o el ticket abierto); además, la bandeja completa se recarga cada 5 minutos como red de seguridad. Corre solo con la pestaña a la vista y
+// con alguien usando la página (ver sondeoActivo), y se ejecuta de inmediato al volver a la pestaña.
+const REVISION_MS = 30000, RECARGA_COMPLETA_MS = 5 * 60000;
+async function revisarCambios(){
+  if(E.revisando || E.cargando || !E.inicializado || (E.vista || 'bandeja') !== 'bandeja') return;
+  if($('modalNuevo') && $('modalNuevo').classList.contains('abierto')) return;
+  E.revisando = true;
+  try{
+    // La parte síncrona de cada fetch queda marcada como "de fondo" (indicador-carga.js no muestra la ruedita)
+    const enSegundoPlano = (fn) => { window.__sondeoEnCurso = true; try{ return fn(); } finally{ window.__sondeoEnCurso = false; } };
+    const j = await enSegundoPlano(() => api(API + '&cambios=1' + (E.sel ? '&id=' + E.sel : '')));
+    const cambioLista = j.lista !== E.huellaLista || (Date.now() - (E.ultimaCargaLista || 0)) >= RECARGA_COMPLETA_MS;
+    const cambioTicket = !!E.sel && j.ticket && j.ticket !== E.huellaTicket;
+    if(cambioLista){ await enSegundoPlano(() => cargarLista()); }
+    else if(cambioTicket){ await enSegundoPlano(() => refrescarSeleccionado(true)); }
+  }catch(e){ /* una revisión que falla no debe molestar: se reintenta en la próxima */ }
+  finally{ E.revisando = false; }
+}
 
 // ---------- Cambiar el estado desde la tabla (sin abrir el ticket) ----------
 const COLOR_PUNTO = { zgris:'#9CA3AF', znaranja:'#F59E0B', zverde:'#16A34A', znegro:'#111827', zvioleta:'#7C3AED' };
@@ -985,10 +1004,26 @@ async function cambiarEstadoDesdeLista(id, clave){
 }
 async function refrescarSeleccionado(silencioso){
   if(!E.sel) return;
+  const id = E.sel;
   try{
-    const j = await api(API + '&id=' + E.sel);
-    E.d = j.ticket;
-    if(silencioso && document.activeElement && ['TEXTAREA','INPUT','SELECT'].includes(document.activeElement.tagName)) return; // no pisar lo que se está escribiendo
+    const j = await api(API + '&id=' + id);
+    if(E.sel !== id) return; // mientras tanto se abrió otro ticket
+    const ae = document.activeElement;
+    const tag = ae && ae.tagName;
+    const enRedactor = !!(ae && ['txtRespuesta', 'correoPara', 'correoAsunto'].includes(ae.id));
+    // Escribiendo en otro campo o con un selector abierto: no se pisa (se reintenta en la próxima revisión, la huella queda sin actualizar)
+    if(silencioso && !enRedactor && ae && ['TEXTAREA','INPUT','SELECT'].includes(tag)){ return; }
+    E.d = j.ticket; E.huellaTicket = j.ticket.huella || null;
+    if(silencioso && enRedactor){
+      // Se está redactando una respuesta: se guarda lo escrito y el cursor, se dibuja el ticket con las novedades y se devuelve el cursor al mismo lugar
+      const txt = $('txtRespuesta'); const par = $('correoPara'); const asu = $('correoAsunto');
+      if(txt) E.borrador = txt.value; if(par) E.correoPara = par.value; if(asu) E.correoAsunto = asu.value;
+      const idFoco = ae.id, ini = ae.selectionStart, fin = ae.selectionEnd, scroll = ae.scrollTop;
+      renderDetalle();
+      const nuevo = $(idFoco);
+      if(nuevo){ nuevo.focus(); try{ nuevo.setSelectionRange(ini, fin); }catch{ /* tipo email: sin selección */ } nuevo.scrollTop = scroll; }
+      return;
+    }
     renderDetalle();
   }catch(e){ /* silencioso */ }
 }
@@ -2283,8 +2318,7 @@ async function guardarPlantillasConfig(){
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ cerrarNuevo(); cerrarCanal(); cerrarOS(); cerrarCatalogo(); } });
 // Actualización suave cada minuto, solo con la pestaña visible
 // Cada consulta despierta la base de datos (Neon cobra horas de cómputo): solo con la pestaña a la vista y si alguien usó la página en los últimos 15 minutos.
-sondeoActivo(() => { if(!$('modalNuevo').classList.contains('abierto')) cargarLista(); }, { ms: 60000, inactividadMin: 15 });
-document.addEventListener('visibilitychange', () => { if(!document.hidden) cargarLista(); });
+sondeoActivo(revisarCambios, { ms: REVISION_MS, inactividadMin: 20 });
 usarTablaInicial();
 cargarSesion();
 cargarLista();
