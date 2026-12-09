@@ -20,7 +20,7 @@ import { cotizarEnvioParaBot } from '../lib/whatsapp-envio.js';
 import { sanitizarMensajesProbador, armarPartesProbador } from '../lib/whatsapp-probador.js';
 import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoReaccion, nombreArchivoDescarga, decodificarImagenBase64, TIPO_META_DESDE_TIPO, puedeEliminarMensaje, resumenMensajeEliminado } from '../lib/whatsapp-mensajes-accion.js';
 
-import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCotizacionesCorreos, asegurarTablaCotizacionesContactos, asegurarTablaLlamadasFonoip, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaIdentificacionModelosPantalla, asegurarTablaProductosNuevos, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil, asegurarTablaComprasDMExcluidos, asegurarTablaComparadorCompras, asegurarTablaRecomendacionCompraExcluidos, asegurarTablaProductosTransito, asegurarTablaPreferenciasUsuario, asegurarTablaComprasIntcomexExcluidos, asegurarTablaIndexscale, asegurarTablaIndexscaleLeadsWeb, asegurarTablaUsuarios, asegurarTablaNotificaciones, asegurarTablaWhatsappBot, asegurarTablaBuscadorIa, asegurarTablaEnvioConsultas, asegurarTablaEnvioEmbudo, asegurarTablaDescuentosWeb, BUSCADOR_IA_RETENCION_DIAS } from '../lib/db.js';
+import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCotizacionesCorreos, asegurarTablaCotizacionesContactos, asegurarTablaLlamadasFonoip, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaIdentificacionModelosPantalla, asegurarTablaProductosNuevos, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil, asegurarTablaComprasDMExcluidos, asegurarTablaComparadorCompras, asegurarTablaRecomendacionCompraExcluidos, asegurarTablaProductosTransito, asegurarTablaPreferenciasUsuario, asegurarTablaComprasIntcomexExcluidos, asegurarTablaIndexscale, asegurarTablaIndexscaleLeadsWeb, asegurarTablaUsuarios, asegurarTablaNotificaciones, asegurarTablaWhatsappBot, asegurarTablaBuscadorIa, asegurarTablaEnvioConsultas, asegurarTablaEnvioEmbudo, asegurarTablaDescuentosWeb, asegurarTablaSenaleticaTv, BUSCADOR_IA_RETENCION_DIAS } from '../lib/db.js';
 import { validarRegistro as validarRegistroBuscadorIa, validarEvento as validarEventoBuscadorIa, validarEnvio as validarEnvioBuscadorIa, validarEmbudo as validarEmbudoBuscadorIa, validarDescuentoEvento as validarDescuentoEventoBuscadorIa, REGIONES_ENVIO, claveValida as claveBuscadorIaValida, clasificarVisitante, ORIGEN_ETIQUETA, UMBRAL_RAFAGA } from '../lib/buscador-ia.js';
 import { hashPassword } from '../lib/auth-node.js';
 import { sesionVigente, controlarAcceso, controlarPublicoPorIp, respuestaLimite, limitarMemoria } from '../lib/seguridad.js';
@@ -268,6 +268,8 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'buscador-ia-descuento') return manejarBuscadorIaDescuento(req, res);
   // Cotización web (prototipo): crear / ver / comprar. Llega desde el Worker de Cloudflare con la clave BUSCADOR_IA_KEY (x-api-key).
   if (req.query.recurso === 'cotizacion-web') return manejarCotizacionWeb(req, res);
+  // Señalética TV: lo lee el canal Roku de la pantalla del local (sin cookie de sesión). Ver middleware.ts (esBuscadorIaRegistrarPublico).
+  if (req.query.recurso === 'senaletica-tv-publico') return manejarSenaleticaTvPublico(req, res);
   // Conversión real de Google Ads (mensaje de WhatsApp recibido): el aviso del toque llega por el Worker (x-api-key) y el cron sube las conversiones (CRON_SECRET).
   if (req.query.recurso === 'wa-clic-ads') return manejarWaClicAds(req, res);
   if (req.query.recurso === 'wa-clic-ads-cron') return manejarWaClicAdsCron(req, res);
@@ -407,6 +409,7 @@ export default async function handler(req, res) {
   if (recurso === 'whatsapp-perdidas-ads') return manejarWhatsappPerdidasAds(req, res, sesion);
   if (recurso === 'whatsapp-diagnostico-meta') return manejarWhatsappDiagnosticoMeta(req, res, sesion);
   if (recurso === 'descuentos-web') return manejarDescuentosWeb(req, res, sesion);
+  if (recurso === 'senaletica-tv') return manejarSenaleticaTv(req, res, sesion);
   if (recurso === 'pedidos-pantalla') return manejarPedidosPantalla(req, res, sesion);
   if (recurso === 'cotizacion-resumen-clientes') return manejarCotizacionResumenClientes(req, res, sesion);
   if (recurso === 'cotizacion-detalle') return manejarCotizacionDetalle(req, res, sesion);
@@ -12198,6 +12201,94 @@ async function manejarCotizacionWebAdmin(req, res, sesion) {
     });
   } catch (err) {
     return res.status(200).json({ error: 'No se pudo leer las cotizaciones web: ' + err.message });
+  }
+}
+
+// Señalética TV (pantalla TCL del local, canal Roku propio): lista pública, sin sesión, que lee el canal cada vez que arranca o se relanza.
+// Solo expone lo necesario para reproducir (título, imagen, segundos); nunca quién la creó ni la config interna. GET siempre 200: si falla,
+// el canal debe seguir mostrando algo en vez de quedar en blanco (ver SignageScene.brs, que ya tolera un fetch vacío).
+async function manejarSenaleticaTvPublico(req, res) {
+  try {
+    const sql = await getSql();
+    await asegurarTablaSenaleticaTv(sql);
+    const { rows } = await sql.query(
+      `SELECT i.titulo, i.url, COALESCE(i.segundos, c.segundos_defecto) AS segundos
+       FROM senaletica_tv_items i, senaletica_tv_config c
+       WHERE i.activo AND c.id = 1
+       ORDER BY i.orden, i.id`,
+    );
+    const { rows: cfgRows } = await sql.query('SELECT segundos_defecto FROM senaletica_tv_config WHERE id = 1');
+    return res.status(200).json({
+      defaultSeconds: (cfgRows[0] && cfgRows[0].segundos_defecto) || 8,
+      items: rows.map(r => ({ title: r.titulo, url: r.url, seconds: r.segundos })),
+    });
+  } catch (err) {
+    return res.status(200).json({ defaultSeconds: 8, items: [] });
+  }
+}
+
+// Administración de Señalética TV (página senaletica-tv.html, dentro de Sitio Web): cualquiera con acceso a la página puede ver y
+// ordenar; crear/editar/eliminar y cambiar los segundos por defecto son solo de administradores (mismo criterio que Descuentos web).
+async function manejarSenaleticaTv(req, res, sesion) {
+  const esAdmin = sesion.rol === 'admin';
+  try {
+    const sql = await getSql();
+    await asegurarTablaSenaleticaTv(sql);
+
+    if (req.method === 'POST') {
+      if (!esAdmin) return res.status(403).json({ error: 'Solo un administrador puede cambiar la señalética' });
+      const b = req.body || {};
+      if (b.accion === 'crear') {
+        const titulo = String(b.titulo || '').trim(), url = String(b.url || '').trim();
+        if (!titulo) return res.status(200).json({ error: 'Falta el título' });
+        if (!/^https:\/\//.test(url)) return res.status(200).json({ error: 'La imagen debe ser una URL https://' });
+        const segundos = b.segundos ? Math.max(2, Math.min(120, Number(b.segundos) || 0)) : null;
+        const { rows } = await sql.query('SELECT COALESCE(MAX(orden), -1) + 1 AS siguiente FROM senaletica_tv_items');
+        await sql.query(
+          `INSERT INTO senaletica_tv_items (titulo, url, segundos, orden, creado_por) VALUES ($1, $2, $3, $4, $5)`,
+          [titulo, url, segundos, rows[0].siguiente, sesion.nombre || sesion.email || null],
+        );
+        return res.status(200).json({ ok: true });
+      }
+      if (b.accion === 'editar') {
+        const id = Number(b.id);
+        if (!id) return res.status(200).json({ error: 'Falta el id' });
+        const titulo = String(b.titulo || '').trim(), url = String(b.url || '').trim();
+        if (!titulo) return res.status(200).json({ error: 'Falta el título' });
+        if (!/^https:\/\//.test(url)) return res.status(200).json({ error: 'La imagen debe ser una URL https://' });
+        const segundos = b.segundos ? Math.max(2, Math.min(120, Number(b.segundos) || 0)) : null;
+        await sql.query(
+          `UPDATE senaletica_tv_items SET titulo = $1, url = $2, segundos = $3, activo = $4, actualizado_en = now() WHERE id = $5`,
+          [titulo, url, segundos, b.activo !== false, id],
+        );
+        return res.status(200).json({ ok: true });
+      }
+      if (b.accion === 'eliminar') {
+        const id = Number(b.id);
+        if (!id) return res.status(200).json({ error: 'Falta el id' });
+        await sql.query('DELETE FROM senaletica_tv_items WHERE id = $1', [id]);
+        return res.status(200).json({ ok: true });
+      }
+      if (b.accion === 'ordenar') {
+        const orden = Array.isArray(b.orden) ? b.orden.map(Number).filter(Boolean) : [];
+        if (!orden.length) return res.status(200).json({ error: 'Falta el orden' });
+        for (let i = 0; i < orden.length; i++) await sql.query('UPDATE senaletica_tv_items SET orden = $1 WHERE id = $2', [i, orden[i]]);
+        return res.status(200).json({ ok: true });
+      }
+      if (b.accion === 'guardar-config') {
+        const segundos = Math.max(2, Math.min(120, Number(b.segundosDefecto) || 8));
+        await sql.query('UPDATE senaletica_tv_config SET segundos_defecto = $1 WHERE id = 1', [segundos]);
+        return res.status(200).json({ ok: true });
+      }
+      return res.status(400).json({ error: 'Acción desconocida' });
+    }
+    if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+
+    const { rows } = await sql.query('SELECT * FROM senaletica_tv_items ORDER BY orden, id');
+    const { rows: cfgRows } = await sql.query('SELECT segundos_defecto FROM senaletica_tv_config WHERE id = 1');
+    return res.status(200).json({ esAdmin, items: rows, segundosDefecto: (cfgRows[0] && cfgRows[0].segundos_defecto) || 8 });
+  } catch (err) {
+    return res.status(200).json({ error: 'No se pudo leer la señalética TV: ' + err.message });
   }
 }
 

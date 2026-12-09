@@ -282,6 +282,7 @@
           <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
           <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
           <a href="sitio-web.html#cotizaciones" data-requiere="cotizaciones-web.html">Cotizaciones web</a>
+          <a href="sitio-web.html#senaletica" data-requiere="senaletica-tv.html">Señalética TV</a>
         </div>
       </div>
       <div class="nav-dropdown">
@@ -331,6 +332,7 @@
     <button type="button" class="sw-item" data-modulo="buscador" onclick="irModulo('buscador')" title="Buscador con IA de indexstore.cl: búsquedas, sin resultado y clics"><span class="sw-icono">🤖</span>Buscador IA</button>
     <button type="button" class="sw-item" data-modulo="descuentos" onclick="irModulo('descuentos')" title="Descuentos por cantidad en la tienda"><span class="sw-icono">🎟️</span>Descuentos web</button>
     <button type="button" class="sw-item" data-modulo="cotizaciones" onclick="irModulo('cotizaciones')" title="Cotizaciones que los clientes arman en la tienda (prototipo)"><span class="sw-icono">📝</span>Cotizaciones web</button>
+    <button type="button" class="sw-item" data-modulo="senaletica" onclick="irModulo('senaletica')" title="Imágenes y gráficas que se muestran en la pantalla TV del local"><span class="sw-icono"></span>Señalética TV</button>
   </nav>
   <main class="sw-contenido">
 
@@ -496,6 +498,7 @@
 
   <div class="sw-modulo" id="mod-descuentos"><iframe class="sw-frame" id="frame-descuentos" data-src="descuentos-web.html?embed=1" title="Descuentos web"></iframe></div>
   <div class="sw-modulo" id="mod-cotizaciones"><iframe class="sw-frame" id="frame-cotizaciones" data-src="cotizaciones-web.html?embed=1" title="Cotizaciones web"></iframe></div>
+  <div class="sw-modulo" id="mod-senaletica"><iframe class="sw-frame" id="frame-senaletica" data-src="senaletica-tv.html?embed=1" title="Señalética TV"></iframe></div>
 
   </main>
   </div>
@@ -1013,7 +1016,7 @@ function insigniaModulo(id, cantidad){
   el.textContent = cantidad === 0 ? '✓' : (cantidad > 99 ? '99+' : String(cantidad));
   el.title = cantidad === 0 ? 'Sin casos por revisar' : cantidad + ' por revisar';
 }
-const MODULOS_SITIO = ['resumen', 'stock', 'precios', 'skus', 'envio', 'filtros', 'adswa', 'compat', 'modelos', 'buscador', 'descuentos', 'cotizaciones'];
+const MODULOS_SITIO = ['resumen', 'stock', 'precios', 'skus', 'envio', 'filtros', 'adswa', 'compat', 'modelos', 'buscador', 'descuentos', 'cotizaciones', 'senaletica'];
 // ---------- Resumen: una tarjeta por módulo ----------
 // nivel: 'alerta' (hay algo que corregir), 'atencion' (por analizar o revisar), 'ok', 'sin_datos', 'cargando'
 const RESUMEN_META = {
@@ -1896,6 +1899,7 @@ async function cargarSesionUsuario(){
       if(!u.paginas.includes('buscador-ia.html')) quitarModuloSitio('buscador');
       if(!u.paginas.includes('descuentos-web.html')) quitarModuloSitio('descuentos');
       if(!u.paginas.includes('cotizaciones-web.html')) quitarModuloSitio('cotizaciones');
+      if(!u.paginas.includes('senaletica-tv.html')) quitarModuloSitio('senaletica');
       if(!MODULOS_SITIO.includes(moduloDesdeHash())) irModulo('resumen', true);
     }
     sesionCargada = true;

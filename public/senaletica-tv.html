@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Señalética TV — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;-webkit-font-smoothing:antialiased;padding:24px 32px 50px 32px;}
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:25px;margin:0 0 5px 0;}
+  h1 span{color:var(--primary);}
+  h2{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:16px;margin:0 0 4px 0;}
+  .sub{color:var(--muted);font-size:13px;}
+  .volver{font-size:12.5px;color:var(--primary-dark);text-decoration:none;display:inline-block;margin-bottom:10px;}
+  input, textarea{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:8px 10px;border-radius:9px;font-size:13px;}
+  input:focus, textarea:focus{outline:none;border-color:var(--primary);}
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:9px 16px;cursor:pointer;background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  button:hover:not(:disabled){background:var(--primary-dark);}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);box-shadow:none;}
+  .btn-ghost:hover:not(:disabled){border-color:var(--primary);color:var(--primary);background:var(--surface);}
+  .btn-rojo{background:var(--surface);color:var(--red);border:1.5px solid var(--red-bg);box-shadow:none;}
+  .btn-rojo:hover:not(:disabled){background:var(--red-bg);}
+  .btn-chico{padding:5px 9px;font-size:12px;border-radius:7px;}
+  .seccion{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:22px;}
+  .nota{background:var(--blue-bg);border:1px solid #C3D9FB;border-radius:12px;padding:12px 16px;font-size:12.5px;margin-bottom:14px;}
+  .nota.err{background:var(--red-bg);border-color:#F5B5B5;} .nota.ok{background:var(--green-bg);border-color:#B8E2C4;}
+  .fila-form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px;}
+  .campo{display:flex;flex-direction:column;gap:4px;}
+  .campo label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:600;}
+  .campo input{min-width:140px;}
+  .campo.ancho input{min-width:320px;}
+  .lista{display:flex;flex-direction:column;gap:10px;}
+  .item{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;}
+  .item.inactivo{opacity:.5;}
+  .item img{width:80px;height:45px;object-fit:cover;border-radius:7px;background:var(--surface-2);flex-shrink:0;}
+  .item .info{flex:1;min-width:0;}
+  .item .tit{font-weight:700;font-size:13.5px;}
+  .item .url{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px;}
+  .item .seg{font-size:11.5px;color:var(--muted);white-space:nowrap;}
+  .item .acciones{display:flex;gap:6px;flex-shrink:0;}
+  .orden-botones{display:flex;flex-direction:column;gap:2px;flex-shrink:0;}
+  .orden-botones button{padding:2px 7px;font-size:11px;line-height:1;}
+  .vacio{color:var(--muted);font-size:12.5px;padding:10px 0;}
+  .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;}
+  .editando{border-color:var(--primary);background:var(--primary-dim);}
+  html.embebido body{padding-top:0;}
+</style>
+<script src="embed-sitio.js"></script>
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<a class="volver" href="sitio-web.html#senaletica" id="volver">← Sitio Web</a>
+<h1>Señalética <span>TV</span></h1>
+<p class="sub">Imágenes y gráficas que se muestran en bucle en la pantalla TCL del local (canal Roku propio "IndexStore Senaletica"). El canal relee esta lista cada vez que arranca o se relanza; un cambio aquí puede tardar hasta un par de minutos en verse en la pantalla real.</p>
+
+<div id="msg"></div>
+
+<div class="seccion" id="seccionAgregar" style="display:none">
+  <h2>Agregar imagen</h2>
+  <div class="fila-form">
+    <div class="campo ancho"><label for="f-titulo">Título</label><input type="text" id="f-titulo" maxlength="120" placeholder="Ej: Limpieza de notebook"></div>
+    <div class="campo ancho"><label for="f-url">URL de la imagen (https)</label><input type="text" id="f-url" placeholder="https://cdn.shopify.com/..."></div>
+    <div class="campo"><label for="f-segundos">Segundos (opcional)</label><input type="number" id="f-segundos" min="2" max="120" placeholder="Por defecto"></div>
+    <button type="button" id="btnAgregar">Agregar</button>
+  </div>
+  <p class="sub" style="margin:0">Tip: usa la URL de la imagen del producto en Shopify (clic derecho → copiar dirección de la imagen) o cualquier imagen https pública.</p>
+</div>
+
+<div class="seccion">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+    <div><h2>Imágenes en pantalla</h2><p class="sub" style="margin:2px 0 0">El orden de arriba hacia abajo es el orden de reproducción. Las desactivadas no se muestran pero quedan guardadas.</p></div>
+    <div class="campo" id="campoDefecto" style="display:none"><label for="f-defecto">Segundos por defecto</label><div style="display:flex;gap:6px"><input type="number" id="f-defecto" min="2" max="120" style="width:80px"><button type="button" class="btn-ghost" id="btnGuardarDefecto">Guardar</button></div></div>
+  </div>
+  <div class="lista" id="lista"></div>
+</div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if (/[?&]embed=1/.test(location.search)) $('volver').style.display = 'none';
+
+let D = null, editandoId = null;
+
+function msg(tipo, texto){ $('msg').innerHTML = texto ? `<div class="nota ${tipo}">${esc(texto)}</div>` : ''; }
+
+async function cargar(){
+  try{
+    const r = await fetch('/api/negocio?recurso=senaletica-tv');
+    const d = await r.json();
+    if(d.error){ msg('err', d.error); return; }
+    D = d;
+    $('f-defecto').value = d.segundosDefecto;
+    $('seccionAgregar').style.display = d.esAdmin ? '' : 'none';
+    $('campoDefecto').style.display = d.esAdmin ? '' : 'none';
+    pintar();
+  }catch(e){ msg('err', 'No se pudo cargar: ' + e.message); }
+}
+
+function pintar(){
+  const lista = $('lista');
+  if(!D.items.length){ lista.innerHTML = '<div class="vacio">Todavía no hay imágenes agregadas.</div>'; return; }
+  lista.innerHTML = D.items.map((x, i) => `
+    <div class="item ${x.activo ? '' : 'inactivo'} ${editandoId === x.id ? 'editando' : ''}" data-id="${x.id}">
+      <div class="orden-botones">
+        <button type="button" class="btn-ghost btn-chico" data-subir="${x.id}" ${i === 0 ? 'disabled' : ''} title="Subir">▲</button>
+        <button type="button" class="btn-ghost btn-chico" data-bajar="${x.id}" ${i === D.items.length - 1 ? 'disabled' : ''} title="Bajar">▼</button>
+      </div>
+      <img src="${esc(x.url)}" alt="" loading="lazy" onerror="this.style.opacity=0.2">
+      <div class="info">
+        <div class="tit">${esc(x.titulo)}</div>
+        <div class="url">${esc(x.url)}</div>
+      </div>
+      <div class="seg">${x.segundos ? x.segundos + ' s' : '(por defecto)'}</div>
+      ${D.esAdmin ? `
+      <div class="acciones">
+        <label class="chk"><input type="checkbox" data-activo="${x.id}" ${x.activo ? 'checked' : ''}> Activa</label>
+        <button type="button" class="btn-ghost btn-chico" data-editar="${x.id}">Editar</button>
+        <button type="button" class="btn-rojo btn-chico" data-eliminar="${x.id}">Eliminar</button>
+      </div>` : ''}
+    </div>`).join('');
+}
+
+async function post(cuerpo){
+  const r = await fetch('/api/negocio?recurso=senaletica-tv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  return r.json();
+}
+
+function limpiarForm(){
+  $('f-titulo').value = ''; $('f-url').value = ''; $('f-segundos').value = '';
+  $('btnAgregar').textContent = 'Agregar';
+  editandoId = null;
+}
+
+$('btnAgregar').addEventListener('click', async () => {
+  const titulo = $('f-titulo').value.trim(), url = $('f-url').value.trim(), segundos = $('f-segundos').value ? Number($('f-segundos').value) : null;
+  if(!titulo || !url){ msg('err', 'Falta el título o la URL de la imagen'); return; }
+  $('btnAgregar').disabled = true;
+  const d = editandoId
+    ? await post({ accion: 'editar', id: editandoId, titulo, url, segundos, activo: true })
+    : await post({ accion: 'crear', titulo, url, segundos });
+  $('btnAgregar').disabled = false;
+  if(d.error){ msg('err', d.error); return; }
+  msg('ok', editandoId ? 'Imagen actualizada.' : 'Imagen agregada.');
+  limpiarForm();
+  cargar();
+});
+
+$('btnGuardarDefecto').addEventListener('click', async () => {
+  const d = await post({ accion: 'guardar-config', segundosDefecto: Number($('f-defecto').value) || 8 });
+  if(d.error){ msg('err', d.error); return; }
+  msg('ok', 'Segundos por defecto guardados.');
+  cargar();
+});
+
+$('lista').addEventListener('click', async ev => {
+  const subir = ev.target.closest('[data-subir]'), bajar = ev.target.closest('[data-bajar]'), editar = ev.target.closest('[data-editar]'), eliminar = ev.target.closest('[data-eliminar]');
+  if(subir || bajar){
+    const id = Number((subir || bajar).dataset.subir || (subir || bajar).dataset.bajar);
+    const ix = D.items.findIndex(x => x.id === id);
+    const destino = subir ? ix - 1 : ix + 1;
+    if(destino < 0 || destino >= D.items.length) return;
+    const orden = D.items.map(x => x.id);
+    [orden[ix], orden[destino]] = [orden[destino], orden[ix]];
+    await post({ accion: 'ordenar', orden });
+    cargar();
+  } else if(editar){
+    const x = D.items.find(i => i.id === Number(editar.dataset.editar));
+    if(!x) return;
+    $('f-titulo').value = x.titulo; $('f-url').value = x.url; $('f-segundos').value = x.segundos || '';
+    $('btnAgregar').textContent = 'Guardar cambios';
+    editandoId = x.id;
+    pintar();
+    $('f-titulo').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else if(eliminar){
+    if(!confirm('¿Eliminar esta imagen de la señalética? No se puede deshacer.')) return;
+    const d = await post({ accion: 'eliminar', id: Number(eliminar.dataset.eliminar) });
+    if(d.error){ msg('err', d.error); return; }
+    cargar();
+  }
+});
+
+$('lista').addEventListener('change', async ev => {
+  const chk = ev.target.closest('[data-activo]');
+  if(!chk) return;
+  const x = D.items.find(i => i.id === Number(chk.dataset.activo));
+  if(!x) return;
+  await post({ accion: 'editar', id: x.id, titulo: x.titulo, url: x.url, segundos: x.segundos, activo: chk.checked });
+  cargar();
+});
+
+cargar();
+</script>
+</body>
+</html>
