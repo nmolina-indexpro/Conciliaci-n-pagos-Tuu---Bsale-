@@ -66,7 +66,11 @@
 <body>
 <a class="volver" href="sitio-web.html#senaletica" id="volver">← Sitio Web</a>
 <h1>Señalética <span>TV</span></h1>
-<p class="sub">Imágenes y gráficas que se muestran en bucle en la pantalla TCL del local (canal Roku propio "IndexStore Senaletica"). El canal relee esta lista cada vez que arranca o se relanza; un cambio aquí puede tardar hasta un par de minutos en verse en la pantalla real.</p>
+<p class="sub">Imágenes y gráficas que se muestran en bucle en la pantalla TCL del local (canal Roku propio "IndexStore Senaletica"). <button type="button" class="btn-ghost btn-chico" id="btnComoActualizar">¿Cómo se actualiza la pantalla?</button></p>
+<div class="nota" id="notaActualizar" style="display:none">
+  La pantalla relee esta lista sola cada 2 minutos, así que cualquier cambio (agregar, editar, activar/desactivar, reordenar) se ve solo sin que hagas nada más.
+  Si quieres verlo <b>de inmediato</b>, no sirve apagar y prender la TV ni esperar con el canal abierto: hay que forzar que el canal vuelva a arrancar. Con el control remoto de la TV: presiona <b>Home</b>, espera 2 segundos y vuelve a abrir <b>"IndexStore Senaletica"</b> desde Mis canales.
+</div>
 
 <div id="msg"></div>
 
@@ -98,6 +102,11 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 if (/[?&]embed=1/.test(location.search)) $('volver').style.display = 'none';
+
+$('btnComoActualizar').addEventListener('click', () => {
+  const n = $('notaActualizar');
+  n.style.display = n.style.display === 'none' ? '' : 'none';
+});
 
 let D = null, editandoId = null;
 
