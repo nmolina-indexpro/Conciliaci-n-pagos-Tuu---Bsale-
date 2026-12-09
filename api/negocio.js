@@ -12212,7 +12212,7 @@ async function manejarSenaleticaTvPublico(req, res) {
     const sql = await getSql();
     await asegurarTablaSenaleticaTv(sql);
     const { rows } = await sql.query(
-      `SELECT i.titulo, i.url, COALESCE(i.segundos, c.segundos_defecto) AS segundos
+      `SELECT i.titulo, i.url, i.antes_url, COALESCE(i.segundos, c.segundos_defecto) AS segundos
        FROM senaletica_tv_items i, senaletica_tv_config c
        WHERE i.activo AND c.id = 1
        ORDER BY i.orden, i.id`,
@@ -12220,7 +12220,8 @@ async function manejarSenaleticaTvPublico(req, res) {
     const { rows: cfgRows } = await sql.query('SELECT segundos_defecto FROM senaletica_tv_config WHERE id = 1');
     return res.status(200).json({
       defaultSeconds: (cfgRows[0] && cfgRows[0].segundos_defecto) || 8,
-      items: rows.map(r => ({ title: r.titulo, url: r.url, seconds: r.segundos })),
+      // beforeUrl solo se manda si la lámina es de comparación "antes/después"; el canal Roku la anima con una cortina (ver SignageScene.brs)
+      items: rows.map(r => ({ title: r.titulo, url: r.url, seconds: r.segundos, beforeUrl: r.antes_url || undefined })),
     });
   } catch (err) {
     return res.status(200).json({ defaultSeconds: 8, items: [] });
@@ -12240,13 +12241,15 @@ async function manejarSenaleticaTv(req, res, sesion) {
       const b = req.body || {};
       if (b.accion === 'crear') {
         const titulo = String(b.titulo || '').trim(), url = String(b.url || '').trim();
+        const antesUrl = String(b.antesUrl || '').trim();
         if (!titulo) return res.status(200).json({ error: 'Falta el título' });
         if (!/^https:\/\//.test(url)) return res.status(200).json({ error: 'La imagen debe ser una URL https://' });
+        if (antesUrl && !/^https:\/\//.test(antesUrl)) return res.status(200).json({ error: 'La imagen "antes" debe ser una URL https://' });
         const segundos = b.segundos ? Math.max(2, Math.min(120, Number(b.segundos) || 0)) : null;
         const { rows } = await sql.query('SELECT COALESCE(MAX(orden), -1) + 1 AS siguiente FROM senaletica_tv_items');
         await sql.query(
-          `INSERT INTO senaletica_tv_items (titulo, url, segundos, orden, creado_por) VALUES ($1, $2, $3, $4, $5)`,
-          [titulo, url, segundos, rows[0].siguiente, sesion.nombre || sesion.email || null],
+          `INSERT INTO senaletica_tv_items (titulo, url, antes_url, segundos, orden, creado_por) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [titulo, url, antesUrl || null, segundos, rows[0].siguiente, sesion.nombre || sesion.email || null],
         );
         return res.status(200).json({ ok: true });
       }
@@ -12254,12 +12257,14 @@ async function manejarSenaleticaTv(req, res, sesion) {
         const id = Number(b.id);
         if (!id) return res.status(200).json({ error: 'Falta el id' });
         const titulo = String(b.titulo || '').trim(), url = String(b.url || '').trim();
+        const antesUrl = String(b.antesUrl || '').trim();
         if (!titulo) return res.status(200).json({ error: 'Falta el título' });
         if (!/^https:\/\//.test(url)) return res.status(200).json({ error: 'La imagen debe ser una URL https://' });
+        if (antesUrl && !/^https:\/\//.test(antesUrl)) return res.status(200).json({ error: 'La imagen "antes" debe ser una URL https://' });
         const segundos = b.segundos ? Math.max(2, Math.min(120, Number(b.segundos) || 0)) : null;
         await sql.query(
-          `UPDATE senaletica_tv_items SET titulo = $1, url = $2, segundos = $3, activo = $4, actualizado_en = now() WHERE id = $5`,
-          [titulo, url, segundos, b.activo !== false, id],
+          `UPDATE senaletica_tv_items SET titulo = $1, url = $2, antes_url = $3, segundos = $4, activo = $5, actualizado_en = now() WHERE id = $6`,
+          [titulo, url, antesUrl || null, segundos, b.activo !== false, id],
         );
         return res.status(200).json({ ok: true });
       }

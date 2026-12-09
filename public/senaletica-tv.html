@@ -57,6 +57,7 @@
   .vacio{color:var(--muted);font-size:12.5px;padding:10px 0;}
   .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;}
   .editando{border-color:var(--primary);background:var(--primary-dim);}
+  .badge-antes{display:inline-block;font-size:10px;font-weight:700;color:var(--primary-dark);background:var(--primary-dim);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle;}
   html.embebido body{padding-top:0;}
 </style>
 <script src="embed-sitio.js"></script>
@@ -77,7 +78,10 @@
     <div class="campo"><label for="f-segundos">Segundos (opcional)</label><input type="number" id="f-segundos" min="2" max="120" placeholder="Por defecto"></div>
     <button type="button" id="btnAgregar">Agregar</button>
   </div>
-  <p class="sub" style="margin:0">Tip: usa la URL de la imagen del producto en Shopify (clic derecho → copiar dirección de la imagen) o cualquier imagen https pública.</p>
+  <div class="fila-form">
+    <div class="campo ancho"><label for="f-antes">Imagen "antes" (opcional)</label><input type="text" id="f-antes" placeholder="https://... (deja vacío para una lámina normal)"></div>
+  </div>
+  <p class="sub" style="margin:0">Tip: usa la URL de la imagen del producto en Shopify (clic derecho → copiar dirección de la imagen) o cualquier imagen https pública. Si agregas una imagen "antes", la lámina se muestra como una animación de cortina (antes → después) en vez de una imagen fija.</p>
 </div>
 
 <div class="seccion">
@@ -123,7 +127,7 @@ function pintar(){
       </div>
       <img src="${esc(x.url)}" alt="" loading="lazy" onerror="this.style.opacity=0.2">
       <div class="info">
-        <div class="tit">${esc(x.titulo)}</div>
+        <div class="tit">${esc(x.titulo)} ${x.antes_url ? '<span class="badge-antes" title="Animación de cortina antes/después">⇄ antes/después</span>' : ''}</div>
         <div class="url">${esc(x.url)}</div>
       </div>
       <div class="seg">${x.segundos ? x.segundos + ' s' : '(por defecto)'}</div>
@@ -142,18 +146,19 @@ async function post(cuerpo){
 }
 
 function limpiarForm(){
-  $('f-titulo').value = ''; $('f-url').value = ''; $('f-segundos').value = '';
+  $('f-titulo').value = ''; $('f-url').value = ''; $('f-segundos').value = ''; $('f-antes').value = '';
   $('btnAgregar').textContent = 'Agregar';
   editandoId = null;
 }
 
 $('btnAgregar').addEventListener('click', async () => {
   const titulo = $('f-titulo').value.trim(), url = $('f-url').value.trim(), segundos = $('f-segundos').value ? Number($('f-segundos').value) : null;
+  const antesUrl = $('f-antes').value.trim();
   if(!titulo || !url){ msg('err', 'Falta el título o la URL de la imagen'); return; }
   $('btnAgregar').disabled = true;
   const d = editandoId
-    ? await post({ accion: 'editar', id: editandoId, titulo, url, segundos, activo: true })
-    : await post({ accion: 'crear', titulo, url, segundos });
+    ? await post({ accion: 'editar', id: editandoId, titulo, url, antesUrl, segundos, activo: true })
+    : await post({ accion: 'crear', titulo, url, antesUrl, segundos });
   $('btnAgregar').disabled = false;
   if(d.error){ msg('err', d.error); return; }
   msg('ok', editandoId ? 'Imagen actualizada.' : 'Imagen agregada.');
@@ -182,7 +187,7 @@ $('lista').addEventListener('click', async ev => {
   } else if(editar){
     const x = D.items.find(i => i.id === Number(editar.dataset.editar));
     if(!x) return;
-    $('f-titulo').value = x.titulo; $('f-url').value = x.url; $('f-segundos').value = x.segundos || '';
+    $('f-titulo').value = x.titulo; $('f-url').value = x.url; $('f-segundos').value = x.segundos || ''; $('f-antes').value = x.antes_url || '';
     $('btnAgregar').textContent = 'Guardar cambios';
     editandoId = x.id;
     pintar();
@@ -200,7 +205,7 @@ $('lista').addEventListener('change', async ev => {
   if(!chk) return;
   const x = D.items.find(i => i.id === Number(chk.dataset.activo));
   if(!x) return;
-  await post({ accion: 'editar', id: x.id, titulo: x.titulo, url: x.url, segundos: x.segundos, activo: chk.checked });
+  await post({ accion: 'editar', id: x.id, titulo: x.titulo, url: x.url, antesUrl: x.antes_url, segundos: x.segundos, activo: chk.checked });
   cargar();
 });
 
