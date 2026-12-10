@@ -133,3 +133,23 @@ test('consultarCuotaSes: lee SendQuota de GetAccount (GET firmado) y traduce los
   await assert.rejects(() => consultarCuotaSes({ env, fetchFn: fetchMal }), /403.*ses:GetAccount/);
   await assert.rejects(() => consultarCuotaSes({ env: {}, fetchFn: fetchOk }), /AWS_ACCESS_KEY_ID/);
 });
+
+test('clics válidos: un escáner lento (4 o más enlaces distintos en minutos) no cuenta como persona, quien toca un solo enlace sí', async () => {
+  const { sql, cerrar } = await crearBase();
+  const html = '<html><body>' + 'abcde'.split('').map(l => `<a href="https://indexstore.cl/${l}">${l}</a>`).join('') + '</body></html>';
+  const t = (await call(sql, 'mk-plantillas', { accion: 'guardar', name: 'B', subject: 'x', preheader: '', html })).cuerpo.id;
+  const correos = ['lento@empresa.cl', 'persona@gmail.com'];
+  const ids = []; for (const e of correos) ids.push(await crearContacto(sql, e));
+  const id = (await call(sql, 'mk-campanas', { accion: 'guardar', name: 'C', template_id: t, subject: 'Hola', from_name: 'IndexStore', from_email: 'o@news.indexstore.cl', lists: [await crearLista(sql, 'l', ids)], exclude_lists: [], rate_per_sec: 1000 })).cuerpo.id;
+  await lanzarCampana(sql, id, { encolar: encoladorFalso() });
+  await procesarLote(crearRepoSql(sql), { campaignId: id, enviar: async d => ({ messageId: 'mid-' + d.para }), esperar: async () => {} });
+  const ev = (tipo, correo, cuerpo) => aplicarEventoSes(sql, normalizarEventoSes({ eventType: tipo, mail: { messageId: 'mid-' + correo, timestamp: '2026-12-10T12:00:00.000Z', destination: [correo] }, ...cuerpo }));
+  for (const c of correos) await ev('Delivery', c, { delivery: { timestamp: '2026-12-10T12:00:05.000Z' } });
+  for (const [hora, l] of [['12:10:00', 'a'], ['12:10:40', 'b'], ['12:11:20', 'c'], ['12:12:00', 'd']]) await ev('Click', 'lento@empresa.cl', { click: { timestamp: `2026-12-10T${hora}.000Z`, link: 'https://indexstore.cl/' + l, userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/118' } });
+  await ev('Click', 'persona@gmail.com', { click: { timestamp: '2026-12-10T12:20:00.000Z', link: 'https://indexstore.cl/e', userAgent: 'Mozilla/5.0 (iPhone) Safari' } });
+  const r = (await despachar('mk-campana-reporte', { query: { id }, sql })).cuerpo;
+  assert.equal(r.totales.clics_brutos, 2); assert.equal(r.totales.clics, 1);
+  assert.deepEqual(r.calidad.validos.map(v => v.email), ['persona@gmail.com']);
+  assert.equal(r.calidad.clics_en_rafaga, 1, 'el escáner lento también se cuenta como automático');
+  await cerrar();
+});
