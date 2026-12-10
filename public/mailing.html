@@ -743,8 +743,8 @@ function pintarContactos(){
     </div>
     <div class="panel"><h3>Listas</h3>
       <div class="barra"><button class="btn-primary btn-compact" onclick="formLista()">➕ Nueva lista</button></div>
-      ${P.listas.length ? `<div class="tabla-wrap"><table><thead><tr><th>Lista</th><th class="amount">Contactos</th><th class="amount">Suscritos</th><th>Creada</th><th data-sin-orden></th></tr></thead><tbody>${P.listas.map(l => `<tr><td><b>${escapeHtml(l.name)}</b>${l.description ? `<div class="nota">${escapeHtml(l.description)}</div>` : ''}</td><td class="amount" data-valor="${l.miembros}">${fmtNum(l.miembros)}</td><td class="amount" data-valor="${l.suscritos}">${fmtNum(l.suscritos)}</td><td data-valor="${new Date(l.created_at).getTime()}">${fechaHora(l.created_at)}</td>
-        <td><button class="btn-ghost btn-compact" onclick="formLista('${l.id}')">Renombrar</button> <button class="btn-peligro btn-compact" onclick="eliminarLista('${l.id}')">Eliminar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="nota">Aún no hay listas. Crea una e importa contactos en ella.</p>'}
+      ${P.listas.length ? `<div class="tabla-wrap"><table><thead><tr><th>Lista</th><th class="amount">Contactos</th><th class="amount">Suscritos</th><th>Creada</th><th data-sin-orden></th></tr></thead><tbody>${P.listas.map(l => `<tr data-lista="${l.id}"><td><b style="cursor:pointer;" onclick="alternarLista('${l.id}')" title="Ver los contactos de la lista"><span id="lx-flecha-${l.id}">▸</span> ${escapeHtml(l.name)}</b>${l.description ? `<div class="nota">${escapeHtml(l.description)}</div>` : ''}</td><td class="amount" data-valor="${l.miembros}">${fmtNum(l.miembros)}</td><td class="amount" data-valor="${l.suscritos}">${fmtNum(l.suscritos)}</td><td data-valor="${new Date(l.created_at).getTime()}">${fechaHora(l.created_at)}</td>
+        <td><button class="btn-ghost btn-compact" onclick="alternarLista('${l.id}')">Ver contactos</button> <button class="btn-ghost btn-compact" onclick="formLista('${l.id}')">Renombrar</button> <button class="btn-peligro btn-compact" onclick="eliminarLista('${l.id}')">Eliminar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="nota">Aún no hay listas. Crea una e importa contactos en ella.</p>'}
     </div>
     <div class="panel"><h3>Listas inteligentes</h3>
       <div class="nota" style="margin:-4px 0 10px;"><b>Clientes fieles</b>: se llena sola cada hora con quienes hicieron un clic válido (no escáner) en cualquier campaña.<br>
@@ -790,7 +790,76 @@ function pintarContactos(){
       <div id="bResultado"></div>
     </div>`;
   if(window.__ordenarTablas) window.__ordenarTablas();
+  const vc = $('vista-contactos');
+  if(!vc.__reubicar){ vc.__reubicar = true; vc.addEventListener('tabla-ordenada', reubicarDetallesListas); }
+  Object.keys(LISTAS_ABIERTAS).forEach(id => { if(P.listas.some(l => l.id === id)) abrirLista(id); else delete LISTAS_ABIERTAS[id]; });
 }
+// ---------- Contactos de una lista (se despliega bajo su fila) ----------
+const LISTAS_ABIERTAS = {}; // id -> { q, estado, orden, dir, desde, limite }
+const ESTADO_CONTACTO = { subscribed: 'Suscrito', unsubscribed: 'Dado de baja', bounced: 'Rebotado', complained: 'Reclamó', pending: 'Pendiente' };
+function reubicarDetallesListas(){
+  document.querySelectorAll('tr.lista-detalle').forEach(d => { const p = document.querySelector(`tr[data-lista="${d.dataset.para}"]`); if(p) p.after(d); });
+}
+function alternarLista(id){
+  if(LISTAS_ABIERTAS[id]){ delete LISTAS_ABIERTAS[id]; const f = $('lx-fila-' + id); if(f) f.remove(); const fl = $('lx-flecha-' + id); if(fl) fl.textContent = '▸'; return; }
+  LISTAS_ABIERTAS[id] = { q: '', estado: '', orden: 'agregado', dir: 'desc', desde: 0, limite: 50 };
+  abrirLista(id);
+}
+async function abrirLista(id){
+  const fila = document.querySelector(`tr[data-lista="${id}"]`); if(!fila) return;
+  let det = $('lx-fila-' + id);
+  if(!det){ det = document.createElement('tr'); det.id = 'lx-fila-' + id; det.className = 'lista-detalle'; det.dataset.para = id; det.innerHTML = '<td colspan="5" style="background:var(--bg,#f7f8f6);padding:12px 16px;"><p class="nota">Cargando contactos…</p></td>'; fila.after(det); }
+  const fl = $('lx-flecha-' + id); if(fl) fl.textContent = '▾';
+  await cargarContactosLista(id);
+}
+async function cargarContactosLista(id){
+  const e = LISTAS_ABIERTAS[id]; const det = $('lx-fila-' + id); if(!e || !det) return;
+  let r;
+  try{ r = await api('mk-lista-contactos', { query: { id, q: e.q, estado: e.estado, orden: e.orden, dir: e.dir, desde: e.desde, limite: e.limite } }); }
+  catch(err){ det.firstElementChild.innerHTML = `<p class="nota">${escapeHtml(err.message)}</p>`; return; }
+  const th = (clave, texto, cls) => `<th ${cls ? `class="${cls}"` : ''} onclick="ordenarContactosLista('${id}','${clave}')" style="cursor:pointer;" title="Ordenar por esta columna">${texto}${e.orden === clave ? (e.dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`;
+  const fh = v => v ? fechaHora(v) : '—';
+  const chips = Object.entries(r.por_estado).map(([k, v]) => `<span class="nota" style="margin-right:10px;">${escapeHtml(ESTADO_CONTACTO[k] || k)}: <b>${fmtNum(v)}</b></span>`).join('');
+  const hasta = Math.min(r.desde + r.contactos.length, r.total);
+  det.firstElementChild.innerHTML = `
+    <div class="barra" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+      <input type="search" id="lq-${id}" placeholder="Buscar por correo, nombre, empresa o RUT" value="${escapeHtml(e.q)}" style="width:300px;" onkeydown="if(event.key==='Enter') buscarContactosLista('${id}')">
+      <select id="le-${id}" onchange="buscarContactosLista('${id}')"><option value="">Todos los estados</option>${Object.entries(ESTADO_CONTACTO).map(([k, v]) => `<option value="${k}" ${e.estado === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <button class="btn-ghost btn-compact" onclick="buscarContactosLista('${id}')">Buscar</button>
+      <span class="espacio"></span><span class="nota">${chips}</span>
+    </div>
+    ${r.contactos.length ? `<div class="tabla-wrap"><table class="tabla-chica" data-sin-orden><thead><tr>${th('correo', 'Correo')}${th('nombre', 'Nombre')}${th('empresa', 'Empresa / RUT')}${th('estado', 'Estado')}<th>Origen</th><th>Etiquetas</th>${th('envio', 'Último envío')}${th('apertura', 'Última apertura')}${th('clic', 'Último clic')}${th('agregado', 'Agregado')}<th></th></tr></thead><tbody>${r.contactos.map(c => `
+      <tr><td><small>${escapeHtml(c.email)}</small></td><td>${escapeHtml([c.first_name, c.last_name].filter(Boolean).join(' ') || '—')}</td>
+        <td>${escapeHtml(c.company_name || '—')}${c.company_rut ? `<br><small>${escapeHtml(c.company_rut)}</small>` : ''}</td>
+        <td>${escapeHtml(ESTADO_CONTACTO[c.status] || c.status)}${c.supresion ? `<br><small>${escapeHtml(c.supresion)}</small>` : ''}</td>
+        <td><small>${escapeHtml(c.source || '—')}</small></td><td><small>${(c.tags || []).map(escapeHtml).join(', ') || '—'}</small></td>
+        <td>${fh(c.last_sent_at)}</td><td>${fh(c.last_open_at)}</td><td>${fh(c.last_click_at)}</td><td>${fh(c.added_at)}</td>
+        <td><button class="btn-ghost btn-compact" onclick="detalleContactoLista(this)">Todos los datos</button></td></tr>
+      <tr class="cd oculto"><td colspan="11" style="background:#fff;"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 18px;font-size:12.5px;">
+        ${datosContacto(c)}</div></td></tr>`).join('')}</tbody></table></div>
+      <div class="barra" style="margin-top:8px;"><span class="nota">${fmtNum(r.desde + 1)}–${fmtNum(hasta)} de ${fmtNum(r.total)}${e.q || e.estado ? ' (con el filtro)' : ''}</span><span class="espacio"></span>
+        <button class="btn-ghost btn-compact" ${r.desde <= 0 ? 'disabled' : ''} onclick="paginaContactosLista('${id}', -1)">← Anterior</button>
+        <button class="btn-ghost btn-compact" ${hasta >= r.total ? 'disabled' : ''} onclick="paginaContactosLista('${id}', 1)">Siguiente →</button></div>`
+      : `<p class="nota">${e.q || e.estado ? 'Ningún contacto coincide con la búsqueda.' : 'La lista no tiene contactos.'}</p>`}`;
+}
+function datosContacto(c){
+  const f = v => v ? fechaHora(v) : '—';
+  const par = (k, v) => `<div><span class="nota">${k}</span><br>${v === null || v === undefined || v === '' ? '—' : v}</div>`;
+  const at = c.attributes && typeof c.attributes === 'object' ? Object.entries(c.attributes) : [];
+  return par('Correo', escapeHtml(c.email)) + par('Nombre', escapeHtml(c.first_name)) + par('Apellido', escapeHtml(c.last_name)) + par('Empresa', escapeHtml(c.company_name)) + par('RUT empresa', escapeHtml(c.company_rut))
+    + par('Línea de negocio', escapeHtml(c.business_line)) + par('Estado', escapeHtml(ESTADO_CONTACTO[c.status] || c.status)) + par('Origen', escapeHtml(c.source))
+    + par('Consentimiento (origen)', escapeHtml(c.consent_source)) + par('Consentimiento (fecha)', f(c.consent_at)) + par('Baja (fecha)', f(c.unsubscribed_at))
+    + par('Supresión', c.supresion ? escapeHtml(c.supresion + (c.supresion_detalle ? ' — ' + c.supresion_detalle : '')) : '')
+    + par('ID cliente Bsale', c.bsale_client_id) + par('ID cliente Shopify', c.shopify_customer_id) + par('Creado', f(c.created_at)) + par('Agregado a la lista', f(c.added_at))
+    + par('Último envío', f(c.last_sent_at)) + par('Última apertura', f(c.last_open_at)) + par('Último clic', f(c.last_click_at))
+    + par('Etiquetas', (c.tags || []).map(escapeHtml).join(', '))
+    + at.map(([k, v]) => par('Atributo: ' + escapeHtml(k), escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v)))).join('')
+    + par('ID del contacto', `<small>${escapeHtml(c.id)}</small>`);
+}
+function detalleContactoLista(btn){ const d = btn.closest('tr').nextElementSibling; d.classList.toggle('oculto'); btn.textContent = d.classList.contains('oculto') ? 'Todos los datos' : 'Ocultar'; }
+function buscarContactosLista(id){ const e = LISTAS_ABIERTAS[id]; if(!e) return; e.q = $('lq-' + id).value; e.estado = $('le-' + id).value; e.desde = 0; cargarContactosLista(id); }
+function ordenarContactosLista(id, col){ const e = LISTAS_ABIERTAS[id]; if(!e) return; if(e.orden === col) e.dir = e.dir === 'asc' ? 'desc' : 'asc'; else { e.orden = col; e.dir = ['correo', 'nombre', 'empresa', 'estado'].includes(col) ? 'asc' : 'desc'; } e.desde = 0; cargarContactosLista(id); }
+function paginaContactosLista(id, sentido){ const e = LISTAS_ABIERTAS[id]; if(!e) return; e.desde = Math.max(0, e.desde + sentido * e.limite); cargarContactosLista(id); }
 async function armarEmpresasTi(){
   const b = $('tiBoton'); b.disabled = true; $('tiResultado').innerHTML = '<p class="nota">Cruzando compras de Bsale con los contactos…</p>';
   try{

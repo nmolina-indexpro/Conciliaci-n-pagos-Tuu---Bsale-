@@ -65,3 +65,28 @@ test('empresas TI: rubro tecnológico o compra de repuestos todo el año, con 2+
   assert.ok(panel.listas.some(l => l.name === 'Empresas TI y revendedores' && l.suscritos === 3));
   await cerrar();
 });
+
+test('lista desplegable: contactos con todos sus datos, búsqueda, filtro por estado, orden y paginación', async () => {
+  const { sql, cerrar } = await crearBase();
+  const { rows: [l] } = await sql`INSERT INTO mk_lists (name) VALUES ('Prueba') RETURNING id`;
+  for (let i = 1; i <= 12; i++) {
+    const estado = i === 3 ? 'unsubscribed' : 'subscribed';
+    const { rows: [c] } = await sql`INSERT INTO mk_contacts (email, first_name, company_name, status, tags, attributes) VALUES (${'p' + String(i).padStart(2, '0') + '@ejemplo.cl'}, ${'Nombre' + i}, ${i % 2 ? 'Impares SpA' : 'Pares Ltda'}, ${estado}, ${['a', 'b']}, ${JSON.stringify({ k: i })}::jsonb) RETURNING id`;
+    await sql`INSERT INTO mk_list_members (list_id, contact_id) VALUES (${l.id}, ${c.id})`;
+  }
+  await sql`INSERT INTO mk_suppressions (email, reason, detail) VALUES ('p03@ejemplo.cl', 'unsubscribe', 'pidió la baja')`;
+  const get = async query => (await despachar('mk-lista-contactos', { metodo: 'GET', query: { id: l.id, ...query }, sql }));
+  const r = await get({ limite: 10, orden: 'correo', dir: 'asc' });
+  assert.equal(r.status, 200); assert.equal(r.cuerpo.total, 12); assert.equal(r.cuerpo.contactos.length, 10);
+  assert.equal(r.cuerpo.contactos[0].email, 'p01@ejemplo.cl'); assert.deepEqual(r.cuerpo.contactos[0].tags, ['a', 'b']); assert.equal(r.cuerpo.contactos[0].attributes.k, 1);
+  assert.deepEqual(r.cuerpo.por_estado, { subscribed: 11, unsubscribed: 1 });
+  assert.equal((await get({ limite: 10, orden: 'correo', dir: 'asc', desde: 10 })).cuerpo.contactos.length, 2);
+  const baja = (await get({ estado: 'unsubscribed' })).cuerpo;
+  assert.equal(baja.total, 1); assert.equal(baja.contactos[0].supresion, 'unsubscribe'); assert.equal(baja.contactos[0].supresion_detalle, 'pidió la baja');
+  assert.equal((await get({ q: 'impares' })).cuerpo.total, 6);
+  assert.equal((await get({ q: 'p1' })).cuerpo.total, 3);
+  assert.equal((await get({ q: '%' })).cuerpo.total, 0, 'el comodín se escapa');
+  assert.equal((await get({ orden: 'inventado; DROP TABLE mk_contacts' })).status, 200, 'el orden sale de una lista fija');
+  assert.equal((await despachar('mk-lista-contactos', { metodo: 'GET', query: { id: 'x' }, sql })).status, 400);
+  await cerrar();
+});
