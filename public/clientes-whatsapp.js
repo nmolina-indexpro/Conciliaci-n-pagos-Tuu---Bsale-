@@ -3088,6 +3088,16 @@ function initAnalitica(){
       <div id="chartSerie"></div>
     </div>
     <div class="seccion">
+      <h2>De qué se compone el total de conversaciones</h2>
+      <div class="sub">Una conversación es una sesión por contacto: si pasan más de 24 horas sin ningún mensaje, el siguiente abre otra. Por eso el total de arriba no son solo clientes que llegaron por primera vez: incluye recontactos, conversaciones que abrimos nosotros y otras sin mensajes. Cada conversación cae en un solo grupo.</div>
+      <div id="desgloseOrigenResumen" style="margin-top:12px;"></div>
+      <h3 style="margin:18px 0 6px;font-size:13px;">Por día</h3>
+      <div class="tabla-wrap"><table>
+        <thead><tr id="theadDesgloseOrigen"></tr></thead>
+        <tbody id="tablaDesgloseOrigen"></tbody>
+      </table></div>
+    </div>
+    <div class="seccion">
       <h2>Horarios de los mensajes</h2>
       <div class="sub">Hora de Chile en que el cliente escribió por primera vez, una vez por conversación. Primero el general del período; abajo puedes ver el horario de cada categoría principal.</div>
       <div id="chartHorarios" style="margin-top:12px;"></div>
@@ -3196,6 +3206,7 @@ async function cargarAnalitica(){
     const data = await res.json();
     if (!res.ok || data.error) { $('chartSerie').innerHTML = `<p class="empty-note">${escapeHtml(data.error || 'Error al cargar.')}</p>`; return; }
     renderChartSerie(data.serie, data.agrupacion);
+    renderDesgloseOrigen(data.desgloseOrigen, data.agrupacion);
     renderChartCategorias(data.distribucionCategoria);
     renderChartEmbudo(data.embudo);
     renderChartEmbudoBsale(data.embudoBsale);
@@ -3281,6 +3292,70 @@ function renderChartSerie(serie, agrupacion){
     </div>
     <div class="sub" style="margin-top:8px;">Total: ${fmtNum(serie.reduce((a,s)=>a+s.conversaciones,0))} conversaciones · ${fmtNum(serie.reduce((a,s)=>a+s.ventas,0))} ventas</div>
   `;
+}
+// ---- De qué se compone el total de conversaciones (nuevos / recontactos / equipo / vacías / pruebas) ----
+let desgloseOrigenActual = null, desgloseAgrupacionActual = 'day';
+let sortColDesglose = 'fecha', sortAscDesglose = false;
+const COLS_DESGLOSE = [
+  { k: 'fecha', t: 'Período' }, { k: 'total', t: 'Total' }, { k: 'nuevo', t: 'Clientes nuevos' }, { k: 'recontacto', t: 'Recontactos' },
+  { k: 'equipo', t: 'Abiertas por el equipo' }, { k: 'vacia', t: 'Vacías' }, { k: 'prueba', t: 'Pruebas' },
+  { k: 'sitio', t: 'Del sitio*' }, { k: 'anuncio', t: 'De anuncio Meta*' },
+];
+function etiquetaDesglose(fecha, agrupacion){
+  const d = new Date(fecha);
+  if (agrupacion === 'day') return d.toLocaleDateString('es-CL', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'America/Santiago' }).replace('.', '');
+  return labelBucket(fecha, agrupacion).replace('<br>', ' ');
+}
+function cambiarOrdenDesglose(col){
+  if (sortColDesglose === col) sortAscDesglose = !sortAscDesglose;
+  else { sortColDesglose = col; sortAscDesglose = col === 'fecha'; }
+  renderTablaDesgloseOrigen();
+}
+function renderTablaDesgloseOrigen(){
+  const g = desgloseOrigenActual;
+  if (!g) return;
+  const flecha = c => sortColDesglose === c ? (sortAscDesglose ? ' ▲' : ' ▼') : '';
+  $('theadDesgloseOrigen').innerHTML = COLS_DESGLOSE.map(c => `<th class="ordenable" onclick="cambiarOrdenDesglose('${c.k}')">${c.t}${flecha(c.k)}</th>`).join('');
+  const lista = [...g.serie].sort((a, b) => {
+    const x = sortColDesglose === 'fecha' ? new Date(a.fecha).getTime() : a[sortColDesglose];
+    const y = sortColDesglose === 'fecha' ? new Date(b.fecha).getTime() : b[sortColDesglose];
+    return sortAscDesglose ? x - y : y - x;
+  });
+  $('tablaDesgloseOrigen').innerHTML = lista.map(s => `
+    <tr><td>${escapeHtml(etiquetaDesglose(s.fecha, desgloseAgrupacionActual))}</td><td><b>${fmtNum(s.total)}</b></td>
+      <td>${fmtNum(s.nuevo)}</td><td>${fmtNum(s.recontacto)}</td><td>${fmtNum(s.equipo)}</td><td>${fmtNum(s.vacia)}</td><td>${fmtNum(s.prueba)}</td>
+      <td>${fmtNum(s.sitio)}</td><td>${fmtNum(s.anuncio)}</td></tr>
+  `).join('') || '<tr><td colspan="9" class="empty-note">Sin conversaciones en este período.</td></tr>';
+}
+function renderDesgloseOrigen(g, agrupacion){
+  desgloseOrigenActual = g || null;
+  desgloseAgrupacionActual = agrupacion || 'day';
+  if (!g || !g.resumen) {
+    $('desgloseOrigenResumen').innerHTML = '<p class="empty-note">No se pudo calcular el desglose en este momento.</p>';
+    $('theadDesgloseOrigen').innerHTML = ''; $('tablaDesgloseOrigen').innerHTML = '';
+    return;
+  }
+  const r = g.resumen, tot = r.total || 0;
+  const pct = n => tot ? `${(Math.round((n / tot) * 1000) / 10).toLocaleString('es-CL')}%` : '—';
+  const o = r.por_origen;
+  const fila = (nombre, ayuda, n, origen) => `
+    <tr><td><b>${nombre}</b><div class="sub" style="margin:2px 0 0;">${ayuda}</div></td><td>${fmtNum(n)}</td><td>${pct(n)}</td>
+      <td>${origen ? fmtNum(origen.sitio) : '—'}</td><td>${origen ? fmtNum(origen.anuncio) : '—'}</td><td>${origen ? fmtNum(origen.sin_origen) : '—'}</td></tr>`;
+  $('desgloseOrigenResumen').innerHTML = `
+    <div class="tabla-wrap"><table>
+      <thead><tr><th>Grupo</th><th>Conversaciones</th><th>% del total</th><th>Del sitio*</th><th>De anuncio Meta*</th><th>Sin origen*</th></tr></thead>
+      <tbody>
+        ${fila('Cliente escribió primero, número nuevo', 'Primera conversación con mensajes de ese número. Es lo que más se parece a "gente nueva que llegó".', r.nuevo, o.nuevo)}
+        ${fila('Cliente escribió primero, recontacto', 'Ese número ya había tenido otra conversación con mensajes y volvió después de 24 horas sin actividad.', r.recontacto, o.recontacto)}
+        ${fila('Abiertas por el equipo', 'El primer mensaje lo mandamos nosotros (celular o ERP): seguimientos y respuestas a quien contactó por otro canal.', r.equipo, null)}
+        ${fila('Vacías, sin mensajes', 'Las crea el botón "Contactar por WhatsApp" de Tickets; no envían nada.', r.vacia, null)}
+        ${fila('Pruebas internas', 'Números de la lista de prueba del bot y contactos de demostración.', r.prueba, null)}
+        <tr><td><b>Total</b></td><td><b>${fmtNum(tot)}</b></td><td>${tot ? '100%' : '—'}</td><td colspan="3"></td></tr>
+      </tbody>
+    </table></div>
+    <div class="sub" style="margin-top:8px;">* "Del sitio": el primer mensaje trae el código (ref …), viene del botón del sitio, de un enlace con UTM o del texto que el sitio precarga. "De anuncio Meta": llegó desde un anuncio de Click to WhatsApp. "Sin origen": escribió directo al número o borró el código. Solo se reparten los dos primeros grupos, donde el cliente escribió primero. Las vacías no aparecen en "Fuente de ingreso" más abajo.</div>
+  `;
+  renderTablaDesgloseOrigen();
 }
 function renderChartCategorias(dist){
   if (!dist.length) { $('chartCategorias').innerHTML = '<p class="empty-note">Sin datos.</p>'; return; }

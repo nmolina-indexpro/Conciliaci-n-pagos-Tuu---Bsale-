@@ -38,6 +38,7 @@ import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, 
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
 import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
+import { desgloseOrigenConversaciones } from '../lib/whatsapp-origen-conversaciones.js';
 import { manejarWaWidgetPublico, manejarWaWidgetAdmin, vincularToques as vincularToquesWaWidget, limpiarAntiguos as limpiarAntiguosWaWidget } from '../lib/wa-widget.js';
 import { armarResumenChatSemanal, leerDatosResumenChat, ejemploResumenChat, TIPO_RESUMEN_CHAT } from '../lib/chat-resumen-correo.js';
 import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } from '../lib/correo-chat.js';
@@ -16699,6 +16700,14 @@ async function manejarWhatsappAnalitica(req, res, sesion) {
       (horarios.porCategoria[r.categoria] ||= Array(24).fill(0))[r.hora] += r.n;
     }
 
+    // De qué se compone el total del gráfico de arriba (clientes nuevos, recontactos, abiertas por el equipo, vacías, pruebas): lib/whatsapp-origen-conversaciones.js.
+    // Si falla, el resto de la analítica se muestra igual.
+    let desgloseOrigen = null;
+    try {
+      const cfgBot = await leerConfigBot(sql);
+      desgloseOrigen = await desgloseOrigenConversaciones(sql, { desde, hasta, agrupacion, numerosPrueba: cfgBot.numerosPrueba });
+    } catch (e) { console.error('[whatsapp-analitica] desglose de origen', e); }
+
     const cantidadOrigenShopify = origenVentaTotalRows[0]?.cantidad || 0;
     const fuentes = fuenteRows.map(r => ({ tipo: r.tipo, cantidad: r.cantidad, ventas: r.ventas }));
     if (cantidadOrigenShopify > 0) fuentes.push({ tipo: 'shopify_journey', cantidad: cantidadOrigenShopify, ventas: cantidadOrigenShopify });
@@ -16712,6 +16721,7 @@ async function manejarWhatsappAnalitica(req, res, sesion) {
       desde: new Date(desde).toISOString().slice(0, 10),
       hasta: new Date(new Date(hasta).getTime() - 1).toISOString().slice(0, 10), // vuelve a ser inclusivo para mostrar en el UI
       serie: serie.map(r => ({ fecha: r.bucket, conversaciones: r.conversaciones, clientesUnicos: r.clientes_unicos, ventas: r.ventas })),
+      desgloseOrigen,
       distribucionCategoria: categoriaRows.map(r => ({ categoria: r.categoria, cantidad: r.n })),
       motivosPerdida: motivosRows.map(r => ({
         motivo: r.motivo, etiqueta: WHATSAPP_MOTIVOS_PERDIDA_LABEL[r.motivo] || r.motivo,
