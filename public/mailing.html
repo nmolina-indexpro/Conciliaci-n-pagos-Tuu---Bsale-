@@ -617,13 +617,13 @@ async function cargarCuota(){
   const libera = (e.por_hora || []).map(h => ({ cuando: new Date(new Date(h.hora).getTime() + 24 * 3600 * 1000), n: h.n })).filter(h => h.cuando > new Date()).slice(0, 6);
   const meses = (e.por_mes || []).map(m => `${escapeHtml(m.mes)}: ${fmtNum(m.n)}`).join(' · ');
   el.innerHTML = `<div class="kpis">
-      ${kpi('Envíos disponibles ahora', s && q.disponibles_ahora !== null ? fmtNum(q.disponibles_ahora) : '—', s ? 'de ' + fmtNum(s.limite_24h) + ' cada 24 h (AWS)' : 'AWS no respondió')}
+      ${kpi('Envíos disponibles ahora' + (q.estimado ? ' (estimado)' : ''), fmtNum(q.disponibles_ahora), 'de ' + fmtNum(q.limite_24h) + ' cada 24 h' + (q.estimado ? ' · cálculo del ERP' : ' (AWS)'))}
       ${kpi('Enviados en las últimas 24 h', fmtNum(s && s.enviados_24h !== null ? s.enviados_24h : e.enviados_24h), s ? 'según AWS' : 'según el ERP')}
       ${kpi('Enviados este mes', fmtNum(e.enviados_mes), 'costo aprox. US$ ' + e.costo_mes_usd.toFixed(2))}
       ${kpi('Velocidad máxima', s && s.tasa_max ? fmtNum(s.tasa_max) + ' por segundo' : '—', s && s.produccion === false ? 'cuenta en modo prueba' : '')}
     </div>
     <div class="nota">El cupo de AWS <b>no es mensual</b>: se mide en <b>24 horas móviles</b>. Cada correo enviado ocupa cupo hasta 24 horas después. Lo que sí se factura por mes es el uso: US$ ${q.precio_usd_por_mil.toFixed(2)} por cada 1.000 correos. ${libera.length ? 'Cupo que se libera pronto: ' + libera.map(h => `${fechaHora(h.cuando)} (+${fmtNum(h.n)})`).join(' · ') + '.' : ''}${meses ? ' Enviados por mes (ERP): ' + meses + '.' : ''}
-    ${q.error_ses ? `<br><span style="color:var(--red);">No se pudo consultar el cupo exacto a AWS: ${escapeHtml(q.error_ses)}. Si dice AccessDenied, hay que agregar el permiso <code>ses:GetAccount</code> al usuario de AWS del ERP.</span>` : ''}</div>`;
+    ${q.error_ses ? `<br><span style="color:var(--red);">AWS no entregó el cupo exacto, por eso la cifra es una estimación (límite de ${fmtNum(q.limite_24h)} menos lo enviado por el ERP). Para verlo exacto hay que darle al usuario de AWS del ERP el permiso <code>ses:GetAccount</code>. Detalle: ${escapeHtml(q.error_ses)}</span>` : ''}</div>`;
 }
 async function pintarDetalle(silencioso){
   const c = P.campanas.find(x => x.id === campanaAbierta);

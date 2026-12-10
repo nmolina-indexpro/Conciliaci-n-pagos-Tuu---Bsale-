@@ -55,7 +55,8 @@ test('cupo: combina lo que dice SES con los envíos del mes del ERP y avisa si S
   assert.equal(ok.cuerpo.erp.enviados_mes, 0);
   const mal = await despachar('mk-cuota', { metodo: 'GET', query: {}, sql, cuotaSes: async () => { throw new Error('SES 403: AccessDenied'); } });
   assert.equal(mal.status, 200);
-  assert.equal(mal.cuerpo.ses, null); assert.equal(mal.cuerpo.disponibles_ahora, null);
+  assert.equal(mal.cuerpo.ses, null); assert.equal(mal.cuerpo.estimado, true);
+  assert.equal(mal.cuerpo.disponibles_ahora, 50000, 'sin AWS se estima con el límite aprobado menos lo enviado por el ERP (0 en esta base)');
   assert.match(mal.cuerpo.error_ses, /AccessDenied/);
   assert.equal((await despachar('mk-cuota', { metodo: 'POST', body: {}, sql })).status, 405);
   await cerrar();
