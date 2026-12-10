@@ -84,6 +84,7 @@
   #toast.err{background:var(--red);}
   #bannerCola{display:none;position:fixed;top:0;left:0;right:0;z-index:150;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;background:var(--red);color:#fff;padding:9px 16px;font-size:13.5px;animation:parpadeoCola 1s steps(2,jump-none) infinite;}
   #bannerCola button{background:#fff;color:var(--red);border:0;border-radius:8px;padding:4px 12px;font-weight:700;cursor:pointer;}
+  #bannerCola.recordatorio{background:#B45309;animation:none;} #bannerCola.recordatorio button{color:#B45309;}
   @keyframes parpadeoCola{50%{background:#B91C1C;}}
   /* Equipo del chat: quién tiene la bandeja abierta (punto verde/rojo/ámbar) y quién no (gris). Vive a la derecha de la barra del título. */
   .equipo-chat{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;padding:4px 0;}
@@ -474,25 +475,53 @@ function tocarAlarma(){
 }
 function iniciarAlarma(){ if(E.alarma) return; E.alarma = true; tocarAlarma(); }
 function detenerAlarma(){ E.alarma = false; E.silenciada = false; clearTimeout(E._ta); }
-function silenciarAlarma(){ E.silenciada = true; pintarBannerCola(); }
+function silenciarAlarma(){
+  E.silenciada = true;
+  const sil = E.silSR || (E.silSR = new Set());
+  (E.srRel || []).forEach(c => sil.add(claveSR(c)));
+  pintarBannerCola();
+}
+// ---------- Chats sin responder (recordatorio) ----------
+// Un chat en atención cuyo último mensaje es del cliente y lleva más de 3 minutos sin respuesta vuelve a sonar cada PAUSA_RECORDATORIO_MS,
+// hasta que alguien responda (o se silencie). Disponible: suena para todos los chats; Ocupado/Descanso: solo los míos; Desconectado: nada.
+const PAUSA_RECORDATORIO_MS = 20000;
+function claveSR(c){ return c.id + ':' + c.msg_id; }
+function srSonando(){ const sil = E.silSR || (E.silSR = new Set()); return (E.srRel || []).filter(c => !sil.has(claveSR(c))); }
+function patronRecordatorio(){ const l = []; for(let i = 0; i < 4; i++) l.push([i % 2 ? 1100 : 1500, i * .26, .18]); tonos(l, VOL_ALARMA); }
+function tocarRecordatorio(){
+  clearTimeout(E._tr);
+  if(!E.recordando) return;
+  if(E.sonido && srSonando().length) patronRecordatorio();
+  E._tr = setTimeout(tocarRecordatorio, PAUSA_RECORDATORIO_MS);
+}
+function iniciarRecordatorio(){ if(E.recordando) return; E.recordando = true; tocarRecordatorio(); }
+function detenerRecordatorio(){ E.recordando = false; clearTimeout(E._tr); }
+function irASinRespuesta(){ const c = (E.srRel || [])[0]; if(c && typeof abrir === 'function') abrir(c.id); }
 function pintarBannerCola(){
-  const n = (E.contadores || {}).cola || 0, b = $('bannerCola');
+  const nCola = (E.contadores || {}).cola || 0, rel = E.srRel || [], b = $('bannerCola');
   if(!b) return;
-  if(n < 1){ b.style.display = 'none'; return; }
+  if(nCola < 1 && !rel.length){ b.style.display = 'none'; return; }
   const sinAudio = E.sonido && E.audio && E.audio.state !== 'running';
-  b.innerHTML = `<b>${n === 1 ? 'Hay 1 chat esperando' : 'Hay ' + n + ' chats esperando'} a un ejecutivo.</b>`
+  const sonando = (E.alarma && !E.silenciada) || (E.recordando && srSonando().length > 0);
+  const partes = [];
+  if(nCola > 0) partes.push(`<b>${nCola === 1 ? 'Hay 1 chat esperando' : 'Hay ' + nCola + ' chats esperando'} a un ejecutivo.</b> <button class="btn-compact" onclick="irACola()">Ver cola</button>`);
+  if(rel.length){
+    const min = Math.floor(Math.max(...rel.map(c => c.seg)) / 60);
+    partes.push(`<b>${rel.length === 1 ? 'Un chat sin respuesta' : rel.length + ' chats sin respuesta'} hace más de ${min} min.</b> <button class="btn-compact" onclick="irASinRespuesta()">${rel.length === 1 ? 'Ver chat' : 'Ver primero'}</button>`);
+  }
+  b.className = nCola > 0 ? '' : 'recordatorio';
+  b.innerHTML = partes.join(' <span style="opacity:.6">|</span> ')
     + (sinAudio ? ' <span>Haz clic en cualquier parte de la página para activar el sonido.</span>' : '')
-    + ` <button class="btn-compact" onclick="irACola()">Ver cola</button>`
-    + (E.alarma && !E.silenciada ? ` <button class="btn-compact" onclick="silenciarAlarma()">Silenciar</button>` : '');
+    + (sonando ? ` <button class="btn-compact" onclick="silenciarAlarma()">Silenciar</button>` : '');
   b.style.display = 'flex';
 }
 function irACola(){ if(typeof cambiarVista === 'function') cambiarVista('cola'); }
 function probarAlarma(){ const antes = E.sonido; E.sonido = true; rafagaAlarma(); E.sonido = antes; toast('Así sonará cuando un cliente espere un ejecutivo'); }
 // tipo: 'cola' (llega un chat para tomar) o 'msg' (mensaje nuevo en un chat mío)
 function alerta(titulo, cuerpo, tipo){
-  if(E.sonido){ if(tipo === 'cola'){ if(!E.alarma) rafagaAlarma(); } else pitidoMensaje(); }
+  if(E.sonido){ if(tipo === 'cola'){ if(!E.alarma) rafagaAlarma(); } else if(tipo === 'msg') pitidoMensaje(); } // 'sr' suena por su propio recordatorio
   if(!document.hidden) return;
-  try{ if('Notification' in window && Notification.permission === 'granted') new Notification(titulo, { body: cuerpo || '', tag: 'chat-' + (fuerte ? 'cola' : 'msg') }); }catch(e){}
+  try{ if('Notification' in window && Notification.permission === 'granted') new Notification(titulo, { body: cuerpo || '', tag: 'chat-' + tipo }); }catch(e){}
   clearInterval(E._pt); let on = false;
   E._pt = setInterval(() => { document.title = on ? TITULO : '(1) ' + titulo; on = !on; }, 1000);
 }
@@ -565,7 +594,7 @@ function renderLista(){
       <div class="f1"><span class="nombre">${esc(s.nombre || 'Visitante')}</span>${t}</div>
       <div class="meta">${badgeEstado(s.estado)}${s.dispositivo === 'movil' ? '<span title="Desde celular">Celular</span>' : '<span title="Desde computador">Computador</span>'}${det ? `<span>${esc(det)}</span>` : ''}</div>
       <div class="prev ${s.ultimo_autor === 'bot' ? 'bot' : ''}">${esc(preview(s))}</div>
-      <div class="pie"><span>${s.sin_leer > 0 ? `<span class="badge rojo">${s.sin_leer} sin leer</span>` : ''}</span>${avatar(s.agente_nombre)}</div>
+      <div class="pie"><span>${s.sin_leer > 0 ? `<span class="badge rojo">${s.sin_leer} sin leer</span>` : ''}${(() => { const x = (E.sinRespuesta || []).find(q => q.id === s.id); return x ? ` <span class="badge rojo" title="El último mensaje es del cliente y nadie ha respondido">Sin responder ${Math.floor(x.seg / 60)} min</span>` : ''; })()}</span>${avatar(s.agente_nombre)}</div>
     </div>`;
   }).join('');
 }
@@ -592,6 +621,16 @@ function avisarNovedades(){
     } else if(E.sinLeerPrev !== null && sinLeer > E.sinLeerPrev){ alerta('Mensaje nuevo en un chat tuyo', '', 'msg'); }
   }
   E.colaPrev = c.cola; E.sinLeerPrev = sinLeer;
+  // Chats sin responder (más de 3 min): recordatorio sonoro. Se re-arma si el cliente escribe de nuevo (clave id:último mensaje).
+  const est = E.yo?.estado;
+  E.srRel = (E.sinRespuesta || []).filter(x => est === 'disponible' || (x.mio && (est === 'ocupado' || est === 'descanso')));
+  if(E.srRel.length) iniciarRecordatorio(); else detenerRecordatorio();
+  if(E.inicializado){
+    const vistos = E.srNotificados || (E.srNotificados = new Set());
+    const nuevos = srSonando().filter(x => !vistos.has(claveSR(x)));
+    nuevos.forEach(x => vistos.add(claveSR(x)));
+    if(nuevos.length) alerta('Chat sin responder', (nuevos[0].nombre || 'Un cliente') + ' espera respuesta hace más de ' + Math.floor(nuevos[0].seg / 60) + ' min', 'sr');
+  }
   pintarBannerCola();
 }
 async function cargarLista(){
@@ -600,7 +639,7 @@ async function cargarLista(){
   try{
     const qs = new URLSearchParams({ vista:E.vista }); const q = $('inpBuscar').value.trim(); if(q) qs.set('q', q);
     const j = await api(API + '&' + qs);
-    E.yo = j.yo; E.agentes = j.agentes; E.equipo = j.equipo || []; E.rapidas = j.rapidas; E.cfg = j.config; E.contadores = j.contadores; E.sesiones = j.sesiones;
+    E.yo = j.yo; E.agentes = j.agentes; E.equipo = j.equipo || []; E.sinRespuesta = j.sin_respuesta || []; E.rapidas = j.rapidas; E.cfg = j.config; E.contadores = j.contadores; E.sesiones = j.sesiones;
     E.ia = { ...(E.ia || {}), ...j.ia }; pintarBotonIA();
     E.delta = new Date(j.ahora).getTime() - Date.now();
     $('status').textContent = ''; $('status').className = '';
