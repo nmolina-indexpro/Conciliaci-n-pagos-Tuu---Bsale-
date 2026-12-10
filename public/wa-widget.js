@@ -139,7 +139,18 @@
     if (v !== 'A' && v !== 'B') { v = Math.random() < 0.5 ? 'A' : 'B'; LS.set('erp_wa_var', v); }
     return v;
   }
+  // Landings con diseño propio: traen su botón flotante (a.fab hacia wa.me). El widget lo reemplaza conservando el texto y la posición de ese botón.
+  var FAB = null, FAB_TEXTO = '', FAB_ABAJO = '';
+  function buscarFab() {
+    var a = document.querySelector('a.fab[href*="wa.me"]');
+    if (!a) return;
+    try { FAB_TEXTO = new URL(a.href).searchParams.get('text') || ''; } catch (e) { FAB_TEXTO = ''; }
+    if (!FAB_TEXTO) return; // sin texto propio no hay nada que conservar: se deja el botón de la página
+    FAB = a;
+    try { var s = window.getComputedStyle(a); if (/^\d+(\.\d+)?px$/.test(s.bottom)) FAB_ABAJO = s.bottom; } catch (e) { FAB_ABAJO = ''; }
+  }
   function elegirTexto(C) {
+    if (FAB_TEXTO) return { texto: FAB_TEXTO, variante: null };
     var t = tipoPagina(), clave = t === 'producto' ? 'mensaje_producto' : t === 'coleccion' ? 'mensaje_coleccion' : 'mensaje_general';
     var usaB = !!(C.prueba_activa && grupoPrueba() === 'B' && C['b_' + clave]);
     var datos = t === 'producto' ? { producto: tituloProducto(), url: urlLimpia() } : t === 'coleccion' ? { coleccion: tituloColeccion() } : {};
@@ -171,7 +182,8 @@
     var rutas = C.ocultar_en || [];
     for (var i = 0; i < rutas.length; i++) if (rutas[i] && location.pathname.indexOf(rutas[i]) === 0) return;
     if (document.getElementById('erp-wa-raiz')) return;
-    var lado = C.lado === 'izquierda' ? 'left' : 'right';
+    buscarFab();
+    var lado =C.lado === 'izquierda' ? 'left' : 'right';
     var color = /^#[0-9a-f]{6}$/i.test(C.color) ? C.color : DEF.color;
     var estilo = document.createElement('style');
     estilo.id = 'erp-wa-estilo';
@@ -179,8 +191,9 @@
     // en lo que el tema podría pisar (enlaces, botones, z-index).
     estilo.textContent = [
       '#wa.wa__widget_container,.wa__widget_container,#wa_btn_popup{display:none!important}',
+      FAB ? 'a.fab[href*="wa.me"]{display:none!important}' : '',
       'erp-wa{display:block!important}',
-      'erp-wa .erpwa-btn{position:fixed!important;bottom:calc(30px + env(safe-area-inset-bottom,0px))!important;' + lado + ':14px!important;width:56px!important;height:56px!important;border-radius:50%!important;background:' + color + '!important;color:#fff!important;display:flex!important;align-items:center!important;justify-content:center!important;box-shadow:0 4px 14px rgba(0,0,0,.28)!important;z-index:2147483000!important;text-decoration:none!important;border:0!important;padding:0!important;margin:0!important;transition:transform .15s}',
+      'erp-wa .erpwa-btn{position:fixed!important;bottom:' + (FAB_ABAJO ? FAB_ABAJO : 'calc(30px + env(safe-area-inset-bottom,0px))') + '!important;' + lado + ':14px!important;width:56px!important;height:56px!important;border-radius:50%!important;background:' + color + '!important;color:#fff!important;display:flex!important;align-items:center!important;justify-content:center!important;box-shadow:0 4px 14px rgba(0,0,0,.28)!important;z-index:2147483000!important;text-decoration:none!important;border:0!important;padding:0!important;margin:0!important;transition:transform .15s}',
       'erp-wa .erpwa-btn:hover{transform:scale(1.07)}',
       'erp-wa .erpwa-btn:focus-visible{outline:3px solid #93c5fd!important;outline-offset:3px}',
       'erp-wa .erpwa-btn svg{width:32px!important;height:32px!important;fill:#fff!important;display:block!important}',
@@ -196,7 +209,7 @@
     host.id = 'erp-wa-raiz';
     host.setAttribute('data-erp-wa', '');
     host.innerHTML = '<a class="erpwa-btn" target="_blank" rel="noopener noreferrer" aria-label="Escríbenos por WhatsApp">' + ICONO + '</a>' +
-      (C.globo_activo ? '<div class="erpwa-globo" role="note" hidden>' + escapar(C.globo_texto) + '<button type="button" class="erpwa-x" aria-label="Cerrar">&times;</button></div>' : '');
+      (C.globo_activo && !FAB ? '<div class="erpwa-globo" role="note" hidden>' + escapar(C.globo_texto) + '<button type="button" class="erpwa-x" aria-label="Cerrar">&times;</button></div>' : '');
     document.body.appendChild(host);
     var btn = host.querySelector('.erpwa-btn');
     var globo = host.querySelector('.erpwa-globo');
