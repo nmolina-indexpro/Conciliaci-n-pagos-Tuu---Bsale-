@@ -47,7 +47,8 @@ test('enlaces: solo https de dominios de la empresa o WhatsApp; lo demás vuelve
   assert.equal(urlSegura('https://indexstore.cl/cargadores'), 'https://indexstore.cl/cargadores');
   assert.equal(urlSegura('https://wa.me/56912345678?text=hola'), 'https://wa.me/56912345678?text=hola');
   assert.equal(urlSegura('{{unsubscribe_url}}'), '{{unsubscribe_url}}');
-  for (const mala of ['javascript:alert(1)', 'data:text/html,<script>', 'http://indexstore.cl/x', 'https://indexstore.cl.evil.com/x', 'https://evil.com', 'https://user:pass@indexstore.cl', '', null, 'no es url']) {
+  assert.equal(urlSegura('https://www.google.com/maps/search/?api=1&query=La+Concepcion+81'), 'https://www.google.com/maps/search/?api=1&query=La+Concepcion+81');
+  for (const mala of ['https://www.google.com/search?q=x', 'https://www.google.com.evil.com/maps/x', 'https://evil.com/maps/x', 'javascript:alert(1)', 'data:text/html,<script>', 'http://indexstore.cl/x', 'https://indexstore.cl.evil.com/x', 'https://evil.com', 'https://user:pass@indexstore.cl', '', null, 'no es url']) {
     assert.equal(urlSegura(mala), 'https://indexstore.cl/', String(mala));
   }
   const { bloques } = validarBloques([{ tipo: 'boton', texto: 'Ver', url: 'javascript:alert(1)' }, { tipo: 'whatsapp', titulo: 'x', texto: 'y', url: 'https://evil.com' }]);
