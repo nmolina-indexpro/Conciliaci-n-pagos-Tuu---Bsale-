@@ -232,7 +232,7 @@ test('reporte: totales, tasas, enlaces más clicados, rebotes y estados', async 
   await ev('Bounce', 'd@x.cl', { bounce: { bounceType: 'Permanent', timestamp: '2026-11-16T12:01:00.000Z', bouncedRecipients: [{ emailAddress: 'd@x.cl' }] } });
 
   const r = (await despachar('mk-campana-reporte', { query: { id }, sql })).cuerpo;
-  assert.deepEqual(r.totales, { destinatarios: 4, enviados: 4, entregados: 3, rebotes: 1, quejas: 0, aperturas: 1, clics: 2, bajas: 0 });
+  assert.deepEqual(r.totales, { destinatarios: 4, enviados: 4, entregados: 3, rebotes: 1, quejas: 0, aperturas: 1, clics: 2, clics_brutos: 2, bajas: 0 });
   assert.equal(r.tasas.entrega, 75); assert.equal(r.tasas.rebote, 25); assert.equal(r.tasas.apertura, 33.3); assert.equal(r.tasas.clic, 66.7);
   assert.deepEqual(r.enlaces, [{ url: 'https://indexstore.cl/x', clics: 2, personas: 2, boton: null }], 'sin UTM en el enlace (campañas anteriores) el botón queda en null');
   assert.ok(Array.isArray(r.botones), 'el reporte trae la estadística por botón');

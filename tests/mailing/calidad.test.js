@@ -35,7 +35,15 @@ test('reporte: separa los clics de escáneres (segundos tras entregar o varios e
   await ev('Click', 'persona@gmail.com', { click: { timestamp: '2026-12-10T12:20:00.000Z', link: 'https://indexstore.cl/a', userAgent: 'Mozilla/5.0 (iPhone) Safari' } });
   await ev('Open', 'persona@gmail.com', { open: { timestamp: '2026-12-10T12:19:50.000Z', userAgent: 'Mozilla/5.0 (iPhone) Safari' } });
 
-  const q = (await despachar('mk-campana-reporte', { query: { id }, sql })).cuerpo.calidad;
+  const rep0 = (await despachar('mk-campana-reporte', { query: { id }, sql })).cuerpo;
+  const q = rep0.calidad;
+  // La analítica solo muestra los clics válidos: el total de SES (3) queda aparte y las cifras, los botones, los enlaces y la curva cuentan 1.
+  assert.equal(rep0.totales.clics, 1); assert.equal(rep0.totales.clics_brutos, 3); assert.equal(rep0.tasas.clic, 25, '1 persona de 4 entregados');
+  assert.deepEqual(rep0.enlaces.map(e => [e.url, e.clics, e.personas]), [['https://indexstore.cl/a', 1, 1]], 'los clics del escáner no cuentan en los enlaces');
+  assert.equal(rep0.curva.reduce((a, h) => a + h.clics, 0), 1);
+  const campanaPanel = (await despachar('mk-panel', { metodo: 'GET', query: {}, sql })).cuerpo.campanas.find(c => c.id === id);
+  assert.equal(campanaPanel.unique_clicks, 1, 'la tabla de campañas muestra los clics válidos'); assert.equal(campanaPanel.clics_brutos, 3);
+  assert.equal((await despachar('mk-botones', { metodo: 'GET', query: {}, sql })).cuerpo.botones.reduce((a, b) => a + b.personas, 0), 1);
   assert.equal(q.clics_personas, 3);
   assert.equal(q.clics_rapidos, 1, 'solo el bot hizo clic en los primeros 15 s');
   assert.equal(q.clics_en_rafaga, 1);
@@ -71,8 +79,8 @@ test('Clientes fieles: solo clics válidos (no escáner, no equipo interno, no s
   await sql`UPDATE mk_contacts SET status = 'unsubscribed' WHERE id = ${ids['baja@gmail.com']}`;
 
   const rep = (await despachar('mk-campana-reporte', { query: { id }, sql })).cuerpo.calidad;
-  assert.deepEqual(rep.validos.map(v => v.email).sort(), ['ana@gmail.com', 'baja@gmail.com', 'beto@empresa.cl', 'equipo@indexstore.cl'], 'el bot por navegador y todo el dominio-escáner quedan fuera');
-  assert.equal(rep.clics_probables_humanos, 4);
+  assert.deepEqual(rep.validos.map(v => v.email).sort(), ['ana@gmail.com', 'baja@gmail.com', 'beto@empresa.cl', 'dudoso@gmail.com', 'equipo@indexstore.cl'], 'el bot por navegador y todo el dominio-escáner quedan fuera; quien tocó «cancelar suscripción» sí es una persona');
+  assert.equal(rep.clics_probables_humanos, 5);
   assert.deepEqual(rep.validos.filter(v => v.agregable).map(v => v.email).sort(), ['ana@gmail.com', 'beto@empresa.cl'], 'el del equipo y el dado de baja no se pueden agregar');
 
   const r1 = await call(sql, 'mk-campanas', { accion: 'fieles_sincronizar', id });
