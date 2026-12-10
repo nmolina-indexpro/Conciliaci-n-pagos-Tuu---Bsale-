@@ -32,6 +32,7 @@ test('empresas TI: rubro tecnológico o compra de repuestos todo el año, con 2+
   await cliente(sql, 5, 'baja@sistemasti.cl', 'Soporte TI Norte', 'SERVICIOS TI', { estado: 'unsubscribed' }); // rubro, pero dado de baja
   await cliente(sql, 6, 'notas@computacionnorte.cl', 'Computación Norte', 'COMPUTACION');                     // solo notas de venta y de crédito: no son compras reales
   await cliente(sql, 7, 'vieja@tecnologia.cl', 'Tecnología Antigua', 'TECNOLOGIA');                             // 2 compras pero hace 3 años
+  await cliente(sql, 8, 'ti@constructoraandes.cl', 'Constructora Andes Ltda', 'CONSTRUCCION');                  // empresa con correo propio que compra repuestos: corporativo
   for (const d of [10, 100, 400]) await compra(sql, 1, d);
   for (const d of [5, 40, 90, 150, 200]) await compra(sql, 2, d, { monto: 50000, rep: 45000 });
   for (const d of [3, 30, 60, 90]) await compra(sql, 3, d);
@@ -39,11 +40,17 @@ test('empresas TI: rubro tecnológico o compra de repuestos todo el año, con 2+
   for (const d of [10, 50]) await compra(sql, 5, d);
   await compra(sql, 6, 10, { tipo: 'NOTA DE VENTA' }); await compra(sql, 6, 20, { tipo: 'NOTA DE CREDITO ELECTRONICA' });
   for (const d of [1200, 1300]) await compra(sql, 7, d);
+  for (const d of [5, 40, 90, 150, 200]) await compra(sql, 8, d, { monto: 50000, rep: 45000 });
+  // un contacto corporativo que antes entró (con la etiqueta) a la lista TI debe moverse a la corporativa
+  await sql`INSERT INTO mk_lists (name) VALUES ('Empresas TI y revendedores')`;
+  await sql`INSERT INTO mk_list_members (list_id, contact_id) SELECT (SELECT id FROM mk_lists WHERE name = 'Empresas TI y revendedores'), id FROM mk_contacts WHERE email = 'ti@constructoraandes.cl'`;
+  await sql`UPDATE mk_contacts SET tags = array_append(tags, 'empresa-ti') WHERE email = 'ti@constructoraandes.cl'`;
 
   const r = await sincronizarEmpresasTi(sql);
   assert.equal(r.agregados, 2, JSON.stringify(r.muestra));
-  assert.deepEqual(r.muestra.map(m => m.email).sort(), ['tecnico@gmail.com', 'ventas@computacionsur.cl']);
-  assert.deepEqual(r.por_motivo, { rubro: 1, repuestos: 1 });
+  assert.deepEqual(r.muestra.map(m => m.email).sort(), ['tecnico@gmail.com', 'ti@constructoraandes.cl', 'ventas@computacionsur.cl']);
+  assert.deepEqual(r.por_motivo, { rubro: 1, repuestos: 1, corporativo: 1 });
+  assert.equal(r.agregados_corporativos, 1); assert.equal(r.movidos_a_corporativos, 1); assert.equal(r.total_corporativos, 1);
   assert.equal(r.no_entran, 1, 'el dado de baja cumple pero no entra');
   assert.equal(r.total_lista, 2);
   const etiquetados = (await sql`SELECT email::text AS email, attributes FROM mk_contacts WHERE 'empresa-ti' = ANY(tags) ORDER BY 1`).rows;
