@@ -51,7 +51,7 @@ test('Clientes fieles: solo clics válidos (no escáner, no equipo interno, no s
   const { sql, cerrar } = await crearBase();
   const t = (await call(sql, 'mk-plantillas', { accion: 'guardar', name: 'B', subject: 'x', preheader: '', html: '<html><body><a href="https://indexstore.cl/a">a</a><a href="https://indexstore.cl/b">b</a></body></html>' })).cuerpo.id;
   const validos = ['ana@gmail.com', 'beto@empresa.cl'];
-  const otros = ['equipo@indexstore.cl', 'baja@gmail.com', 'bot@gmail.com'];
+  const otros = ['equipo@indexstore.cl', 'baja@gmail.com', 'bot@gmail.com', 'dudoso@gmail.com'];
   // 25 contactos de un dominio donde todos clican: es el filtro de esa organización, no personas.
   const escaner = Array.from({ length: 25 }, (_, i) => `u${i}@uni.cl`);
   const todos = [...validos, ...otros, ...escaner];
@@ -63,6 +63,8 @@ test('Clientes fieles: solo clics válidos (no escáner, no equipo interno, no s
   for (const c of todos) await ev('Delivery', c, { delivery: { timestamp: '2026-12-10T12:00:05.000Z' } });
   const clic = (c, hora, ua = 'Mozilla/5.0 (iPhone) Safari') => ev('Click', c, { click: { timestamp: `2026-12-10T${hora}.000Z`, link: 'https://indexstore.cl/a', userAgent: ua } });
   await clic('ana@gmail.com', '12:30:00'); await clic('beto@empresa.cl', '13:10:00');
+  await clic('dudoso@gmail.com', '12:43:00'); // clicó un enlace del contenido y también «cancelar suscripción»: no es un cliente fiel
+  await ev('Click', 'dudoso@gmail.com', { click: { timestamp: '2026-12-10T12:44:00.000Z', link: 'https://erp.indexstore.cl/u/abc', userAgent: 'Mozilla/5.0 (iPhone) Safari' } });
   await clic('equipo@indexstore.cl', '12:40:00'); await clic('baja@gmail.com', '12:41:00');
   await clic('bot@gmail.com', '12:42:00', 'python-requests/2.33.1');
   for (const c of escaner) await clic(c, '12:50:00');
