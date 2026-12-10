@@ -9,6 +9,7 @@ import { lanzarCampana } from '../../lib/mailing/lanzar.js';
 import { procesarLote, crearRepoSql } from '../../lib/mailing/worker.js';
 import { normalizarEventoSes, aplicarEventoSes } from '../../lib/mailing/eventos-ses.js';
 import { consultarCuotaSes } from '../../lib/mailing/ses.js';
+import { sincronizarFieles } from '../../lib/mailing/fieles.js';
 
 process.env.MK_UNSUB_SECRET = 'secreto-de-prueba-largo-1234567890';
 process.env.MK_PUBLIC_BASE_URL = 'https://erp.indexstore.cl';
@@ -43,6 +44,49 @@ test('reporte: separa los clics de escáneres (segundos tras entregar o varios e
   assert.deepEqual([gm.enviados, gm.entregados, gm.abiertos, gm.clics], [2, 2, 1, 1]);
   assert.ok(q.agentes_clic.length >= 1 && q.agentes_apertura.length === 1);
   assert.equal(q.sin_confirmar, 0);
+  await cerrar();
+});
+
+test('Clientes fieles: solo clics válidos (no escáner, no equipo interno, no suprimidos); idempotente y por campaña o por las de los últimos 30 días', async () => {
+  const { sql, cerrar } = await crearBase();
+  const t = (await call(sql, 'mk-plantillas', { accion: 'guardar', name: 'B', subject: 'x', preheader: '', html: '<html><body><a href="https://indexstore.cl/a">a</a><a href="https://indexstore.cl/b">b</a></body></html>' })).cuerpo.id;
+  const validos = ['ana@gmail.com', 'beto@empresa.cl'];
+  const otros = ['equipo@indexstore.cl', 'baja@gmail.com', 'bot@gmail.com'];
+  // 25 contactos de un dominio donde todos clican: es el filtro de esa organización, no personas.
+  const escaner = Array.from({ length: 25 }, (_, i) => `u${i}@uni.cl`);
+  const todos = [...validos, ...otros, ...escaner];
+  const ids = {}; for (const e of todos) ids[e] = await crearContacto(sql, e);
+  const id = (await call(sql, 'mk-campanas', { accion: 'guardar', name: 'C', template_id: t, subject: 'Hola', from_name: 'IndexStore', from_email: 'o@news.indexstore.cl', lists: [await crearLista(sql, 'l', Object.values(ids))], exclude_lists: [], rate_per_sec: 1000 })).cuerpo.id;
+  await lanzarCampana(sql, id, { encolar: encoladorFalso() });
+  await procesarLote(crearRepoSql(sql), { campaignId: id, enviar: async d => ({ messageId: 'mid-' + d.para }), esperar: async () => {} });
+  const ev = (tipo, correo, cuerpo) => aplicarEventoSes(sql, normalizarEventoSes({ eventType: tipo, mail: { messageId: 'mid-' + correo, timestamp: '2026-12-10T12:00:00.000Z', destination: [correo] }, ...cuerpo }));
+  for (const c of todos) await ev('Delivery', c, { delivery: { timestamp: '2026-12-10T12:00:05.000Z' } });
+  const clic = (c, hora, ua = 'Mozilla/5.0 (iPhone) Safari') => ev('Click', c, { click: { timestamp: `2026-12-10T${hora}.000Z`, link: 'https://indexstore.cl/a', userAgent: ua } });
+  await clic('ana@gmail.com', '12:30:00'); await clic('beto@empresa.cl', '13:10:00');
+  await clic('equipo@indexstore.cl', '12:40:00'); await clic('baja@gmail.com', '12:41:00');
+  await clic('bot@gmail.com', '12:42:00', 'python-requests/2.33.1');
+  for (const c of escaner) await clic(c, '12:50:00');
+  await sql`UPDATE mk_contacts SET status = 'unsubscribed' WHERE id = ${ids['baja@gmail.com']}`;
+
+  const rep = (await despachar('mk-campana-reporte', { query: { id }, sql })).cuerpo.calidad;
+  assert.deepEqual(rep.validos.map(v => v.email).sort(), ['ana@gmail.com', 'baja@gmail.com', 'beto@empresa.cl', 'equipo@indexstore.cl'], 'el bot por navegador y todo el dominio-escáner quedan fuera');
+  assert.equal(rep.clics_probables_humanos, 4);
+  assert.deepEqual(rep.validos.filter(v => v.agregable).map(v => v.email).sort(), ['ana@gmail.com', 'beto@empresa.cl'], 'el del equipo y el dado de baja no se pueden agregar');
+
+  const r1 = await call(sql, 'mk-campanas', { accion: 'fieles_sincronizar', id });
+  assert.equal(r1.status, 200, JSON.stringify(r1.cuerpo));
+  assert.equal(r1.cuerpo.agregados, 2); assert.equal(r1.cuerpo.total_lista, 2); assert.equal(r1.cuerpo.excluidos, 2);
+  const r2 = await call(sql, 'mk-campanas', { accion: 'fieles_sincronizar', id });
+  assert.equal(r2.cuerpo.agregados, 0, 'repetirlo no duplica');
+  const todas = await sincronizarFieles(sql);
+  assert.equal(todas.agregados, 0); assert.equal(todas.total_lista, 2);
+  const etiquetados = (await sql`SELECT email::text AS email FROM mk_contacts WHERE 'cliente-fiel' = ANY(tags) ORDER BY 1`).rows.map(r => r.email);
+  assert.deepEqual(etiquetados, ['ana@gmail.com', 'beto@empresa.cl']);
+  const panel = (await call(sql, 'mk-panel')).cuerpo;
+  assert.ok(panel.listas.some(l => l.name === 'Clientes fieles' && l.suscritos === 2), 'la lista aparece en Listas');
+  // una campaña sin enviar no se puede sincronizar
+  const borrador = (await call(sql, 'mk-campanas', { accion: 'guardar', name: 'D', template_id: t, subject: 'x', from_name: 'I', from_email: 'o@news.indexstore.cl', lists: [], exclude_lists: [], rate_per_sec: 10 }));
+  if (borrador.status === 200) assert.equal((await call(sql, 'mk-campanas', { accion: 'fieles_sincronizar', id: borrador.cuerpo.id })).status, 409);
   await cerrar();
 });
 

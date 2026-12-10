@@ -606,7 +606,21 @@ function calidadHtml(r){
       <div class="nota" style="margin-bottom:6px;">SES no informa en qué carpeta cayó cada correo. La mejor pista es comparar la apertura entre proveedores: si Gmail o Outlook abren mucho menos que el resto, es señal de que van a Promociones o a spam. Quejas por «correo no deseado»: ${fmtNum(r.totales.quejas)} (el proveedor solo avisa cuando la persona marca el correo manualmente). Las aperturas de iCloud y Gmail se inflan con sus servidores intermedios.</div>
       <div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Proveedor</th><th class="amount">Enviados</th><th class="amount">Entregados</th><th class="amount">% apertura</th><th class="amount">% clic</th><th class="amount">Rebotes</th></tr></thead><tbody>${q.dominios.map(d => `<tr><td>${escapeHtml(d.dominio || '—')}</td><td class="amount" data-valor="${d.enviados}">${fmtNum(d.enviados)}</td><td class="amount" data-valor="${d.entregados}">${fmtNum(d.entregados)}</td><td class="amount" data-valor="${d.entregados ? d.abiertos / d.entregados : -1}">${pctDe(d.abiertos, d.entregados)}</td><td class="amount" data-valor="${d.entregados ? d.clics / d.entregados : -1}">${pctDe(d.clics, d.entregados)}</td><td class="amount" data-valor="${d.rebotes}">${fmtNum(d.rebotes)}</td></tr>`).join('')}</tbody></table></div>` : '';
   const sinConf = q.sin_confirmar ? `<div class="resultado" style="margin-top:10px;"><b>${fmtNum(q.sin_confirmar)} envíos</b> siguen «enviados» sin confirmación de entrega ni rebote pasadas 2 horas: SES los aceptó pero no llegó su aviso final (entrega demorada o aviso perdido). Cuentan como enviados, no como entregados.</div>` : '';
-  return aviso1 + sinConf + dominios + `<div style="display:flex;gap:16px;flex-wrap:wrap;">${tablaAg('Quién hizo clic', q.agentes_clic)}${tablaAg('Quién abrió', q.agentes_apertura)}</div>`;
+  const val = q.validos || [];
+  const cortar = u => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, '') + x.pathname).replace(/\/$/, '').slice(0, 60); } catch { return String(u).slice(0, 60); } };
+  const faltan = val.filter(f => f.agregable && !f.en_lista).length;
+  const validos = q.clics_personas ? `<h3 style="margin:16px 0 6px;font-size:14px;">Quiénes hicieron un clic válido (${fmtNum(val.length)})</h3>
+      <div class="nota" style="margin-bottom:6px;">Excluye clics de escáneres, clientes del correo de IndexStore/IndexPro y quienes ya se dieron de baja o rebotaron. Quienes cumplen entran solos a la lista «${escapeHtml(q.lista_fieles)}» cada hora, y puedes agregarlos ahora con el botón.</div>
+      <div class="acciones" style="margin-bottom:8px;">${faltan ? `<button class="btn-primary btn-compact" onclick="agregarFieles('${r.campana.id}')">Agregar ${fmtNum(faltan)} a «${escapeHtml(q.lista_fieles)}»</button>` : '<span class="nota">Todos los que pueden entrar ya están en la lista.</span>'}</div>
+      ${val.length ? `<div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Persona</th><th>Empresa</th><th>Enlaces</th><th>Primer clic</th><th>En la lista</th></tr></thead><tbody>${val.map(f => `<tr><td>${f.nombre ? escapeHtml(f.nombre) + '<br>' : ''}<small>${escapeHtml(f.email)}</small></td><td>${escapeHtml(f.empresa || '—')}</td><td style="word-break:break-all;"><small>${(f.enlaces || []).map(cortar).map(escapeHtml).join('<br>')}</small></td><td>${fechaHora(f.clic)}</td><td>${f.en_lista ? 'Sí' : f.agregable ? 'No' : '<small>no aplica</small>'}</td></tr>`).join('')}</tbody></table></div>` : ''}` : '';
+  return aviso1 + validos + sinConf + dominios + `<div style="display:flex;gap:16px;flex-wrap:wrap;">${tablaAg('Quién hizo clic', q.agentes_clic)}${tablaAg('Quién abrió', q.agentes_apertura)}</div>`;
+}
+async function agregarFieles(id){
+  try{
+    const r = await api('mk-campanas', { metodo: 'POST', body: { accion: 'fieles_sincronizar', id } });
+    aviso(`${fmtNum(r.agregados)} agregados a «Clientes fieles» (la lista ya tiene ${fmtNum(r.total_lista)})`, 'ok');
+    await recargar(); campanaAbierta = id; await pintarDetalle(true);
+  }catch(e){ aviso(e.message, 'err'); }
 }
 // Cupo de AWS (24 h móviles), envíos del mes y costo, sobre la lista de campañas.
 async function cargarCuota(){
