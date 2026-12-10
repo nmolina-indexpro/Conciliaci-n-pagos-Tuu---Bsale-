@@ -1,0 +1,60 @@
+// Lista «Empresas TI y revendedores»: cruza las compras de Bsale (analisis_compras) con los contactos del mailing.
+// Corren contra Postgres en memoria (PGlite). Ejecutar: node --test --test-concurrency=1 tests/mailing/empresas-ti.test.js
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { crearBase } from './_pg.js';
+import { despachar } from '../../lib/mailing/admin.js';
+import { sincronizarEmpresasTi } from '../../lib/mailing/empresas-ti.js';
+
+process.env.MK_UNSUB_SECRET = 'secreto-de-prueba-largo-1234567890';
+delete process.env.MK_FROM_DOMAINS;
+
+async function tablasBsale(sql) {
+  await sql`CREATE TABLE IF NOT EXISTS bsale_clientes_puntos (id INTEGER PRIMARY KEY, empresa TEXT, giro TEXT, email TEXT)`;
+  await sql`CREATE TABLE IF NOT EXISTS analisis_compras (documento_id SERIAL PRIMARY KEY, cliente_id INTEGER NOT NULL, fecha DATE, monto NUMERIC NOT NULL DEFAULT 0, monto_servicios NUMERIC NOT NULL DEFAULT 0,
+    monto_pantallas NUMERIC NOT NULL DEFAULT 0, monto_cargadores NUMERIC NOT NULL DEFAULT 0, monto_baterias NUMERIC NOT NULL DEFAULT 0, tipo_documento TEXT)`;
+}
+const cliente = async (sql, id, email, empresa, giro, { estado = 'subscribed', porId = false } = {}) => {
+  await sql`INSERT INTO bsale_clientes_puntos (id, empresa, giro, email) VALUES (${id}, ${empresa}, ${giro}, ${porId ? null : email})`;
+  await sql`INSERT INTO mk_contacts (email, status, bsale_client_id) VALUES (${email}, ${estado}, ${porId ? id : null})`;
+};
+const compra = (sql, id, diasAtras, { monto = 100000, tipo = 'FACTURA ELECTRONICA', rep = 0 } = {}) =>
+  sql`INSERT INTO analisis_compras (cliente_id, fecha, monto, tipo_documento, monto_pantallas) VALUES (${id}, (now() AT TIME ZONE 'America/Santiago')::date - ${diasAtras}::int, ${monto}, ${tipo}, ${rep})`;
+
+test('empresas TI: rubro tecnológico o compra de repuestos todo el año, con 2+ compras en 24 meses y solo suscritos', async () => {
+  const { sql, cerrar } = await crearBase();
+  await tablasBsale(sql);
+  await cliente(sql, 1, 'ventas@computacionsur.cl', 'Computación Sur Ltda', 'VENTA DE COMPUTADORES', { porId: true }); // rubro, 3 compras
+  await cliente(sql, 2, 'tecnico@gmail.com', 'Juan Pérez', null);                                              // técnico por repuestos: 5 compras de pantallas
+  await cliente(sql, 3, 'hola@panaderia.cl', 'Panadería Don Pepe', 'PANADERIA');                                // otro rubro con muchas compras: no
+  await cliente(sql, 4, 'una@redes.cl', 'Redes y Telecomunicaciones SpA', 'TELECOMUNICACIONES');               // rubro pero 1 sola compra: no
+  await cliente(sql, 5, 'baja@sistemasti.cl', 'Soporte TI Norte', 'SERVICIOS TI', { estado: 'unsubscribed' }); // rubro, pero dado de baja
+  await cliente(sql, 6, 'notas@computacionnorte.cl', 'Computación Norte', 'COMPUTACION');                     // solo notas de venta y de crédito: no son compras reales
+  await cliente(sql, 7, 'vieja@tecnologia.cl', 'Tecnología Antigua', 'TECNOLOGIA');                             // 2 compras pero hace 3 años
+  for (const d of [10, 100, 400]) await compra(sql, 1, d);
+  for (const d of [5, 40, 90, 150, 200]) await compra(sql, 2, d, { monto: 50000, rep: 45000 });
+  for (const d of [3, 30, 60, 90]) await compra(sql, 3, d);
+  await compra(sql, 4, 20);
+  for (const d of [10, 50]) await compra(sql, 5, d);
+  await compra(sql, 6, 10, { tipo: 'NOTA DE VENTA' }); await compra(sql, 6, 20, { tipo: 'NOTA DE CREDITO ELECTRONICA' });
+  for (const d of [1200, 1300]) await compra(sql, 7, d);
+
+  const r = await sincronizarEmpresasTi(sql);
+  assert.equal(r.agregados, 2, JSON.stringify(r.muestra));
+  assert.deepEqual(r.muestra.map(m => m.email).sort(), ['tecnico@gmail.com', 'ventas@computacionsur.cl']);
+  assert.deepEqual(r.por_motivo, { rubro: 1, repuestos: 1 });
+  assert.equal(r.no_entran, 1, 'el dado de baja cumple pero no entra');
+  assert.equal(r.total_lista, 2);
+  const etiquetados = (await sql`SELECT email::text AS email, attributes FROM mk_contacts WHERE 'empresa-ti' = ANY(tags) ORDER BY 1`).rows;
+  assert.deepEqual(etiquetados.map(x => x.email), ['tecnico@gmail.com', 'ventas@computacionsur.cl']);
+  assert.equal(etiquetados[1].attributes.segmento_ti, 'rubro'); assert.equal(etiquetados[1].attributes.compras_24m, 3);
+
+  // repetir no duplica; bajar el mínimo a 1 compra suma a la de una sola compra
+  assert.equal((await sincronizarEmpresasTi(sql)).agregados, 0);
+  const r1 = await despachar('mk-listas', { metodo: 'POST', body: { accion: 'empresas_ti', min_compras: 1 }, sql });
+  assert.equal(r1.status, 200); assert.equal(r1.cuerpo.agregados, 1); assert.equal(r1.cuerpo.min_compras, 1); assert.equal(r1.cuerpo.total_lista, 3);
+  const panel = (await despachar('mk-panel', { metodo: 'GET', query: {}, sql })).cuerpo;
+  assert.ok(panel.listas.some(l => l.name === 'Empresas TI y revendedores' && l.suscritos === 3));
+  await cerrar();
+});

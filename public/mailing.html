@@ -746,6 +746,16 @@ function pintarContactos(){
       ${P.listas.length ? `<div class="tabla-wrap"><table><thead><tr><th>Lista</th><th class="amount">Contactos</th><th class="amount">Suscritos</th><th>Creada</th><th data-sin-orden></th></tr></thead><tbody>${P.listas.map(l => `<tr><td><b>${escapeHtml(l.name)}</b>${l.description ? `<div class="nota">${escapeHtml(l.description)}</div>` : ''}</td><td class="amount" data-valor="${l.miembros}">${fmtNum(l.miembros)}</td><td class="amount" data-valor="${l.suscritos}">${fmtNum(l.suscritos)}</td><td data-valor="${new Date(l.created_at).getTime()}">${fechaHora(l.created_at)}</td>
         <td><button class="btn-ghost btn-compact" onclick="formLista('${l.id}')">Renombrar</button> <button class="btn-peligro btn-compact" onclick="eliminarLista('${l.id}')">Eliminar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="nota">Aún no hay listas. Crea una e importa contactos en ella.</p>'}
     </div>
+    <div class="panel"><h3>Listas inteligentes</h3>
+      <div class="nota" style="margin:-4px 0 10px;"><b>Clientes fieles</b>: se llena sola cada hora con quienes hicieron un clic válido (no escáner) en cualquier campaña.<br>
+        <b>Empresas TI y revendedores</b>: clientes de Bsale del rubro informático/tecnológico (por nombre, giro o dominio del correo) o que compran repuestos casi todo el año, con varias compras en los últimos 24 meses. Son los que IndexScale descarta; aquí se trabajan como socios. Al actualizar solo se agregan contactos suscritos (nadie que se dio de baja o rebotó). Se puede repetir sin duplicar.</div>
+      <div class="fila2">
+        <div class="campo"><label class="l">Compras mínimas</label><input type="number" id="tiMin" min="1" max="20" value="2"></div>
+        <div class="campo"><label class="l">En los últimos (meses)</label><input type="number" id="tiMeses" min="3" max="60" value="24"></div>
+      </div>
+      <button class="btn-primary" id="tiBoton" onclick="armarEmpresasTi()">Armar / actualizar «Empresas TI y revendedores»</button>
+      <div id="tiResultado"></div>
+    </div>
     <div class="panel"><h3>Importar clientes de Shopify</h3>
       <div class="nota" style="margin:-4px 0 10px;">Lee los clientes de la tienda y arma la lista «Shopify - Suscritos y compradores». Entran quienes <b>aceptaron recibir correos</b> en Shopify y quienes <b>han comprado</b>; quien se dio de baja en Shopify no entra y queda en las exclusiones. Los contactos que ya existen no se reactivan ni se les pisan los datos. Se puede repetir sin duplicar. Las etiquetas «shopify-suscrito» y «shopify-comprador» permiten separarlos después.</div>
       <button class="btn-primary" id="sBoton" onclick="importarShopify()">Importar clientes de Shopify</button>
@@ -779,6 +789,17 @@ function pintarContactos(){
       <div id="bResultado"></div>
     </div>`;
   if(window.__ordenarTablas) window.__ordenarTablas();
+}
+async function armarEmpresasTi(){
+  const b = $('tiBoton'); b.disabled = true; $('tiResultado').innerHTML = '<p class="nota">Cruzando compras de Bsale con los contactos…</p>';
+  try{
+    const r = await api('mk-listas', { metodo: 'POST', body: { accion: 'empresas_ti', min_compras: $('tiMin').value, meses: $('tiMeses').value } });
+    const html = `<div class="resultado"><b>${fmtNum(r.agregados)}</b> agregados a «Empresas TI y revendedores» (la lista tiene ${fmtNum(r.total_lista)}). Cumplían ${fmtNum(r.candidatos)}; ${fmtNum(r.no_entran)} no entran por estar dados de baja, rebotados o ser del equipo. Por rubro: ${fmtNum(r.por_motivo.rubro)} · por compra de repuestos: ${fmtNum(r.por_motivo.repuestos)}.</div>` +
+      (r.muestra.length ? `<div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Empresa</th><th>Contacto</th><th>Por qué</th><th class="amount">Compras</th><th>Última compra</th></tr></thead><tbody>${r.muestra.map(m => `<tr><td>${escapeHtml(m.empresa || '—')}${m.giro ? `<br><small>${escapeHtml(m.giro)}</small>` : ''}</td><td>${m.nombre ? escapeHtml(m.nombre) + '<br>' : ''}<small>${escapeHtml(m.email)}</small></td><td><small>${escapeHtml(m.detalle)}</small></td><td class="amount">${fmtNum(m.compras)}</td><td>${m.ultima ? escapeHtml(String(m.ultima).slice(0, 10)) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '');
+    await recargar(); // vuelve a pintar la pestaña (el contador de la lista cambia): el resultado se pone después
+    if($('tiResultado')) $('tiResultado').innerHTML = html;
+  }catch(e){ $('tiResultado').innerHTML = ''; aviso(e.message, 'err'); }
+  finally{ const bb = $('tiBoton'); if(bb) bb.disabled = false; }
 }
 function alCambiarTipoImport(){ const s = $('iTipo').value === 'supresiones'; $('iListaBox').classList.toggle('oculto', s); $('iCatBox').classList.toggle('oculto', !s); }
 
