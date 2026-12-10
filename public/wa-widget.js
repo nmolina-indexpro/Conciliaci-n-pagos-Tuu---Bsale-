@@ -298,7 +298,51 @@
     }
   }
 
+  // ---------- Otros botones de WhatsApp de la página (ficha de producto, landings, pie, blog, PageFly) ----------
+  // Cada toque a un enlace de WhatsApp que no sea el botón flotante se registra igual que el widget (con código "ref" en el mensaje), pero marcado como 'enlace'
+  // para no mezclarlo con las cifras del botón flotante. El oyente va en la fase de burbuja de window: corre DESPUÉS de la etiqueta de Google Ads (que escucha en
+  // document, en captura), así que si esa etiqueta ya puso su código "ref" en el enlace, se reutiliza el mismo y no se duplica.
+  function numeroDeEnlace(u) {
+    var h = u.hostname.replace(/^www\./, '');
+    if (h === 'wa.me') return u.pathname.replace(/\D/g, '');
+    if (h === 'api.whatsapp.com' || h === 'web.whatsapp.com') return (u.searchParams.get('phone') || '').replace(/\D/g, '');
+    return '';
+  }
+  function seguirEnlaces(C) {
+    if (C.activo === false || window.__erpWaEnlaces) return;
+    window.__erpWaEnlaces = true;
+    var NUMEROS = ['56993155114', '56954714775'];
+    if (C.numero && NUMEROS.indexOf(String(C.numero)) < 0) NUMEROS.push(String(C.numero));
+    function alEnlace(ev) {
+      try {
+        var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+        if (!a || (a.closest && a.closest('erp-wa'))) return;
+        var u = new URL(a.href, location.href), numero = numeroDeEnlace(u);
+        if (!numero || NUMEROS.indexOf(numero) < 0) return;
+        var texto = u.searchParams.get('text') || '';
+        var m = /\(ref ([A-Z0-9]{6})\)\s*$/.exec(texto), cod;
+        if (m && m[1] !== a.__erpCod) {
+          cod = m[1]; // lo puso la etiqueta de Google Ads en este mismo toque
+        } else {
+          cod = aleatorio(6);
+          u.searchParams.set('text', (texto.replace(/\s*\(ref [A-Z0-9]{6}\)\s*$/, '') || 'Hola') + ' (ref ' + cod + ')');
+          a.href = u.toString();
+        }
+        a.__erpCod = cod;
+        var s = visita0, t = tipoPagina();
+        var etiqueta = String(a.getAttribute('aria-label') || a.textContent || a.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        enviar({
+          accion: 'toque', ubicacion: 'enlace', etiqueta: etiqueta, codigo: cod, numero: numero, pagina: location.pathname, producto: t === 'producto' ? tituloProducto() : null,
+          dispositivo: dispositivo(), origen: s.origen, campana: s.campana, con_gclid: s.gclid, paginas_sesion: s.n,
+          segundos_sesion: Math.round((Date.now() - s.t0) / 1000), sesion: s.id
+        });
+      } catch (e) { /* nunca debe impedir abrir WhatsApp */ }
+    }
+    window.addEventListener('click', alEnlace, false);
+    window.addEventListener('auxclick', function (ev) { if (ev.button === 1) alEnlace(ev); }, false);
+  }
+
   var visita0 = visita();
-  function iniciar() { traerConfig(dibujar); }
+  function iniciar() { traerConfig(function (C) { seguirEnlaces(C); dibujar(C); }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

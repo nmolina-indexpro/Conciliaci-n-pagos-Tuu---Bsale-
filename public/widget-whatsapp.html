@@ -271,6 +271,7 @@
     <section class="ads-bloque" id="bloqueProductos"></section>
     <section class="ads-bloque" id="bloqueComportamiento"></section>
     <section class="ads-bloque" id="bloquePerdidas"></section>
+    <section class="ads-bloque" id="bloqueEnlaces"></section>
     <section class="ads-bloque" id="bloqueConfig"></section>
     <section class="ads-bloque" id="bloqueComoLeer"></section>
     <p class="ads-pie" id="wwPie"></p>
@@ -447,6 +448,22 @@ function bloqueComportamiento(d){
   return html;
 }
 
+// ---------- 8) Otros botones de WhatsApp de las páginas ----------
+function bloqueEnlaces(d){
+  const e = d.resumen.enlaces || { toques: 0, mensajes: 0, visitas_con_toque: 0, por_pagina: [], por_boton: [] };
+  let html = cabBloque(8, 'Otros botones de WhatsApp del sitio', 'Cada botón o enlace a WhatsApp que no es el botón flotante (ficha de producto, landings, pie de página, blog). Se cuentan aparte: no entran en las cifras de arriba.');
+  html += '<div class="ads-kpis">' + [
+    kpi('Toques a botones de la página', fmtNum(e.toques), 'visitas distintas: ' + fmtNum(e.visitas_con_toque)),
+    kpi('Mensajes reales', fmtNum(e.mensajes), e.toques ? fmtPct(e.tasa_mensaje) + ' de esos toques' : 'sin datos'),
+  ].join('') + '</div>';
+  const tabla = (titulo, cab, lista, campo, vacio) => `<h3 class="sub-titulo">${titulo}</h3>` + (lista.length
+    ? `<div class="tabla-wrap"><table><thead><tr><th>${cab}</th><th class="amount">Toques</th><th class="amount">Mensajes</th><th class="amount">Mensajes por toque</th></tr></thead><tbody>${lista.map(x => `<tr><td data-valor="${escapeHtml(x[campo])}">${escapeHtml(x[campo])}</td><td class="amount" data-valor="${x.toques}">${fmtNum(x.toques)}</td><td class="amount" data-valor="${x.mensajes}">${fmtNum(x.mensajes)}</td><td class="amount" data-valor="${N(x.tasa_mensaje)}">${fmtPct(x.tasa_mensaje)}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty-note">${vacio}</div>`);
+  html += tabla('Páginas donde más tocan', 'Página', e.por_pagina, 'pagina', 'Todavía no hay toques a botones de las páginas en este período.');
+  html += tabla('Botones más tocados (texto del botón)', 'Botón', e.por_boton, 'etiqueta', 'Todavía no hay toques a botones de las páginas en este período.');
+  return html + '<p class="ads-pie">Se registran igual que el widget: el mensaje lleva un código «ref» que permite saber si la persona escribió. Si la etiqueta de Google Ads ya puso su código, se usa el mismo.</p>';
+}
+
 // ---------- 7) Qué texto convierte más y dónde se pierden los toques ----------
 function bloquePerdidas(d){
   const r = d.resumen, v = r.por_visita || {}, cel = r.celular_apertura_directa, ap = r.por_apertura || [], pv = r.por_variante || [];
@@ -488,7 +505,7 @@ function pintarConfig(){
   const c = datos.config, esAdmin = rolActual === 'admin', dis = esAdmin ? '' : ' disabled';
   const origen = location.origin;
   const linea = `<script src="${origen}/wa-widget.js" defer><\/script>`;
-  $('bloqueConfig').innerHTML = cabBloque(8, 'Configuración e instalación', esAdmin ? 'Lo que guardes aquí lo recibe el sitio en menos de un minuto, sin tocar el tema de Shopify.' : 'Solo un administrador puede cambiar la configuración.') +
+  $('bloqueConfig').innerHTML = cabBloque(9, 'Configuración e instalación', esAdmin ? 'Lo que guardes aquí lo recibe el sitio en menos de un minuto, sin tocar el tema de Shopify.' : 'Solo un administrador puede cambiar la configuración.') +
   `<div class="cfg-grid">
     <label class="cfg-check"><input type="checkbox" id="cfgActivo"${c.activo ? ' checked' : ''}${dis}> <span><b>Mostrar el widget</b><br><small>Si lo desmarcas, no aparece y se sigue viendo el de la app antigua.</small></span></label>
     <label>Número de WhatsApp<input type="text" id="cfgNumero" value="${escapeHtml(c.numero)}" inputmode="numeric"${dis}><small>Con código de país, solo dígitos (56993155114). El ERP recibe los mensajes de este número.</small></label>
@@ -556,7 +573,7 @@ async function guardarConfig(){
 
 // ---------- 8) Cómo leer ----------
 function bloqueComoLeer(){
-  return cabBloque(9, 'Cómo leer esta página', 'Para no sacar conclusiones de más.') + `<ul class="como-leer">
+  return cabBloque(10, 'Cómo leer esta página', 'Para no sacar conclusiones de más.') + `<ul class="como-leer">
     <li><b>Visitas con widget:</b> solo cuentan las visitas en las que el widget se dibujó. En modo piloto son las de quien lo activó con <code>?wa=erp</code>; cuando se muestre a todos, serán todas.</li>
     <li><b>Mensaje real:</b> un toque se vincula cuando llega a WhatsApp un mensaje que trae su código <code>(ref …)</code>. Si la persona borra el código antes de enviar, o escribe sin usar el botón, no se vincula: las cifras de mensajes son un mínimo, nunca un número inventado.</li>
     <li><b>Google Ads:</b> la conversión de Ads por mensaje de WhatsApp sigue funcionando aparte (Análisis > Google Ads). Si la visita viene de un anuncio, el widget reutiliza el mismo código que ya pone la etiqueta de Google, así que un toque nunca se cuenta dos veces.</li>
@@ -586,6 +603,7 @@ async function cargar(){
     $('bloqueProductos').innerHTML = bloqueProductos(d);
     $('bloqueComportamiento').innerHTML = bloqueComportamiento(d);
     $('bloquePerdidas').innerHTML = bloquePerdidas(d);
+    $('bloqueEnlaces').innerHTML = bloqueEnlaces(d);
     if(!$('cfgActivo')) pintarConfig();
     $('bloqueComoLeer').innerHTML = bloqueComoLeer();
     const r = d.resumen;
