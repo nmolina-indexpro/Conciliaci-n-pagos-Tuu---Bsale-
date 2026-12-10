@@ -84,6 +84,12 @@ test('Clientes fieles: solo clics válidos (no escáner, no equipo interno, no s
   assert.equal(todas.agregados, 0); assert.equal(todas.total_lista, 2);
   const etiquetados = (await sql`SELECT email::text AS email FROM mk_contacts WHERE 'cliente-fiel' = ANY(tags) ORDER BY 1`).rows.map(r => r.email);
   assert.deepEqual(etiquetados, ['ana@gmail.com', 'beto@empresa.cl']);
+  // depuración: alguien que ya estaba en la lista (entró solo) y luego toca «cancelar suscripción» sale al sincronizar
+  const lid = (await sql`SELECT id FROM mk_lists WHERE name = 'Clientes fieles'`).rows[0].id;
+  await sql`INSERT INTO mk_list_members (list_id, contact_id) VALUES (${lid}, ${ids['dudoso@gmail.com']})`;
+  await sql`UPDATE mk_contacts SET tags = array_append(tags, 'cliente-fiel') WHERE id = ${ids['dudoso@gmail.com']}`;
+  const r3 = await sincronizarFieles(sql);
+  assert.equal(r3.quitados, 1); assert.equal(r3.total_lista, 2);
   const panel = (await call(sql, 'mk-panel')).cuerpo;
   assert.ok(panel.listas.some(l => l.name === 'Clientes fieles' && l.suscritos === 2), 'la lista aparece en Listas');
   // una campaña sin enviar no se puede sincronizar
