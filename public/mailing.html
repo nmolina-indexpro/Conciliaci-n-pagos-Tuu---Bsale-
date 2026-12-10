@@ -465,10 +465,11 @@ function tablaCampanas(lista){
     }).join('') + '</tbody></table></div>';
 }
 function pintarCampanas(){
-  $('vista-campanas').innerHTML = `<div class="barra"><button class="btn-primary" onclick="formCampana()">➕ Nueva campaña</button><span class="espacio"></span></div>` +
+  $('vista-campanas').innerHTML = `<div class="barra"><button class="btn-primary" onclick="formCampana()">➕ Nueva campaña</button><span class="espacio"></span></div><div id="cuota-ses" style="margin-bottom:14px;"><p class="nota">Consultando el cupo de envíos…</p></div>` +
     (P.campanas.length ? tablaCampanas(P.campanas) : '<p class="nota">Aún no hay campañas. Crea una plantilla y una lista primero.</p>') +
     '<p class="nota">Las aperturas se inflan por la protección de privacidad de Apple Mail y los filtros que abren los correos solos: el clic y las respuestas son la señal más confiable.</p>';
   if(window.__ordenarTablas) window.__ordenarTablas();
+  cargarCuota();
 }
 
 function formCampana(c){
@@ -591,6 +592,39 @@ function panelCuponCampana(c, r){
   else cuerpo = `<b>Cupón ${escapeHtml(cu.codigo)}</b> · ${escapeHtml(textoCupon(cu))} · vence el ${escapeHtml(cu.vence)} · ${info && info.usos !== null && info.usos !== undefined ? 'usado <b>' + fmtNum(info.usos) + '</b> ' + (info.usos === 1 ? 'vez' : 'veces') + ' en la tienda' : 'usos no disponibles'}${info && info.estado && info.estado !== 'ACTIVE' ? ' · estado ' + escapeHtml(info.estado) : ''} ${b('Desactivar', `accion('${c.id}','cupon_desactivar',true)`, 'btn-peligro')}`;
   return `<div class="resultado" style="margin-top:10px;">${cuerpo}</div>`;
 }
+// Qué tan confiables son las cifras: clics de escáneres de seguridad, aperturas por proveedor (pista de spam) y envíos sin confirmar.
+function calidadHtml(r){
+  const q = r.calidad; if(!q || !(r.totales.enviados > 0)) return '';
+  const ent = r.totales.entregados || 0;
+  const pctDe = (n, d) => d ? fmtPct(n / d * 100) : '—';
+  const sospechosos = Math.max(0, q.clics_personas - q.clics_probables_humanos);
+  const aviso1 = q.clics_personas ? `<div class="resultado" style="margin-top:10px;background:${sospechosos / Math.max(1, q.clics_personas) > 0.5 ? 'var(--amber-bg, #FEF3C7)' : 'var(--green-bg, #E7F5EC)'};">
+      <b>¿Son reales los ${fmtNum(q.clics_personas)} clics?</b> De esas personas, <b>${fmtNum(q.clics_rapidos)}</b> hicieron clic en los primeros 15 segundos tras la entrega y <b>${fmtNum(q.clics_en_rafaga)}</b> abrieron 3 o más enlaces distintos en menos de 20 segundos: así actúan los escáneres de seguridad de las empresas y de los proveedores de correo, no las personas.
+      Clics que probablemente sí son de personas: <b>${fmtNum(q.clics_probables_humanos)}</b> (${pctDe(q.clics_probables_humanos, ent)} de los entregados). Es una estimación: algunos escáneres tardan más y algunas personas sí son rápidas.</div>` : '';
+  const tablaAg = (titulo, filas) => filas.length ? `<div style="flex:1;min-width:280px;"><div class="nota" style="margin:8px 0 4px;"><b>${titulo}</b></div><table class="tabla-chica"><thead><tr><th>Navegador / sistema</th><th class="amount">Eventos</th><th class="amount">Personas</th></tr></thead><tbody>${filas.map(a => `<tr><td style="word-break:break-all;">${escapeHtml(a.agente)}</td><td class="amount">${fmtNum(a.eventos)}</td><td class="amount">${fmtNum(a.personas)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const dominios = (q.dominios || []).length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Por proveedor de correo (pista de bandeja o spam)</h3>
+      <div class="nota" style="margin-bottom:6px;">SES no informa en qué carpeta cayó cada correo. La mejor pista es comparar la apertura entre proveedores: si Gmail o Outlook abren mucho menos que el resto, es señal de que van a Promociones o a spam. Quejas por «correo no deseado»: ${fmtNum(r.totales.quejas)} (el proveedor solo avisa cuando la persona marca el correo manualmente). Las aperturas de iCloud y Gmail se inflan con sus servidores intermedios.</div>
+      <div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Proveedor</th><th class="amount">Enviados</th><th class="amount">Entregados</th><th class="amount">% apertura</th><th class="amount">% clic</th><th class="amount">Rebotes</th></tr></thead><tbody>${q.dominios.map(d => `<tr><td>${escapeHtml(d.dominio || '—')}</td><td class="amount" data-valor="${d.enviados}">${fmtNum(d.enviados)}</td><td class="amount" data-valor="${d.entregados}">${fmtNum(d.entregados)}</td><td class="amount" data-valor="${d.entregados ? d.abiertos / d.entregados : -1}">${pctDe(d.abiertos, d.entregados)}</td><td class="amount" data-valor="${d.entregados ? d.clics / d.entregados : -1}">${pctDe(d.clics, d.entregados)}</td><td class="amount" data-valor="${d.rebotes}">${fmtNum(d.rebotes)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const sinConf = q.sin_confirmar ? `<div class="resultado" style="margin-top:10px;"><b>${fmtNum(q.sin_confirmar)} envíos</b> siguen «enviados» sin confirmación de entrega ni rebote pasadas 2 horas: SES los aceptó pero no llegó su aviso final (entrega demorada o aviso perdido). Cuentan como enviados, no como entregados.</div>` : '';
+  return aviso1 + sinConf + dominios + `<div style="display:flex;gap:16px;flex-wrap:wrap;">${tablaAg('Quién hizo clic', q.agentes_clic)}${tablaAg('Quién abrió', q.agentes_apertura)}</div>`;
+}
+// Cupo de AWS (24 h móviles), envíos del mes y costo, sobre la lista de campañas.
+async function cargarCuota(){
+  const el = $('cuota-ses'); if(!el) return;
+  let q; try{ q = await api('mk-cuota'); }catch(e){ el.innerHTML = `<p class="nota">No se pudo leer el cupo de envíos: ${escapeHtml(e.message)}</p>`; return; }
+  const s = q.ses, e = q.erp;
+  const kpi = (t, v, sub) => `<div class="kpi"><span>${t}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const libera = (e.por_hora || []).map(h => ({ cuando: new Date(new Date(h.hora).getTime() + 24 * 3600 * 1000), n: h.n })).filter(h => h.cuando > new Date()).slice(0, 6);
+  const meses = (e.por_mes || []).map(m => `${escapeHtml(m.mes)}: ${fmtNum(m.n)}`).join(' · ');
+  el.innerHTML = `<div class="kpis">
+      ${kpi('Envíos disponibles ahora', s && q.disponibles_ahora !== null ? fmtNum(q.disponibles_ahora) : '—', s ? 'de ' + fmtNum(s.limite_24h) + ' cada 24 h (AWS)' : 'AWS no respondió')}
+      ${kpi('Enviados en las últimas 24 h', fmtNum(s && s.enviados_24h !== null ? s.enviados_24h : e.enviados_24h), s ? 'según AWS' : 'según el ERP')}
+      ${kpi('Enviados este mes', fmtNum(e.enviados_mes), 'costo aprox. US$ ' + e.costo_mes_usd.toFixed(2))}
+      ${kpi('Velocidad máxima', s && s.tasa_max ? fmtNum(s.tasa_max) + ' por segundo' : '—', s && s.produccion === false ? 'cuenta en modo prueba' : '')}
+    </div>
+    <div class="nota">El cupo de AWS <b>no es mensual</b>: se mide en <b>24 horas móviles</b>. Cada correo enviado ocupa cupo hasta 24 horas después. Lo que sí se factura por mes es el uso: US$ ${q.precio_usd_por_mil.toFixed(2)} por cada 1.000 correos. ${libera.length ? 'Cupo que se libera pronto: ' + libera.map(h => `${fechaHora(h.cuando)} (+${fmtNum(h.n)})`).join(' · ') + '.' : ''}${meses ? ' Enviados por mes (ERP): ' + meses + '.' : ''}
+    ${q.error_ses ? `<br><span style="color:var(--red);">No se pudo consultar el cupo exacto a AWS: ${escapeHtml(q.error_ses)}. Si dice AccessDenied, hay que agregar el permiso <code>ses:GetAccount</code> al usuario de AWS del ERP.</span>` : ''}</div>`;
+}
 async function pintarDetalle(silencioso){
   const c = P.campanas.find(x => x.id === campanaAbierta);
   if(!c) return cerrarModal();
@@ -611,6 +645,7 @@ async function pintarDetalle(silencioso){
       ${kpi('Marcado como correo no deseado', fmtNum(ts.quejas), fmtPct(tasas.queja))}${kpi('Rebotes', fmtNum(ts.rebotes), fmtPct(tasas.rebote))}
     </div>
     <div class="nota">Estados de envío: ${Object.entries(r.estados).map(([k, v]) => `${escapeHtml(k)} ${fmtNum(v)}`).join(' · ') || '—'}. Se pausa sola si los rebotes superan 5 % o las quejas 0,1 % (con al menos 200 envíos).</div>
+    ${calidadHtml(r)}
     ${r.curva.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Actividad por hora (aperturas y clics)</h3><div class="barras">${(() => { const max = Math.max(...r.curva.map(x => x.aperturas + x.clics), 1); return r.curva.map(x => `<div style="height:${Math.max(3, (x.aperturas + x.clics) / max * 100)}%" title="${fechaHora(x.hora)}: ${x.aperturas} aperturas, ${x.clics} clics"></div>`).join(''); })()}</div>` : ''}
     ${(r.botones || []).length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Clics por botón</h3><div class="nota" style="margin-bottom:6px;">Cada botón sale con UTM automática: utm_source=mailing, utm_medium=email, utm_campaign=nombre de la campaña y utm_content=N-texto del botón (N = orden en el correo). El mismo dato llega a Google Analytics en las visitas a la web. Se listan también los botones sin clics. «% clic» = personas distintas ÷ entregados. Comparación entre campañas: pestaña «Botones».</div><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Botón (utm_content)</th><th>Destino</th><th class="amount">Clics</th><th class="amount">Personas</th><th class="amount">% clic</th></tr></thead><tbody>${r.botones.map(e => `<tr><td><b>${e.boton ? escapeHtml(e.boton) : '—'}</b></td><td style="word-break:break-all;">${escapeHtml(e.url)}</td><td class="amount" data-valor="${e.clics}">${fmtNum(e.clics)}</td><td class="amount" data-valor="${e.personas}">${fmtNum(e.personas)}</td><td class="amount" data-valor="${e.ctr ?? -1}">${e.ctr === null ? '—' : fmtPct(e.ctr)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${r.problemas.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Rebotes permanentes y quejas (ya excluidos de futuras campañas)</h3><div class="tabla-wrap"><table class="tabla-chica"><thead><tr><th>Correo</th><th>Tipo</th><th>Fecha</th></tr></thead><tbody>${r.problemas.map(p => `<tr><td>${escapeHtml(p.email)}</td><td>${p.tipo === 'complaint' ? 'Queja' : 'Rebote'}</td><td>${fechaHora(p.occurred_at)}</td></tr>`).join('')}</tbody></table></div>` : ''}
