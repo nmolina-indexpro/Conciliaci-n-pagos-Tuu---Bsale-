@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizarTelefonoCL, direccionUber, estadoDesdeUber, comunaPermitida, faltantesDelPedido, armarCuerpoUber } from '../lib/envios-express.js';
+import { normalizarTelefonoCL, direccionUber, estadoDesdeUber, comunaPermitida, faltantesDelPedido, armarCuerpoUber, montoDesdeUber } from '../lib/envios-express.js';
 
 test('teléfono chileno a formato internacional', () => {
   assert.equal(normalizarTelefonoCL('9 1234 5678'), '+56912345678');
@@ -17,6 +17,12 @@ test('dirección en el formato de Uber', () => {
   assert.equal(d.city, 'Providencia');
   assert.equal(d.country, 'CL');
   assert.equal(d.state, 'Región Metropolitana');
+});
+
+test('monto de Uber: viene multiplicado por 100', () => {
+  assert.equal(montoDesdeUber(427500), 4275);
+  assert.equal(montoDesdeUber('558'), 6);
+  assert.equal(montoDesdeUber(null), null);
 });
 
 test('estado interno desde el estado de Uber', () => {
