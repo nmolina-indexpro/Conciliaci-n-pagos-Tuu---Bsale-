@@ -335,7 +335,7 @@
   <div class="tabs" id="tabs">
     <button type="button" class="tab activa" data-tab="programa">Programa (36 envíos)</button>
     <button type="button" class="tab" data-tab="conceptos">Conceptos (40)</button>
-    <button type="button" class="tab" data-tab="entrevista">Entrevista al técnico</button>
+    <button type="button" class="tab" data-tab="entrevista" id="tabEntrevista" hidden>Entrevista al técnico</button>
     <button type="button" class="tab" data-tab="herramientas">Herramientas</button>
     <button type="button" class="tab" data-tab="postulantes" id="tabPostulantes" hidden>Postulantes</button>
     <button type="button" class="tab" data-tab="demanda" id="tabDemanda" hidden>Demanda</button>
@@ -982,6 +982,7 @@ function renderCasosD(){
 function irTab(t){
   if(!['programa', 'conceptos', 'entrevista', 'herramientas', 'postulantes', 'demanda'].includes(t)) t = 'programa';
   if(t === 'postulantes' && $('tabPostulantes').hidden) t = 'programa';
+  if(t === 'entrevista' && $('tabEntrevista').hidden) t = 'programa'; // la guía de entrevista es solo para administradores
   if(t === 'demanda' && $('tabDemanda').hidden) t = 'programa';
   ['programa', 'conceptos', 'entrevista', 'herramientas', 'postulantes', 'demanda'].forEach(k => { $('tab-' + k).style.display = k === t ? '' : 'none'; });
   if(t === 'postulantes') cargarPostulantes();
@@ -1002,9 +1003,11 @@ async function cargarSesionUsuario(){
     aplicarRestriccionMargenes(u.rol); // los precios de compra solo los ve un administrador
     aplicarRestriccionPaginas(u.paginas);
     if(u.rol === 'admin'){
-      $('tabPostulantes').hidden = false; $('tabDemanda').hidden = false;
-      if(HASH_INICIAL === '#postulantes') irTab('postulantes'); else if(HASH_INICIAL === '#demanda') irTab('demanda');
+      $('tabEntrevista').hidden = false; $('tabPostulantes').hidden = false; $('tabDemanda').hidden = false;
+      if(HASH_INICIAL === '#postulantes') irTab('postulantes'); else if(HASH_INICIAL === '#demanda') irTab('demanda'); else if(HASH_INICIAL === '#entrevista') irTab('entrevista');
       ['navUsuarios', 'navActualizaciones', 'navMercadoLibre'].forEach(id => { const n = $(id); if(n) n.style.display = ''; });
+    } else {
+      $('tab-entrevista').innerHTML = ''; // quien no es administrador no recibe la guía en pantalla (la pestaña ya está oculta)
     }
     claveAvance = 'electronica-avance-v1:' + String(u.email || u.nombre || 'anonimo').toLowerCase();
     cargarAvance(); renderKpis(); renderPrograma(); renderConceptos();
