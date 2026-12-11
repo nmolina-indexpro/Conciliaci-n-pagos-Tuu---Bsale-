@@ -36,6 +36,7 @@ import { calcularMetricasTickets } from '../lib/zoho-metricas.js';
 import { manejarTickets } from '../lib/tickets.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
+import { manejarEnviosExpress } from '../lib/envios-express.js';
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
 import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
 import { desgloseOrigenConversaciones } from '../lib/whatsapp-origen-conversaciones.js';
@@ -411,6 +412,7 @@ export default async function handler(req, res) {
   if (recurso === 'whatsapp-diagnostico-meta') return manejarWhatsappDiagnosticoMeta(req, res, sesion);
   if (recurso === 'descuentos-web') return manejarDescuentosWeb(req, res, sesion);
   if (recurso === 'senaletica-tv') return manejarSenaleticaTv(req, res, sesion);
+  if (recurso === 'envios-express') return manejarEnviosExpress(req, res, sesion, { getSql, gql: descuentosWebGql });
   if (recurso === 'pedidos-pantalla') return manejarPedidosPantalla(req, res, sesion);
   if (recurso === 'cotizacion-resumen-clientes') return manejarCotizacionResumenClientes(req, res, sesion);
   if (recurso === 'cotizacion-detalle') return manejarCotizacionDetalle(req, res, sesion);

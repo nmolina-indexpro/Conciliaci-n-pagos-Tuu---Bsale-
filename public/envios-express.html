@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Envíos express — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;-webkit-font-smoothing:antialiased;padding:24px 32px 50px 32px;}
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:25px;margin:0 0 5px 0;}
+  h1 span{color:var(--primary);}
+  h2{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:16px;margin:0 0 4px 0;}
+  .sub{color:var(--muted);font-size:13px;}
+  .volver{font-size:12.5px;color:var(--primary-dark);text-decoration:none;display:inline-block;margin-bottom:10px;}
+  input, textarea, select{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:8px 10px;border-radius:9px;font-size:13px;}
+  input:focus, textarea:focus, select:focus{outline:none;border-color:var(--primary);}
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:9px 16px;cursor:pointer;background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  button:hover:not(:disabled){background:var(--primary-dark);}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);box-shadow:none;}
+  .btn-ghost:hover:not(:disabled){border-color:var(--primary);color:var(--primary);background:var(--surface);}
+  .btn-rojo{background:var(--surface);color:var(--red);border:1.5px solid var(--red-bg);box-shadow:none;}
+  .btn-rojo:hover:not(:disabled){background:var(--red-bg);}
+  .btn-chico{padding:5px 9px;font-size:12px;border-radius:7px;}
+  .seccion{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:22px;}
+  .nota{background:var(--blue-bg);border:1px solid #C3D9FB;border-radius:12px;padding:12px 16px;font-size:12.5px;margin-bottom:14px;}
+  .nota.err{background:var(--red-bg);border-color:#F5B5B5;} .nota.ok{background:var(--green-bg);border-color:#B8E2C4;} .nota.aviso{background:var(--amber-dim);border-color:#F2D3A0;}
+  .pestanas{display:flex;gap:6px;margin:14px 0 18px 0;border-bottom:1px solid var(--line);}
+  .pestana{background:none;color:var(--muted);box-shadow:none;border-radius:9px 9px 0 0;padding:9px 16px;border-bottom:3px solid transparent;}
+  .pestana:hover:not(:disabled){background:var(--surface-2);}
+  .pestana.activa{color:var(--primary-dark);border-bottom-color:var(--primary);background:none;}
+  .fila-form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;}
+  .campo{display:flex;flex-direction:column;gap:4px;}
+  .campo label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:600;}
+  .campo input, .campo select{min-width:150px;}
+  .campo.ancho input{min-width:320px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 10px;border-bottom:1.5px solid var(--line);white-space:nowrap;}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;}
+  tr.sel td{background:var(--primary-dim);}
+  .tabla-wrap{overflow-x:auto;}
+  .estado{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px;white-space:nowrap;}
+  .e-por_pedir{background:var(--amber-dim);color:#92400E;} .e-courier_pedido{background:var(--blue-bg);color:var(--blue);} .e-en_camino{background:var(--primary-dim);color:var(--primary-dark);}
+  .e-entregado{background:var(--green-bg);color:var(--green);} .e-cancelado,.e-fallido{background:var(--red-bg);color:var(--red);}
+  .pill{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:6px;}
+  .pill.prueba{background:var(--amber-dim);color:#92400E;} .pill.real{background:var(--green-bg);color:var(--green);}
+  .mono{font-family:'IBM Plex Mono',monospace;font-size:11.5px;}
+  .vacio{color:var(--muted);font-size:12.5px;padding:14px 0;}
+  .detalle-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 26px;margin:12px 0;}
+  .dato b{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600;margin-bottom:2px;}
+  .acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+  .chk{display:flex;align-items:center;gap:7px;font-size:13px;}
+  .comunas{display:flex;flex-wrap:wrap;gap:4px 14px;max-height:220px;overflow:auto;border:1.5px solid var(--line);border-radius:9px;padding:10px 12px;}
+  .comunas label{font-size:12.5px;display:flex;gap:5px;align-items:center;width:170px;}
+  html.embebido body{padding-top:0;}
+</style>
+<script src="embed-sitio.js"></script>
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<a class="volver" href="sitio-web.html#envios" id="volver">← Sitio Web</a>
+<h1>Envíos <span>express</span></h1>
+<p class="sub">Pedidos con envío el mismo día: se piden a un courier (Uber Direct) con un botón y se sigue la entrega desde aquí.</p>
+
+<div id="msg"></div>
+<div class="pestanas">
+  <button type="button" class="pestana activa" data-p="pedidos">Pedidos</button>
+  <button type="button" class="pestana" data-p="config">Configuración</button>
+</div>
+
+<div id="p-pedidos">
+  <div class="seccion">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+      <div><h2>Cola de pedidos</h2><p class="sub" style="margin:2px 0 0">Los pedidos de la tienda con envío "Express" entran con <b>Traer de Shopify</b>. También puedes agregar uno a mano.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <select id="filtroEstado"><option value="">Todos los estados</option><option value="por_pedir">Por pedir</option><option value="courier_pedido">Courier pedido</option><option value="en_camino">En camino</option><option value="entregado">Entregado</option><option value="cancelado">Cancelado</option><option value="fallido">Fallido</option></select>
+        <button type="button" class="btn-ghost" id="btnTraer">Traer de Shopify</button>
+        <button type="button" class="btn-ghost" id="btnNuevo">Agregar a mano</button>
+      </div>
+    </div>
+    <div class="tabla-wrap"><table id="tPedidos"></table></div>
+  </div>
+
+  <div class="seccion" id="seccionNuevo" style="display:none">
+    <h2>Pedido a mano</h2>
+    <div class="fila-form">
+      <div class="campo"><label for="n-ref">N° de pedido</label><input type="text" id="n-ref" placeholder="Ej: #1234"></div>
+      <div class="campo"><label for="n-nombre">Cliente</label><input type="text" id="n-nombre"></div>
+      <div class="campo"><label for="n-tel">Teléfono</label><input type="text" id="n-tel" placeholder="+56 9 1234 5678"></div>
+    </div>
+    <div class="fila-form">
+      <div class="campo ancho"><label for="n-dir">Dirección</label><input type="text" id="n-dir" placeholder="Calle, número, depto"></div>
+      <div class="campo"><label for="n-comuna">Comuna</label><input type="text" id="n-comuna" list="listaComunas"></div>
+      <datalist id="listaComunas"></datalist>
+    </div>
+    <div class="fila-form">
+      <div class="campo ancho"><label for="n-ind">Indicaciones para el repartidor</label><input type="text" id="n-ind" maxlength="280"></div>
+      <div class="campo ancho"><label for="n-items">Qué se entrega</label><input type="text" id="n-items" placeholder="Ej: Cargador HP 65W"></div>
+      <div class="campo"><label for="n-precio">Lo que pagó el cliente por el envío</label><input type="number" id="n-precio" min="0"></div>
+    </div>
+    <button type="button" id="btnGuardarNuevo">Agregar pedido</button> <button type="button" class="btn-ghost" id="btnCancelarNuevo">Cerrar</button>
+  </div>
+
+  <div class="seccion" id="seccionDetalle" style="display:none"></div>
+</div>
+
+<div id="p-config" style="display:none">
+  <div class="seccion">
+    <h2>Conexión con Uber Direct</h2>
+    <p class="sub" id="estadoUber" style="margin:2px 0 10px"></p>
+    <button type="button" class="btn-ghost" id="btnProbar">Probar conexión</button>
+  </div>
+  <div class="seccion">
+    <h2>Servicio</h2>
+    <label class="chk" style="margin:8px 0 14px"><input type="checkbox" id="c-activo"> Envío express activo (referencia interna; el botón de la tienda se configura en Shopify)</label>
+    <div class="fila-form">
+      <div class="campo"><label for="c-corte">Hora de corte</label><input type="time" id="c-corte"></div>
+    </div>
+    <div class="campo"><label>Comunas con cobertura (si no marcas ninguna, se acepta cualquiera)</label><div class="comunas" id="c-comunas"></div></div>
+  </div>
+  <div class="seccion">
+    <h2>Punto de retiro (la tienda)</h2>
+    <p class="sub" style="margin:2px 0 10px">Desde aquí retira el repartidor. Sin esto no se puede cotizar ni pedir el courier.</p>
+    <div class="fila-form">
+      <div class="campo"><label for="c-pnombre">Nombre</label><input type="text" id="c-pnombre"></div>
+      <div class="campo ancho"><label for="c-pdir">Dirección</label><input type="text" id="c-pdir" placeholder="Calle y número"></div>
+      <div class="campo"><label for="c-pcomuna">Comuna</label><input type="text" id="c-pcomuna" list="listaComunas"></div>
+    </div>
+    <div class="fila-form">
+      <div class="campo"><label for="c-ptel">Teléfono de la tienda</label><input type="text" id="c-ptel" placeholder="+56 9 1234 5678"></div>
+      <div class="campo"><label for="c-plat">Latitud (opcional)</label><input type="text" id="c-plat"></div>
+      <div class="campo"><label for="c-plng">Longitud (opcional)</label><input type="text" id="c-plng"></div>
+      <div class="campo ancho"><label for="c-pnotas">Indicaciones de retiro</label><input type="text" id="c-pnotas" maxlength="280" placeholder="Ej: preguntar por despacho en el mesón"></div>
+    </div>
+    <button type="button" id="btnGuardarConfig">Guardar configuración</button>
+    <p class="sub" id="soloAdmin" style="display:none;margin-top:10px">Solo un administrador puede cambiar la configuración.</p>
+  </div>
+</div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if (/[?&]embed=1/.test(location.search)) $('volver').style.display = 'none';
+const ETIQUETA = { por_pedir:'Por pedir', courier_pedido:'Courier pedido', en_camino:'En camino', entregado:'Entregado', cancelado:'Cancelado', fallido:'Fallido' };
+const fmtNum = n => n == null ? '' : Number(n).toLocaleString('es-CL');
+const fmtFecha = f => f ? new Date(f).toLocaleString('es-CL', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+
+let D = null, seleccionado = null;
+
+function msg(tipo, texto){ $('msg').innerHTML = texto ? `<div class="nota ${tipo}">${esc(texto)}</div>` : ''; if(texto) window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+async function api(cuerpo){
+  const r = await fetch('/api/negocio?recurso=envios-express', cuerpo ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : undefined);
+  return r.json();
+}
+
+async function cargar(){
+  try{
+    const d = await api();
+    if(d.error){ msg('err', d.error); return; }
+    D = d;
+    pintarPedidos(); pintarConfig();
+    if(seleccionado) pintarDetalle();
+  }catch(e){ msg('err', 'No se pudo cargar: ' + e.message); }
+}
+
+document.querySelectorAll('.pestana').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.pestana').forEach(x => x.classList.toggle('activa', x === b));
+  $('p-pedidos').style.display = b.dataset.p === 'pedidos' ? '' : 'none';
+  $('p-config').style.display = b.dataset.p === 'config' ? '' : 'none';
+}));
+
+// ---------- Pedidos ----------
+function pintarPedidos(){
+  const filtro = $('filtroEstado').value;
+  const lista = D.pedidos.filter(p => !filtro || p.estado === filtro);
+  if(!lista.length){ $('tPedidos').innerHTML = '<tbody><tr><td class="vacio">No hay pedidos con ese filtro.</td></tr></tbody>'; return; }
+  $('tPedidos').innerHTML = `<thead><tr><th>Pedido</th><th>Cliente</th><th>Comuna</th><th>Estado</th><th>Courier</th><th>Creado</th><th data-sin-orden></th></tr></thead><tbody>${
+    lista.map(p => `<tr class="${seleccionado === p.id ? 'sel' : ''}">
+      <td><b>${esc(p.pedido_ref || '#' + p.id)}</b><div class="sub">${p.origen === 'shopify' ? 'Shopify' : 'A mano'}</div></td>
+      <td>${esc(p.cliente_nombre || '')}</td>
+      <td>${esc(p.comuna || '')}</td>
+      <td><span class="estado e-${esc(p.estado)}">${esc(ETIQUETA[p.estado] || p.estado)}</span>${p.live_mode === false ? '<span class="pill prueba">prueba</span>' : (p.live_mode ? '<span class="pill real">real</span>' : '')}</td>
+      <td>${p.costo_courier != null ? esc((p.moneda || '').toUpperCase()) + ' ' + fmtNum(p.costo_courier) : ''}</td>
+      <td>${esc(fmtFecha(p.creado_en))}</td>
+      <td><button type="button" class="btn-ghost btn-chico" data-ver="${p.id}">Ver</button></td>
+    </tr>`).join('')}</tbody>`;
+}
+$('filtroEstado').addEventListener('change', pintarPedidos);
+$('tPedidos').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-ver]'); if(!b) return;
+  seleccionado = Number(b.dataset.ver); pintarPedidos(); pintarDetalle();
+  $('seccionDetalle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+function pintarDetalle(){
+  const p = D.pedidos.find(x => x.id === seleccionado);
+  const sec = $('seccionDetalle');
+  if(!p){ sec.style.display = 'none'; return; }
+  const items = (p.items || []).map(i => `${i.cantidad} x ${i.nombre}`).join(', ');
+  const activo = ['courier_pedido', 'en_camino'].includes(p.estado);
+  const puedePedir = !p.courier_ref || ['cancelado', 'fallido'].includes(p.estado);
+  const telWa = String(p.telefono || '').replace(/\D/g, '');
+  const textoWa = encodeURIComponent('Hola ' + (p.cliente_nombre || '') + ', tu pedido ' + (p.pedido_ref || '') + ' de IndexStore va en camino. Puedes seguirlo aquí: ' + (p.tracking_url || ''));
+  sec.style.display = '';
+  sec.innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <h2>Pedido ${esc(p.pedido_ref || '#' + p.id)} <span class="estado e-${esc(p.estado)}">${esc(ETIQUETA[p.estado] || p.estado)}</span></h2>
+      <button type="button" class="btn-ghost btn-chico" id="btnCerrarDetalle">Cerrar</button>
+    </div>
+    <div class="detalle-grid">
+      <div class="dato"><b>Cliente</b>${esc(p.cliente_nombre || '')}</div>
+      <div class="dato"><b>Teléfono</b>${esc(p.telefono || '')}</div>
+      <div class="dato"><b>Dirección</b>${esc(p.direccion || '')}, ${esc(p.comuna || '')}</div>
+      <div class="dato"><b>Indicaciones</b>${esc(p.indicaciones || '—')}</div>
+      <div class="dato"><b>Qué se entrega</b>${esc(items || '—')}</div>
+      <div class="dato"><b>Cobrado al cliente por el envío</b>${p.precio_cobrado != null ? '$' + fmtNum(p.precio_cobrado) : '—'}</div>
+      <div class="dato"><b>Costo del courier</b>${p.costo_courier != null ? esc((p.moneda || '').toUpperCase()) + ' ' + fmtNum(p.costo_courier) : '—'}</div>
+      <div class="dato"><b>Seguimiento</b>${p.tracking_url ? `<a href="${esc(p.tracking_url)}" target="_blank" rel="noopener">Abrir seguimiento</a> <button type="button" class="btn-ghost btn-chico" id="btnCopiar">Copiar link</button>` : '—'}</div>
+      <div class="dato"><b>Estado en Uber</b>${esc(p.uber_estado || '—')}${p.live_mode === false ? ' (modo prueba, no es una entrega real)' : ''}</div>
+      <div class="dato"><b>Notas</b>${esc(p.notas || '—')}</div>
+    </div>
+    <div class="acciones">
+      ${puedePedir ? '<button type="button" class="btn-ghost" data-a="cotizar">Cotizar</button><button type="button" data-a="pedir-courier">Pedir courier</button>' : ''}
+      ${p.courier_ref ? '<button type="button" class="btn-ghost" data-a="actualizar-estado">Actualizar estado</button>' : ''}
+      ${p.tracking_url && telWa ? `<a href="https://wa.me/${esc(telWa)}?text=${textoWa}" target="_blank" rel="noopener"><button type="button" class="btn-ghost">Avisar al cliente por WhatsApp</button></a>` : ''}
+      ${p.estado === 'courier_pedido' || p.estado === 'en_camino' ? '<button type="button" class="btn-ghost" data-a="marcar-entregado">Marcar entregado</button>' : ''}
+      ${p.estado === 'por_pedir' ? '<button type="button" class="btn-ghost" data-a="marcar-entregado">Marcar entregado (sin courier)</button>' : ''}
+      ${p.estado !== 'cancelado' && p.estado !== 'entregado' ? `<button type="button" class="btn-rojo" data-a="cancelar">${activo ? 'Cancelar entrega' : 'Cancelar pedido'}</button>` : ''}
+      ${D.esAdmin && !activo ? '<button type="button" class="btn-rojo" data-a="eliminar">Eliminar</button>' : ''}
+    </div>`;
+}
+
+$('seccionDetalle').addEventListener('click', async ev => {
+  if(ev.target.id === 'btnCerrarDetalle'){ seleccionado = null; $('seccionDetalle').style.display = 'none'; pintarPedidos(); return; }
+  if(ev.target.id === 'btnCopiar'){
+    const p = D.pedidos.find(x => x.id === seleccionado);
+    try{ await navigator.clipboard.writeText(p.tracking_url); msg('ok', 'Link copiado.'); }catch{ msg('err', 'No se pudo copiar: ' + p.tracking_url); }
+    return;
+  }
+  const b = ev.target.closest('[data-a]'); if(!b) return;
+  const accion = b.dataset.a, id = seleccionado;
+  if(accion === 'cancelar' && !confirm('¿Cancelar este pedido? Si ya hay un repartidor asignado, se cancela la entrega en Uber.')) return;
+  if(accion === 'eliminar' && !confirm('¿Eliminar este pedido? No se puede deshacer.')) return;
+  if(accion === 'pedir-courier' && !confirm('¿Pedir el courier para este pedido?')) return;
+  b.disabled = true;
+  let d;
+  if(accion === 'marcar-entregado') d = await api({ accion: 'marcar', id, estado: 'entregado' });
+  else d = await api({ accion, id });
+  if(d.fueraDeCobertura && confirm(d.error + '. ¿Pedirlo de todas formas?')) d = await api({ accion, id, forzar: true });
+  b.disabled = false;
+  if(d.error){ msg('err', d.error); return; }
+  if(accion === 'cotizar') msg('ok', `Cotización: ${(d.cotizacion.moneda || '').toUpperCase()} ${fmtNum(d.cotizacion.fee)}, unos ${d.cotizacion.minutos || '?'} minutos de punta a punta.`);
+  else if(accion === 'pedir-courier') msg('ok', 'Courier pedido.' + (d.live_mode === false ? ' (Modo prueba: no es una entrega real.)' : ''));
+  else if(accion === 'eliminar'){ seleccionado = null; msg('ok', 'Pedido eliminado.'); }
+  else msg('ok', 'Listo.');
+  cargar();
+});
+
+$('btnTraer').addEventListener('click', async () => {
+  $('btnTraer').disabled = true;
+  const d = await api({ accion: 'sincronizar-shopify' });
+  $('btnTraer').disabled = false;
+  if(d.error){ msg('err', d.error); return; }
+  msg('ok', d.nuevos ? `Se agregaron ${d.nuevos} pedido(s) nuevos de Shopify.` : `No hay pedidos nuevos con envío express (se revisaron ${d.revisados}).`);
+  cargar();
+});
+
+$('btnNuevo').addEventListener('click', () => { $('seccionNuevo').style.display = ''; $('n-nombre').focus(); });
+$('btnCancelarNuevo').addEventListener('click', () => { $('seccionNuevo').style.display = 'none'; });
+$('btnGuardarNuevo').addEventListener('click', async () => {
+  const nombreItem = $('n-items').value.trim();
+  const d = await api({ accion: 'crear', pedido_ref: $('n-ref').value, cliente_nombre: $('n-nombre').value, telefono: $('n-tel').value, direccion: $('n-dir').value, comuna: $('n-comuna').value,
+    indicaciones: $('n-ind').value, precio_cobrado: $('n-precio').value, items: nombreItem ? [{ nombre: nombreItem, cantidad: 1 }] : [] });
+  if(d.error){ msg('err', d.error); return; }
+  ['n-ref', 'n-nombre', 'n-tel', 'n-dir', 'n-comuna', 'n-ind', 'n-items', 'n-precio'].forEach(i => $(i).value = '');
+  $('seccionNuevo').style.display = 'none';
+  seleccionado = d.id; msg('ok', 'Pedido agregado.'); await cargar();
+});
+
+// ---------- Configuración ----------
+function pintarConfig(){
+  const c = D.config;
+  $('estadoUber').innerHTML = D.uber.configurado
+    ? 'Las claves de Uber Direct están cargadas en el servidor. Usa "Probar conexión" para comprobar que Uber las acepta.'
+    : 'Faltan variables en Vercel: <b>' + esc(D.uber.faltan.join(', ')) + '</b>.';
+  $('listaComunas').innerHTML = D.comunasRM.map(x => `<option value="${esc(x)}">`).join('');
+  const marcadas = new Set(c.comunas || []);
+  $('c-comunas').innerHTML = D.comunasRM.map(x => `<label><input type="checkbox" value="${esc(x)}" ${marcadas.has(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('');
+  $('c-activo').checked = !!c.activo; $('c-corte').value = c.hora_corte || '15:00';
+  $('c-pnombre').value = c.pickup_nombre || ''; $('c-pdir').value = c.pickup_direccion || ''; $('c-pcomuna').value = c.pickup_comuna || '';
+  $('c-ptel').value = c.pickup_telefono || ''; $('c-plat').value = c.pickup_lat ?? ''; $('c-plng').value = c.pickup_lng ?? ''; $('c-pnotas').value = c.pickup_notas || '';
+  ['btnGuardarConfig', 'btnProbar'].forEach(i => $(i).disabled = !D.esAdmin);
+  $('soloAdmin').style.display = D.esAdmin ? 'none' : '';
+}
+$('btnProbar').addEventListener('click', async () => {
+  $('btnProbar').disabled = true;
+  const d = await api({ accion: 'probar-conexion' });
+  $('btnProbar').disabled = false;
+  if(d.ok) msg('ok', 'Uber aceptó las claves. La conexión funciona.');
+  else msg('err', d.error || ('Faltan las claves: ' + (d.faltan || []).join(', ')));
+});
+$('btnGuardarConfig').addEventListener('click', async () => {
+  const d = await api({ accion: 'guardar-config', activo: $('c-activo').checked, hora_corte: $('c-corte').value,
+    comunas: [...document.querySelectorAll('#c-comunas input:checked')].map(i => i.value),
+    pickup_nombre: $('c-pnombre').value, pickup_direccion: $('c-pdir').value, pickup_comuna: $('c-pcomuna').value, pickup_telefono: $('c-ptel').value,
+    pickup_lat: $('c-plat').value, pickup_lng: $('c-plng').value, pickup_notas: $('c-pnotas').value });
+  if(d.error){ msg('err', d.error); return; }
+  msg('ok', 'Configuración guardada.'); cargar();
+});
+
+cargar();
+</script>
+<script src="tablas-ordenables.js"></script>
+</body>
+</html>
