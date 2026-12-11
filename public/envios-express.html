@@ -76,6 +76,10 @@
 <p class="sub">Pedidos con envío el mismo día: se piden a un courier (Uber Direct) con un botón y se sigue la entrega desde aquí.</p>
 
 <div id="msg"></div>
+<div class="seccion" id="barraEstado" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 22px;margin-top:14px">
+  <div><h2 id="estadoTitulo" style="margin:0">Envío Express</h2><p class="sub" id="estadoDetalle" style="margin:3px 0 0"></p></div>
+  <button type="button" id="btnInterruptor" disabled>Cargando...</button>
+</div>
 <div class="pestanas">
   <button type="button" class="pestana activa" data-p="pedidos">Pedidos</button>
   <button type="button" class="pestana" data-p="config">Configuración</button>
@@ -125,9 +129,15 @@
   </div>
   <div class="seccion">
     <h2>Servicio</h2>
-    <label class="chk" style="margin:8px 0 14px"><input type="checkbox" id="c-activo"> Envío express activo (referencia interna; el botón de la tienda se configura en Shopify)</label>
+    <label class="chk" style="margin:8px 0 6px"><input type="checkbox" id="c-activo"> Envío Express encendido</label>
+    <p class="sub" style="margin:0 0 14px">Es el mismo interruptor del recuadro de arriba. Apagado, el Envío Express no se ofrece en la tienda aunque estés dentro de un horario.</p>
     <div class="fila-form">
       <div class="campo"><label for="c-corte">Hora de corte</label><input type="time" id="c-corte"></div>
+    </div>
+    <div class="campo" style="margin-bottom:14px"><label>Días y franjas horarias (hora de Chile)</label>
+      <p class="sub" style="margin:0 0 8px">El Envío Express solo se ofrece dentro de estas franjas. Si no agregas ninguna, está disponible a toda hora mientras esté encendido.</p>
+      <div id="c-franjas"></div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn-ghost btn-chico" id="btnFranja">Agregar franja</button><button type="button" class="btn-ghost btn-chico" id="btnLaV">Lunes a viernes 09:00 a 15:00</button></div>
     </div>
     <div class="campo"><label>Comunas con cobertura (si no marcas ninguna, se acepta cualquiera)</label><div class="comunas" id="c-comunas"></div></div>
   </div>
@@ -145,7 +155,8 @@
       <div class="campo"><label for="c-plng">Longitud (opcional)</label><input type="text" id="c-plng"></div>
       <div class="campo ancho"><label for="c-pnotas">Indicaciones de retiro</label><input type="text" id="c-pnotas" maxlength="280" placeholder="Ej: preguntar por despacho en el mesón"></div>
     </div>
-    <button type="button" id="btnGuardarConfig">Guardar configuración</button>
+    <button type="button" id="btnGuardarConfig">Guardar configuración</button> <button type="button" class="btn-ghost" id="btnSincTienda" title="Vuelve a escribir en Shopify si el Envío Express está visible u oculto ahora y las comunas con cobertura">Sincronizar con la tienda</button>
+    <p class="sub" id="estadoTienda" style="margin-top:8px"></p>
     <p class="sub" id="soloAdmin" style="display:none;margin-top:10px">Solo un administrador puede cambiar la configuración.</p>
   </div>
 </div>
@@ -174,7 +185,7 @@ async function cargar(){
     const d = await api();
     if(d.error){ msg('err', d.error); return; }
     D = d;
-    pintarPedidos(); pintarConfig();
+    pintarPedidos(); pintarConfig(); pintarEstado();
     if(seleccionado) pintarDetalle();
   }catch(e){ msg('err', 'No se pudo cargar: ' + e.message); }
 }
@@ -303,11 +314,54 @@ function pintarConfig(){
   const marcadas = new Set(c.comunas || []);
   $('c-comunas').innerHTML = D.comunasRM.map(x => `<label><input type="checkbox" value="${esc(x)}" ${marcadas.has(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('');
   $('c-activo').checked = !!c.activo; $('c-corte').value = c.hora_corte || '15:00';
+  franjasEdit = (c.franjas || []).map(f => ({ ...f })); pintarFranjas();
   $('c-pnombre').value = c.pickup_nombre || ''; $('c-pdir').value = c.pickup_direccion || ''; $('c-pcomuna').value = c.pickup_comuna || '';
   $('c-ptel').value = c.pickup_telefono || ''; $('c-plat').value = c.pickup_lat ?? ''; $('c-plng').value = c.pickup_lng ?? ''; $('c-pnotas').value = c.pickup_notas || '';
-  ['btnGuardarConfig', 'btnProbar'].forEach(i => $(i).disabled = !D.esAdmin);
+  ['btnGuardarConfig', 'btnProbar', 'btnSincTienda'].forEach(i => $(i).disabled = !D.esAdmin);
+  $('estadoTienda').textContent = D.tienda && D.tienda.sincronizada_en
+    ? 'Última sincronización con la tienda: ' + fmtFecha(D.tienda.sincronizada_en) + ' (' + (D.tienda.estado && D.tienda.estado.abierto ? 'Express visible' : 'Express oculto') + '). Se revisa sola cada 10 minutos.'
+    : 'Todavía no se ha sincronizado con la tienda.';
   $('soloAdmin').style.display = D.esAdmin ? 'none' : '';
 }
+// ---------- Franjas horarias ----------
+const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+let franjasEdit = [];
+function pintarFranjas(){
+  $('c-franjas').innerHTML = franjasEdit.length ? franjasEdit.map((f, i) => `<div class="fila-form" style="margin-bottom:6px">
+      <select data-f="${i}" data-c="dia">${DIAS.map((d, n) => `<option value="${n}" ${Number(f.dia) === n ? 'selected' : ''}>${d}</option>`).join('')}</select>
+      <input type="time" data-f="${i}" data-c="desde" value="${esc(f.desde)}"> <span class="sub">a</span> <input type="time" data-f="${i}" data-c="hasta" value="${esc(f.hasta)}">
+      <button type="button" class="btn-rojo btn-chico" data-quitar="${i}" ${D && D.esAdmin ? '' : 'disabled'}>Quitar</button></div>`).join('')
+    : '<div class="sub">Sin franjas: disponible a toda hora mientras esté encendido.</div>';
+  ['btnFranja', 'btnLaV'].forEach(i => $(i).disabled = !(D && D.esAdmin));
+  document.querySelectorAll('#c-franjas select, #c-franjas input').forEach(e => e.disabled = !(D && D.esAdmin));
+}
+$('c-franjas').addEventListener('change', ev => { const e = ev.target; if(e.dataset.f == null) return; franjasEdit[Number(e.dataset.f)][e.dataset.c] = e.dataset.c === 'dia' ? Number(e.value) : e.value; });
+$('c-franjas').addEventListener('click', ev => { const q = ev.target.closest('[data-quitar]'); if(!q) return; franjasEdit.splice(Number(q.dataset.quitar), 1); pintarFranjas(); });
+$('btnFranja').addEventListener('click', () => { franjasEdit.push({ dia: 1, desde: '09:00', hasta: '15:00' }); pintarFranjas(); });
+$('btnLaV').addEventListener('click', () => { franjasEdit = franjasEdit.filter(f => ![1, 2, 3, 4, 5].includes(Number(f.dia))); [1, 2, 3, 4, 5].forEach(dia => franjasEdit.push({ dia, desde: '09:00', hasta: '15:00' })); franjasEdit.sort((a, b) => a.dia - b.dia); pintarFranjas(); });
+
+// ---------- Interruptor ----------
+function pintarEstado(){
+  const act = !!D.config.activo, ah = D.ahora || {};
+  const textos = { apagado: 'Apagado: no se ofrece en la tienda.', fuera_de_horario: 'Encendido, pero ahora está fuera de horario: no se ofrece hasta la próxima franja.', en_horario: 'Encendido y dentro de horario: se ofrece en la tienda.', sin_horario: 'Encendido, sin restricción horaria: se ofrece a toda hora.' };
+  $('estadoTitulo').innerHTML = 'Envío Express: ' + (act ? '<span style="color:var(--green)">encendido</span>' : '<span style="color:var(--red)">apagado</span>');
+  $('estadoDetalle').textContent = textos[ah.motivo] || '';
+  const b = $('btnInterruptor');
+  b.textContent = act ? 'Apagar' : 'Encender';
+  b.className = act ? 'btn-rojo' : '';
+  b.disabled = !D.esAdmin;
+  b.title = D.esAdmin ? '' : 'Solo un administrador puede cambiarlo';
+}
+$('btnInterruptor').addEventListener('click', async () => {
+  const nuevo = !D.config.activo;
+  if(!nuevo && !confirm('¿Apagar el Envío Express? Dejará de ofrecerse en la tienda.')) return;
+  $('btnInterruptor').disabled = true;
+  const d = await api({ accion: 'interruptor', activo: nuevo });
+  if(d.error){ msg('err', d.error); $('btnInterruptor').disabled = false; return; }
+  msg(d.tienda && !d.tienda.ok ? 'aviso' : 'ok', (nuevo ? 'Envío Express encendido.' : 'Envío Express apagado.') + avisoTienda(d.tienda));
+  cargar();
+});
+
 $('btnProbar').addEventListener('click', async () => {
   $('btnProbar').disabled = true;
   const d = await api({ accion: 'probar-conexion' });
@@ -317,11 +371,25 @@ $('btnProbar').addEventListener('click', async () => {
 });
 $('btnGuardarConfig').addEventListener('click', async () => {
   const d = await api({ accion: 'guardar-config', activo: $('c-activo').checked, hora_corte: $('c-corte').value,
-    comunas: [...document.querySelectorAll('#c-comunas input:checked')].map(i => i.value),
+    comunas: [...document.querySelectorAll('#c-comunas input:checked')].map(i => i.value), franjas: franjasEdit,
     pickup_nombre: $('c-pnombre').value, pickup_direccion: $('c-pdir').value, pickup_comuna: $('c-pcomuna').value, pickup_telefono: $('c-ptel').value,
     pickup_lat: $('c-plat').value, pickup_lng: $('c-plng').value, pickup_notas: $('c-pnotas').value });
   if(d.error){ msg('err', d.error); return; }
-  msg('ok', 'Configuración guardada.'); cargar();
+  msg(d.tienda && !d.tienda.ok ? 'aviso' : 'ok', 'Configuración guardada.' + avisoTienda(d.tienda)); cargar();
+});
+// La tienda (Shopify) se actualiza sola al guardar; si no se pudo, lo guardado queda igual y se explica qué falta.
+function avisoTienda(t){
+  if(!t) return '';
+  if(t.ok) return t.sinCambios ? '' : ' La tienda quedó actualizada (' + (t.abierto ? 'Express visible' : 'Express oculto') + ').';
+  return ' Pero no se pudo actualizar la tienda: ' + (t.error || 'error desconocido');
+}
+$('btnSincTienda').addEventListener('click', async () => {
+  $('btnSincTienda').disabled = true;
+  const d = await api({ accion: 'sincronizar-tienda' });
+  $('btnSincTienda').disabled = !D.esAdmin;
+  if(d.ok) msg('ok', 'Tienda sincronizada: Envío Express ' + (d.abierto ? 'visible' : 'oculto') + ' ahora.' + (d.accion ? ' Personalización ' + d.accion + '.' : ''));
+  else msg('err', d.error || 'No se pudo sincronizar');
+  cargar();
 });
 
 cargar();

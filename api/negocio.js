@@ -36,7 +36,7 @@ import { calcularMetricasTickets } from '../lib/zoho-metricas.js';
 import { manejarTickets } from '../lib/tickets.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
-import { manejarEnviosExpress } from '../lib/envios-express.js';
+import { manejarEnviosExpress, manejarEnviosExpressCron } from '../lib/envios-express.js';
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
 import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
 import { desgloseOrigenConversaciones } from '../lib/whatsapp-origen-conversaciones.js';
@@ -245,6 +245,7 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'recepciones-stock-notificar') return manejarRecepcionesStockNotificar(req, res);
   if (req.query.recurso === 'ventas-efectivo-notificar') return manejarVentasEfectivoNotificar(req, res);
   if (req.query.recurso === 'ventas-resumen-semanal') return manejarVentasResumenSemanal(req, res);
+  if (req.query.recurso === 'envios-express-cron') return manejarEnviosExpressCron(req, res, { getSql, gql: descuentosWebGql }); // cada 10 min (CRON_SECRET): abre/cierra el Envío Express en la tienda según las franjas
   if (req.query.recurso === 'chat-resumen-semanal') return manejarChatResumenSemanal(req, res); // cron de los viernes (CRON_SECRET); ver lib/chat-resumen-correo.js
   if (req.query.recurso === 'mercadolibre-sync') return manejarMercadoLibreSyncCron(req, res);
   if (req.query.recurso === 'cambio-imagen') return manejarCambioImagen(req, res);

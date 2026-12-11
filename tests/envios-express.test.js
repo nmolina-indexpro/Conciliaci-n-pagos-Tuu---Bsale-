@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizarTelefonoCL, direccionUber, estadoDesdeUber, comunaPermitida, faltantesDelPedido, armarCuerpoUber, montoDesdeUber } from '../lib/envios-express.js';
+import { normalizarTelefonoCL, direccionUber, estadoDesdeUber, comunaPermitida, faltantesDelPedido, armarCuerpoUber, montoDesdeUber, normalizarFranjas, estadoExpress, configParaTienda } from '../lib/envios-express.js';
 
 test('teléfono chileno a formato internacional', () => {
   assert.equal(normalizarTelefonoCL('9 1234 5678'), '+56912345678');
@@ -63,4 +63,32 @@ test('cuerpo para Uber: direcciones, teléfonos, productos y coordenadas solo si
   assert.equal(conGeo.dropoff_latitude, -33.45);
   assert.equal(conGeo.pickup_longitude, -70.5);
   assert.equal('quote_id' in armarCuerpoUber(PEDIDO, CONFIG), false);
+});
+
+test('franjas: se normalizan y se descartan las inválidas', () => {
+  const f = normalizarFranjas([{ dia: 3, desde: '9:00', hasta: '15:30' }, { dia: 1, desde: '10:00', hasta: '09:00' }, { dia: 8, desde: '09:00', hasta: '10:00' }, { dia: 1, desde: '09:00', hasta: '12:00' }, null]);
+  assert.deepEqual(f, [{ dia: 1, desde: '09:00', hasta: '12:00' }, { dia: 3, desde: '09:00', hasta: '15:30' }]);
+  assert.deepEqual(normalizarFranjas('x'), []);
+});
+
+// 14-dic-2026 es lunes; en diciembre Chile está en UTC-3.
+const LUN_12_00_CHILE = new Date('2026-12-14T15:00:00Z');
+const LUN_16_00_CHILE = new Date('2026-12-14T19:00:00Z');
+const DOM_12_00_CHILE = new Date('2026-12-13T15:00:00Z');
+const FRANJAS_LV = [1, 2, 3, 4, 5].map(dia => ({ dia, desde: '09:00', hasta: '15:00' }));
+
+test('estado del Envío Express: interruptor y franjas', () => {
+  assert.deepEqual(estadoExpress({ activo: false, franjas: FRANJAS_LV }, LUN_12_00_CHILE), { abierto: false, motivo: 'apagado' });
+  assert.equal(estadoExpress({ activo: true, franjas: FRANJAS_LV }, LUN_12_00_CHILE).abierto, true);
+  assert.equal(estadoExpress({ activo: true, franjas: FRANJAS_LV }, LUN_16_00_CHILE).motivo, 'fuera_de_horario');
+  assert.equal(estadoExpress({ activo: true, franjas: FRANJAS_LV }, DOM_12_00_CHILE).abierto, false);
+  assert.equal(estadoExpress({ activo: true, franjas: [] }, DOM_12_00_CHILE).motivo, 'sin_horario');
+  // el borde final es exclusivo: a las 15:00 en punto ya está cerrado
+  assert.equal(estadoExpress({ activo: true, franjas: FRANJAS_LV }, new Date('2026-12-14T18:00:00Z')).abierto, false);
+});
+
+test('configuración que se escribe en la tienda', () => {
+  const c = configParaTienda({ activo: true, franjas: FRANJAS_LV, comunas: ['Ñuñoa', 'Maipú'] }, LUN_12_00_CHILE);
+  assert.deepEqual(c, { abierto: true, comunas: ['Maipú', 'Ñuñoa'], palabra: 'express' });
+  assert.equal(configParaTienda({ activo: true, franjas: FRANJAS_LV, comunas: [] }, LUN_16_00_CHILE).abierto, false);
 });

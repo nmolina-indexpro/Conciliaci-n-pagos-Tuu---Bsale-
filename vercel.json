@@ -211,6 +211,7 @@
       "schedule": "0 11 * * 5"
     },
     { "path": "/api/negocio?recurso=chat-resumen-semanal", "schedule": "0 22 * * 5" },
+    { "path": "/api/negocio?recurso=envios-express-cron", "schedule": "*/10 * * * *" },
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 11 * * *" },
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 12 * * *" },
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 13 * * *" },
