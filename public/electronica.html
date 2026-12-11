@@ -101,6 +101,7 @@
   .aviso{background:var(--amber-dim);border:1px solid #F0D3A0;color:#7A4A06;border-radius:10px;padding:10px 14px;font-size:12.5px;margin-bottom:18px;line-height:1.5;}
   .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
   .tab{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);border-radius:9px;padding:9px 16px;font-size:13px;}
+  .tab[hidden]{display:none !important;} /* las pestañas solo para administradores (Entrevista, Postulantes, Demanda) llevan «hidden»; sin esta regla otro estilo las mostraba igual */
   .tab:hover{border-color:var(--primary);color:var(--primary);}
   .tab.activa{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:var(--shadow);}
   .filtros select{font-family:'Plus Jakarta Sans',sans-serif;font-size:12.5px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);}
