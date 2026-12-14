@@ -49,6 +49,7 @@ import { manejarTicketsPostventa } from '../lib/tickets-postventa.js';
 import { manejarTicketsMetricas } from '../lib/tickets-metricas.js';
 import { manejarTicketsCorreo } from '../lib/tickets-correo.js';
 import { notificarTicketTI, armarCorreoTicketTI } from '../lib/tickets-aviso.js';
+import { armarCorreoAviso as armarCorreoPorTransferirAviso, armarCorreoRecordatorio as armarCorreoPorTransferirRecordatorio, enviarRecordatorioPorTransferir, pendientesPorTransferir, pendientesDeEjemplo as pendientesPorTransferirEjemplo } from '../lib/postventa-transferencias.js';
 import { manejarTicketsMigracion, asegurarColumnasZoho, leerParalelo as leerParaleloZoho, sincronizarParalelo as sincronizarParaleloZoho } from '../lib/tickets-zoho.js';
 import { armarCorreoServicioTecnico } from '../lib/servicio-tecnico-correo.js';
 import { armarCorreoWhatsapp } from '../lib/whatsapp-resumen-correo.js';
@@ -242,6 +243,7 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'resumen-cambios-proponer') return manejarCambiosProponerCron(req, res);
   if (req.query.recurso === 'traspaso-stock-notificar') return manejarTraspasoStockNotificar(req, res);
   if (req.query.recurso === 'pedidos-pantalla-recordatorio') return manejarPedidosPantallaRecordatorio(req, res);
+  if (req.query.recurso === 'postventa-por-transferir') return manejarPorTransferirRecordatorio(req, res);
   if (req.query.recurso === 'recepciones-stock-notificar') return manejarRecepcionesStockNotificar(req, res);
   if (req.query.recurso === 'ventas-efectivo-notificar') return manejarVentasEfectivoNotificar(req, res);
   if (req.query.recurso === 'ventas-resumen-semanal') return manejarVentasResumenSemanal(req, res);
@@ -5916,6 +5918,8 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'producto-consulta-precio': manejarConsultaPrecioPrueba,
       'pedido-pantalla-cambio': manejarCambioPedidoPrueba,
       'pedido-pantalla-recordatorio': manejarPedidosPantallaRecordatorio,
+      'postventa-por-transferir-aviso': manejarPorTransferirAvisoPrueba,
+      'postventa-por-transferir-recordatorio': manejarPorTransferirRecordatorio,
       'insumos-stock-critico': manejarInsumoCriticoPrueba,
       'nas-informe-revision': manejarNasBackupInformeCron,
       'electronica-leccion': manejarElectronicaEnviar,
@@ -20335,6 +20339,41 @@ async function manejarPedidosPantallaRecordatorio(req, res) {
   }
 }
 // ===================== PRODUCTOS A PEDIDO (fin) =====================
+
+// Postventa > "Por transferir" (lib/postventa-transferencias.js): 10 días corridos para devolver el dinero. Cron diario (vercel.json): recordatorio desde el día 7 y vencidos, solo si hay.
+// Con ?probar=1&para=correo manda a esa dirección aunque la notificación esté apagada (con datos de ejemplo si hoy no hay tickets desde el día 7); con ?solo_ver=1 solo arma el correo.
+async function manejarPorTransferirRecordatorio(req, res) {
+  const secretoEsperado = process.env.CRON_SECRET;
+  if (!secretoEsperado || (req.headers.authorization || '') !== `Bearer ${secretoEsperado}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const sql = await getSql();
+    const probar = esPruebaNotif(req);
+    const para = destinatariosDePrueba(req) ? String(req.query.para) : null;
+    const r = await enviarRecordatorioPorTransferir(sql, { probar, para, soloVer: req.query.solo_ver === '1', urlBase: URL_BASE_APP });
+    if (probar && para && !r.enviado && !r.envios) {
+      const c = armarCorreoPorTransferirRecordatorio(pendientesPorTransferirEjemplo(), { urlBase: URL_BASE_APP, ejemplo: true });
+      const e = await enviarCorreo({ para, asunto: c.asunto, html: c.html });
+      return res.status(200).json({ ok: true, enviado: !!(e && e.enviado), motivo: e && e.motivo, ejemplo: true, envios: [{ para, ...e }] });
+    }
+    return res.status(200).json({ ok: true, ...r });
+  } catch (e) {
+    return res.status(200).json({ error: 'No se pudo enviar el recordatorio de devoluciones por transferir', detail: String(e.message || e).slice(0, 200) });
+  }
+}
+async function manejarPorTransferirAvisoPrueba(req, res) {
+  const secretoEsperado = process.env.CRON_SECRET;
+  if (!secretoEsperado || (req.headers.authorization || '') !== `Bearer ${secretoEsperado}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const sql = await getSql();
+    const reales = await pendientesPorTransferir(sql);
+    const t = reales[reales.length - 1] || pendientesPorTransferirEjemplo()[2];
+    const { asunto, html } = armarCorreoPorTransferirAviso(t, { urlBase: URL_BASE_APP, cambiadoPor: 'Ejecutivo de ejemplo', ejemplo: !reales.length });
+    const r = await enviarCorreo({ para: String(req.query.para || ''), asunto: reales.length ? `[PRUEBA] ${asunto}` : asunto, html });
+    return res.status(200).json({ ok: true, enviado: !!(r && r.enviado), motivo: r && r.motivo });
+  } catch (e) {
+    return res.status(200).json({ error: 'No se pudo armar el correo de prueba', detail: String(e.message || e).slice(0, 200) });
+  }
+}
 
 // ===================== DETALLE DE VENTAS (Comercial) =====================
 // Ventas de Bsale por producto, vendedor, sucursal, marca y tipo de producto, con comparativos entre períodos (lógica en lib/detalle-ventas.js).

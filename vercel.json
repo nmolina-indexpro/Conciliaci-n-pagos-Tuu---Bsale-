@@ -190,6 +190,7 @@
       "path": "/api/negocio?recurso=pedidos-pantalla-recordatorio",
       "schedule": "10 13 * * *"
     },
+    { "path": "/api/negocio?recurso=postventa-por-transferir", "schedule": "20 12 * * *" },
     {
       "path": "/api/negocio?recurso=ventas-resumen-semanal&sync=1",
       "schedule": "35 10 * * 1,5"
