@@ -296,6 +296,8 @@
     .tk-app.modo-tabla .lista-titulo{font-size:19px;flex:1 1 260px;align-self:center;}
     .tk-app.modo-tabla .lista-head .campo-lista{width:210px;}
     .tk-app.modo-tabla .lista-head .fila{flex:none;width:180px;}
+    .tk-app.modo-tabla .lista-head .fila.fila-tq{width:330px;}
+    .tk-app.modo-tabla .lista-head .fila-tq .campo-lista{flex:1;width:auto;min-width:0;}
     .tk-app.modo-tabla #selOrden{display:none;}
     .tk-app.modo-tabla #inpBuscar{width:300px;}
     .tk-app.modo-tabla .lista-meta{padding:7px 18px;}
@@ -500,10 +502,16 @@
       <div class="lista-head">
         <button type="button" class="btn-tabla" onclick="volverATabla()">‹ Volver a la tabla de tickets</button>
         <div class="lista-titulo" id="listaTitulo">Tickets</div>
-        <div class="campo-lista"><label for="selTipo">Tiquetera</label>
-          <select id="selTipo" onchange="cambiarFiltro()" aria-label="Tiquetera">
-            <option value="">Todas las tiqueteras</option>
-          </select></div>
+        <div class="fila fila-tq">
+          <div class="campo-lista"><label for="selTipo">Tiquetera</label>
+            <select id="selTipo" onchange="cambiarTiquetera()" aria-label="Tiquetera">
+              <option value="">Todas</option>
+            </select></div>
+          <div class="campo-lista"><label for="selEstado">Estado</label>
+            <select id="selEstado" onchange="cambiarEstadoFiltro()" aria-label="Estado">
+              <option value="">Todos</option>
+            </select></div>
+        </div>
         <div class="fila">
           <select id="selVista" onchange="cambiarFiltro()" aria-label="Vista">
             <option value="abiertos">Abiertos</option>
@@ -786,6 +794,33 @@ function paramsLista(){
 let _bt = null;
 function buscarConRetraso(){ clearTimeout(_bt); _bt = setTimeout(() => cargarLista(), 350); }
 function cambiarFiltro(){ cargarLista(); }
+// ---------- Filtro por estado (depende de la tiquetera elegida) ----------
+// El valor de cada opción es la etiqueta del estado: con "Todas" las tiqueteras se juntan las etiquetas iguales (p. ej. "Abierto")
+function etiquetasEstado(){
+  const tipo = $('selTipo').value;
+  const tipos = tipo ? [tipo] : Object.keys((E.cfg && E.cfg.estados) || {});
+  const out = [];
+  tipos.forEach(tp => ((E.cfg.estados[tp]) || []).forEach(e => { if(!out.some(o => o.etiqueta === e.etiqueta)) out.push({ etiqueta: e.etiqueta, cierra: !!e.cierra }); else if(e.cierra) out.find(o => o.etiqueta === e.etiqueta).cierra = true; }));
+  return out;
+}
+function actualizarSelEstado(){
+  if(!E.cfg || !E.cfg.estados) return;
+  const sel = $('selEstado'), actual = sel.value;
+  const cuenta = {};
+  (E.tickets || []).forEach(t => { const k = estadoInfo(t.tipo, t.estado).etiqueta; cuenta[k] = (cuenta[k] || 0) + 1; });
+  const ets = etiquetasEstado();
+  const valor = ets.some(e => e.etiqueta === actual) ? actual : '';
+  const html = '<option value="">Todos</option>' + ets.map(e => `<option value="${esc(e.etiqueta)}">${esc(e.etiqueta)} (${cuenta[e.etiqueta] || 0})</option>`).join('');
+  if(sel.dataset.html !== html){ sel.innerHTML = html; sel.dataset.html = html; }
+  sel.value = valor;
+}
+function cambiarTiquetera(){ $('selEstado').value = ''; actualizarSelEstado(); cargarLista(); }
+function cambiarEstadoFiltro(){
+  const et = $('selEstado').value;
+  // Un estado que cierra no aparece en "Abiertos": se pasa a "Todos" para que el filtro muestre algo
+  if(et && $('selVista').value === 'abiertos' && (etiquetasEstado().find(e => e.etiqueta === et) || {}).cierra){ $('selVista').value = 'todos'; cargarLista(); return; }
+  renderLista();
+}
 
 async function cargarLista(manual){
   if(E.cargando) return;
@@ -797,7 +832,7 @@ async function cargarLista(manual){
     E.tickets = j.tickets; E.truncado = !!j.truncado; E.contadores = j.contadores; E.agentes = j.agentes; if(j.config) E.cfg = j.config; E.yo = j.yo;
     E.huellaLista = j.huella || null; E.ultimaCargaLista = Date.now();
     if(!$('selTipo').dataset.listo){
-      $('selTipo').innerHTML = '<option value="">Todas las tiqueteras</option>' + E.cfg.tipos.map(t => `<option value="${t.clave}">${esc(t.etiqueta)}</option>`).join('');
+      $('selTipo').innerHTML = '<option value="">Todas</option>' + E.cfg.tipos.map(t => `<option value="${t.clave}">${esc(t.etiqueta)}</option>`).join('');
       $('selTipo').dataset.listo = '1';
     }
     $('status').textContent = ''; $('status').className = '';
@@ -831,7 +866,10 @@ function ordenar(lista){
   return [...lista].sort(f);
 }
 function renderLista(){
+  actualizarSelEstado();
   let lista = E.tickets;
+  const etSel = $('selEstado').value;
+  if(etSel) lista = lista.filter(t => estadoInfo(t.tipo, t.estado).etiqueta === etSel);
   if($('selVista').value === 'sin_mov') lista = lista.filter(t => t.sin_movimiento);
   if($('selVista').value === 'resp') lista = lista.filter(t => t.respuesta_sin_ver);
   lista = ordenar(lista);
@@ -914,7 +952,7 @@ function avisarRespuestas(n, silencioso){
 function verRespuestasSinLeer(){
   if('Notification' in window && Notification.permission === 'default'){ try{ Notification.requestPermission(); }catch{ /* opcional */ } }
   cambiarVista('bandeja');
-  $('selVista').value = 'resp'; $('selTipo').value = '';
+  $('selVista').value = 'resp'; $('selTipo').value = ''; $('selEstado').value = '';
   cargarLista(true);
 }
 // ---------- Actualización automática (liviana) ----------
@@ -1818,7 +1856,7 @@ async function crearTicket(){
   try{
     const j = await post(cuerpo);
     cerrarNuevo(); toast(`Ticket #${j.ticket.numero} creado`);
-    $('selVista').value = 'abiertos'; $('selTipo').value = ''; $('inpBuscar').value = '';
+    $('selVista').value = 'abiertos'; $('selTipo').value = ''; $('selEstado').value = ''; $('inpBuscar').value = '';
     await cargarLista();
     await abrirTicket(j.ticket.id);
   }catch(err){ $('nError').textContent = err.message; }
@@ -1871,7 +1909,7 @@ async function crearOS(){
   try{
     const j = await post(cuerpo);
     cerrarOS(); toast(`Orden N° ${j.ticket.numero_os} creada`);
-    $('selVista').value = 'abiertos'; $('selTipo').value = ''; $('inpBuscar').value = '';
+    $('selVista').value = 'abiertos'; $('selTipo').value = ''; $('selEstado').value = ''; $('inpBuscar').value = '';
     await cargarLista(); await abrirTicket(j.ticket.id);
     if(confirm(`¿Imprimir ahora la orden N° ${j.ticket.numero_os}?`)) imprimirOrden();
   }catch(err){ $('osError').textContent = err.message; }
