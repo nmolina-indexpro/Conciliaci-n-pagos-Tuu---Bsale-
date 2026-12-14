@@ -102,3 +102,11 @@ test('la IA conoce los bloques nuevos: los ofrece al reestructurar y conserva fo
   // El botón de WhatsApp del banner queda con el enlace permanente del mailing, como el bloque «whatsapp».
   assert.ok(normalizarSalida(salida).bloques[2].cta.url.startsWith('https://wa.me/56993155114'));
 });
+
+test('cuadricula: una tarjeta puede traer precio y precio anterior (tachado)', () => {
+  const { bloques } = validarBloques([{ tipo: 'cuadricula', items: [{ nombre: 'Limpieza', precio: '$59.900', precioAntes: '$69.900', cta: { texto: 'Ver', url: 'https://www.indexstore.cl/x' } }, { nombre: 'Sin precio' }] }]);
+  assert.equal(bloques[0].items[0].precio, '$59.900');
+  const html = armarCorreoIndexstore({ bloques });
+  assert.match(html, /line-through[^>]*>\$69\.900<\/span>\$59\.900/);
+  assert.equal((html.match(/line-through/g) || []).length, 1, 'solo la tarjeta con precio anterior lo muestra');
+});
