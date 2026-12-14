@@ -21,3 +21,7 @@ Ambas parten con el correo fijo del administrador (`correosFijos` en `lib/notifi
 
 El departamento **Post-Venta IndexStore** se importó el 14-dic-2026 desde el 1-oct-2026 (Tickets > Migración desde Zoho Desk). Mientras Zoho siga recibiendo tickets (por ejemplo los creados por teléfono), hay que mantener encendida la **operación en paralelo** para que lleguen al ERP.
 El ticket del ERP recibe su propio número; el de Zoho queda como "Zoho #N" y se puede buscar por cualquiera de los dos.
+
+## Respuestas de clientes que Zoho deja en Soporte TI
+
+Soporte TI es solo para lo que un cliente escribe a soporteti@. Cuando un cliente responde un correo del ERP (orden de servicio, postventa, lead), Zoho también lo recibe y lo deja como ticket de Soporte TI con el N° citado en el asunto (`Re: Orden de Servicio N°3180 [#26800]`). Al copiar desde Zoho, esas respuestas se suman como "Correo recibido" al ticket citado (con el aviso de "el cliente respondió") y se anotan en `tk_zoho_fusionados` para no copiarlas de nuevo. Los ya copiados se reparan con la acción `respuestas_soporte_ti` (POST a `?recurso=tickets-migracion`, `simular: true` para solo ver).
