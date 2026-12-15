@@ -159,3 +159,16 @@ test('validaciones: campaña sin enviar, tipo inválido, lista inexistente', asy
     assert.equal((await flujosRecurso(sql, { metodo: 'POST', body: { accion: 'guardar', name: '', tipo: 'lista' } })).status, 400);
   } finally { await cerrar(); }
 });
+
+test('el detalle de un flujo con correo propuesto indica tiene_correo y trae la vista previa', async () => {
+  const { sql, cerrar } = await crearBase();
+  try {
+    const { camp } = await escenario(sql);
+    const g = await flujosRecurso(sql, { metodo: 'POST', body: { accion: 'guardar', name: 'D', tipo: 'clic', campaign_id: camp } });
+    assert.equal((await flujosRecurso(sql, { query: { id: g.cuerpo.id } })).cuerpo.flujo.tiene_correo, false);
+    await flujosRecurso(sql, { metodo: 'POST', body: { accion: 'proponer', id: g.cuerpo.id }, generar: generarFalso, leer: leerFalso });
+    const d = await flujosRecurso(sql, { query: { id: g.cuerpo.id } });
+    assert.equal(d.cuerpo.flujo.tiene_correo, true);
+    assert.match(d.cuerpo.html, /Escribir por WhatsApp/);
+  } finally { await cerrar(); }
+});
