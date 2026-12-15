@@ -282,6 +282,7 @@
   <div class="tabs" role="tablist">
     <button type="button" class="tab activo" data-tab="resumen">Resumen</button>
     <button type="button" class="tab" data-tab="campanas">Campañas</button>
+    <button type="button" class="tab" data-tab="flow">Flow</button>
     <button type="button" class="tab" data-tab="contactos">Contactos y listas</button>
     <button type="button" class="tab" data-tab="botones">Botones</button>
     <button type="button" class="tab" data-tab="plantillas">Plantillas</button>
@@ -292,6 +293,7 @@
 
   <section id="vista-resumen"></section>
   <section id="vista-campanas" class="oculto"></section>
+  <section id="vista-flow" class="oculto"></section>
   <section id="vista-contactos" class="oculto"></section>
   <section id="vista-botones" class="oculto"></section>
   <section id="vista-plantillas" class="oculto"></section>
@@ -363,13 +365,14 @@ function confirmar(titulo, cuerpoHtml, textoOk, peligro){
 }
 
 // ---------- Pestañas ----------
-const TABS = ['resumen', 'campanas', 'contactos', 'botones', 'plantillas', 'diseno', 'zoho', 'configuracion'];
+const TABS = ['resumen', 'campanas', 'flow', 'contactos', 'botones', 'plantillas', 'diseno', 'zoho', 'configuracion'];
 function verTab(t){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
   TABS.forEach(x => $('vista-' + x).classList.toggle('oculto', x !== t));
   history.replaceState(null, '', '#' + t);
   if(t === 'zoho') cargarCampanasZoho();
   if(t === 'botones') cargarBotones();
+  if(t === 'flow') cargarFlujos();
   if(t === 'configuracion') cargarConfiguracion();
 }
 
@@ -1515,6 +1518,189 @@ async function eliminarLogoCfg(id){
   const l = CFG.logos.find(x => x.id === id); if(!l) return;
   if(!(await confirmar('Eliminar logo', `Se elimina «${escapeHtml(l.nombre)}» de la biblioteca. Si algún correo ya enviado lo muestra, esa imagen dejará de verse: elimina solo logos que no se hayan usado en campañas enviadas.`, 'Sí, eliminar', true))) return;
   try{ await api('mk-marca', { metodo: 'POST', body: { accion: 'logo_eliminar', id } }); await recargarLogos(); aviso('Logo eliminado', 'ok'); }catch(e){ aviso(e.message, 'err'); }
+}
+
+// ---------- Flow (flujos de seguimiento) ----------
+// Un flujo elige a un grupo de personas (clic, abrió sin clic, no abrió, o una lista), espera unos días y prepara un segundo correo que propone la IA a partir del primero.
+// Modo «revisar»: deja una campaña en borrador para que tú la revises y la lances. Modo «automático»: la deja programada 15 minutos después y sale sola.
+const F = { flujos: [], tipos: {} };
+let FL = null; // flujo abierto
+const ESTADO_FLUJO = { borrador: ['Borrador', 'e-draft'], activo: ['Activo', 'e-scheduled'], pausado: ['Pausado', 'e-paused'], ejecutado: ['Ejecutado', 'e-sent'] };
+const badgeFlujo = s => `<span class="estado ${(ESTADO_FLUJO[s] || ['', 'e-draft'])[1]}">${(ESTADO_FLUJO[s] || [s])[0]}</span>`;
+const TIPO_CORTO = { clic: 'Hicieron clic', abrio_sin_clic: 'Abrieron sin clic', no_abrio: 'No abrieron', lista: 'Una lista' };
+
+async function cargarFlujos(){
+  $('vista-flow').innerHTML = '<p class="nota">Cargando…</p>';
+  try{ const r = await api('mk-flujos'); F.flujos = r.flujos; F.tipos = r.tipos; }catch(e){ $('vista-flow').innerHTML = `<p class="nota">${escapeHtml(e.message)}</p>`; return; }
+  pintarFlujos();
+}
+function cuandoFlujo(f){
+  if(f.estado === 'ejecutado') return { texto: 'Ejecutado ' + fechaHora(f.resultado && f.resultado.ejecutado_at), valor: new Date((f.resultado && f.resultado.ejecutado_at) || 0).getTime() };
+  if(f.proxima) return { texto: fechaHora(f.proxima), valor: new Date(f.proxima).getTime() };
+  if(f.tipo !== 'lista') return { texto: 'Cuando termine la campaña', valor: 0 };
+  return { texto: 'Lo ejecutas tú', valor: 0 };
+}
+function pintarFlujos(){
+  const filas = F.flujos.map(f => {
+    const cu = cuandoFlujo(f);
+    const origen = f.tipo === 'lista' ? `Lista «${escapeHtml(f.lista_nombre || '(eliminada)')}»` : `Campaña «${escapeHtml(f.campana_nombre || '(eliminada)')}»`;
+    const espera = f.tipo === 'lista' ? '' : ` · ${f.espera_dias} día(s) después`;
+    return `<tr><td data-valor="${escapeHtml(f.name.toLowerCase())}"><b>${escapeHtml(f.name)}</b><div class="nota" style="margin-top:2px;">${escapeHtml(TIPO_CORTO[f.tipo] || f.tipo)}${f.enlace ? ' · un botón' : ''}</div></td>
+      <td>${origen}<div class="nota" style="margin-top:2px;">${f.modo === 'automatico' ? 'Sale sola' : 'Queda en borrador para revisar'}${espera}</div></td>
+      <td data-valor="${cu.valor}">${escapeHtml(cu.texto)}</td>
+      <td data-valor="${f.tiene_correo ? 1 : 0}">${f.tiene_correo ? escapeHtml(f.subject || '') : '<span class="nota">Sin correo todavía</span>'}</td>
+      <td>${badgeFlujo(f.estado)}</td>
+      <td><button class="btn-ghost btn-compact" onclick="abrirFlujo('${f.id}')">Abrir</button></td></tr>`;
+  }).join('');
+  $('vista-flow').innerHTML = `<div class="barra"><button class="btn-primary" onclick="formFlujo()">Nuevo flujo</button><span class="espacio"></span></div>
+    <div class="panel"><div class="nota" style="margin:0;">Un flujo manda un <b>segundo correo</b> a un grupo de personas de una campaña que ya salió: quienes hicieron clic (en cualquier botón o en uno en particular), quienes abrieron y no hicieron clic, o quienes no abrieron. También puedes partir de una lista que ya tengas. La IA (Gemini) propone el correo a partir del anterior y de lo que la gente clicó; tú lo ves, lo ajustas y decides. Solo reciben el correo personas suscritas: quien se dio de baja, rebotó, reclamó o es del equipo queda fuera siempre. Un flujo se ejecuta una sola vez.</div></div>` +
+    (F.flujos.length ? `<div class="tabla-wrap"><table><thead><tr><th>Flujo</th><th>Origen</th><th>Cuándo</th><th>Asunto del seguimiento</th><th>Estado</th><th data-sin-orden></th></tr></thead><tbody>${filas}</tbody></table></div>`
+      : '<div class="panel"><p class="nota" style="margin:0;">Aún no hay flujos. Ejemplo: «a quienes hicieron clic en la campaña de notebooks, mándales un segundo correo a los 3 días».</p></div>');
+  if(window.__ordenarTablas) window.__ordenarTablas();
+}
+
+function formFlujo(f){
+  f = f || {};
+  const camps = P.campanas.filter(c => ['sent', 'sending', 'paused'].includes(c.status));
+  const exc = new Set(f.exclude_lists || []);
+  const tipo = f.tipo || 'clic';
+  abrirModal(cabeceraModal(f.id ? 'Editar flujo' : 'Nuevo flujo') + `
+    <div class="campo"><label class="l">Nombre del flujo</label><input type="text" id="flNombre" maxlength="120" value="${escapeHtml(f.name || '')}" placeholder="Ej: Seguimiento a quienes hicieron clic en notebooks"></div>
+    <div class="campo"><label class="l">¿A quiénes se les manda?</label><select id="flTipo" onchange="flAlCambiarTipo(true)">${Object.entries(F.tipos).map(([k, t]) => `<option value="${k}" ${k === tipo ? 'selected' : ''}>${escapeHtml(t.nombre)}</option>`).join('')}</select><div class="nota" id="flTipoDesc"></div></div>
+    <div id="flBloqueCamp">
+      <div class="campo"><label class="l">Campaña de origen</label><select id="flCamp" onchange="flCargarEnlaces()">${camps.length ? camps.map(c => `<option value="${c.id}" ${c.id === f.campaign_id ? 'selected' : ''}>${escapeHtml(c.name)} · ${fechaHora(c.finished_at || c.started_at || c.created_at)}</option>`).join('') : '<option value="">No hay campañas enviadas todavía</option>'}</select></div>
+      <div class="campo" id="flBloqueEnlace"><label class="l">¿En qué hicieron clic?</label><select id="flEnlace"><option value="">En cualquier botón o enlace del correo</option></select><div class="nota">Si eliges un botón, solo reciben el seguimiento quienes hicieron clic en ese. Junto a cada uno se muestra cuántas personas lo tocaron (sin contar escáneres de seguridad ni bajas).</div></div>
+      <div class="campo"><label class="l">Esperar (días después de que termine la campaña)</label><input type="number" id="flEspera" min="0" max="60" value="${f.espera_dias ?? 3}"></div>
+    </div>
+    <div id="flBloqueLista">
+      <div class="fila2">
+        <div class="campo"><label class="l">Lista de destinatarios</label><select id="flLista">${P.listas.map(l => `<option value="${l.id}" ${l.id === f.list_id ? 'selected' : ''}>${escapeHtml(l.name)} (${fmtNum(l.suscritos)} suscritos)</option>`).join('')}</select></div>
+        <div class="campo"><label class="l">Fecha de envío (opcional)</label><input type="datetime-local" id="flCuando" value="${f.enviar_en ? aInputLocal(f.enviar_en) : ''}"><div class="nota">Vacío: lo ejecutas tú con «Ejecutar ahora».</div></div>
+      </div>
+    </div>
+    <div class="campo"><label class="l">Excluir (listas)</label><div class="lista-checks">${P.listas.map(l => `<label><input type="checkbox" name="flExcluir" value="${l.id}" ${exc.has(l.id) ? 'checked' : ''}> ${escapeHtml(l.name)} <small>${fmtNum(l.suscritos)} suscritos</small></label>`).join('')}</div><div class="nota">Útil para no repetirle el correo a quien ya compró o ya recibió otro seguimiento.</div></div>
+    <div class="campo"><label class="l">Cuando llegue la hora</label><select id="flModo"><option value="revisar" ${f.modo !== 'automatico' ? 'selected' : ''}>Dejar la campaña en borrador para que yo la revise y la lance (recomendado)</option><option value="automatico" ${f.modo === 'automatico' ? 'selected' : ''}>Enviarla sola 15 minutos después</option></select></div>
+    <div class="acciones"><button class="btn-ghost" id="flEstBtn" onclick="flEstimarForm()">Ver cuántas personas serían</button></div><div id="flEst"></div>
+    <div class="error-form" id="flError"></div>
+    <div class="acciones" style="justify-content:flex-end;"><button class="btn-ghost" onclick="cerrarModal()">Cancelar</button><button class="btn-primary" id="flGuardar" onclick="guardarFlujo('${f.id || ''}')">${f.id ? 'Guardar cambios' : 'Crear y continuar'}</button></div>`, 'medio');
+  flAlCambiarTipo(false, f);
+}
+function aInputLocal(iso){ const d = new Date(iso); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+function flAlCambiarTipo(cambio, f){
+  const k = $('flTipo').value, t = F.tipos[k] || {};
+  $('flTipoDesc').textContent = t.descripcion || '';
+  $('flBloqueCamp').style.display = t.campana ? '' : 'none'; $('flBloqueLista').style.display = t.campana ? 'none' : '';
+  $('flBloqueEnlace').style.display = k === 'clic' ? '' : 'none';
+  if(cambio && t.campana) $('flEspera').value = t.espera;
+  if(t.campana && k === 'clic') flCargarEnlaces(f && f.enlace);
+}
+async function flCargarEnlaces(sel){
+  const id = $('flCamp').value, s = $('flEnlace'); if(!id) return;
+  s.innerHTML = '<option value="">Cargando…</option>';
+  try{
+    const r = await api('mk-flujos', { metodo: 'POST', body: { accion: 'enlaces', campaign_id: id } });
+    s.innerHTML = '<option value="">En cualquier botón o enlace del correo</option>' + r.enlaces.map(e => `<option value="${escapeHtml(e.url)}" ${sel && sel === e.url ? 'selected' : ''}>${escapeHtml(e.url.replace(/^https?:\/\/(www\.)?/, ''))}${e.boton ? ' · ' + escapeHtml(e.boton.replace(/^\d+-/, '').replace(/-/g, ' ')) : ''} — ${fmtNum(e.personas)} persona(s)</option>`).join('');
+  }catch(e){ s.innerHTML = '<option value="">No se pudieron leer los botones</option>'; }
+}
+function flDatosForm(){
+  const tipo = $('flTipo').value, camp = (F.tipos[tipo] || {}).campana;
+  return { name: $('flNombre').value, tipo, campaign_id: camp ? $('flCamp').value : null, enlace: tipo === 'clic' ? $('flEnlace').value : null, list_id: camp ? null : $('flLista').value,
+    espera_dias: camp ? parseInt($('flEspera').value, 10) : 0, enviar_en: !camp && $('flCuando').value ? new Date($('flCuando').value).toISOString() : null,
+    exclude_lists: [...document.querySelectorAll('input[name=flExcluir]:checked')].map(x => x.value), modo: $('flModo').value };
+}
+function flTextoEstimacion(r){
+  const d = r.descartados || {};
+  const partes = [d.no_suscritos ? `${fmtNum(d.no_suscritos)} no suscritas o dadas de baja` : '', d.internos ? `${fmtNum(d.internos)} del equipo` : '', d.en_listas_excluidas ? `${fmtNum(d.en_listas_excluidas)} en listas excluidas` : ''].filter(Boolean);
+  return `<div class="resultado"><b>${fmtNum(r.elegibles)} persona(s) recibirían el correo</b>${r.candidatos !== r.elegibles ? ` de ${fmtNum(r.candidatos)} que cumplen la condición` : ''}${partes.length ? `<br><span class="nota">Quedan fuera: ${partes.join(', ')}.</span>` : ''}${(r.ejemplo || []).length ? `<br><span class="nota">Por ejemplo: ${r.ejemplo.map(x => escapeHtml(x.email)).join(', ')}</span>` : ''}</div>`;
+}
+async function flEstimarForm(){
+  const b = $('flEstBtn'); b.disabled = true; $('flEst').innerHTML = '<p class="nota">Calculando…</p>';
+  try{ $('flEst').innerHTML = flTextoEstimacion(await api('mk-flujos', { metodo: 'POST', body: { accion: 'estimar', ...flDatosForm() } })); }
+  catch(e){ $('flEst').innerHTML = ''; $('flError').textContent = e.message; }
+  b.disabled = false;
+}
+async function guardarFlujo(id){
+  $('flError').textContent = ''; $('flGuardar').disabled = true;
+  try{
+    const r = await api('mk-flujos', { metodo: 'POST', body: { accion: 'guardar', id: id || undefined, ...flDatosForm() } });
+    await cargarFlujos(); await abrirFlujo(r.id || id);
+  }catch(e){ $('flError').textContent = e.message; $('flGuardar').disabled = false; }
+}
+
+async function abrirFlujo(id){
+  let r; try{ r = await api('mk-flujos', { query: { id } }); }catch(e){ return aviso(e.message, 'err'); }
+  FL = { ...r.flujo, html: r.html };
+  pintarFlujoDetalle();
+  if(FL.estado !== 'ejecutado') flEstimar();
+}
+async function flEstimar(){
+  const box = $('flEst'); if(!box || !FL) return;
+  box.innerHTML = '<p class="nota">Calculando a cuántas personas llegaría…</p>';
+  try{ const r = await api('mk-flujos', { metodo: 'POST', body: { accion: 'estimar', name: FL.name, tipo: FL.tipo, campaign_id: FL.campaign_id, list_id: FL.list_id, enlace: FL.enlace, exclude_lists: FL.exclude_lists } }); if($('flEst')) box.innerHTML = flTextoEstimacion(r); }
+  catch(e){ box.innerHTML = `<p class="nota">${escapeHtml(e.message)}</p>`; }
+}
+function pintarFlujoDetalle(){
+  const f = FL, t = F.tipos[f.tipo] || {}, cu = cuandoFlujo(f), res = f.resultado || {}, prop = f.propuesta || {};
+  const origen = f.tipo === 'lista' ? `la lista «${escapeHtml(f.lista_nombre || '(eliminada)')}»` : `la campaña «${escapeHtml(f.campana_nombre || '(eliminada)')}»`;
+  const editable = f.estado !== 'ejecutado';
+  const quien = f.tipo === 'lista' ? 'Todas las personas suscritas de ' + origen : `${escapeHtml(TIPO_CORTO[f.tipo])} en ${origen}${f.enlace ? ` (solo en <b>${escapeHtml(f.enlace.replace(/^https?:\/\/(www\.)?/, ''))}</b>)` : ''}`;
+  const resultado = f.estado === 'ejecutado' ? `<div class="resultado"><b>Se ejecutó.</b> ${res.destinatarios ? `Se armó la lista y la campaña con <b>${fmtNum(res.destinatarios)}</b> persona(s); la campaña quedó ${res.programada_para ? 'programada para ' + fechaHora(res.programada_para) : 'en borrador para que la revises y la lances'}.${res.campana_id ? ` <button class="btn-ghost btn-compact" onclick="cerrarModal();abrirCampana('${res.campana_id}')">Abrir la campaña</button>` : ''}` : escapeHtml(res.nota || 'No había a quién enviar.')}</div>`
+    : f.estado === 'pausado' && res.error ? `<div class="resultado" style="background:var(--red-bg);color:var(--red);"><b>Se pausó por un error:</b> ${escapeHtml(res.error)}</div>` : '';
+  abrirModal(cabeceraModal(escapeHtml(f.name), `${badgeFlujo(f.estado)} &nbsp;${f.modo === 'automatico' ? 'Sale sola' : 'Queda en borrador para revisar'}`) + `
+    <div class="resultado" style="margin-top:0;"><b>A quiénes:</b> ${quien}<br><b>Cuándo:</b> ${f.tipo === 'lista' ? '' : f.espera_dias + ' día(s) después de que termine la campaña · '}${escapeHtml(cu.texto)}${f.campana_asunto ? `<br><b>Correo anterior:</b> ${escapeHtml(f.campana_asunto)}` : ''}</div>
+    ${resultado}
+    ${editable ? '<div id="flEst" style="margin-top:8px;"></div>' : ''}
+    <h4 style="margin:16px 0 6px;font-family:'Space Grotesk',sans-serif;">Correo de seguimiento</h4>
+    ${editable ? `<div class="campo"><label class="l">¿Algo que la IA deba tener en cuenta? (opcional)</label><input type="text" id="flInstr" maxlength="400" value="${escapeHtml(prop.instruccion || '')}" placeholder="Ej: ofrece revisar el equipo gratis; tono cercano; menciona la garantía de 12 meses"></div>
+      <div class="acciones"><button class="btn-primary" id="flProponer" onclick="flProponer()">${f.tiene_correo ? 'Proponer de nuevo con IA' : 'Proponer correo con IA'}</button>${f.tiene_correo ? '<button class="btn-ghost" onclick="flEditarDiseno()">Ajustar en Diseño con IA</button>' : ''}</div>
+      <div class="nota">La IA parte del correo anterior y de los botones que más clics tuvieron. No envía nada: solo escribe el borrador.</div>` : ''}
+    ${f.tiene_correo ? `<div class="campo" style="margin-top:10px;"><label class="l">Asunto</label><input type="text" id="flAsunto" maxlength="200" value="${escapeHtml(f.subject || '')}" ${editable ? 'onchange="flGuardarAsunto()"' : 'disabled'}>
+      ${editable && (prop.asuntos || []).length ? `<div class="nota">Otras opciones: ${(prop.asuntos || []).map(a => `<a href="#" onclick="flElegirAsunto(this.dataset.a);return false;" data-a="${escapeHtml(a)}">${escapeHtml(a)}</a>`).join(' · ')}</div>` : ''}</div>
+      ${(prop.alertas || []).length ? `<div class="resultado" style="background:var(--amber-dim);color:var(--amber);"><b>Revisa:</b><br>${prop.alertas.map(a => escapeHtml(a)).join('<br>')}</div>` : ''}
+      ${f.html ? `<iframe class="vista" sandbox srcdoc="${escapeHtml(f.html)}" style="width:100%;height:480px;border:1.5px solid var(--line);border-radius:10px;background:#fff;margin-top:8px;"></iframe>` : ''}`
+      : '<p class="nota">Todavía no hay correo. Pulsa «Proponer correo con IA».</p>'}
+    <div class="error-form" id="flError"></div>
+    <div class="acciones" style="justify-content:space-between;">
+      <span>${editable ? `<button class="btn-ghost" onclick="formFlujo(FL)">Editar datos</button> ` : ''}<button class="btn-peligro" onclick="flEliminar()">Eliminar</button></span>
+      <span>${editable ? `${f.estado === 'activo' ? '<button class="btn-ghost" onclick="flAccion(\'pausar\')">Pausar</button> ' : '<button class="btn-ghost" onclick="flActivar()" ' + (f.tiene_correo ? '' : 'disabled title="Primero propón el correo"') + '>Activar</button> '}<button class="btn-primary" onclick="flEjecutar()" ${f.tiene_correo ? '' : 'disabled title="Primero propón el correo"'}>Ejecutar ahora</button>` : ''}</span>
+    </div>`, 'medio');
+}
+async function flProponer(){
+  const b = $('flProponer'); b.disabled = true; b.textContent = 'Gemini está escribiendo el correo… (puede tardar hasta un minuto)'; $('flError').textContent = '';
+  try{
+    await api('mk-flujos', { metodo: 'POST', body: { accion: 'proponer', id: FL.id, instruccion: $('flInstr').value } });
+    await Promise.all([recargar(), cargarFlujos()]); await abrirFlujo(FL.id); aviso('Correo propuesto. Revísalo y ajústalo si hace falta.', 'ok');
+  }catch(e){ $('flError').textContent = e.message; b.disabled = false; b.textContent = 'Proponer de nuevo con IA'; }
+}
+function flEditarDiseno(){ const id = FL.template_id, n = FL.plantilla_nombre || ('Flow · ' + FL.name); cerrarModal(); dAbrirPlantilla({ id, name: n }); }
+async function flGuardarAsunto(){
+  try{ await api('mk-flujos', { metodo: 'POST', body: { accion: 'asunto', id: FL.id, subject: $('flAsunto').value } }); FL.subject = $('flAsunto').value; aviso('Asunto guardado', 'ok'); cargarFlujos(); }
+  catch(e){ $('flError').textContent = e.message; }
+}
+function flElegirAsunto(a){ $('flAsunto').value = a; flGuardarAsunto(); }
+async function flAccion(accion, extra){
+  try{ await api('mk-flujos', { metodo: 'POST', body: { accion, id: FL.id, ...extra } }); await cargarFlujos(); await abrirFlujo(FL.id); }
+  catch(e){ if($('flError')) $('flError').textContent = e.message; else aviso(e.message, 'err'); }
+}
+async function flActivar(){
+  const auto = FL.modo === 'automatico';
+  const cuando = FL.tipo === 'lista' ? (FL.enviar_en ? 'el ' + fechaHora(FL.enviar_en) : 'cuando lo ejecutes tú') : `${FL.espera_dias} día(s) después de que termine la campaña «${escapeHtml(FL.campana_nombre || '')}»`;
+  const ok = await confirmar('Activar flujo', `El sistema revisa los flujos cada hora. Este se ejecutará ${cuando}: armará la lista con las personas que correspondan en ese momento y ${auto ? '<b>programará el envío 15 minutos después, sin pedirte nada</b>' : 'dejará una campaña en <b>borrador</b> para que la revises y la lances'}.`, 'Activar');
+  if(ok) await flAccion('activar');
+  else abrirFlujo(FL.id);
+}
+async function flEjecutar(){
+  const auto = FL.modo === 'automatico';
+  const ok = await confirmar('Ejecutar ahora', `Se arma ahora la lista con las personas que cumplen la condición y ${auto ? '<b>se programa el envío para dentro de 15 minutos</b> (puedes desprogramarlo desde la campaña)' : 'se crea una campaña en <b>borrador</b> para que la revises y la lances'}. Un flujo se ejecuta una sola vez.`, 'Ejecutar');
+  if(!ok) return abrirFlujo(FL.id);
+  try{ const r = await api('mk-flujos', { metodo: 'POST', body: { accion: 'ejecutar', id: FL.id } }); await Promise.all([recargar(), cargarFlujos()]); await abrirFlujo(FL.id); aviso(r.resultado.destinatarios ? 'Flujo ejecutado' : 'No había a quién enviar', r.resultado.destinatarios ? 'ok' : ''); }
+  catch(e){ await abrirFlujo(FL.id); if($('flError')) $('flError').textContent = e.message; }
+}
+async function flEliminar(){
+  const ok = await confirmar('Eliminar flujo', `Se elimina «${escapeHtml(FL.name)}» y su correo de seguimiento. Las campañas que ya creó se conservan.`, 'Sí, eliminar', true);
+  if(!ok) return abrirFlujo(FL.id);
+  try{ await api('mk-flujos', { metodo: 'POST', body: { accion: 'eliminar', id: FL.id } }); await Promise.all([recargar(), cargarFlujos()]); aviso('Flujo eliminado', 'ok'); }
+  catch(e){ aviso(e.message, 'err'); }
 }
 
 // ---------- Inicio ----------
