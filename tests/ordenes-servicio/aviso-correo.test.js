@@ -21,3 +21,15 @@ test('el aviso muestra párrafos ordenados, sin firma, y avisa si el mensaje con
   const corto = armarCorreoTicketTI({ evento: 'respuesta', ticketId: 1, numero: 2, asunto: 'x', cliente: { nombre: 'A' }, texto: 'Ok\n\nAtte.\nA\nGerencia', fecha: new Date().toISOString() }).html;
   assert.doesNotMatch(corto, /Gerencia|ábrelo completo/);
 });
+
+test('enviarConReintento: reintenta un envio que falla y avisa si no se pudo', async () => {
+  const { enviarConReintento } = await import('../../lib/tickets-aviso.js');
+  let n = 0;
+  const casiSiempre = async () => (++n < 3 ? { enviado: false, motivo: 'error pasajero' } : { enviado: true });
+  assert.deepEqual(await enviarConReintento(casiSiempre, {}, { esperaMs: 1 }), { enviado: true, intentos: 3 });
+  const lanza = async () => { throw new Error('Brevo 500'); };
+  const r = await enviarConReintento(lanza, {}, { intentos: 2, esperaMs: 1 });
+  assert.equal(r.enviado, false); assert.equal(r.intentos, 2); assert.match(r.motivo, /Brevo 500/);
+  const ok = await enviarConReintento(async () => ({ enviado: true }), {}, { esperaMs: 1 });
+  assert.equal(ok.intentos, 1);
+});
