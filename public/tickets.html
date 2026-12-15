@@ -749,6 +749,13 @@ function celdaVence(t){
   const v = textoVence(t.vencimiento_en, t.cerrado);
   return `<td class="venc ${v.cls}" data-valor="${t.vencimiento_en ? new Date(t.vencimiento_en).getTime() : ''}"${t.vencimiento_en ? ` title="${esc(fmtFechaLarga(t.vencimiento_en))}"` : ''}>${esc(v.txt)}</td>`;
 }
+// Cuándo se creó el ticket, con fecha y hora (mismo formato que el vencimiento: "15-dic 06:30 PM"); el título muestra la fecha completa
+function celdaCreacion(t){
+  const d = new Date(t.creado_en);
+  const hora = d.toLocaleTimeString('es-CL', { timeZone:'America/Santiago', hour:'2-digit', minute:'2-digit', hour12:true }).replace(/\s?([ap])\.?\s?m\.?/i, (m, x) => ' ' + x.toUpperCase() + 'M');
+  const fecha = d.toLocaleDateString('es-CL', { timeZone:'America/Santiago', day:'2-digit', month:'short' }).replace('.', '');
+  return `<td class="fec" data-valor="${d.getTime()}" title="${esc(fmtFechaLarga(t.creado_en))}">${esc(fecha + ' ' + hora)}</td>`;
+}
 function pillTiquetera(c){ return '<span class="tq ' + esc(c) + '">' + esc(etiquetaTipo(c)) + '</span>'; }
 function etiquetaTipo(c){ return ((E.cfg?.tipos || []).find(o => o.clave === c) || {}).etiqueta || c; }
 function limpiaTel(t){ return String(t || '').replace(/\D/g, ''); }
@@ -881,7 +888,7 @@ function renderLista(){
   if(E.modoTabla){
     if(E.truncado) $('listaMeta').innerHTML += `<span>Se muestran los ${lista.length} más recientes: usa la búsqueda o los filtros para acotar</span>`;
     $('listaScroll').innerHTML = `<table class="t tk-tabla"><thead><tr>
-      <th>ID de ticket</th><th>Asunto</th><th>Nombre del cliente</th><th>Tiquetera</th><th>Última actividad</th><th>Fecha de vencimiento</th><th>Estado</th><th>Propietario del ticket</th>
+      <th>ID de ticket</th><th>Asunto</th><th>Nombre del cliente</th><th>Tiquetera</th><th>Última actividad</th><th>Creación del ticket</th><th>Fecha de vencimiento</th><th>Estado</th><th>Propietario del ticket</th>
     </tr></thead><tbody>${lista.map(t => `
       <tr data-id="${t.id}" onclick="abrirTicket(${t.id})">
         <td class="id" data-valor="${t.numero}">#${t.numero}${t.numero_os ? ` <span style="color:var(--muted);font-weight:400">· OS ${esc(String(t.numero_os))}</span>` : ''}</td>
@@ -889,6 +896,7 @@ function renderLista(){
         <td><div class="cli">${esc(t.cliente_nombre || 'Sin nombre')}</div></td>
         <td>${pillTiquetera(t.tipo)}</td>
         <td class="fec${t.sin_movimiento ? ' alerta' : ''}" data-valor="${new Date(t.ultimo_movimiento_en).getTime()}" title="${esc(fmtFechaLarga(t.ultimo_movimiento_en))}">${esc(fmtRelativa(t.ultimo_movimiento_en))}${t.sin_movimiento ? ' · sin movimiento' : ''}</td>
+        ${celdaCreacion(t)}
         ${celdaVence(t)}
         <td data-valor="${esc(estadoInfo(t.tipo, t.estado).etiqueta)}"><span class="est-btn" role="button" tabindex="0" title="Cambiar el estado sin abrir el ticket" onclick="abrirMenuEstado(event, ${t.id})" onkeydown="if(event.key==='Enter'||event.key===' '){abrirMenuEstado(event, ${t.id});}">${badgeEstado(t.tipo, t.estado, true)}<span class="est-caret">▾</span></span></td>
         <td data-valor="${esc(t.agente_nombre || '')}"><div class="dueno est-btn${t.agente_nombre ? '' : ' sin'}" role="button" tabindex="0" title="Cambiar el propietario sin abrir el ticket" onclick="abrirMenuAgente(event, ${t.id})" onkeydown="if(event.key==='Enter'||event.key===' '){abrirMenuAgente(event, ${t.id});}">${avatar(t.agente_nombre)}${esc(t.agente_nombre || 'Sin asignar')}<span class="est-caret">▾</span></div></td>
