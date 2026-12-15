@@ -1076,7 +1076,28 @@ function usarTablaInicial(){
   E.modoTabla = window.innerWidth > 1100 && !/t=\d+/.test(location.hash);
   $('app').classList.toggle('modo-tabla', E.modoTabla);
 }
-function renderDetalle(){ renderProps(); renderMain(); }
+// Al volver a dibujar el ticket (actualización automática, cambio de estado, etc.) no se pierde lo que se estaba escribiendo sin guardar:
+// se guardan los campos de texto modificados (Resolución, Resumen de resolución, Diagnóstico, etc.) y se devuelven tras el dibujo.
+// Solo vale para el mismo ticket; los campos que guardan al cambiar (fechas, selectores) y el redactor de respuestas tienen su propio manejo.
+const CAMPOS_SIN_BORRADOR = ['txtRespuesta', 'correoPara', 'correoAsunto'];
+function capturarEdiciones(){
+  if(!E.d || E.renderId !== E.d.id) return null;
+  const out = {};
+  document.querySelectorAll('#propsScroll textarea[id], #propsScroll input[id], #colMain textarea[id], #colMain input[id]').forEach(el => {
+    if(CAMPOS_SIN_BORRADOR.includes(el.id) || el.hasAttribute('onchange') || ['checkbox', 'radio', 'file', 'button'].includes(el.type)) return;
+    if(el.value !== el.defaultValue) out[el.id] = el.value;
+  });
+  return Object.keys(out).length ? out : null;
+}
+function restaurarEdiciones(ed){
+  if(!ed) return;
+  Object.keys(ed).forEach(id => { const el = $(id); if(el && el.value !== ed[id]) el.value = ed[id]; });
+}
+function renderDetalle(){
+  const ed = capturarEdiciones();
+  // Un campo que está en pantalla y ya no tiene cambios sin guardar deja de tener borrador guardado
+  if(E.edTab) Object.keys(E.edTab.campos).forEach(id => { if($(id) && !(ed && id in ed)) delete E.edTab.campos[id]; });
+  renderProps(); renderMain(); restaurarEdiciones(Object.assign({}, E.edTab && E.d && E.edTab.id === E.d.id ? E.edTab.campos : {}, ed)); E.renderId = E.d ? E.d.id : null; }
 
 function tiempoEspera(d){
   const desde = new Date(d.en_estado_desde);
@@ -1570,7 +1591,15 @@ function vistaGeneral(d){
     </div>
   </div></div>`;
 }
-function cambiarTab(t){ E.tab = t; E.borrador = null; E.compOpen = false; renderMain(); }
+function cambiarTab(t){
+  // Lo escrito sin guardar en la pestaña que se deja (p. ej. Resolución) se conserva al volver a ella
+  const ed = capturarEdiciones();
+  if(!E.edTab || !E.d || E.edTab.id !== E.d.id) E.edTab = { id: E.d ? E.d.id : null, campos: {} };
+  document.querySelectorAll('#colMain textarea[id], #colMain input[id]').forEach(el => { if(!(el.id in (ed || {}))) delete E.edTab.campos[el.id]; });
+  Object.assign(E.edTab.campos, ed || {});
+  E.tab = t; E.borrador = null; E.compOpen = false; renderMain();
+  if(E.edTab.id === (E.d && E.d.id)) restaurarEdiciones(E.edTab.campos);
+}
 function setModo(m){ E.borrador = ($('txtRespuesta') || {}).value; E.modo = m; renderMain(); const x = $('txtRespuesta'); if(x) x.focus(); }
 
 // ---------- Acciones ----------
