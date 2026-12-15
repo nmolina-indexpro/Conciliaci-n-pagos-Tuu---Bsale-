@@ -151,3 +151,15 @@ test('contenidoPerdido: avisa de los textos del HTML original que no quedaron en
   assert.ok(perdidos.some(x => /Ver reparación de bisagras/.test(x)));
   assert.ok(!perdidos.some(x => /equipo se calienta/.test(x)));
 });
+
+test('«Cómo llegar» siempre lleva al mapa de la oficina (enlace corto de Google Maps)', () => {
+  const MAPA = 'https://maps.app.goo.gl/nRMK1CyRYjwgDWMv9';
+  const { bloques } = validarBloques([
+    { tipo: 'portada', titulo: 'Visítanos', url: 'https://www.google.com/maps/search/?api=1&query=otro', cta: { texto: 'Cómo llegar →', url: 'https://www.google.com/maps/search/?api=1&query=otro' } },
+    { tipo: 'banner', titulo: 'T', cta: { texto: 'Como llegar', url: 'https://indexstore.cl/' } },
+    { tipo: 'boton', texto: 'Mapa', url: MAPA }, { tipo: 'cierre' }]);
+  assert.equal(bloques[0].cta.url, MAPA); assert.equal(bloques[0].url, MAPA);
+  assert.equal(bloques[1].cta.url, MAPA);
+  assert.equal(bloques[2].url, MAPA, 'el enlace corto de Maps es válido');
+  assert.equal(validarBloques([{ tipo: 'boton', texto: 'x', url: 'https://maps.app.goo.gl.evil.com/a' }]).bloques[0].url, 'https://indexstore.cl/');
+});
