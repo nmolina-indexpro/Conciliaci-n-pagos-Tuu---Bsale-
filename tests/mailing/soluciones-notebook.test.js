@@ -4,9 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validarBloques, renderizar, TIPOS } from '../../lib/mailing/bloques.js';
+import { validarBloques, renderizar, contenidoPerdido, TIPOS } from '../../lib/mailing/bloques.js';
 import { PLANTILLA_SOLUCIONES_NOTEBOOK, armarCorreoIndexstore } from '../../lib/mailing/plantillas-indexstore.js';
-import { normalizarSalida, reestructurarCorreo, HERRAMIENTA_REESTRUCTURAR, HERRAMIENTA_CORREO } from '../../lib/mailing/ia.js';
+import { normalizarSalida, restaurarCamposVisuales, bloquesQuitados, reestructurarCorreo, HERRAMIENTA_REESTRUCTURAR, HERRAMIENTA_CORREO } from '../../lib/mailing/ia.js';
 
 const MARCA_AZUL = { colores: { titulo: '#0B2A4A', acento: '#1D6FD8', acentoClaro: '#EAF2FC', boton: '#1D6FD8', texto: '#1F2933', apagado: '#5B6673' } };
 const REFERENCIA = readFileSync(new URL('../../docs/mailing/plantilla-soluciones-notebook.html', import.meta.url), 'utf8');
@@ -109,4 +109,45 @@ test('cuadricula: una tarjeta puede traer precio y precio anterior (tachado)', (
   const html = armarCorreoIndexstore({ bloques });
   assert.match(html, /line-through[^>]*>\$69\.900<\/span>\$59\.900/);
   assert.equal((html.match(/line-through/g) || []).length, 1, 'solo la tarjeta con precio anterior lo muestra');
+});
+
+test('normalizarSalida: un boton entregado como cta_texto/cta_url conserva su texto y enlace', () => {
+  const s = normalizarSalida({ asuntos: ['x'], bloques: [{ tipo: 'boton', cta_texto: 'Ver reparación de bisagras · $55.000', cta_url: 'https://www.indexstore.cl/products/bisagras' }, { tipo: 'cierre' }] });
+  const { bloques } = validarBloques(s.bloques);
+  assert.equal(bloques[0].tipo, 'boton');
+  assert.equal(bloques[0].texto, 'Ver reparación de bisagras · $55.000');
+  assert.equal(bloques[0].url, 'https://www.indexstore.cl/products/bisagras');
+});
+
+test('ajustar un correo con IA: las fotos y los precios tachados vuelven desde el correo actual y se avisa de los bloques quitados', () => {
+  const actual = validarBloques([
+    { tipo: 'portada', imagen: 'https://cdn.shopify.com/s/files/1/0522/7436/4595/files/p.png', alt: 'Técnico', titulo: 'T', cta: { texto: 'Ver →', url: 'https://www.indexstore.cl/a' } },
+    { tipo: 'cuadricula', items: [{ nombre: 'Avanzada', imagen: 'https://cdn.shopify.com/s/files/1/0522/7436/4595/files/a.jpg', precio: '$59.900', precioAntes: '$69.900', cta: { texto: 'Ver servicio →', url: 'https://www.indexstore.cl/products/a' } }] },
+    { tipo: 'boton', texto: 'Bisagras', url: 'https://www.indexstore.cl/b' }, { tipo: 'cierre' }]).bloques;
+  const nuevo = validarBloques(restaurarCamposVisuales(actual, [
+    { tipo: 'portada', titulo: 'T2', cta: { texto: 'Ver →', url: 'https://www.indexstore.cl/a' } },
+    { tipo: 'cuadricula', items: [{ nombre: 'Avanzada', precio: '$59.900', cta: { texto: 'Ver servicio →', url: 'https://www.indexstore.cl/products/a' } }] }, { tipo: 'cierre' }])).bloques;
+  assert.match(nuevo[0].imagen, /p\.png$/); assert.equal(nuevo[0].alt, 'Técnico'); assert.equal(nuevo[0].titulo, 'T2');
+  assert.match(nuevo[1].items[0].imagen, /a\.jpg$/); assert.equal(nuevo[1].items[0].precioAntes, '$69.900');
+  const avisos = bloquesQuitados(actual, nuevo);
+  assert.equal(avisos.length, 1); assert.match(avisos[0], /«boton»/);
+});
+
+test('contenidoPerdido: avisa de los textos del HTML original que no quedaron en los bloques', () => {
+  const completos = [
+    { tipo: 'portada', titulo: '¿Tu equipo se calienta en exceso?', texto: 'Hola, ¿notas que los ventiladores suenan muy fuerte?', cta: { texto: 'Ver nuestro servicio de limpieza →', url: 'https://www.indexstore.cl/' } },
+    { tipo: 'titulo', texto: 'Elige la limpieza que necesita tu equipo' },
+    { tipo: 'parrafo', texto: 'Si tu equipo tiene la bisagra suelta, también la reparamos.' },
+    { tipo: 'boton', texto: 'Ver reparación de bisagras', url: 'https://www.indexstore.cl/' },
+    { tipo: 'cierre' },
+  ];
+  const original = renderizar({ bloques: completos });
+  assert.deepEqual(contenidoPerdido(original, completos), []);
+  // Copia que perdió el título, el párrafo y el texto del botón
+  const rota = [completos[0], { tipo: 'boton', texto: '', url: 'https://www.indexstore.cl/' }, { tipo: 'cierre' }];
+  const perdidos = contenidoPerdido(original, rota);
+  assert.ok(perdidos.some(x => /Elige la limpieza/.test(x)));
+  assert.ok(perdidos.some(x => /bisagra suelta/.test(x)));
+  assert.ok(perdidos.some(x => /Ver reparación de bisagras/.test(x)));
+  assert.ok(!perdidos.some(x => /equipo se calienta/.test(x)));
 });
