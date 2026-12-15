@@ -95,3 +95,19 @@ test('panel: «Editar» una plantilla con bloques la abre y actualiza la misma; 
   assert.equal((await llamar({ accion: 'cargar', template_id: conBloques })).status, 409);
   await cerrar();
 });
+
+test('reestructurar: si la IA deja fuera un título o un botón, se le pide el correo completo una vez más y se queda con el mejor intento', async () => {
+  const html = '<html><body><h1>Elige la limpieza que necesita tu equipo</h1><p>Hola, tu equipo se calienta por el polvo acumulado.</p><a href="https://indexstore.cl/x">Ver reparación de bisagras</a></body></html>';
+  const incompleto = { args: { asuntos: ['a'], bloques: [{ tipo: 'parrafo', texto: 'Hola, tu equipo se calienta por el polvo acumulado.' }, { tipo: 'cierre' }] } };
+  const completo = { args: { asuntos: ['a'], bloques: [{ tipo: 'titulo', texto: 'Elige la limpieza que necesita tu equipo' }, { tipo: 'parrafo', texto: 'Hola, tu equipo se calienta por el polvo acumulado.' }, { tipo: 'boton', cta_texto: 'Ver reparación de bisagras', cta_url: 'https://indexstore.cl/x' }, { tipo: 'cierre' }] } };
+  const registro = [];
+  const r = await reestructurarCorreo({ html, asunto: 'A', preheader: '' }, { env: { GEMINI_API_KEY: 'k' }, fetchFn: fetchGemini([incompleto, completo], registro) });
+  assert.equal(registro.length, 2, 'un solo reintento');
+  assert.match(registro[1].cuerpo.contents[0].parts[0].text, /DEJÓ FUERA ESTOS TEXTOS[\s\S]*Elige la limpieza/);
+  assert.deepEqual(r.bloques.map(b => b.tipo), ['titulo', 'parrafo', 'boton', 'cierre']);
+  assert.equal(r.bloques[2].texto, 'Ver reparación de bisagras');
+  // Si el segundo intento falla, se devuelve el primero
+  const falla = async (url, init) => { const reg = registro.length; registro.push(1); if (reg === 2) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ functionCall: { name: 'generar_correo', args: incompleto.args } }] } }] }), { status: 200 }); return new Response('boom', { status: 400 }); };
+  const r2 = await reestructurarCorreo({ html, asunto: 'A', preheader: '' }, { env: { GEMINI_API_KEY: 'k' }, fetchFn: falla });
+  assert.deepEqual(r2.bloques.map(b => b.tipo), ['parrafo', 'cierre']);
+});
