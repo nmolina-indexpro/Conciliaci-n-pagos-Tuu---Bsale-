@@ -104,7 +104,8 @@ import { rangoDesdeHasta, esFechaDia } from '../lib/rango-fechas.js';
 import { efectoAcciones } from '../lib/efecto-acciones.js';
 import { analizarFrecuencia, evidenciaBajasPrecio, reposicionDeSku } from '../lib/frecuencia-precio.js';
 import { CATEGORIAS_EXCLUIDAS as CATEGORIAS_EXCLUIDAS_COMPARATIVO, categoriaExcluida as categoriaExcluidaComparativo, MARCAS_PRINCIPALES as MARCAS_PRINCIPALES_COMPARATIVO, armarComparativo as armarComparativoVentas, costoEnFecha, parsearMes as parsearMesComparativo, mesAnterior12 as mesAnterior12Comparativo, diasDelMes as diasDelMesComparativo, rangoEpochMes as rangoEpochMesComparativo } from '../lib/comparativo-ventas.js';
-import { asegurarTablaComparativoVentas } from '../lib/db.js';
+import { asegurarTablaComparativoVentas, asegurarTablaStockHistorico } from '../lib/db.js';
+import * as StockHist from '../lib/stock-historico.js';
 import { asegurarTablaComprasProveedorAsignado, asegurarTablaCompatPropuestas, asegurarTablaIndexscalePlan, asegurarTablaIndiceModelosMeta } from '../lib/db.js';
 import { encontrarDefinicion, textoPlanoMetacampo, tipoDeProducto, mejorProductoPorMetacampo, buscarModelosEnItems, lineasModelosDescripcion } from '../lib/modelos-metacampo.js';
 import { esRegionMetropolitana as esRegionMetropolitanaIndexscale, telefonoChileno as telefonoChilenoIndexscale, primerNombre as primerNombreIndexscale, personalizarTexto as personalizarTextoIndexscale, puntuarCandidato as puntuarCandidatoIndexscale, validarSeleccionIA as validarSeleccionIAIndexscale, guiaRespaldo as guiaRespaldoIndexscale, SISTEMA_PLAN_IA, HERRAMIENTA_PLAN_IA, rubroTecnologico as rubroTecnologicoIndexscale, perfilRepuestos as perfilRepuestosIndexscale, enlacesSitio as enlacesSitioIndexscale, RESULTADOS_PLAN as RESULTADOS_PLAN_INDEXSCALE, ESTADO_POR_RESULTADO as ESTADO_POR_RESULTADO_INDEXSCALE } from '../lib/indexscale-plan.js';
@@ -283,6 +284,8 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'descuentos-web-cron') return manejarDescuentosWebCron(req, res);
   // Orden de las colecciones por stock: cron (CRON_SECRET, sin sesión). La administración (sesión) es el recurso orden-colecciones.
   if (req.query.recurso === 'orden-colecciones-cron') return manejarOrdenColeccionesCron(req, res);
+  // Stock histórico (Compras): cron diario (CRON_SECRET, sin sesión) que trae lo nuevo de Bsale y deja la foto real del stock del día.
+  if (req.query.recurso === 'stock-historico-cron') return manejarStockHistoricoCron(req, res);
   // Lectura diaria del buzón de avisos del NAS (Soporte > IndexPro): cron con CRON_SECRET, sin sesión. La versión con sesión es nas-backup-sincronizar.
   if (req.query.recurso === 'nas-backup-correos-sync') return manejarNasBackupCorreosSync(req, res);
   // Lunes 15:00 (Chile): arma el informe semanal del cliente y manda la copia de revisión al equipo (CRON_SECRET, sin sesión).
@@ -454,6 +457,7 @@ export default async function handler(req, res) {
   if (recurso === 'frecuencia-precio-sku') return manejarFrecuenciaPrecioSku(req, res, sesion);
   if (recurso === 'comparativo-ventas') return manejarComparativoVentas(req, res, sesion);
   if (recurso === 'comparativo-ventas-sync') return manejarComparativoVentasSync(req, res, sesion);
+  if (recurso === 'stock-historico' || recurso === 'stock-historico-sync') return manejarStockHistorico(req, res, sesion);
   if (recurso === 'ventas-detalle') return manejarVentasDetalle(req, res, sesion);
   if (recurso === 'ventas-detalle-sync') return manejarVentasDetalleSync(req, res, sesion);
   if (recurso === 'ventas-detalle-hoy') return manejarVentasDetalleHoy(req, res, sesion);
@@ -2704,6 +2708,292 @@ async function manejarComparativoVentasSync(req, res, sesion) {
     return res.status(200).json({ mes, mesBase: base, fase, ...estado });
   } catch (err) {
     return res.status(200).json({ error: 'Error sincronizando el comparativo de ventas con Bsale', detail: String(err.message || err) });
+  }
+}
+
+// ---------- Stock histórico (Compras): cuánto stock hubo cada día de los últimos 24 meses ----------
+// GET  ?recurso=stock-historico            -> todos los SKU (stock al cierre de cada mes, promedio, días sin stock...) y la serie diaria total.
+// GET  ?recurso=stock-historico&sku=ABC    -> el día a día de un SKU (con ventas, recepciones y consumos de cada día).
+// POST ?recurso=stock-historico-sync       -> trae de Bsale lo que falte, por tandas (solo administradores); se vuelve a llamar hasta completar (con %).
+//        &abrir=1 en la primera llamada de una pasada (vuelve a leer lo desactualizado); &forzar=1 ignora la antigüedad (botón «Actualizar»).
+// Cron diario (stock-historico-cron, CRON_SECRET): hace lo mismo sin sesión y deja la foto REAL del stock del día (stock_hist_snapshot).
+// Bsale solo informa el stock de hoy: el pasado se calcula hacia atrás (ver lib/stock-historico.js). Las ventas son las líneas del Comparativo de ventas
+// (comparativo_lineas, una pasada por mes: las mismas claves docs-AAAA-MM, así que lo que lee una página lo aprovecha la otra); las recepciones y consumos,
+// de /stocks/receptions y /stocks/consumptions (stock_hist_mov); el stock de hoy, de /stocks.json (stock_hist_actual).
+const STOCK_HIST_PESO = { catalogo: 5, stock: 10, recepciones: 12, consumos: 5, ventas: 68 }; // para el % de avance
+const fechaChileHoy = () => new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);
+
+async function stockHistConfig(sql, clave, valor) {
+  await sql.query(`INSERT INTO stock_hist_config (clave, valor, actualizado_en) VALUES ($1, $2, now()) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now();`, [clave, valor]);
+}
+
+// Si el trabajo ya terminó y lleva más de `minutos` así (o `forzar`), lo vuelve a abrir: desde cero, o solo las últimas páginas (`incremental`: los registros nuevos
+// de Bsale se agregan al final de su lista). Devuelve 'nuevo' (primera vez), 'reabierto' o null (nada que hacer).
+async function stockHistReabrir(sql, clave, { minutos, incremental = false, forzar = false }) {
+  const ins = await sql.query(`INSERT INTO comparativo_estado (clave) VALUES ($1) ON CONFLICT (clave) DO NOTHING RETURNING clave;`, [clave]);
+  if (ins.rows.length) return 'nuevo';
+  const { rows } = await sql.query(`SELECT completo, total_a, (actualizado_en < now() - ($2::int * interval '1 minute')) AS viejo FROM comparativo_estado WHERE clave = $1;`, [clave, minutos]);
+  const r = rows[0];
+  if (!r || !r.completo || !(forzar || r.viejo)) return null;
+  if (incremental && r.total_a) await sql.query(`UPDATE comparativo_estado SET offset_a = GREATEST(0, total_a - 150), completo = false, actualizado_en = now() WHERE clave = $1;`, [clave]);
+  else await sql.query(`UPDATE comparativo_estado SET offset_a = 0, total_a = NULL, completo = false, actualizado_en = now() WHERE clave = $1;`, [clave]);
+  return 'reabierto';
+}
+
+// Las listas de Bsale vienen de la más antigua a la más reciente y la cuenta tiene años de recepciones: por bisección busca desde qué posición hay movimientos de la
+// ventana (con margen), para no leer toda la historia. Si algo no cuadra devuelve 0 (leer todo).
+async function stockHistOffsetInicial(ctx, ruta, desde, fechaDe) {
+  try {
+    const leer = async (o) => {
+      await ctx.ritmo(1);
+      const r = await fetchConTimeout(`${BSALE_BASE}/stocks/${ruta}.json?limit=1&offset=${o}`, { headers: { access_token: ctx.token } }, 15000);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    };
+    const total = (await leer(0)).count || 0;
+    let lo = 0, hi = total;
+    for (let i = 0; i < 20 && hi - lo > 50; i++) {
+      const mid = Math.floor((lo + hi) / 2);
+      const f = fechaDe(((await leer(mid)).items || [])[0]);
+      if (!f) return 0;
+      if (f < desde) lo = mid; else hi = mid;
+    }
+    return Math.max(0, lo - 200);
+  } catch { return 0; }
+}
+
+// Una recepción o consumo trae solo sus primeras 25 líneas: el resto se pide aparte (solo de los que caen dentro de la ventana).
+async function stockHistCompletarLineas(ctx, items, ruta, tipo, desde) {
+  const dentro = (m) => { const f = tipo === 'consumo' ? StockHist.fechaDeBsale(m.rawConsumptionDate, m.consumptionDate) : StockHist.fechaDeBsale(m.rawAdmissionDate, m.admissionDate); return f && f >= desde; };
+  const pend = items.filter((m) => m.details && m.details.next && dentro(m));
+  for (let i = 0; i < pend.length; i += 5) {
+    await ctx.ritmo(5);
+    await Promise.all(pend.slice(i, i + 5).map(async (m) => {
+      let off = (m.details.items || []).length;
+      for (let guarda = 0; guarda < 20; guarda++) {
+        const r = await fetchConTimeout(`${BSALE_BASE}/stocks/${ruta}/${m.id}/details.json?limit=50&offset=${off}`, { headers: { access_token: ctx.token } }, 15000);
+        if (!r.ok) throw new Error(`Bsale HTTP ${r.status} leyendo las líneas de ${ruta}/${m.id}`);
+        const its = (await r.json()).items || [];
+        m.details.items = (m.details.items || []).concat(its);
+        off += its.length;
+        if (its.length < 50) break;
+      }
+    }));
+  }
+}
+
+async function stockHistGuardarMov(sql, tipo, filas) {
+  if (!filas.length) return;
+  await sql.query(
+    `INSERT INTO stock_hist_mov (tipo, mov_id, variante_id, fecha, cantidad)
+     SELECT $1::text, * FROM UNNEST ($2::int[], $3::int[], $4::date[], $5::numeric[])
+     ON CONFLICT (tipo, mov_id, variante_id) DO UPDATE SET fecha = EXCLUDED.fecha, cantidad = EXCLUDED.cantidad;`,
+    [tipo, filas.map((f) => f.movId), filas.map((f) => f.varianteId), filas.map((f) => f.fecha), filas.map((f) => f.cantidad)]);
+}
+
+async function stockHistGuardarStock(sql, filas) {
+  if (!filas.length) return;
+  await sql.query(
+    `INSERT INTO stock_hist_actual (stock_id, sku, variante_id, cantidad, leido_en)
+     SELECT *, now() FROM UNNEST ($1::int[], $2::text[], $3::int[], $4::numeric[])
+     ON CONFLICT (stock_id) DO UPDATE SET sku = EXCLUDED.sku, variante_id = EXCLUDED.variante_id, cantidad = EXCLUDED.cantidad, leido_en = now();`,
+    [filas.map((f) => f.stockId), filas.map((f) => f.sku), filas.map((f) => f.varianteId), filas.map((f) => f.cantidad)]);
+}
+
+// Al terminar de leer el stock de hoy: saca los registros que Bsale ya no trae y guarda la foto real del día (una sola vez por pasada).
+async function stockHistCerrarPasadaStock(sql) {
+  const { rows } = await sql.query(`SELECT clave, valor FROM stock_hist_config WHERE clave IN ('stock_pasada', 'stock_pasada_cerrada');`);
+  const cfg = Object.fromEntries(rows.map((r) => [r.clave, r.valor]));
+  const pasada = cfg.stock_pasada || '1970-01-01T00:00:00.000Z'; // sin inicio registrado (primera lectura sin «abrir»): no se borra nada, solo se guarda la foto
+  if (pasada === cfg.stock_pasada_cerrada) return false;
+  const fecha = fechaChileHoy();
+  await sql.query(`DELETE FROM stock_hist_actual WHERE leido_en < $1::timestamptz;`, [pasada]);
+  await sql.query(`DELETE FROM stock_hist_snapshot WHERE fecha = $1::date;`, [fecha]);
+  await sql.query(`INSERT INTO stock_hist_snapshot (fecha, sku, stock) SELECT $1::date, sku, SUM(cantidad) FROM stock_hist_actual GROUP BY sku HAVING SUM(cantidad) <> 0;`, [fecha]);
+  await sql.query(
+    `INSERT INTO stock_hist_snapshot_dias (fecha, skus, unidades, creado_en)
+     SELECT $1::date, COUNT(*) FILTER (WHERE stock > 0), COALESCE(SUM(stock) FILTER (WHERE stock > 0), 0), now() FROM stock_hist_snapshot WHERE fecha = $1::date
+     ON CONFLICT (fecha) DO UPDATE SET skus = EXCLUDED.skus, unidades = EXCLUDED.unidades, creado_en = now();`, [fecha]);
+  await sql.query(`DELETE FROM stock_hist_snapshot WHERE fecha < $1::date - 800;`, [fecha]); // las fotos se guardan ~26 meses
+  await sql.query(`DELETE FROM stock_hist_snapshot_dias WHERE fecha < $1::date - 800;`, [fecha]);
+  await stockHistConfig(sql, 'stock_pasada_cerrada', pasada);
+  return true;
+}
+
+async function stockHistEstado(sql, meses) {
+  const { rows } = await sql.query(`SELECT clave, offset_a, total_a, completo, actualizado_en FROM comparativo_estado;`);
+  const por = Object.fromEntries(rows.map((r) => [r.clave, r]));
+  const avance = (r) => (!r ? 0 : r.completo ? 1 : r.total_a ? Math.min(1, r.offset_a / r.total_a) : 0);
+  const prom = (claves) => claves.reduce((s, c) => s + avance(por[c]), 0) / claves.length;
+  const comp = {
+    catalogo: prom(COMPARATIVO_JOBS_CATALOGO.map((j) => j.clave)), stock: avance(por['sh-stock']),
+    recepciones: avance(por['sh-recepciones']), consumos: avance(por['sh-consumos']), ventas: prom(meses.map((m) => 'docs-' + m)),
+  };
+  const porcentaje = Math.round(Object.keys(STOCK_HIST_PESO).reduce((s, k) => s + STOCK_HIST_PESO[k] * comp[k], 0));
+  const completo = Object.values(comp).every((v) => v >= 1);
+  const mesesFaltan = meses.filter((m) => !por['docs-' + m]?.completo);
+  const { rows: ult } = await sql.query(`SELECT (SELECT MAX(fecha)::text FROM stock_hist_snapshot_dias) AS ultima_foto, (SELECT COUNT(*)::int FROM stock_hist_snapshot_dias) AS fotos;`);
+  return {
+    porcentaje: completo ? 100 : Math.min(99, porcentaje), completo, avance: comp, mesesFaltan,
+    stockLeidoEn: por['sh-stock']?.completo ? por['sh-stock'].actualizado_en : null, ultimaFoto: ult[0].ultima_foto, fotos: ult[0].fotos,
+  };
+}
+
+async function stockHistoricoSincronizar(sql, token, { presupuestoMs, abrir = false, forzar = false }) {
+  await asegurarTablaComparativoVentas(sql);
+  await asegurarTablaStockHistorico(sql);
+  const inicio = Date.now(); let ultima = 0;
+  const ctx = {
+    token, restante: () => presupuestoMs - (Date.now() - inicio),
+    ritmo: async (n) => { const espera = n * PUNTOS_SYNC_INTERVALO_MIN_MS - (Date.now() - ultima); if (espera > 0) await new Promise((r) => setTimeout(r, espera)); ultima = Date.now(); },
+  };
+  const hoy = fechaChileHoy();
+  const desde = StockHist.inicioVentana(hoy);
+  const meses = StockHist.mesesDeVentana(hoy);
+  const mesActual = meses[meses.length - 1], mesPrevio = meses[meses.length - 2];
+  const urlMov = (ruta) => (o) => `${BSALE_BASE}/stocks/${ruta}.json?expand=details&limit=${PUNTOS_SYNC_LIMIT}&offset=${o}`;
+  const fechaRec = (m) => (m ? StockHist.fechaDeBsale(m.rawAdmissionDate, m.admissionDate) : null);
+  const fechaCons = (m) => (m ? StockHist.fechaDeBsale(m.rawConsumptionDate, m.consumptionDate) : null);
+
+  // Al empezar una pasada se vuelve a abrir lo que quedó viejo.
+  if (abrir) {
+    if (await stockHistReabrir(sql, 'sh-stock', { minutos: 10, forzar })) await stockHistConfig(sql, 'stock_pasada', new Date().toISOString());
+    await stockHistReabrir(sql, 'sh-recepciones', { minutos: 30, incremental: true, forzar });
+    await stockHistReabrir(sql, 'sh-consumos', { minutos: 30, incremental: true, forzar });
+    await stockHistReabrir(sql, `docs-${mesActual}`, { minutos: 30, forzar });
+    await stockHistReabrir(sql, `docs-${mesPrevio}`, { minutos: 24 * 60, forzar });
+    // El catálogo cambia poco: se vuelve a leer cada 14 días (igual que en el Comparativo de ventas).
+    await sql`UPDATE comparativo_estado SET offset_a = 0, total_a = NULL, completo = false WHERE clave LIKE 'cat-%' AND completo AND actualizado_en < now() - interval '14 days';`;
+    await sql`UPDATE comparativo_estado SET offset_a = 0, total_a = NULL, completo = false WHERE clave LIKE 'cat-variantes%' AND completo AND NOT EXISTS (SELECT 1 FROM comparativo_catalogo WHERE variante_id IS NOT NULL);`;
+  }
+  // La primera vez, recepciones y consumos arrancan cerca de la ventana en vez de leer toda la historia de Bsale.
+  for (const [clave, ruta, fechaDe] of [['sh-recepciones', 'receptions', fechaRec], ['sh-consumos', 'consumptions', fechaCons]]) {
+    const { rows } = await sql.query(`SELECT offset_a, total_a, completo FROM comparativo_estado WHERE clave = $1;`, [clave]);
+    if (!rows.length) await sql.query(`INSERT INTO comparativo_estado (clave) VALUES ($1) ON CONFLICT (clave) DO NOTHING;`, [clave]);
+    if ((!rows.length || (!rows[0].completo && rows[0].offset_a === 0 && rows[0].total_a == null)) && ctx.restante() > 0) {
+      const o = await stockHistOffsetInicial(ctx, ruta, desde, fechaDe);
+      if (o > 0) await sql.query(`UPDATE comparativo_estado SET offset_a = $2 WHERE clave = $1 AND offset_a = 0;`, [clave, o]);
+    }
+  }
+
+  const pasos = [
+    { fase: 'el stock de hoy', clave: 'sh-stock', url: (o) => `${BSALE_BASE}/stocks.json?expand=variant&limit=${PUNTOS_SYNC_LIMIT}&offset=${o}`,
+      procesar: (items) => stockHistGuardarStock(sql, StockHist.filasDeStock(items)), alTerminar: () => stockHistCerrarPasadaStock(sql) },
+    { fase: 'las recepciones de mercadería', clave: 'sh-recepciones', url: urlMov('receptions'),
+      procesar: async (items) => { await stockHistCompletarLineas(ctx, items, 'receptions', 'recepcion', desde); await stockHistGuardarMov(sql, 'recepcion', StockHist.filasDeMovimientos(items, 'recepcion', desde)); } },
+    { fase: 'los consumos de stock', clave: 'sh-consumos', url: urlMov('consumptions'),
+      procesar: async (items) => { await stockHistCompletarLineas(ctx, items, 'consumptions', 'consumo', desde); await stockHistGuardarMov(sql, 'consumo', StockHist.filasDeMovimientos(items, 'consumo', desde)); } },
+    ...COMPARATIVO_JOBS_CATALOGO.map((j) => ({ fase: 'el catálogo de productos', clave: j.clave, url: j.url, opcional: j.opcional, procesar: (items) => comparativoProcesarCatalogo(sql, j.clave, items) })),
+    ...meses.map((m) => {
+      const r = rangoEpochMesComparativo(m);
+      const base = `${BSALE_BASE}/documents.json?emissiondaterange=[${r.desde},${r.hasta}]&expand=[document_type,details]&limit=${PUNTOS_SYNC_LIMIT}&offset=`;
+      return { fase: 'las ventas de ' + m, clave: 'docs-' + m, url: (o) => base + o, procesar: (items) => comparativoProcesarDocumentos(sql, m, items) };
+    }),
+  ];
+  let fase = 'listo';
+  for (const p of pasos) {
+    const r = await comparativoAvanzar(sql, p.clave, p.url, p.procesar, ctx, !!p.opcional);
+    if (!r.completo) { fase = p.fase; break; }
+    if (p.alTerminar) await p.alTerminar();
+  }
+  return { fase, ...(await stockHistEstado(sql, meses)) };
+}
+
+async function manejarStockHistoricoCron(req, res) {
+  const secreto = process.env.CRON_SECRET;
+  if (!secreto || (req.headers.authorization || '') !== `Bearer ${secreto}`) return res.status(401).json({ error: 'No autorizado' });
+  const token = process.env.BSALE_ACCESS_TOKEN;
+  if (!token) return res.status(200).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
+  try {
+    const sql = await getSql();
+    // El primer cron del día (abrir) vuelve a leer lo desactualizado; el segundo (&abrir=0) solo continúa lo que haya quedado a medias.
+    const r = await stockHistoricoSincronizar(sql, token, { presupuestoMs: 45000, abrir: req.query.abrir !== '0', forzar: false });
+    return res.status(200).json({ ok: true, fase: r.fase, porcentaje: r.porcentaje, completo: r.completo });
+  } catch (err) {
+    return res.status(200).json({ error: 'Error sincronizando el stock histórico', detail: String(err.message || err).slice(0, 300) });
+  }
+}
+
+async function manejarStockHistorico(req, res, sesion) {
+  const esSync = req.query.recurso === 'stock-historico-sync';
+  if (esSync) {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    if (sesion.rol !== 'admin') return res.status(403).json({ error: 'Solo un administrador puede traer los datos de Bsale' });
+    const token = process.env.BSALE_ACCESS_TOKEN;
+    if (!token) return res.status(200).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
+    try {
+      const sql = await getSql();
+      const r = await stockHistoricoSincronizar(sql, token, { presupuestoMs: PUNTOS_SYNC_PRESUPUESTO_MS, abrir: req.query.abrir === '1', forzar: req.query.forzar === '1' });
+      return res.status(200).json(r);
+    } catch (err) {
+      return res.status(200).json({ error: 'Error sincronizando el stock histórico con Bsale', detail: String(err.message || err).slice(0, 300) });
+    }
+  }
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  try {
+    const sql = await getSql();
+    await asegurarTablaComparativoVentas(sql);
+    await asegurarTablaStockHistorico(sql);
+    const hoy = fechaChileHoy();
+    const desde = StockHist.inicioVentana(hoy);
+    const meses = StockHist.mesesDeVentana(hoy);
+    const estado = await stockHistEstado(sql, meses);
+    const { rows: stockRows } = await sql.query(`SELECT sku, SUM(cantidad)::float AS stock FROM stock_hist_actual GROUP BY sku;`);
+    if (!stockRows.length) return res.status(200).json({ hoy, desde, estado, vacio: true });
+    const stockHoy = new Map(stockRows.map((r) => [r.sku, Number(r.stock) || 0]));
+
+    // Detalle día a día de un SKU
+    const skuQ = String(req.query.sku || '').trim().toUpperCase();
+    if (skuQ) {
+      const [v, m, f, d, c] = await Promise.all([
+        sql.query(`SELECT fecha::text AS f, SUM(cantidad)::float AS c FROM comparativo_lineas WHERE sku = $1 AND fecha >= $2::date GROUP BY fecha;`, [skuQ, desde]),
+        sql.query(`SELECT m.tipo, m.fecha::text AS f, SUM(m.cantidad)::float AS c FROM stock_hist_mov m JOIN comparativo_catalogo c ON c.variante_id = m.variante_id WHERE c.sku = $1 AND m.fecha >= $2::date GROUP BY m.tipo, m.fecha;`, [skuQ, desde]),
+        sql.query(`SELECT fecha::text AS f, stock::float AS s FROM stock_hist_snapshot WHERE sku = $1 AND fecha >= $2::date;`, [skuQ, desde]),
+        sql.query(`SELECT fecha::text AS f FROM stock_hist_snapshot_dias WHERE fecha >= $1::date;`, [desde]),
+        sql.query(`SELECT COALESCE(p.nombre, (SELECT nombre FROM comparativo_lineas WHERE sku = $1 ORDER BY fecha DESC LIMIT 1)) AS nombre, t.nombre AS categoria
+                     FROM comparativo_catalogo c LEFT JOIN comparativo_productos p ON p.id = c.producto_id LEFT JOIN comparativo_tipos t ON t.id = p.tipo_id WHERE c.sku = $1;`, [skuQ]),
+      ]);
+      const aMapa = (rows) => Object.fromEntries(rows.map((r) => [r.f, Number(r.c)]));
+      const dias = StockHist.detalleSku({
+        hoy, stockHoy: stockHoy.get(skuQ) || 0, ventas: aMapa(v.rows), compras: aMapa(m.rows.filter((r) => r.tipo === 'recepcion')), consumos: aMapa(m.rows.filter((r) => r.tipo === 'consumo')),
+        fotos: new Map(f.rows.map((r) => [r.f, Number(r.s)])), diasConFoto: new Set(d.rows.map((r) => r.f)),
+      });
+      return res.status(200).json({ sku: skuQ, nombre: c.rows[0]?.nombre || skuQ, categoria: c.rows[0]?.categoria || 'Sin categoría', stockHoy: stockHoy.get(skuQ) || 0, dias, estado });
+    }
+
+    // Todos los SKU
+    const [ventasQ, movQ, catQ, nomQ, fotosQ, sinCatQ] = await Promise.all([
+      sql.query(`SELECT sku, fecha::text AS f, SUM(cantidad)::float AS c FROM comparativo_lineas WHERE fecha >= $1::date GROUP BY sku, fecha;`, [desde]),
+      sql.query(`SELECT c.sku, m.tipo, m.fecha::text AS f, SUM(m.cantidad)::float AS c FROM stock_hist_mov m JOIN comparativo_catalogo c ON c.variante_id = m.variante_id WHERE m.fecha >= $1::date GROUP BY c.sku, m.tipo, m.fecha;`, [desde]),
+      sql.query(`SELECT c.sku, p.nombre, t.nombre AS categoria, COALESCE(p.es_servicio, false) AS es_servicio FROM comparativo_catalogo c LEFT JOIN comparativo_productos p ON p.id = c.producto_id LEFT JOIN comparativo_tipos t ON t.id = p.tipo_id;`),
+      sql.query(`SELECT DISTINCT ON (sku) sku, nombre FROM comparativo_lineas ORDER BY sku, fecha DESC;`),
+      sql.query(`SELECT fecha::text AS f, skus, unidades::float AS u FROM stock_hist_snapshot_dias WHERE fecha >= $1::date ORDER BY fecha;`, [desde]),
+      sql.query(`SELECT COUNT(DISTINCT m.variante_id)::int AS n FROM stock_hist_mov m WHERE m.fecha >= $1::date AND NOT EXISTS (SELECT 1 FROM comparativo_catalogo c WHERE c.variante_id = m.variante_id);`, [desde]),
+    ]);
+    const ventas = new Map(), compras = new Map(), consumos = new Map();
+    const poner = (mapa, sku, f, c) => { let o = mapa.get(sku); if (!o) { o = {}; mapa.set(sku, o); } o[f] = (o[f] || 0) + c; };
+    for (const r of ventasQ.rows) poner(ventas, r.sku, r.f, Number(r.c));
+    for (const r of movQ.rows) poner(r.tipo === 'consumo' ? consumos : compras, r.sku, r.f, Number(r.c));
+    const catalogo = new Map(catQ.rows.map((r) => [r.sku, r]));
+    const nombreLinea = new Map(nomQ.rows.map((r) => [r.sku, r.nombre]));
+    const universo = new Set();
+    for (const [sku, n] of stockHoy) if (n !== 0) universo.add(sku);
+    for (const mapa of [ventas, compras, consumos]) for (const sku of mapa.keys()) universo.add(sku);
+    const skus = [];
+    for (const sku of universo) {
+      const cat = catalogo.get(sku);
+      if (cat && cat.es_servicio) continue; // un servicio no tiene stock
+      skus.push({ sku, nombre: (cat && cat.nombre) || nombreLinea.get(sku) || sku, categoria: (cat && cat.categoria) || 'Sin categoría', stockHoy: stockHoy.get(sku) || 0 });
+    }
+    const h = StockHist.armarHistorico({ hoy, skus, ventas, compras, consumos });
+    // Las fotos reales de días pasados sirven para ver cuánto se parece el cálculo a la realidad (total de unidades, sin contar hoy).
+    const verificacion = fotosQ.rows.filter((r) => r.f !== hoy).map((r) => ({ fecha: r.f, real: Math.round(r.u), estimado: h.serie.unidades[h.fechas.indexOf(r.f)] ?? null })).filter((x) => x.estimado != null);
+    return res.status(200).json({
+      ...h, estado, verificacion, aviso: { variantesSinCatalogo: sinCatQ.rows[0].n },
+      categorias: [...new Set(h.skus.map((s) => s.categoria))].sort((a, b) => a.localeCompare(b, 'es')),
+    });
+  } catch (err) {
+    return res.status(200).json({ error: 'No se pudo armar el stock histórico', detail: String(err.message || err).slice(0, 300) });
   }
 }
 

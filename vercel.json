@@ -225,7 +225,9 @@
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 20 * * *" },
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 21 * * *" },
     { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 22 * * *" },
-    { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 23 * * *" }
+    { "path": "/api/negocio?recurso=mk-programadas-cron", "schedule": "5 23 * * *" },
+    { "path": "/api/negocio?recurso=stock-historico-cron", "schedule": "50 2 * * *" },
+    { "path": "/api/negocio?recurso=stock-historico-cron&abrir=0", "schedule": "10 3 * * *" }
   ],
   "rewrites": [
     { "source": "/u/:token", "destination": "/api/negocio?recurso=mk-baja&token=:token" },
