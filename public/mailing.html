@@ -451,7 +451,7 @@ function pintarResumen(){
 // ---------- Campañas ----------
 const badge = s => `<span class="estado e-${s}">${ESTADOS[s] || s}</span>`;
 // Cuadro de métrica como el de Zoho: porcentaje grande, nombre y barra de avance.
-const caja = (valor, nombre, clase) => `<span class="mbox ${clase || ''}"><b>${valor === null ? '—' : String(valor).replace('.', ',') + '%'}</b><small>${nombre}</small><i><u style="width:${Math.min(100, valor || 0)}%"></u></i></span>`;
+const caja = (valor, nombre, clase, cantidad) => `<span class="mbox ${clase || ''}"><b>${valor === null ? '—' : String(valor).replace('.', ',') + '%'}</b><small>${nombre}${cantidad !== undefined ? ' · ' + fmtNum(cantidad) : ''}</small><i><u style="width:${Math.min(100, valor || 0)}%"></u></i></span>`;
 function tablaCampanas(lista){
   return `<div class="tabla-wrap"><table><thead><tr><th>Campaña</th><th class="amount">Entregado</th><th class="amount">Abierto</th><th class="amount" title="Personas con un clic válido: sin escáneres de seguridad">Clic válido</th><th class="amount">Destinatarios</th><th class="amount">Bajas</th><th data-sin-orden></th></tr></thead><tbody>` +
     lista.map(c => {
@@ -462,7 +462,7 @@ function tablaCampanas(lista){
           <div class="nota" style="margin-top:2px;">${leyenda} ${fechaHora(fecha)} · ${escapeHtml(c.subject)}</div>${c.status === 'paused' && c.pause_reason ? `<div class="nota" style="color:var(--red)">${escapeHtml(c.pause_reason)}</div>` : ''}</div></div></td>
         <td class="amount" data-valor="${entrega ?? -1}">${caja(entrega, 'Entregado')}</td>
         <td class="amount" data-valor="${apertura ?? -1}">${caja(apertura, 'Abierto', 'ab')}</td>
-        <td class="amount" data-valor="${clic ?? -1}">${caja(clic, 'Clic válido', 'cl')}</td>
+        <td class="amount" data-valor="${clic ?? -1}">${caja(clic, 'Clic válido', 'cl', c.unique_clicks || 0)}</td>
         <td class="amount" data-valor="${c.total_recipients || 0}">${fmtNum(c.total_recipients)}</td><td class="amount" data-valor="${c.total_unsubscribes || 0}">${fmtNum(c.total_unsubscribes)}</td>
         <td><button class="btn-ghost btn-compact" onclick="abrirCampana('${c.id}')">Abrir</button></td></tr>`;
     }).join('') + '</tbody></table></div>';
