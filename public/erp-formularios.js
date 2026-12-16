@@ -55,7 +55,7 @@
   // ---------- Medición de un formulario (propio o ajeno) ----------
   // Devuelve { inicio(campo), envio(), abandono } ; `el` es el elemento que debe verse para contar la vista.
   function medir(clave, nombre, el) {
-    var s = { visto: false, iniciado: false, enviado: false, abandonoEnviado: false, campo: '' };
+    var s = { visto: false, iniciado: false, enviado: false, abandonoEnviado: false, campo: '', errores: {} };
     function vista() { if (s.visto) return; s.visto = true; enviarEvento(clave, nombre, 'vista'); }
     if ('IntersectionObserver' in window) {
       var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) { vista(); io.disconnect(); } }); }, { threshold: 0.4 });
@@ -69,6 +69,8 @@
     return {
       inicio: function (campo) { if (campo) s.campo = String(campo).slice(0, 80); if (!s.iniciado) { s.iniciado = true; s.abandonoEnviado = false; enviarEvento(clave, nombre, 'inicio'); } },
       envio: function (clienteMide) { s.enviado = true; if (clienteMide) enviarEvento(clave, nombre, 'envio'); },
+      // Un aviso de error que vio la persona (una vez por campo y motivo en cada carga de la página, para no inflar el conteo si insiste).
+      error: function (campo, motivo) { var k = String(campo) + ':' + String(motivo); if (s.errores[k]) return; s.errores[k] = 1; enviarEvento(clave, nombre, 'error', { campo: k }); },
     };
   }
 
@@ -206,7 +208,8 @@
     var t0 = Date.now();
     var m = op.vistaPrevia ? null : medir(def.clave, def.nombre, host);
     form.addEventListener('focusin', function (ev) { var t = ev.composedPath ? ev.composedPath()[0] : ev.target; if (m && t && t.name && t.name !== 'web') m.inicio(t.name); });
-    function mostrarError(msg) { error.textContent = msg; error.style.display = ''; }
+    // campo + motivo ("email:invalido", "_:red") quedan en la analítica del ERP: así se sabe si la gente se va por un aviso de error.
+    function mostrarError(msg, campo, motivo) { error.textContent = msg; error.style.display = ''; if (m && campo && motivo) m.error(campo, motivo); }
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       error.style.display = 'none';
@@ -224,17 +227,17 @@
       for (var i = 0; i < def.campos.length; i++) {
         var c = def.campos[i], v = datos[c.id];
         var vacio = Array.isArray(v) ? !v.length : c.tipo === 'aceptacion' ? !v : !String(v || '').trim();
-        if (c.requerido && vacio) { mostrarError(c.tipo === 'aceptacion' ? 'Debes aceptar: ' + c.etiqueta : 'Completa el campo "' + c.etiqueta + '"'); return; }
-        if (!vacio && c.tipo === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { mostrarError('El correo no parece válido'); return; }
-        if (!vacio && c.tipo === 'telefono' && String(v).replace(/\D/g, '').length < 8) { mostrarError('El teléfono no parece válido'); return; }
+        if (c.requerido && vacio) { mostrarError(c.tipo === 'aceptacion' ? 'Debes aceptar: ' + c.etiqueta : 'Completa el campo "' + c.etiqueta + '"', c.id, 'requerido'); return; }
+        if (!vacio && c.tipo === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { mostrarError('El correo no parece válido', c.id, 'invalido'); return; }
+        if (!vacio && c.tipo === 'telefono' && String(v).replace(/\D/g, '').length < 8) { mostrarError('El teléfono no parece válido', c.id, 'invalido'); return; }
       }
       var cuerpo = { accion: 'enviar', clave: def.clave, datos: datos, web: trampa.value, t: Date.now() - t0, vid: vid, pagina: location.href, referrer: document.referrer || '', dispositivo: dispositivo() };
       var a = atribucion(); for (var k in a) cuerpo[k] = a[k];
       boton.disabled = true;
       fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
-        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, st: r.status, j: j }; }); })
         .then(function (r) {
-          if (!r.ok || r.j.error) { mostrarError(r.j.error || 'No pudimos enviar tu mensaje. Intenta de nuevo.'); boton.disabled = false; return; }
+          if (!r.ok || r.j.error) { mostrarError(r.j.error || 'No pudimos enviar tu mensaje. Intenta de nuevo.', '_', r.st === 429 ? 'limite' : r.st >= 500 ? 'servidor' : 'rechazado'); boton.disabled = false; return; }
           if (m) m.envio(false); // el servidor ya anotó el envío
           try { window.dataLayer = window.dataLayer || []; window.dataLayer.push({ event: 'erp_formulario_enviado', formulario: def.clave }); } catch (e) { /* sin GTM */ }
           try { host.dispatchEvent(new CustomEvent('erp-formulario-enviado', { bubbles: true, composed: true, detail: { formulario: def.clave } })); } catch (e) { /* navegador antiguo */ }
@@ -243,7 +246,7 @@
           raiz.appendChild(el('style', { text: ESTILO }));
           raiz.appendChild(el('div', { class: 'ok f', role: 'status', text: cfg.mensaje_exito || '¡Gracias! Recibimos tu mensaje.' }));
         })
-        .catch(function () { mostrarError('No pudimos enviar tu mensaje. Revisa tu conexión e intenta de nuevo.'); boton.disabled = false; });
+        .catch(function () { mostrarError('No pudimos enviar tu mensaje. Revisa tu conexión e intenta de nuevo.', '_', 'red'); boton.disabled = false; });
     });
   }
 

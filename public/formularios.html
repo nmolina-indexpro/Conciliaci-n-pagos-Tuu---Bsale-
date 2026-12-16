@@ -343,6 +343,7 @@ const E = { abiertos:new Set(), admin:false, lista:null, estado:'activo', detall
 const TIPOS_CAMPO = [['texto','Texto corto'],['parrafo','Texto largo'],['email','Correo'],['telefono','Teléfono'],['numero','Número'],['fecha','Fecha'],['seleccion','Lista desplegable'],['opcion','Opción única'],['casillas','Varias opciones'],['aceptacion','Aceptación (casilla obligatoria)'],['archivo','Foto o imagen (se adjunta al ticket)']];
 const MAPAS = [['','— no va al ticket —'],['nombre','Nombre del cliente'],['telefono','Teléfono del cliente'],['email','Correo del cliente'],['rut','RUT del cliente'],['producto','Producto de interés'],['mensaje','Mensaje o consulta'],['empresa','Empresa'],['pedido','N° de pedido, boleta o factura (postventa)'],['motivo','Motivo del contacto (postventa)']];
 const ORIGENES_TICKET = [['formulario_web','Formulario del ERP'],['landing_pantallas','Landing pantallas'],['landing_cargadores','Landing cargadores'],['landing_baterias','Landing baterías'],['landing_bisagras','Landing bisagras'],['landing_limpieza','Landing limpieza'],['landing_servicio','Landing servicio técnico'],['nas','Formulario NAS'],['otro','Otro']];
+const MOTIVO_ERROR = { requerido:'Lo dejaron vacío', invalido:'Dato no válido (correo o teléfono)', limite:'Demasiados envíos seguidos', rechazado:'El servidor lo rechazó', servidor:'Error del servidor', red:'Sin conexión' };
 const ESTADO_BADGE = { activo:['Activo','verde'], borrador:['Borrador','gris'], pausado:['Pausado','ambar'], archivado:['Archivado','gris'] };
 const TIPO_BADGE = { erp:['Del ERP','teal'], tickets:['Landing → Tickets','azul'], externo:['Externo','gris'] };
 
@@ -546,6 +547,7 @@ function tabResumen(){
       <div class="kpi"><div class="v">${nf(r.envios)}</div><div class="l">Envíos</div></div>
       <div class="kpi"><div class="v">${pct(r.conversion)}</div><div class="l">Conversión (envíos ÷ vistas)</div></div>
       <div class="kpi"><div class="v">${nf(r.abandonos)}</div><div class="l">Lo dejaron a medias</div></div>
+      <div class="kpi"><div class="v">${nf(r.errores)}</div><div class="l">Avisos de error que vieron</div></div>
       <div class="kpi"><div class="v">${r.mediana_seg == null ? '—' : r.mediana_seg < 60 ? r.mediana_seg + ' s' : Math.round(r.mediana_seg / 60) + ' min'}</div><div class="l">Tiempo típico para enviarlo</div></div>
     </div>
     ${notaExterno}
@@ -557,6 +559,7 @@ function tabResumen(){
       <div class="met-card"><h3>Por fuente de visita</h3>${tablaMini(m.por_fuente, [{ t:'Fuente', f:x => esc(x.fuente) }, { t:'Vistas', num:1, f:x => nf(x.vistas) }, { t:'Envíos', num:1, f:x => nf(x.envios) }, { t:'Conv.', num:1, f:x => pct(x.conversion) }])}</div>
       <div class="met-card"><h3>Por campaña</h3>${tablaMini(m.por_campana, [{ t:'Campaña', f:x => esc(x.campana) }, { t:'Vistas', num:1, f:x => nf(x.vistas) }, { t:'Envíos', num:1, f:x => nf(x.envios) }, { t:'Conv.', num:1, f:x => pct(x.conversion) }])}</div>
       <div class="met-card"><h3>Por dispositivo</h3>${tablaMini(m.por_dispositivo, [{ t:'Dispositivo', f:x => esc(({ movil:'Celular', tablet:'Tablet', escritorio:'Computador' })[x.dispositivo] || x.dispositivo) }, { t:'Vistas', num:1, f:x => nf(x.vistas) }, { t:'Envíos', num:1, f:x => nf(x.envios) }, { t:'Conv.', num:1, f:x => pct(x.conversion) }])}</div>
+      <div class="met-card"><h3>Avisos de error al llenarlo</h3>${f.tipo === 'erp' ? tablaMini(m.errores_por_campo || [], [{ t:'Campo', f:x => esc(x.campo === '_' ? '(al enviar)' : nombreCampo(x.campo)) }, { t:'Qué pasó', f:x => esc(MOTIVO_ERROR[x.motivo] || x.motivo) }, { t:'Veces', num:1, f:x => nf(x.veces) }, { t:'Personas', num:1, f:x => nf(x.personas) }]) : '<div class="empty-note">Solo se registran en los formularios armados en el ERP.</div>'}</div>
       <div class="met-card"><h3>Dónde lo dejan a medias</h3>${tablaMini(m.abandono_por_campo, [{ t:'Último campo tocado', f:x => esc(nombreCampo(x.campo)) }, { t:'Abandonos', num:1, f:x => nf(x.abandonos) }])}</div>
     </div>`;
 }

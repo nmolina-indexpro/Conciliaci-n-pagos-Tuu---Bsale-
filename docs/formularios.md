@@ -18,6 +18,7 @@ Una sola lista con tres tipos de formulario, todos con la misma medición:
 El **envío** de los formularios del ERP y de las landings lo anota el servidor (no el navegador); en los externos se cuenta el clic en Enviar. Atribución: `utm_source/medium/campaign`
 (o `gclid` → `google-ads`), recordada en `sessionStorage` durante la visita; visitante anónimo en `localStorage` (`erp_vid`). Conversión = envíos ÷ vistas.
 Analítica por formulario: embudo, serie diaria, páginas donde está ("Dónde está"), fuente, campaña, dispositivo, abandono por campo y tiempo mediano de llenado.
+Avisos de error (solo formularios del ERP): el script registra el evento `error` con `campo = "<id>:<motivo>"` (`requerido`, `invalido`, y `_:limite` / `_:rechazado` / `_:servidor` / `_:red` al enviar), una vez por campo y motivo en cada carga de la página; la pestaña Analítica los muestra con veces y personas distintas.
 
 ## Cómo se instala en Shopify
 1. Una vez, en `layout/theme.liquid` del tema publicado, antes de `</body>`: `<script src="https://URL-DEL-ERP/erp-formularios.js" defer></script>` (mide además landings, Zoho y contacto del tema).

@@ -505,3 +505,18 @@ test('la notificación semanal está registrada para los viernes', () => {
   assert.ok(t); assert.equal(t.categoria, 'web'); assert.deepEqual(t.frecuenciaPorDefecto, { frecuencia: 'semanal', dia_semana: 5 });
   assert.equal(PROGRAMACION_NOTIFICACION['formularios-resumen-semanal'].modo, 'fija');
 });
+
+test('avisos de error: se registran por campo y motivo, se ignoran los formatos raros y salen en la analítica', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioActivo(sql, {});
+  const ev = (campo, vid = 'a') => F.registrarEventoPublico(sql, { clave: f.clave, tipo: 'error', vid, campo, pagina: 'https://indexstore.cl/pages/x', dispositivo: 'escritorio' });
+  assert.ok((await ev('email:invalido')).ok); assert.ok((await ev('email:invalido', 'b')).ok); assert.ok((await ev('nombre:requerido')).ok); assert.ok((await ev('_:red')).ok);
+  // Formatos que no son "campo:motivo" no se guardan (evita basura en la analítica).
+  for (const raro of ['', 'sin-dos-puntos', 'x:y:z', '<script>:alert', 'a'.repeat(60) + ':requerido', 'email:' + 'm'.repeat(30)]) assert.ok((await ev(raro)).ignorado, 'debía ignorar: ' + raro);
+  const m = await F.metricasFormulario(sql, f.clave, {});
+  assert.equal(m.resumen.errores, 4);
+  assert.deepEqual(m.errores_por_campo[0], { campo: 'email', motivo: 'invalido', veces: 2, personas: 2 }, 'el más frecuente primero');
+  assert.deepEqual(m.errores_por_campo.map((x) => [x.campo, x.motivo, x.veces, x.personas]).sort(), [['_', 'red', 1, 1], ['email', 'invalido', 2, 2], ['nombre', 'requerido', 1, 1]]);
+  // La lista general también trae el total de errores.
+  assert.equal((await F.listarFormularios(sql, {})).formularios.find((x) => x.clave === f.clave).errores, 4);
+});
