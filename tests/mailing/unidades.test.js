@@ -11,7 +11,7 @@ import { estadisticaBotones } from '../../lib/mailing/admin.js';
 import { encolarLotes, diagnosticarCola, limpiarToken } from '../../lib/mailing/firma-qstash.js';
 import { normalizarEventoSes, motivoDePausa } from '../../lib/mailing/eventos-ses.js';
 import { validarAudiencia, planDeLotes } from '../../lib/mailing/lanzar.js';
-import { armarSolicitud, remitente, clasificarRespuesta } from '../../lib/mailing/ses.js';
+import { armarSolicitud, remitente, clasificarRespuesta, asuntoCodificado } from '../../lib/mailing/ses.js';
 
 test('correos: normaliza y valida', () => {
   assert.equal(normalizarEmail('  Juan <JUAN@Correo.CL> '), 'juan@correo.cl');
@@ -266,4 +266,16 @@ test('SES: clasificación de errores', () => {
   assert.equal(clasificarRespuesta(400, { __type: 'AccountSuspendedException' }), 'config');
   assert.equal(clasificarRespuesta(503, {}), 'temporal');
   assert.equal(clasificarRespuesta(400, { __type: 'MessageRejected' }), 'permanente');
+});
+
+test('asunto: ASCII intacto; con tildes/emojis va codificado (RFC 2047) y se decodifica igual, sin partir caracteres', () => {
+  assert.equal(asuntoCodificado('Hola mundo'), 'Hola mundo');
+  const decodificar = h => h.split(' ').map(w => Buffer.from(w.replace(/^=\?UTF-8\?B\?|\?=$/g, ''), 'base64').toString('utf8')).join('');
+  for (const a of ['Más IA, más aplicaciones, más calor. ¿Tu PC está preparado?', '¿Tu notebook se calienta demasiado? 🔥 Ñandú año', 'á'.repeat(120)]) {
+    const h = asuntoCodificado(a);
+    assert.match(h, /^[\x20-\x7e]+$/, 'solo ASCII');
+    for (const w of h.split(' ')) assert.ok(w.length <= 75, 'palabra codificada de a lo más 75 caracteres');
+    assert.equal(decodificar(h), a);
+  }
+  assert.equal(armarSolicitud({ para: 'a@x.cl', nombreRemitente: 'X', correoRemitente: 'o@x.cl', asunto: 'Más calor', html: '<p>x</p>', urlBaja: 'u' }).Content.Simple.Subject.Data, asuntoCodificado('Más calor'));
 });
