@@ -38,6 +38,7 @@ import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, 
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarEnviosExpress, manejarEnviosExpressCron } from '../lib/envios-express.js';
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
+import { manejarAsistente } from '../lib/asistente.js';
 import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
 import { desgloseOrigenConversaciones } from '../lib/whatsapp-origen-conversaciones.js';
 import { quitarCodigoReferencia } from '../lib/codigo-referencia.js';
@@ -373,6 +374,8 @@ export default async function handler(req, res) {
   }
   // Chat en vivo (reemplazo de SalesIQ): bandeja de los ejecutivos. Ver lib/chat.js.
   if (recurso === 'chat') return manejarChatAdmin(req, res, sesion, getSql, iaChat, avisosChat);
+  // Asistente del ERP (chat con Gemini que consulta ventas, stock y tickets; solo lectura, respuesta en tiempo real). Ver lib/asistente.js.
+  if (recurso === 'asistente') return manejarAsistente(req, res, sesion, getSql);
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
   if (recurso === 'tickets-postventa') {

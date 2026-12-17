@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Asistente — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;-webkit-font-smoothing:antialiased;padding:24px 32px 30px 32px;}
+  .wrap{max-width:none;margin:0;}
+  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:22px;gap:16px;}
+  .logo{height:42px;display:block;justify-self:start;}
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:25px;letter-spacing:0.2px;margin:0 0 5px 0;}
+  h1 span{color:var(--primary);}
+  .sub{color:var(--muted);font-size:13px;}
+  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
+  .page-nav::-webkit-scrollbar{display:none;}
+  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:0.1px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;transition:all .15s;white-space:nowrap;flex-shrink:0;}
+  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
+  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
+  .user-box b{color:var(--text);}
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:9px 16px;cursor:pointer;}
+  .btn-primary{background:var(--primary);color:#fff;} .btn-primary:hover{background:var(--primary-dark);} .btn-primary:disabled{opacity:.45;cursor:default;}
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);} .btn-ghost:hover{border-color:var(--primary);color:var(--primary);}
+
+  /* ── Asistente ─────────────────────────────────────────────── */
+  .asis{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;height:calc(100vh - 170px);height:calc(100dvh - 170px);min-height:460px;}
+  .hist{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:0;overflow:hidden;}
+  .hist-head{padding:12px;border-bottom:1px solid var(--line);}
+  .hist-head button{width:100%;}
+  .hist-lista{flex:1;overflow-y:auto;padding:8px;}
+  .hist-vacio{color:var(--muted);font-size:12.5px;padding:10px;line-height:1.5;}
+  .hist-item{display:flex;align-items:center;gap:6px;padding:9px 10px;border-radius:9px;cursor:pointer;font-size:13px;line-height:1.3;}
+  .hist-item:hover{background:var(--surface-2);} .hist-item.activa{background:var(--primary-dim);color:var(--primary-dark);font-weight:600;}
+  .hist-item .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .hist-item .x{background:none;color:var(--muted);padding:2px 7px;font-size:15px;line-height:1;border-radius:6px;opacity:0;}
+  .hist-item:hover .x,.hist-item.activa .x{opacity:1;} .hist-item .x:hover{background:var(--red-bg);color:var(--red);}
+  .hist-pie{font-size:11px;color:var(--muted);padding:10px 12px;border-top:1px solid var(--line);line-height:1.45;}
+
+  .chat{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;}
+  .chat-top{display:none;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);}
+  .msgs{flex:1;overflow-y:auto;padding:22px 24px;scroll-behavior:smooth;}
+  .msgs-in{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px;}
+  .m{display:flex;flex-direction:column;gap:6px;min-width:0;}
+  .m.user{align-items:flex-end;}
+  .m.user .burbuja{background:var(--primary);color:#fff;border-radius:16px 16px 4px 16px;padding:10px 15px;max-width:min(78%,640px);font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;}
+  .m.model .burbuja{background:var(--surface-2);border-radius:16px 16px 16px 4px;padding:12px 16px;max-width:100%;font-size:14px;line-height:1.6;overflow-wrap:anywhere;min-width:0;}
+  .burbuja.error{background:var(--red-bg) !important;color:var(--red);}
+  .md > :first-child{margin-top:0;} .md > :last-child{margin-bottom:0;}
+  .md p{margin:0 0 10px;} .md h3,.md h4{font-family:'Space Grotesk',sans-serif;margin:14px 0 6px;font-size:14.5px;}
+  .md ul,.md ol{margin:0 0 10px;padding-left:22px;} .md li{margin:2px 0;}
+  .md code{font-family:'IBM Plex Mono',monospace;font-size:12.5px;background:rgba(15,118,110,.1);padding:1px 5px;border-radius:5px;}
+  .md pre{background:#1F2A24;color:#E8EDE4;border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:12.5px;margin:0 0 10px;} .md pre code{background:none;padding:0;color:inherit;}
+  .md .tabla{overflow-x:auto;margin:0 0 10px;-webkit-overflow-scrolling:touch;}
+  .md table{border-collapse:collapse;font-size:13px;background:var(--surface);border-radius:8px;overflow:hidden;min-width:100%;}
+  .md th,.md td{padding:7px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;}
+  .md th{background:#E8EBE1;font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;}
+  .md td.n,.md th.n{text-align:right;font-family:'IBM Plex Mono',monospace;font-size:12.5px;}
+  .md tr:last-child td{border-bottom:none;}
+  .pie-msg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);}
+  .pie-msg button{background:none;color:var(--muted);padding:3px 8px;font-size:11.5px;border:1px solid var(--line);border-radius:7px;font-family:'Plus Jakarta Sans',sans-serif;font-weight:600;}
+  .pie-msg button:hover{color:var(--primary);border-color:var(--primary);}
+  .chips-uso{display:flex;gap:6px;flex-wrap:wrap;}
+  .chip-uso{font-size:11.5px;font-weight:600;color:var(--primary-dark);background:var(--primary-dim);padding:3px 10px;border-radius:999px;}
+  .chip-uso.vivo::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--primary);margin-right:6px;animation:pulso 1s ease-in-out infinite;}
+  @keyframes pulso{0%,100%{opacity:.25}50%{opacity:1}}
+  .escribiendo{display:inline-flex;gap:4px;padding:4px 0;} .escribiendo i{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.4;animation:pulso 1.1s ease-in-out infinite;} .escribiendo i:nth-child(2){animation-delay:.18s;} .escribiendo i:nth-child(3){animation-delay:.36s;}
+
+  .vacio{max-width:720px;margin:6vh auto 0;text-align:center;}
+  .vacio h2{font-family:'Space Grotesk',sans-serif;font-size:26px;margin:0 0 8px;} .vacio p{color:var(--muted);font-size:14px;margin:0 0 22px;line-height:1.55;}
+  .ejemplos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;text-align:left;}
+  .ejemplo{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-weight:500;font-size:13.5px;color:var(--text);text-align:left;line-height:1.45;}
+  .ejemplo:hover{border-color:var(--primary);background:var(--primary-dim);} .ejemplo small{display:block;color:var(--primary);font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;}
+  .aviso{background:var(--amber-dim);color:#8A4B04;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px;text-align:left;}
+
+  .entrada{border-top:1px solid var(--line);padding:12px 16px 10px;background:var(--surface);}
+  .entrada-in{max-width:860px;margin:0 auto;display:flex;gap:10px;align-items:flex-end;}
+  .entrada textarea{flex:1;min-width:0;resize:none;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;line-height:1.45;max-height:160px;background:var(--surface);color:var(--text);}
+  .entrada textarea{min-height:44px;} /* una línea; crece sola al escribir (responsive.css pone 88px a los textarea en celular) */
+  .entrada textarea:focus{outline:none;border-color:var(--primary);}
+  .entrada .btn-primary{height:44px;padding:0 20px;}
+  .nota{max-width:860px;margin:7px auto 0;font-size:11px;color:var(--muted);text-align:center;}
+
+  @media (max-width:900px){
+    body{padding:0 !important;overflow:hidden;} /* el chat ocupa todo el alto bajo la barra azul (54px) y el título (43px + 14px de margen): la página no se desplaza, solo la conversación */
+    .asis{grid-template-columns:1fr;height:calc(100vh - 111px);height:calc(100dvh - 111px);min-height:0;gap:0;position:relative;}
+    .chat,.hist{border-radius:0;border-left:none;border-right:none;box-shadow:none;}
+    .hist{position:absolute;inset:0;z-index:5;display:none;} .asis.hist-abierto .hist{display:flex;}
+    .chat-top{display:flex;} .msgs{padding:16px 12px;} .msgs-in{gap:14px;}
+    .m.user .burbuja{max-width:88%;} .vacio{margin-top:3vh;} .vacio h2{font-size:22px;}
+    .entrada{padding:10px 10px calc(10px + env(safe-area-inset-bottom));} .entrada .btn-primary{padding:0 16px;}
+    .nota{display:none;}
+    .hist-item .x{opacity:1;}
+  }
+</style>
+<meta name="theme-color" content="#0F766E">
+<link rel="stylesheet" href="responsive.css">
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="header-left">
+      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
+      <div class="menu-herramientas" id="menuHerramientas">
+        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
+        <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
+        <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
+        <a href="reportar-error.html">🆘 Ayuda</a>
+        <a href="guia-uso.html">📘 Guía de uso</a>
+        <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
+      </div>
+      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
+    </div>
+    <nav class="page-nav">
+      <a href="home.html">Home</a>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navFinanzas')">Finanzas ▾</button>
+        <div class="nav-dropdown-menu" id="navFinanzas">
+          <a href="index.html">Flujo de Caja</a>
+          <a href="conciliacion.html">Conciliación</a>
+          <a href="contabilidad.html">Contabilidad</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navCompras')">Compras ▾</button>
+        <div class="nav-dropdown-menu" id="navCompras">
+          <a href="compras.html#resumen">Resumen</a>
+          <a href="compras.html#catalogo" data-requiere="compras.html#catalogo">Catálogo completo</a>
+          <a href="compras.html#recomendacion" data-requiere="compras.html#recomendacion">Recomendación con presupuesto</a>
+          <a href="compras.html#daxis" data-requiere="compras.html#daxis">Importación Daxis</a>
+          <a href="compras.html#dm" data-requiere="compras.html#dm">Compras DM</a>
+          <a href="compras.html#intcomex" data-requiere="compras.html#intcomex">Compras Intcomex</a>
+          <a href="compras.html#insumos" data-requiere="insumos-servicio-tecnico.html">Insumos servicio técnico</a>
+          <a href="compras.html#comparador" data-requiere="compras.html#comparador">Comparativa de cotizaciones</a>
+          <a href="alertas-stock.html">Alertas de Stock</a>
+          <a href="stock-historico.html">Stock histórico</a>
+          <a href="productos-en-transito.html">Productos en tránsito</a>
+          <a href="pedidos-pantallas.html">Productos a pedido</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navComercial')">Comercial ▾</button>
+        <div class="nav-dropdown-menu" id="navComercial">
+          <a href="oportunidades-comerciales.html">Ventas</a>
+          <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="cotizaciones-clientes.html">Cotizaciones</a>
+          <a href="compra-agil.html">Compra Ágil</a>
+          <a href="metas-de-venta.html">Metas de venta</a>
+          <a href="clientes-whatsapp.html">WhatsApp</a>
+          <a href="llamadas.html">Llamadas</a>
+          <a href="indexscale.html">IndexScale</a>
+          <a href="modelos-compatibles.html">Modelos compatibles</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <div class="nav-dropdown-menu" id="navSoporte">
+          <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
+          <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
+          <a href="formularios.html">Formularios (ex Zoho Forms)</a>
+          <a href="mailing.html">Mailing (ex Zoho Campaigns)</a>
+          <a href="soporte-indexpro.html">IndexPro</a>
+          <a href="reportar-error.html">Reportar error</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navServicioTecnico')">Servicio Técnico ▾</button>
+        <div class="nav-dropdown-menu" id="navServicioTecnico">
+          <a href="servicio-tecnico.html">Servicio Técnico</a>
+          <a href="identificacion-modelos.html">Identificación de Modelos</a>
+          <a href="electronica.html">Electrónica</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSitioWeb')">Sitio Web ▾</button>
+        <div class="nav-dropdown-menu" id="navSitioWeb">
+          <a href="sitio-web.html#resumen">Resumen</a>
+          <a href="sitio-web.html#stock">Stock oculto</a>
+          <a href="sitio-web.html#precios">Precios</a>
+          <a href="sitio-web.html#skus">SKU de referencia</a>
+          <a href="sitio-web.html#envio">Cotizador de envío</a>
+          <a href="sitio-web.html#filtros">Filtros por marca</a>
+          <a href="sitio-web.html#compat">Compatibilidad</a>
+          <a href="sitio-web.html#modelos">Modelos detectados</a>
+          <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
+          <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navAnalisis')">Análisis ▾</button>
+        <div class="nav-dropdown-menu" id="navAnalisis">
+          <a href="analisis.html">Análisis</a>
+          <a href="productos-estancados.html">Productos estancados</a>
+          <a href="frecuencia-precio.html">Frecuencia y precio</a>
+          <a href="google-analytics.html">Google Analytics</a>
+          <a href="google-ads.html">Google Ads</a>
+          <a href="search-console.html">Search Console</a>
+          <a href="instagram.html">Instagram</a>
+          <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="ventas-vs-ads.html">Ventas vs Google Ads</a>
+          <a href="widget-whatsapp.html">Widget WhatsApp</a>
+          <a href="productos-nuevos.html">Productos Nuevos</a>
+          <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
+        </div>
+      </div>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+  </header>
+
+  <h1>Asistente <span>del ERP</span></h1>
+
+  <div class="asis" id="asis">
+    <aside class="hist">
+      <div class="hist-head"><button class="btn-primary" onclick="nuevaConversacion()">+ Nueva conversación</button></div>
+      <div class="hist-lista" id="histLista"><div class="hist-vacio">Cargando…</div></div>
+      <div class="hist-pie">Solo consulta: no modifica nada en el ERP. Ve únicamente la información de las páginas a las que tu perfil tiene acceso.</div>
+    </aside>
+
+    <section class="chat">
+      <div class="chat-top">
+        <button class="btn-ghost" onclick="alternarHistorial()">☰ Historial</button>
+        <button class="btn-ghost" onclick="nuevaConversacion()">+ Nueva</button>
+      </div>
+      <div class="msgs" id="msgs"><div class="msgs-in" id="msgsIn"></div></div>
+      <div class="entrada">
+        <div class="entrada-in">
+          <textarea id="caja" rows="1" maxlength="2000" placeholder="Pregúntale al asistente…" aria-label="Pregunta para el asistente"></textarea>
+          <button class="btn-primary" id="btnEnviar" onclick="enviarDesdeCaja()">Enviar</button>
+        </div>
+        <div class="nota">El asistente puede equivocarse: revisa las cifras importantes en su página del ERP. Las ventas son netas (sin IVA).</div>
+      </div>
+    </section>
+  </div>
+
+</div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script src="tablas-ordenables.js"></script>
+<script src="menu-herramientas.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const API = '/api/negocio?recurso=asistente';
+let convId = null, enCurso = false, ctrl = null, info = { ia: true, herramientas: [] };
+
+function esc(t){ return String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+async function cargarSesionUsuario(){
+  try{
+    const res = await fetch('/api/auth-session');
+    if(!res.ok) return;
+    const u = await res.json();
+    $('userBox').innerHTML = `<span>Hola, <b>${esc(u.nombre || u.email)}</b></span>`;
+    if(u.rol === 'admin'){ const nav = $('navUsuarios'); if(nav) nav.style.display = ''; }
+    aplicarRestriccionesUsuario(u.rol);
+    aplicarRestriccionPaginas(u.paginas);
+  }catch(err){ /* silencioso */ }
+}
+async function cerrarSesion(){
+  await fetch('/api/auth-session', { method: 'DELETE' });
+  location.href = '/login.html';
+}
+
+// ── Markdown mínimo y seguro (se escapa todo el HTML antes de dar formato) ──
+function inline(s){
+  return esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])_([^_]+)_(?=[\s).,;:]|$)/g, '$1<em>$2</em>')
+    .replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,;:]|$)/g, '$1<em>$2</em>');
+}
+const esNum = t => /^[\s$\-+]*\d[\d.,]*\s*%?\s*$/.test(t);
+function celdas(l){ return l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()); }
+function md(texto){
+  const lineas = String(texto || '').replace(/\r/g, '').split('\n');
+  let out = '', i = 0;
+  while(i < lineas.length){
+    const l = lineas[i];
+    if(/^```/.test(l)){ let j = i + 1, cod = []; while(j < lineas.length && !/^```/.test(lineas[j])) cod.push(lineas[j++]); out += `<pre><code>${esc(cod.join('\n'))}</code></pre>`; i = j + 1; continue; }
+    if(/^\s*\|/.test(l) && i + 1 < lineas.length && /^\s*\|?\s*:?-{2,}/.test(lineas[i + 1])){
+      const cab = celdas(l); let j = i + 2, filas = [];
+      while(j < lineas.length && /^\s*\|/.test(lineas[j])) filas.push(celdas(lineas[j++]));
+      const num = cab.map((_, k) => filas.length && filas.every(f => !f[k] || esNum(f[k])));
+      out += '<div class="tabla"><table><thead><tr>' + cab.map((c, k) => `<th${num[k] ? ' class="n"' : ''}>${inline(c)}</th>`).join('') + '</tr></thead><tbody>' +
+        filas.map(f => '<tr>' + cab.map((_, k) => `<td${num[k] ? ' class="n"' : ''}>${inline(f[k] || '')}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
+      i = j; continue;
+    }
+    const h = l.match(/^(#{1,4})\s+(.*)$/);
+    if(h){ out += `<h3>${inline(h[2])}</h3>`; i++; continue; }
+    if(/^\s*[-*•]\s+/.test(l)){ let j = i, it = []; while(j < lineas.length && /^\s*[-*•]\s+/.test(lineas[j])) it.push(lineas[j++].replace(/^\s*[-*•]\s+/, '')); out += '<ul>' + it.map(x => `<li>${inline(x)}</li>`).join('') + '</ul>'; i = j; continue; }
+    if(/^\s*\d+[.)]\s+/.test(l)){ let j = i, it = []; while(j < lineas.length && /^\s*\d+[.)]\s+/.test(lineas[j])) it.push(lineas[j++].replace(/^\s*\d+[.)]\s+/, '')); out += '<ol>' + it.map(x => `<li>${inline(x)}</li>`).join('') + '</ol>'; i = j; continue; }
+    if(!l.trim()){ i++; continue; }
+    let j = i, par = [];
+    while(j < lineas.length && lineas[j].trim() && !/^(```|#{1,4}\s|\s*[-*•]\s|\s*\d+[.)]\s|\s*\|)/.test(lineas[j])) par.push(lineas[j++]);
+    if(!par.length){ par = [l]; j = i + 1; }
+    out += `<p>${par.map(inline).join('<br>')}</p>`; i = j;
+  }
+  return out;
+}
+
+// ── Pantalla ──
+const msgsEl = () => $('msgs');
+function cercaDelFinal(){ const m = msgsEl(); return m.scrollHeight - m.scrollTop - m.clientHeight < 140; }
+function alFinal(forzar){ const m = msgsEl(); if(forzar || cercaDelFinal()) m.scrollTop = m.scrollHeight; }
+
+function pantallaVacia(){
+  const ej = (info.herramientas || []).filter(h => h.ejemplo);
+  let html = '<div class="vacio"><h2>¿En qué te ayudo?</h2>';
+  if(!info.ia) html += '<div class="aviso">El asistente no está configurado todavía en el servidor (falta la clave de Gemini).</div>';
+  if(ej.length){
+    html += '<p>Consulto las ventas, el stock y los tickets del ERP y te respondo al tiro. Prueba con alguna de estas preguntas o escribe la tuya.</p><div class="ejemplos">' +
+      ej.map(h => `<button class="ejemplo" data-q="${esc(h.ejemplo)}"><small>${esc(h.etiqueta)}</small>${esc(h.ejemplo)}</button>`).join('') + '</div>';
+  } else if(info.ia){
+    html += '<p>Tu perfil todavía no tiene acceso a información que yo pueda consultar. Pídele a un administrador que te habilite páginas como Detalle de ventas, Alertas de stock o Tickets.</p>';
+  }
+  $('msgsIn').innerHTML = html + '</div>';
+  $('msgsIn').querySelectorAll('.ejemplo').forEach(b => b.addEventListener('click', () => enviar(b.dataset.q)));
+}
+
+function crearMensaje(rol, texto, herramientas){
+  const d = document.createElement('div'); d.className = 'm ' + rol;
+  if(rol === 'user'){ d.innerHTML = `<div class="burbuja">${esc(texto)}</div>`; }
+  else {
+    d.innerHTML = '<div class="burbuja md"></div><div class="pie-msg"></div>';
+    d.querySelector('.burbuja').innerHTML = texto ? md(texto) : '<span class="escribiendo"><i></i><i></i><i></i></span>';
+    if(texto) ponerPie(d, texto, herramientas);
+  }
+  return d;
+}
+function ponerPie(d, texto, herramientas){
+  const pie = d.querySelector('.pie-msg'); pie.innerHTML = '';
+  const nombres = [...new Set((herramientas || []).map(h => etiquetaHerramienta(h.nombre)))];
+  if(nombres.length){ const c = document.createElement('div'); c.className = 'chips-uso'; c.innerHTML = nombres.map(n => `<span class="chip-uso">Consultó ${esc(n)}</span>`).join(''); pie.appendChild(c); }
+  const b = document.createElement('button'); b.textContent = 'Copiar';
+  b.addEventListener('click', async () => { try{ await navigator.clipboard.writeText(texto); b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1400); }catch(e){} });
+  pie.appendChild(b);
+}
+const ETIQ = { ventas_resumen: 'ventas', stock_buscar: 'stock', tickets_resumen: 'tickets', tickets_buscar: 'tickets', ticket_detalle: 'tickets' };
+const etiquetaHerramienta = n => ETIQ[n] || n;
+
+function limpiarVacio(){ const v = $('msgsIn').querySelector('.vacio'); if(v) $('msgsIn').innerHTML = ''; }
+
+async function nuevaConversacion(){
+  if(enCurso) return;
+  convId = null; cerrarHistorial(); marcarActiva();
+  pantallaVacia(); $('caja').value = ''; autoAltura(); $('caja').focus();
+}
+async function abrirConversacion(id){
+  if(enCurso) return;
+  cerrarHistorial();
+  try{
+    const r = await fetch(API + '&id=' + encodeURIComponent(id)); const j = await r.json();
+    if(!r.ok) throw new Error(j.error || 'No se pudo abrir');
+    convId = id; marcarActiva();
+    const cont = $('msgsIn'); cont.innerHTML = '';
+    j.mensajes.forEach(m => cont.appendChild(crearMensaje(m.rol === 'user' ? 'user' : 'model', m.texto, m.herramientas)));
+    alFinal(true);
+  }catch(e){ alert(e.message); }
+}
+async function borrarConversacion(id, ev){
+  ev.stopPropagation();
+  if(!confirm('¿Quitar esta conversación de tu historial?')) return;
+  await fetch(API + '&id=' + encodeURIComponent(id), { method: 'DELETE' });
+  if(convId === id) nuevaConversacion();
+  cargarLista();
+}
+function marcarActiva(){ document.querySelectorAll('.hist-item').forEach(e => e.classList.toggle('activa', e.dataset.id === convId)); }
+async function cargarLista(){
+  try{
+    const r = await fetch(API); const j = await r.json();
+    if(j.error) throw new Error(j.error);
+    info = j;
+    const l = $('histLista');
+    if(!j.conversaciones.length) l.innerHTML = '<div class="hist-vacio">Aún no hay conversaciones. Escribe tu primera pregunta.</div>';
+    else {
+      l.innerHTML = j.conversaciones.map(c => `<div class="hist-item" data-id="${esc(c.id)}"><span class="t" title="${esc(c.titulo)}">${esc(c.titulo || 'Sin título')}</span><button class="x" title="Quitar" aria-label="Quitar conversación">×</button></div>`).join('');
+      l.querySelectorAll('.hist-item').forEach(e => { e.addEventListener('click', () => abrirConversacion(e.dataset.id)); e.querySelector('.x').addEventListener('click', ev => borrarConversacion(e.dataset.id, ev)); });
+      marcarActiva();
+    }
+    if(!convId && !enCurso && !$('msgsIn').querySelector('.m')) pantallaVacia();
+  }catch(e){ $('histLista').innerHTML = `<div class="hist-vacio">${esc(e.message)}</div>`; if(!$('msgsIn').innerHTML) pantallaVacia(); }
+}
+function alternarHistorial(){ $('asis').classList.toggle('hist-abierto'); }
+function cerrarHistorial(){ $('asis').classList.remove('hist-abierto'); }
+
+// ── Envío y respuesta en tiempo real ──
+function enviarDesdeCaja(){ if(enCurso){ if(ctrl) ctrl.abort(); return; } const t = $('caja').value.trim(); if(t) enviar(t); }
+function estadoEnvio(activo){
+  enCurso = activo; const b = $('btnEnviar'); b.textContent = activo ? 'Detener' : 'Enviar'; b.classList.toggle('btn-primary', true);
+}
+async function enviar(texto){
+  if(enCurso) return;
+  limpiarVacio();
+  const cont = $('msgsIn');
+  cont.appendChild(crearMensaje('user', texto));
+  const resp = crearMensaje('model', ''); cont.appendChild(resp);
+  $('caja').value = ''; autoAltura(); alFinal(true);
+  const burbuja = resp.querySelector('.burbuja'), pie = resp.querySelector('.pie-msg');
+  let acumulado = '', usadas = [], fallo = null, pendiente = false;
+  const pintar = () => { if(pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; burbuja.innerHTML = acumulado ? md(acumulado) : '<span class="escribiendo"><i></i><i></i><i></i></span>'; alFinal(); }); };
+  estadoEnvio(true); ctrl = new AbortController();
+  try{
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mensaje: texto, conversacion_id: convId }), signal: ctrl.signal });
+    if(!/ndjson/.test(r.headers.get('content-type') || '')){
+      const j = await r.json().catch(() => ({})); throw new Error(j.error || `El servidor respondió ${r.status}.`);
+    }
+    const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    const evento = (e) => {
+      if(e.t === 'inicio') convId = e.conversacion_id;
+      else if(e.t === 'herramienta'){ usadas.push({ nombre: e.nombre }); const c = pie.querySelector('.chips-uso') || pie.appendChild(Object.assign(document.createElement('div'), { className: 'chips-uso' })); c.innerHTML = `<span class="chip-uso vivo">Consultando ${esc(e.etiqueta ? e.etiqueta.toLowerCase() : e.nombre)}…</span>`; alFinal(); }
+      else if(e.t === 'texto'){ acumulado += e.d; pintar(); }
+      else if(e.t === 'error') fallo = e.mensaje;
+    };
+    while(true){
+      const { done, value } = await lector.read();
+      if(value) buf += dec.decode(value, { stream: !done });
+      let i; while((i = buf.indexOf('\n')) >= 0){ const linea = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if(linea){ try{ evento(JSON.parse(linea)); }catch(_){} } }
+      if(done) break;
+    }
+    if(fallo) throw new Error(fallo);
+    burbuja.innerHTML = md(acumulado); ponerPie(resp, acumulado, usadas);
+  }catch(e){
+    const parado = e.name === 'AbortError';
+    if(acumulado){ burbuja.innerHTML = md(acumulado); ponerPie(resp, acumulado, usadas); if(!parado) pie.insertAdjacentHTML('afterbegin', `<span style="color:var(--red)">${esc(e.message)}</span>`); }
+    else { burbuja.classList.add('error'); burbuja.textContent = parado ? 'Respuesta detenida.' : e.message; pie.innerHTML = ''; }
+  }finally{
+    estadoEnvio(false); ctrl = null; alFinal(); cargarLista(); $('caja').focus();
+  }
+}
+
+function autoAltura(){ const c = $('caja'); c.style.height = 'auto'; c.style.height = Math.min(c.scrollHeight, 160) + 'px'; c.style.overflowY = c.scrollHeight > 160 ? 'auto' : 'hidden'; }
+$('caja').addEventListener('input', autoAltura);
+$('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); if(!enCurso) enviarDesdeCaja(); } });
+
+autoAltura();
+cargarSesionUsuario();
+cargarLista();
+</script>
+</body>
+</html>

@@ -153,6 +153,14 @@ diario de WhatsApp y en la analítica, más indicadores propios (`consultarIndic
 ejecutivo, enlaces, ventas, noche, borradores). Clientes reales y pruebas internas (números de la lista de prueba) se cuentan por separado. Todo cambio de cálculo de
 ejecutivos de WhatsApp debe tratar `origen = 'bot'` como del asistente.
 
+## Asistente del ERP (chat tipo ChatGPT con Gemini)
+`public/asistente.html` + `?recurso=asistente` (`lib/asistente.js`): conversación con Gemini que CONSULTA el ERP con herramientas de solo lectura (`ventas_resumen`, `stock_buscar`,
+`tickets_resumen`, `tickets_buscar`, `ticket_detalle`); la respuesta llega en tiempo real (NDJSON). Reglas: cada herramienta declara las páginas de perfil que exige (`HERRAMIENTAS[].paginas`) y
+al modelo solo se le ofrecen las de esa persona (y se vuelve a validar al ejecutarlas); nunca costos ni márgenes; sin correos ni teléfonos de clientes; todo queda en `asistente_mensajes`
+(borrar una conversación solo la oculta; auditoría para admins en `?recurso=asistente&accion=auditoria`); tope por usuario (`RECURSOS_COSTOSOS`) y diario. Para agregar una herramienta: función en
+`lib/asistente.js` + entrada en `HERRAMIENTAS` (declaración Gemini, `paginas`, `etiqueta`, `ejemplo`) + prueba en `tests/asistente/`. Modelo: `ASISTENTE_MODEL` (por defecto `gemini-3.1-flash-lite`).
+Pendiente a propósito: acciones que escriben (crear tickets, enviar mensajes) — solo con confirmación explícita de la persona.
+
 ## Notificaciones por correo (diseño estándar)
 
 Todo correo de Usuarios > Notificaciones se arma con `lib/correo-base.js` (encabezado azul `IndexStore · Área`, tarjetas de cifras, avisos "Requiere atención" /

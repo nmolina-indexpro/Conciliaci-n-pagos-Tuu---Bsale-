@@ -100,6 +100,21 @@ function agregarEnlaceConfiguracionWhatsapp(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceConfiguracionWhatsapp); else agregarEnlaceConfiguracionWhatsapp();
 
+// Enlace "Asistente" (chat con IA que consulta ventas, stock y tickets) justo después de Home en el menú principal. Mismo criterio que los de arriba: se agrega acá una
+// sola vez y la página aplica los permisos del perfil (aplicarRestriccionPaginas) para ocultarlo a quien no tenga la página.
+function agregarEnlaceAsistente(){
+  const nav = document.querySelector('header .page-nav');
+  if(!nav || nav.querySelector('a[href="asistente.html"]')) return;
+  const home = nav.querySelector('a[href="home.html"]');
+  if(!home) return;
+  const a = document.createElement('a');
+  a.href = 'asistente.html';
+  a.textContent = 'Asistente';
+  if(/asistente\.html$/.test(location.pathname)){ nav.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
+  home.insertAdjacentElement('afterend', a);
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceAsistente); else agregarEnlaceAsistente();
+
 // "Actualizaciones ERP" (resumen de hoy y cambios) es solo para administradores,
 // igual que el acceso a Usuarios: cada página muestra #navUsuarios cuando la
 // sesión es admin, y este enlace lo acompaña sin tocar el código de cada página.
