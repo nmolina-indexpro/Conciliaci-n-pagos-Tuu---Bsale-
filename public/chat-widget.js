@@ -11,7 +11,7 @@
  *
  * El botón es una píldora abajo a la izquierda con el texto «Chat en línea» (escritorio) o «Chat» (celular), a la misma altura que el botón de WhatsApp de la tienda.
  * Atributos opcionales: data-color (#0F766E), data-lado (izquierda por defecto | derecha), data-margen-x / data-margen-y (px desde el borde; 10 y 33 por defecto), data-etiqueta y
- * data-etiqueta-movil (texto del botón). Los antiguos data-offset-x/y ya no hacen nada (eran de cuando el botón estaba a la derecha), data-titulo (IndexStore), data-globo (texto del globo; se muestra una sola vez por visitante),
+ * data-movil="si" (por defecto el chat NO se muestra en celulares, solo queda WhatsApp), data-etiqueta-movil (texto del botón). Los antiguos data-offset-x/y ya no hacen nada (eran de cuando el botón estaba a la derecha), data-titulo (IndexStore), data-globo (texto del globo; se muestra una sola vez por visitante),
  * data-whatsapp (número sin +, para el enlace de respaldo si el chat falla), data-politica (enlace a la política de privacidad),
  * data-ocultar-chats="si" (oculta el «Chat en línea» de Shopify Inbox y el botón de SalesIQ mientras este chat esté activo en ese navegador; evita que se encimen en el piloto).
  * Cualquier elemento con el atributo data-erp-chat abre el chat al hacer clic.
@@ -62,6 +62,12 @@
     }
     return false;
   }
+  // En celulares el chat no se muestra: ahí solo queda el botón de WhatsApp. data-movil="si" lo vuelve a habilitar.
+  function esMovil() {
+    var a = false; try { a = window.matchMedia('(max-width:749px)').matches; } catch (e) { a = false; }
+    return a || window.innerWidth < 750;
+  }
+  if (esMovil() && D.movil !== 'si') return;
   if (!activo()) return;
 
   // ---------- Datos de la visita ----------
