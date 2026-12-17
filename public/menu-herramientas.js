@@ -149,6 +149,108 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     medir();
     window.addEventListener('resize', medir);
+    armarMenuMovil(header, nav);
+  }
+
+  // ---------- Celular: botón de menú (☰) y cajón lateral con todo el menú ----------
+  // En pantallas angostas (≤900px) el menú horizontal se oculta y se reemplaza por un botón ☰ que abre un cajón a la izquierda con los mismos enlaces
+  // (agrupados en secciones que se despliegan), los accesos rápidos y las opciones de la cuenta. El cajón se arma al abrirlo leyendo el menú original,
+  // así respeta lo que cada página oculta según el perfil del usuario (permisos) sin duplicar esa lógica.
+  function visible(el){
+    for(var e = el; e && e !== document.body; e = e.parentElement){ if(e.style && e.style.display === 'none') return false; }
+    return true;
+  }
+  function esc(t){ return String(t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function limpio(t){ return (t || '').replace(/[▾▸▼]/g, '').replace(EMOJI_INI, '').replace(/\s+/g, ' ').trim(); }
+  var EMOJI_INI = /^[\s‍️]*(?:[☀-➿⭐⬆⬇⏰-⏿]|[\ud83c-\ud83e][\udc00-\udfff])[️‍⃣]*(?:[\ud83c-\ud83e][\udc00-\udfff][️‍]*)*\s*/;
+  var SVG_MENU = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  var SVG_CERRAR = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var SVG_FLECHA = '<svg class="zd-dr-flecha" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+
+  function cerrarCajon(){ document.body.classList.remove('zd-menu-abierto'); var b = document.querySelector('.zd-burger'); if(b) b.setAttribute('aria-expanded', 'false'); }
+  function abrirCajon(nav){
+    var cajon = document.getElementById('zdCajon');
+    if(!cajon) return;
+    var h = '';
+    var inicio = nav.querySelector(':scope > a');
+    // Cabecera: logo + cerrar
+    var logo = document.querySelector('header .logo');
+    h += '<div class="zd-dr-cab">' + (logo ? '<img class="zd-dr-logo" src="' + esc(logo.src) + '" alt="IndexStore">' : '<span></span>') +
+         '<button type="button" class="zd-dr-x" aria-label="Cerrar menú" data-zd="cerrar">' + SVG_CERRAR + '</button></div>';
+    h += '<div class="zd-dr-cuerpo">';
+    // Accesos rápidos
+    h += '<div class="zd-dr-acc">' +
+         '<a class="zd-dr-btn zd-b-azul" href="tickets.html#nuevo">+ Nuevo ticket</a>' +
+         '<a class="zd-dr-btn zd-b-claro" href="tickets.html#nueva-os">Nueva orden de servicio</a>' +
+         '<a class="zd-dr-btn zd-b-verde" href="clientes-whatsapp.html" target="_blank" rel="noopener">WhatsApp (chat)</a></div>';
+    // Menú principal
+    h += '<nav class="zd-dr-nav" aria-label="Menú principal">';
+    nav.querySelectorAll(':scope > a, :scope > .nav-dropdown').forEach(function(it){
+      if(!visible(it)) return;
+      if(it.tagName === 'A'){
+        h += '<a class="zd-dr-item' + (it.classList.contains('active') ? ' activo' : '') + '" href="' + esc(it.getAttribute('href') || '#') + '">' + esc(limpio(it.textContent)) + '</a>';
+        return;
+      }
+      var btn = it.querySelector('.nav-dropdown-btn');
+      var menu = it.querySelector('.nav-dropdown-menu') || (btn && btn.getAttribute('onclick') && document.getElementById((btn.getAttribute('onclick').match(/'(\w+)'/) || [])[1]));
+      if(!btn || !menu) return;
+      var enlaces = Array.prototype.filter.call(menu.querySelectorAll('a'), visible);
+      if(!enlaces.length) return;
+      var hayActivo = enlaces.some(function(a){ return a.classList.contains('active'); }) || btn.classList.contains('active');
+      h += '<div class="zd-dr-grupo' + (hayActivo ? ' abierto' : '') + '"><button type="button" class="zd-dr-grupo-btn' + (hayActivo ? ' activo' : '') + '" aria-expanded="' + (hayActivo ? 'true' : 'false') + '" data-zd="grupo">' +
+           '<span>' + esc(limpio(btn.textContent)) + '</span>' + SVG_FLECHA + '</button><div class="zd-dr-sub">';
+      enlaces.forEach(function(a){
+        h += '<a class="zd-dr-item sub' + (a.classList.contains('active') ? ' activo' : '') + '" href="' + esc(a.getAttribute('href') || '#') + '">' + esc(limpio(a.textContent)) + '</a>';
+      });
+      h += '</div></div>';
+    });
+    h += '</nav>';
+    // Cuenta: opciones de la tuerca + usuario
+    var op = document.getElementById('menuHerramientas');
+    var cuenta = '';
+    if(op) Array.prototype.forEach.call(op.querySelectorAll('a'), function(a, i){
+      if(!visible(a)) return;
+      cuenta += '<a class="zd-dr-item cuenta" href="' + esc(a.getAttribute('href') || '#') + '" data-orig="' + i + '">' + esc(limpio(a.textContent)) + '</a>';
+    });
+    var ub = document.getElementById('userBox');
+    var quien = ub ? ub.textContent.replace(/\s+/g, ' ').trim() : '';
+    if(cuenta || quien) h += '<div class="zd-dr-cuenta">' + (quien ? '<div class="zd-dr-quien">' + esc(quien) + '</div>' : '') + cuenta + '</div>';
+    h += '</div>';
+    cajon.innerHTML = h;
+    // las opciones de la cuenta que dependen de un clic con código (Cerrar sesión) ejecutan el enlace original
+    cajon.querySelectorAll('a[data-orig]').forEach(function(a){
+      var orig = op.querySelectorAll('a')[+a.getAttribute('data-orig')];
+      if(orig && orig.getAttribute('onclick')) a.addEventListener('click', function(e){ e.preventDefault(); cerrarCajon(); orig.click(); });
+    });
+    document.body.classList.add('zd-menu-abierto');
+    var b = document.querySelector('.zd-burger'); if(b) b.setAttribute('aria-expanded', 'true');
+    var act = cajon.querySelector('.zd-dr-item.activo.sub');
+    if(act){ var cu = cajon.querySelector('.zd-dr-cuerpo'); if(cu) cu.scrollTop = Math.max(0, act.offsetTop - 120); }
+  }
+  function armarMenuMovil(header, nav){
+    if(document.querySelector('.zd-burger')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'zd-burger'; b.setAttribute('aria-label', 'Abrir el menú'); b.setAttribute('aria-expanded', 'false'); b.innerHTML = SVG_MENU;
+    header.insertBefore(b, header.firstChild);
+    var fondo = document.createElement('div'); fondo.className = 'zd-dr-fondo'; fondo.id = 'zdFondo';
+    var cajon = document.createElement('aside'); cajon.className = 'zd-drawer'; cajon.id = 'zdCajon'; cajon.setAttribute('aria-label', 'Menú');
+    document.body.appendChild(fondo); document.body.appendChild(cajon);
+    b.addEventListener('click', function(){ if(document.body.classList.contains('zd-menu-abierto')) cerrarCajon(); else abrirCajon(nav); });
+    fondo.addEventListener('click', cerrarCajon);
+    cajon.addEventListener('click', function(e){
+      var t = e.target.closest('[data-zd]');
+      if(t){
+        if(t.getAttribute('data-zd') === 'cerrar') return cerrarCajon();
+        var g = t.closest('.zd-dr-grupo'); var ab = !g.classList.contains('abierto');
+        g.classList.toggle('abierto', ab); t.setAttribute('aria-expanded', ab ? 'true' : 'false');
+        return;
+      }
+      var a = e.target.closest('a');
+      if(a && !a.hasAttribute('data-orig')) setTimeout(cerrarCajon, 0); // los enlaces a otra sección de la misma página (#ancla) también cierran el cajón
+    });
+    document.addEventListener('keydown', function(e){ if(e.key === 'Escape') cerrarCajon(); });
+    window.addEventListener('resize', function(){ if(window.innerWidth > 900) cerrarCajon(); });
+    window.addEventListener('pageshow', cerrarCajon);
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
@@ -191,6 +293,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if(tira){ sinEmoji(tira); tira.classList.add('zd-strip'); barra.appendChild(tira); }
     header.parentNode.insertBefore(barra, header.nextSibling);
     document.body.style.setProperty('--zd-mb', '0px'); // la barra azul y la de submenú quedan pegadas
+    if(tira){
+      // En celular las pestañas se deslizan: deja a la vista la pestaña activa (al cargar y cada vez que se toca una)
+      var centrar = function(){
+        if(window.innerWidth > 900) return;
+        var a = tira.querySelector('.active, .activa, .activo, .on, .sel, [aria-selected="true"]');
+        if(!a) return;
+        var r = a.getBoundingClientRect(), c = tira.getBoundingClientRect();
+        tira.scrollTo({ left: tira.scrollLeft + (r.left - c.left) - (c.width - r.width) / 2, behavior: 'smooth' });
+      };
+      setTimeout(centrar, 150); setTimeout(centrar, 900);
+      tira.addEventListener('click', function(){ setTimeout(centrar, 120); });
+    }
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', armar); else armar();
 })();

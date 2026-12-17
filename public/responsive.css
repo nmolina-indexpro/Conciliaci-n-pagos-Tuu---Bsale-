@@ -217,10 +217,11 @@
      separadas, ocupando el doble de alto sin necesidad. */
   .filtro-rango-fechas{
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 8px;
     width: 100%;
   }
+  .filtro-rango-fechas input{ width:100% !important; }
   .filtro-rango-fechas .date-field{
     flex-direction: column;
     align-items: stretch;
@@ -309,8 +310,123 @@ body.zd .zd-strip .ga-tab-titulo{ display:inline; font-size:inherit; font-weight
 body.zd .zd-strip .sw-insignia{ position:static; }
 body.zd .sw-layout{ display:block; }
 body.zd .zd-oculto{ display:none !important; }
+
+/* ---------- Celular y tablet chica (≤900px): la misma barra azul, en versión táctil ----------
+   Barra fija de 54px: botón ☰ (abre el cajón con todo el menú, ver menu-herramientas.js), logo y los dos accesos rápidos (+ ticket, WhatsApp).
+   Debajo, la barra de submenú con el título y las pestañas deslizables. Todo objetivo de toque mide al menos 44px. */
+.zd-burger, .zd-drawer, .zd-dr-fondo{ display:none; }
 @media (max-width: 900px) {
-  .zd-sub{ flex-wrap:wrap; gap:0 14px; padding:0 10px; min-height:0; }
-  .zd-sub-titulo{ padding:9px 0 0; }
-  body.zd .zd-strip{ flex:1 1 100%; order:3; }
+  body.zd header{
+    position:sticky; top:0; z-index:40; box-sizing:border-box;
+    display:flex; align-items:center; gap:8px; text-align:left;
+    background:#262F4B; border:none; height:54px; padding:0 10px; row-gap:0;
+    margin:calc(-1 * var(--zd-pt, 0px)) calc(-1 * var(--zd-px, 0px)) var(--zd-mb, 14px);
+    box-shadow:0 1px 0 rgba(255,255,255,.06), 0 2px 8px rgba(15,20,40,.18);
+  }
+  body.zd header .header-left{ display:contents; }
+  body.zd .btn-settings, body.zd .menu-herramientas, body.zd .page-nav, body.zd .user-box{ display:none !important; }
+  body.zd header .logo{ order:2; height:30px; width:auto; margin:0; flex:0 1 auto; min-width:0; background:#fff; border-radius:7px; padding:3px 8px; object-fit:contain; }
+  .zd-burger{
+    order:1; display:inline-flex; align-items:center; justify-content:center; flex:0 0 44px; width:44px; height:44px; padding:0; margin:0 0 0 -4px;
+    background:none; border:none; border-radius:10px; color:#fff; cursor:pointer; -webkit-tap-highlight-color:transparent;
+  }
+  .zd-burger:active{ background:rgba(255,255,255,.14); }
+  body.zd .acciones-top{ order:3; margin-left:auto; flex-wrap:nowrap; gap:6px; justify-content:flex-end; flex:0 0 auto; }
+  body.zd .acciones-top .btn-orden{ display:none; }
+  body.zd .acciones-top a{ height:40px; min-height:40px; padding:0 12px; border-radius:10px; font-size:13px; }
+  body.zd .acciones-top .btn-nuevo{ width:40px; padding:0; justify-content:center; font-size:24px; font-weight:600; line-height:1; }
+  body.zd .acciones-top .btn-nuevo .l, body.zd .acciones-top .btn-nuevo .c{ display:none; }
+  body.zd .acciones-top .btn-nuevo{ position:relative; }
+
+  /* Barra de submenú: título arriba, pestañas deslizables debajo */
+  .zd-sub{ flex-wrap:wrap; gap:0; padding:0; min-height:0; margin:0 calc(-1 * var(--zd-px, 0px)) 14px; }
+  .zd-sub-titulo{ flex:1 1 100%; padding:11px 14px 4px; font-size:16px; line-height:1.25; white-space:normal; }
+  body.zd .zd-strip{ flex:1 1 100%; order:3; flex-wrap:nowrap; gap:20px; padding:0 14px; scroll-padding:0 14px; -webkit-overflow-scrolling:touch; scroll-snap-type:x proximity; overscroll-behavior-x:contain; }
+  body.zd .zd-strip::after{ content:''; flex:0 0 1px; }
+  body.zd .zd-strip button, body.zd .zd-strip a{ min-height:44px; padding:0 2px; border-bottom-width:3px; font-size:12px; scroll-snap-align:start; align-items:center; }
+  .zd-sub:not(:has(.zd-strip)) .zd-sub-titulo{ padding-bottom:11px; }
+
+  /* Cajón lateral con todo el menú */
+  .zd-dr-fondo{ display:block; position:fixed; inset:0; z-index:1000; background:rgba(15,20,40,.58); opacity:0; pointer-events:none; transition:opacity .2s; -webkit-tap-highlight-color:transparent; }
+  .zd-drawer{
+    display:flex; flex-direction:column; position:fixed; top:0; left:0; bottom:0; z-index:1001; width:min(88vw, 340px); box-sizing:border-box;
+    background:#262F4B; color:#E4E8F2; transform:translateX(-102%); transition:transform .22s ease; box-shadow:4px 0 24px rgba(0,0,0,.35);
+    padding-bottom:env(safe-area-inset-bottom, 0px);
+  }
+  body.zd-menu-abierto{ overflow:hidden; }
+  body.zd-menu-abierto .zd-dr-fondo{ opacity:1; pointer-events:auto; }
+  body.zd-menu-abierto .zd-drawer{ transform:none; }
+  .zd-dr-cab{ display:flex; align-items:center; justify-content:space-between; height:54px; flex:0 0 54px; padding:0 8px 0 14px; border-bottom:1px solid rgba(255,255,255,.1); }
+  .zd-dr-logo{ height:30px; background:#fff; border-radius:7px; padding:3px 8px; }
+  .zd-dr-x{ width:44px; height:44px; padding:0; flex:0 0 44px; display:inline-flex; align-items:center; justify-content:center; background:none; border:none; border-radius:10px; color:#fff; cursor:pointer; }
+  .zd-dr-cuerpo::-webkit-scrollbar{ display:none; }
+  .zd-dr-x:active{ background:rgba(255,255,255,.14); }
+  .zd-dr-cuerpo{ flex:1; overflow-y:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:12px 10px 20px; }
+  .zd-dr-acc{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .zd-dr-acc .zd-b-verde{ grid-column:1 / -1; }
+  .zd-dr-btn{ display:flex; align-items:center; justify-content:center; text-align:center; line-height:1.2; padding:6px 8px; min-height:46px; border-radius:11px; font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:14.5px; text-decoration:none; color:#fff; }
+  .zd-b-azul{ background:#2563EB; } .zd-b-verde{ background:#16A34A; } .zd-b-claro{ background:rgba(255,255,255,.13); }
+  .zd-dr-nav{ display:flex; flex-direction:column; gap:2px; }
+  .zd-dr-item, .zd-dr-grupo-btn{
+    display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; box-sizing:border-box; min-height:48px; padding:0 12px; border:none; border-radius:10px;
+    background:none; color:#E4E8F2; font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:15.5px; text-align:left; text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent;
+  }
+  .zd-dr-item:active, .zd-dr-grupo-btn:active{ background:rgba(255,255,255,.1); }
+  .zd-dr-item.activo, .zd-dr-grupo-btn.activo{ color:#fff; background:rgba(255,255,255,.12); box-shadow:inset 3px 0 0 #fff; }
+  .zd-dr-flecha{ flex:0 0 auto; opacity:.75; transition:transform .18s; }
+  .zd-dr-grupo.abierto > .zd-dr-grupo-btn .zd-dr-flecha{ transform:rotate(180deg); }
+  .zd-dr-sub{ display:none; flex-direction:column; gap:1px; margin:2px 0 6px 14px; padding-left:8px; border-left:1px solid rgba(255,255,255,.14); }
+  .zd-dr-grupo.abierto > .zd-dr-sub{ display:flex; }
+  .zd-dr-item.sub{ min-height:44px; font-size:14.5px; font-weight:500; color:#C9CFE0; }
+  .zd-dr-item.sub.activo{ color:#fff; font-weight:700; box-shadow:none; background:rgba(255,255,255,.12); }
+  .zd-dr-cuenta{ margin-top:16px; padding-top:12px; border-top:1px solid rgba(255,255,255,.12); }
+  .zd-dr-quien{ padding:0 12px 8px; font-size:12.5px; color:#9AA3BD; }
+  .zd-dr-item.cuenta{ font-size:14.5px; font-weight:500; color:#C9CFE0; }
+}
+@media (max-width: 360px) {
+  body.zd .acciones-top .btn-wa-top{ padding:0 9px; font-size:12px; }
+  body.zd header .logo{ padding:3px 6px; }
+}
+
+/* ---------- Usabilidad táctil en celular (≤900px), para TODAS las páginas ----------
+   Campos a 16px (iOS hace zoom al enfocar uno menor y descuadra la página), objetivos de toque de 44px, textos chicos un poco más grandes,
+   ventanas emergentes como hoja inferior a todo el ancho y botones de pie apilados. */
+@media (max-width: 900px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=hidden]), select, textarea{
+    font-size:16px !important; min-height:44px;
+  }
+  input, select, textarea{ min-width:0; max-width:100%; box-sizing:border-box; }
+  body{ overflow-x:hidden; }
+  .met-grid, .dos-col, .fu-grid, .sw-res-grid, .gen-grid, .form-grid, .dos-columnas{ grid-template-columns:1fr !important; }
+  .dv-fgrid{ grid-template-columns:repeat(2, minmax(0,1fr)) !important; gap:12px !important; }
+  .fp-campos, .filtros{ gap:10px; }
+  .fp-campos > *, .filtros > *{ max-width:100%; }
+  [class*="grid"] > *, [class*="-kpis"] > *, .kpis > *{ min-width:0; max-width:100%; }
+  input[type=date], input[type=time], input[type=datetime-local], input[type=month]{ min-width:0; -webkit-appearance:none; appearance:none; }
+  /* con la barra superior fija (54px), lo que quedaba pegado arriba se baja debajo de ella; las vistas previas ya no se quedan pegadas */
+  .cfg-barra{ top:54px !important; }
+  .cfg-vista, .previa{ position:static !important; }
+  textarea{ min-height:88px; line-height:1.4; }
+  select{ padding-right:30px; }
+  a.btn-compact{ display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+  .btn-compact{ min-height:44px !important; padding:0 14px !important; font-size:13px !important; }
+  button, .btn-ghost, .btn-primary{ touch-action:manipulation; }
+  .chip-filtro-rapido{ min-height:40px !important; padding-left:14px; padding-right:14px; }
+  a, button, select, input, textarea, label{ -webkit-tap-highlight-color:rgba(37,99,235,.12); }
+  label, .filtro-label{ font-size:12px; }
+  .card .lbl{ font-size:11px; }
+  .card .note{ font-size:11.5px; }
+  table{ font-size:13px; }
+  th, td{ padding-top:9px; padding-bottom:9px; }
+  input[type=checkbox], input[type=radio]{ width:20px; height:20px; flex:0 0 auto; }
+
+  .modal-overlay, .modal-fondo, .modal-backdrop{ padding:0 !important; align-items:flex-end !important; }
+  .modal-box, .modal, .dialogo, .modal-box.ancho, .modal-box.medio, .modal.modal-ancho{
+    width:100% !important; max-width:100% !important; max-height:92vh !important; max-height:92dvh !important; box-sizing:border-box;
+    border-radius:18px 18px 0 0 !important; padding:18px 16px calc(18px + env(safe-area-inset-bottom, 0px)) !important; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  }
+  .modal .dos, .modal-box .dos{ grid-template-columns:1fr !important; }
+  .modal .pie, .modal-foot, .pp-modal-botones{ flex-wrap:wrap; }
+  .modal .pie > button, .modal-foot > button, .pp-modal-botones > button{ flex:1 1 140px; }
+  .modal-cerrar, .dialogo .cerrar{ min-width:44px; min-height:44px; }
 }
