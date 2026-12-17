@@ -26,6 +26,13 @@ Avisos de error (solo formularios del ERP): el script registra el evento `error`
 3. Enlace para compartir (WhatsApp, anuncios, QR): `https://URL-DEL-ERP/formulario.html?f=clave`.
 Los cambios de diseño se ven en la tienda en ~30 s (caché corta). Al enviar: evento `erp_formulario_enviado` en dataLayer y `erp-formulario-enviado` en el elemento.
 
+## Contactos de formularios en el Mailing
+Mailing › Contactos y listas › «Contactos de formularios» (`lib/mailing/formularios-contactos.js`, recurso `mk-formularios`, tabla `mk_form_listas`): arma listas del Mailing con quienes respondieron un formulario **del ERP** y dejaron correo.
+Criterio (todas las condiciones se suman): período (desde/hasta), condiciones sobre lo que contestaron (es / contiene / fue respondido / no fue respondido; en casillas «es» acepta cualquiera de las marcadas), página donde lo llenaron (contiene) y fuente (`utm_source`).
+«Ver cuántos entran» cuenta sin guardar. Al crear: un contacto por correo (se conserva la respuesta más reciente) con `source = form`, etiquetas `formulario` y `formulario-<clave>`, `consent_source = formulario:<clave>` (relación comercial, sin fecha de consentimiento de marketing), nombre/empresa/teléfono desde los campos mapeados y las respuestas en `attributes.form_<clave>`.
+Reglas como en las demás importaciones: un contacto existente no se reactiva ni se le pisan datos; las bajas, rebotes y quejas mandan (quedan en la lista pero no reciben campañas); se omiten correos de indexstore.cl / indexpro.cl. **Actualizar** vuelve a leer las respuestas y solo suma; **Editar criterio** reemplaza las reglas y suma; **Desvincular** conserva la lista y sus contactos.
+Solo formularios del ERP: los de las landings que crean tickets y los de Zoho no guardan respuestas aquí (pendiente si se quisiera: leer los leads desde Tickets).
+
 ## Seguridad
 Público (sin sesión, ver `middleware.ts`): origen permitido (mismos sitios que Tickets + `TICKETS_ORIGENES_EXTRA` + el propio ERP), campo trampa `web`, tiempo mínimo 1,5 s,
 tope por IP (15 envíos/10 min, 400 eventos/hora), respuesta repetida en 2 min no se guarda dos veces, solo se aceptan claves de detección con prefijo conocido. El widget dibuja con

@@ -94,6 +94,8 @@
   textarea{resize:vertical;}
   label.l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-weight:600;display:block;margin-bottom:4px;}
   .campo{margin-bottom:12px;} .campo input[type=text],.campo input[type=email],.campo input[type=number],.campo input[type=datetime-local],.campo select,.campo textarea{width:100%;}
+  .fm-cond select,.fm-cond input{width:auto;flex:1 1 150px;min-width:0;}
+  .fm-cond .fm-valor{display:flex;flex:2 1 180px;min-width:0;} .fm-cond .fm-valor .fm-val{flex:1;}
   .fila2{display:grid;grid-template-columns:1fr 1fr;gap:12px;} @media (max-width:640px){.fila2{grid-template-columns:1fr;}}
   .nota{font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:4px;}
   .btn-peligro{background:var(--surface);color:var(--red);border:1.5px solid var(--red);} .btn-peligro:hover:not(:disabled){background:var(--red-bg);}
@@ -760,6 +762,7 @@ function pintarContactos(){
       <button class="btn-primary" id="tiBoton" onclick="armarEmpresasTi()">Armar / actualizar «Empresas TI y revendedores»</button>
       <div id="tiResultado"></div>
     </div>
+    <div class="panel" id="fmPanel"><h3>Contactos de formularios</h3><p class="nota">Cargando formularios…</p></div>
     <div class="panel"><h3>Importar clientes de Shopify</h3>
       <div class="nota" style="margin:-4px 0 10px;">Lee los clientes de la tienda y arma la lista «Shopify - Suscritos y compradores». Entran quienes <b>aceptaron recibir correos</b> en Shopify y quienes <b>han comprado</b>; quien se dio de baja en Shopify no entra y queda en las exclusiones. Los contactos que ya existen no se reactivan ni se les pisan los datos. Se puede repetir sin duplicar. Las etiquetas «shopify-suscrito» y «shopify-comprador» permiten separarlos después.</div>
       <button class="btn-primary" id="sBoton" onclick="importarShopify()">Importar clientes de Shopify</button>
@@ -796,6 +799,111 @@ function pintarContactos(){
   const vc = $('vista-contactos');
   if(!vc.__reubicar){ vc.__reubicar = true; vc.addEventListener('tabla-ordenada', reubicarDetallesListas); }
   Object.keys(LISTAS_ABIERTAS).forEach(id => { if(P.listas.some(l => l.id === id)) abrirLista(id); else delete LISTAS_ABIERTAS[id]; });
+  if(FM) pintarFormulariosMailing(); // lo último que se supo, mientras llega lo nuevo
+  cargarFormulariosMailing();
+}
+
+// ---------- Contactos de formularios ----------
+// Listas del Mailing armadas con las personas que respondieron un formulario del ERP (Soporte > Formularios), filtradas por lo que contestaron, el período, la página o la fuente.
+let FM = null;   // lo último que devolvió el servidor: { formularios, listas }
+let FMF = null;  // formulario (y lista, si se edita) abierto en la ventana
+async function cargarFormulariosMailing(){
+  try{ FM = await api('mk-formularios'); }
+  catch(e){ if(!FM && $('fmPanel')) $('fmPanel').innerHTML = `<h3>Contactos de formularios</h3><div class="error-form">${escapeHtml(e.message)}</div>`; return; }
+  pintarFormulariosMailing();
+}
+function pintarFormulariosMailing(){
+  const caja = $('fmPanel'); if(!caja || !FM) return;
+  const forms = FM.formularios.map(f => `<tr>
+      <td><b>${escapeHtml(f.nombre)}</b><div class="nota" style="margin:0;">${escapeHtml(f.clave)}${f.estado !== 'activo' ? ' · ' + escapeHtml(f.estado) : ''}</div></td>
+      <td class="amount">${fmtNum(f.respuestas)}</td><td class="amount">${fmtNum(f.con_correo)}</td><td class="amount">${fmtNum(f.correos_unicos)}</td><td class="amount">${fmtNum(f.ya_en_mailing)}</td>
+      <td>${f.ultima_respuesta ? fechaHora(f.ultima_respuesta) : '—'}</td>
+      <td><button class="btn-primary btn-compact" ${f.correos_unicos ? '' : 'disabled title="Todavía no hay respuestas con correo"'} onclick="formListaFormulario('${escapeHtml(f.clave)}')">Crear lista…</button></td></tr>`).join('');
+  const vinc = FM.listas.map(l => { const r = l.resultado || {}; return `<tr>
+      <td><b>${escapeHtml(l.lista)}</b></td><td>${escapeHtml(l.formulario)}</td><td>${escapeHtml(l.descripcion)}</td>
+      <td class="amount">${r.total_lista != null ? fmtNum(r.total_lista) : '—'}<div class="nota" style="margin:0;">${r.suscritos_lista != null ? fmtNum(r.suscritos_lista) + ' suscritos' : ''}</div></td>
+      <td>${l.ultima_sync ? fechaHora(l.ultima_sync) : '—'}</td>
+      <td><button class="btn-ghost btn-compact" onclick="actualizarListaFm('${l.lista_id}')">Actualizar</button> <button class="btn-ghost btn-compact" onclick="formListaFormulario('${escapeHtml(l.formulario_clave)}','${l.lista_id}')">Editar criterio</button> <button class="btn-ghost btn-compact" onclick="desvincularListaFm('${l.lista_id}')">Desvincular</button></td></tr>`; }).join('');
+  caja.innerHTML = `<h3>Contactos de formularios</h3>
+    <div class="nota" style="margin:-4px 0 10px;">Arma listas con las personas que <b>respondieron un formulario</b> del ERP (Soporte › Formularios) y dejaron su correo. Puedes filtrar por lo que contestaron (por ejemplo, solo quienes marcaron «Pantallas»), por el período, por la página donde lo llenaron o por la fuente de la visita.
+      Quedan en «Listas» como cualquier otra y se pueden usar en campañas. <b>Actualizar</b> suma a quienes respondan después; nunca saca a nadie. Quien ya se dio de baja, rebotó o reclamó queda en la lista pero no recibe campañas. Se omiten los correos de indexstore.cl e indexpro.cl.
+      Solo cuentan los formularios armados en el ERP: los de las landings que crean tickets y los de Zoho no guardan las respuestas aquí.</div>
+    ${FM.formularios.length ? `<div class="tabla-wrap"><table><thead><tr><th>Formulario</th><th class="amount">Respuestas</th><th class="amount">Con correo</th><th class="amount" title="Correos distintos entre las respuestas">Personas</th><th class="amount" title="Contactos del Mailing que ya vienen de este formulario">Ya en el Mailing</th><th>Última respuesta</th><th data-sin-orden></th></tr></thead><tbody>${forms}</tbody></table></div>`
+      : '<p class="nota">Todavía no hay formularios armados en el ERP.</p>'}
+    ${FM.listas.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Listas armadas desde formularios</h3><div class="tabla-wrap"><table><thead><tr><th>Lista</th><th>Formulario</th><th>Qué incluye</th><th class="amount">Contactos</th><th>Actualizada</th><th data-sin-orden></th></tr></thead><tbody>${vinc}</tbody></table></div>` : ''}
+    <div id="fmResultado"></div>`;
+  if(window.__ordenarTablas) window.__ordenarTablas();
+}
+const OPERADORES_FM = [['igual', 'es'], ['contiene', 'contiene'], ['no_vacio', 'fue respondido'], ['vacio', 'no fue respondido']];
+function controlValorFm(campoId, op, valor){
+  if(op === 'no_vacio' || op === 'vacio') return '';
+  const c = FMF.f.campos.find(x => x.id === campoId) || {};
+  if(op === 'igual' && (c.opciones || []).length) return `<select class="fm-val">${c.opciones.map(o => `<option ${o === valor ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}</select>`;
+  return `<input type="text" class="fm-val" maxlength="200" value="${escapeHtml(valor)}" placeholder="texto">`;
+}
+function filaCondicionFm(c){
+  c = c || {};
+  const campo = c.id || FMF.f.campos[0].id, op = c.op || 'igual';
+  return `<div class="fm-cond" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+    <select class="fm-campo" onchange="cambioCondicionFm(this)">${FMF.f.campos.map(x => `<option value="${escapeHtml(x.id)}" ${x.id === campo ? 'selected' : ''}>${escapeHtml(x.etiqueta)}</option>`).join('')}</select>
+    <select class="fm-op" onchange="cambioCondicionFm(this)">${OPERADORES_FM.map(([k, t]) => `<option value="${k}" ${k === op ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <span class="fm-valor">${controlValorFm(campo, op, c.valor || '')}</span>
+    <button type="button" class="btn-ghost btn-compact" onclick="this.parentNode.remove()" aria-label="Quitar condición">✕</button></div>`;
+}
+function cambioCondicionFm(el){ const fila = el.closest('.fm-cond'); fila.querySelector('.fm-valor').innerHTML = controlValorFm(fila.querySelector('.fm-campo').value, fila.querySelector('.fm-op').value, ''); }
+function agregarCondicionFm(){ $('fmConds').insertAdjacentHTML('beforeend', filaCondicionFm()); }
+function leerReglasFm(){
+  return { desde: $('fmDesde').value, hasta: $('fmHasta').value, pagina_contiene: $('fmPagina').value, fuente: $('fmFuente').value,
+    campos: [...document.querySelectorAll('.fm-cond')].map(fila => ({ id: fila.querySelector('.fm-campo').value, op: fila.querySelector('.fm-op').value, valor: (fila.querySelector('.fm-val') || { value: '' }).value })) };
+}
+function formListaFormulario(clave, listaId){
+  const f = FM.formularios.find(x => x.clave === clave); if(!f) return;
+  const v = listaId ? FM.listas.find(x => x.lista_id === listaId) : null;
+  const r = v ? (v.reglas || {}) : {};
+  FMF = { f, listaId: listaId || null };
+  abrirModal(cabeceraModal(listaId ? 'Editar criterio de la lista' : 'Crear lista desde un formulario', `Formulario «${escapeHtml(f.nombre)}» · ${fmtNum(f.correos_unicos)} personas con correo`) +
+    (listaId ? `<div class="nota">Lista: <b>${escapeHtml(v.lista)}</b>. Al guardar se suma a quienes cumplan el nuevo criterio; nadie sale de la lista.</div>`
+      : `<div class="campo"><label class="l">Nombre de la lista</label><input type="text" id="fmNombre" maxlength="120" value="${escapeHtml('Formulario: ' + f.nombre)}"></div>`) +
+    `<div class="fila2"><div class="campo"><label class="l">Respondieron desde (opcional)</label><input type="date" id="fmDesde" value="${escapeHtml(r.desde || '')}"></div>
+       <div class="campo"><label class="l">Hasta (opcional)</label><input type="date" id="fmHasta" value="${escapeHtml(r.hasta || '')}"></div></div>
+     <div class="campo"><label class="l">Incluir solo a quienes… (todas las condiciones deben cumplirse)</label><div id="fmConds">${(r.campos || []).map(filaCondicionFm).join('')}</div>
+       ${f.campos.length ? '<button type="button" class="btn-ghost btn-compact" onclick="agregarCondicionFm()">➕ Agregar condición</button>' : ''}<div class="nota">Sin condiciones entran todas las personas que dejaron correo.</div></div>
+     <div class="fila2"><div class="campo"><label class="l">Página donde lo llenaron contiene (opcional)</label><input type="text" id="fmPagina" maxlength="100" placeholder="venta-empresa" value="${escapeHtml(r.pagina_contiene || '')}"></div>
+       <div class="campo"><label class="l">Fuente de la visita (opcional)</label><input type="text" id="fmFuente" maxlength="100" placeholder="google, instagram…" value="${escapeHtml(r.fuente || '')}"></div></div>
+     <div class="acciones"><button class="btn-ghost" id="fmVer" onclick="previsualizarFm()">Ver cuántos entran</button></div>
+     <div id="fmPrev"></div><div class="error-form" id="fmError"></div>
+     <div class="acciones" style="justify-content:flex-end;"><button class="btn-ghost" onclick="cerrarModal()">Cancelar</button><button class="btn-primary" id="fmOk" onclick="guardarListaFm()">${listaId ? 'Guardar y actualizar' : 'Crear lista'}</button></div>`, 'medio');
+}
+async function previsualizarFm(){
+  $('fmError').textContent = ''; $('fmVer').disabled = true; $('fmPrev').innerHTML = '<p class="nota">Contando…</p>';
+  try{
+    const r = await api('mk-formularios', { metodo: 'POST', body: { accion: 'previsualizar', clave: FMF.f.clave, reglas: leerReglasFm() } });
+    $('fmPrev').innerHTML = `<div class="resultado"><b>${fmtNum(r.cumplen)}</b> respuestas cumplen el criterio (de ${fmtNum(r.respuestas_en_periodo)} del período) → <b>${fmtNum(r.correos_unicos)}</b> personas distintas con correo:
+        <b>${fmtNum(r.nuevos)}</b> nuevas en el Mailing y ${fmtNum(r.ya_en_mailing)} que ya estaban.${r.con_baja_o_rebote ? `<br>${fmtNum(r.con_baja_o_rebote)} están dadas de baja, rebotaron o reclamaron: quedan en la lista pero no recibirán campañas.` : ''}
+        ${r.sin_correo ? `<br>${fmtNum(r.sin_correo)} respuestas no dejaron correo.` : ''}${r.correos_propios ? ` ${fmtNum(r.correos_propios)} con correo de IndexStore o IndexPro se omiten.` : ''}</div>
+      ${r.muestra.length ? `<div class="tabla-wrap"><table class="tabla-chica" data-sin-orden><thead><tr><th>Correo</th><th>Nombre</th><th>Empresa</th><th class="amount">Respuestas</th></tr></thead><tbody>${r.muestra.map(m => `<tr><td>${escapeHtml(m.email)}</td><td>${escapeHtml(m.nombre)}</td><td>${escapeHtml(m.empresa)}</td><td class="amount">${fmtNum(m.respuestas)}</td></tr>`).join('')}</tbody></table></div>${r.correos_unicos > r.muestra.length ? `<div class="nota">Se muestran ${r.muestra.length} de ${fmtNum(r.correos_unicos)}.</div>` : ''}` : ''}`;
+  }catch(e){ $('fmPrev').innerHTML = ''; $('fmError').textContent = e.message; }
+  $('fmVer').disabled = false;
+}
+async function guardarListaFm(){
+  $('fmError').textContent = ''; $('fmOk').disabled = true;
+  try{
+    const r = await api('mk-formularios', { metodo: 'POST', body: { accion: 'armar', clave: FMF.f.clave, lista_id: FMF.listaId, nombre: FMF.listaId ? undefined : $('fmNombre').value, reglas: leerReglasFm() } });
+    cerrarModal(); await recargar();
+    aviso(`Lista lista: ${fmtNum(r.agregados_a_lista)} personas sumadas (${fmtNum(r.contactos_nuevos)} contactos nuevos); la lista tiene ${fmtNum(r.total_lista)}`, 'ok');
+  }catch(e){ $('fmError').textContent = e.message; $('fmOk').disabled = false; }
+}
+async function actualizarListaFm(id){
+  try{
+    const r = await api('mk-formularios', { metodo: 'POST', body: { accion: 'actualizar', lista_id: id } });
+    await recargar();
+    aviso(r.agregados_a_lista ? `Se sumaron ${fmtNum(r.agregados_a_lista)} personas nuevas (${fmtNum(r.contactos_nuevos)} contactos nuevos); la lista tiene ${fmtNum(r.total_lista)}` : 'No hay respuestas nuevas que sumar', 'ok');
+  }catch(e){ aviso(e.message, 'err'); }
+}
+async function desvincularListaFm(id){
+  const l = FM.listas.find(x => x.lista_id === id);
+  if(!(await confirmar('Desvincular lista', `La lista «${escapeHtml(l.lista)}» y sus contactos se conservan, pero deja de actualizarse con las respuestas del formulario.`, 'Sí, desvincular'))) return;
+  try{ await api('mk-formularios', { metodo: 'POST', body: { accion: 'desvincular', lista_id: id } }); await recargar(); aviso('Lista desvinculada', 'ok'); }catch(e){ aviso(e.message, 'err'); }
 }
 // ---------- Contactos de una lista (se despliega bajo su fila) ----------
 const LISTAS_ABIERTAS = {}; // id -> { q, estado, orden, dir, desde, limite }
