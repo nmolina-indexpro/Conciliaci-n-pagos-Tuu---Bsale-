@@ -178,15 +178,6 @@
       '<div class="cab"><div><div class="t"></div><div class="s" aria-live="polite"></div></div>' +
         '<div class="acc"><button class="fin" type="button" title="Terminar el chat" aria-label="Terminar el chat" hidden>⏻</button><button class="min" type="button" title="Minimizar" aria-label="Minimizar el chat">–</button></div></div>' +
       '<div class="cuerpo">' +
-        '<form class="pre" novalidate hidden>' +
-          '<h3>¿En qué podemos ayudar a tu empresa?</h3><p>Cotizamos repuestos y servicio técnico, con factura, para empresas y personas. Déjanos tus datos y te atendemos.</p>' +
-          '<div><label for="pn">Tu nombre</label><input id="pn" type="text" maxlength="80" autocomplete="given-name" placeholder="Ej: María"></div>' +
-          '<div><label for="pc">Correo o WhatsApp (para enviarte la cotización)</label><input id="pc" type="text" maxlength="120" autocomplete="off" placeholder="nombre@empresa.cl o +56 9 1234 5678"></div>' +
-          '<input class="trampa" type="text" name="web" tabindex="-1" autocomplete="off" aria-hidden="true">' +
-          '<div class="err" role="alert"></div>' +
-          '<button class="ok" type="submit">Iniciar chat</button>' +
-          '<div class="legal">Usaremos tus datos solo para atenderte.<span class="pol"></span></div>' +
-        '</form>' +
         '<div class="msgs" aria-live="polite" hidden></div>' +
         '<div class="chips" hidden></div>' +
       '</div>' +
@@ -201,10 +192,9 @@
   var q = function (s) { return sh.querySelector(s); };
   var el = { globo: q('.globo'), gt: q('.gt'), panel: q('.panel'), t: q('.cab .t'), s: q('.cab .s'), fin: q('.fin'), min: q('.min'), pre: q('.pre'), msgs: q('.msgs'), chips: q('.chips'),
              comp: q('.comp'), txt: q('.comp textarea'), env: q('.env'), foto: q('.foto'), archivo: q('.archivo'), finChat: q('.fin-chat'), nuevo: q('.nuevo'), corr: q('.corr'), corrMsg: q('.corr-msg'), burbuja: q('.burbuja'), badge: q('.badge'),
-             pn: q('#pn'), pc: q('#pc'), err: q('.pre .err'), ok: q('.pre .ok'), trampa: q('.pre .trampa'), pol: q('.pol') };
+           };
   el.t.textContent = CFG.titulo; el.gt.textContent = CFG.globo;
   q('.burbuja .t-d').textContent = CFG.etiqueta; q('.burbuja .t-m').textContent = CFG.etiquetaMovil;
-  if (CFG.politica) { var a = document.createElement('a'); a.href = CFG.politica; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Ver política de privacidad.'; el.pol.appendChild(a); }
   if (CFG.ocultarSalesiq) {
     var st = document.createElement('style'); st.setAttribute('data-erp-chat', '');
     st.textContent = 'shopify-chat,#zsiq_float,.zsiq_floatmain,#zsiq_chat_wrap,.zsiq-newfloat{display:none!important}'; // Shopify Inbox (el «Chat en línea» actual de la tienda) y SalesIQ
@@ -244,11 +234,21 @@
   // ---------- Vistas ----------
   function vista() { // qué parte del panel se ve según el estado
     var enChat = !!S.token && !S.cerrado;      // conversación en curso
-    var sinSesion = !S.token && !S.cerrado;    // todavía no empieza: se ve el formulario con el nombre
-    el.pre.hidden = !sinSesion; el.msgs.hidden = sinSesion;
-    el.comp.hidden = !enChat; el.finChat.hidden = !S.cerrado; el.fin.hidden = !enChat;
-    el.corr.hidden = !(S.cerrado && S.token && LS.get('erp_chat_correo') === '1' && !S.correoEnviado); // solo si dejó su correo al empezar
+    var borrador = !S.token && !S.cerrado;     // todavía no empieza: se ve el saludo y las opciones; la conversación se crea con el primer mensaje
+    el.msgs.hidden = false; if (borrador) pintarBorrador();
+    el.comp.hidden = !(enChat || borrador); el.finChat.hidden = !S.cerrado; el.fin.hidden = !enChat;
+    el.corr.hidden = !(S.cerrado && S.token && LS.get('erp_chat_correo') === '1' && !S.correoEnviado); // solo si dejó su correo
     pintarEstado(); pintarChips();
+  }
+  // Saludo local (igual al que manda el servidor al crear la conversación) y aviso de privacidad. No crea nada en el servidor hasta que la persona escribe o elige una opción.
+  var TIPOS_LOCAL = [['pantalla', 'Pantalla'], ['bateria', 'Batería'], ['cargador', 'Cargador'], ['otro_repuesto', 'Otro repuesto'], ['servicio_tecnico', 'Servicio técnico'], ['postventa', 'Mi pedido (postventa)'], ['otra', 'Otra consulta']];
+  function pintarBorrador() {
+    if (el.msgs.querySelector('.borrador')) return;
+    el.msgs.textContent = '';
+    var d = nodoMensaje({ autor: 'bot', texto: '¡Hola! 👋 Soy el asistente de IndexStore. Atendemos a empresas y personas: ¿qué necesitas cotizar o resolver?' }, false); d.className += ' borrador'; el.msgs.appendChild(d);
+    var n = document.createElement('div'); n.className = 'm s borrador'; n.textContent = 'Usaremos tus datos solo para atenderte.';
+    if (CFG.politica) { var a = document.createElement('a'); a.href = CFG.politica; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Ver política de privacidad.'; n.appendChild(a); }
+    el.msgs.appendChild(n);
   }
   function pintarEstado() {
     var t = 'Empresas y personas · respondemos en minutos';
@@ -261,6 +261,11 @@
   function pintarChips() {
     el.chips.textContent = '';
     var ultimo = S.ultimoMsg; var hay = false;
+    if (!S.token && !S.cerrado) { // borrador: las opciones del saludo
+      TIPOS_LOCAL.forEach(function (t) { var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = t[1]; b.addEventListener('click', function () { enviar({ opcion: t[0], texto: t[1] }); }); el.chips.appendChild(b); });
+      var e0 = document.createElement('button'); e0.type = 'button'; e0.className = 'chip sec'; e0.textContent = 'Hablar con un ejecutivo';
+      e0.addEventListener('click', function () { enviar({ opcion: 'ejecutivo', texto: 'Quiero hablar con un ejecutivo' }); }); el.chips.appendChild(e0); el.chips.hidden = false; return;
+    }
     if (!S.token || S.cerrado || S.animando || S.cola.length) { el.chips.hidden = true; return; }
     if (ultimo && ultimo.autor === 'bot' && ultimo.opciones && ultimo.opciones.length) {
       ultimo.opciones.forEach(function (o) { var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = o.etiqueta; b.addEventListener('click', function () { enviar({ opcion: o.id, texto: o.etiqueta }); }); el.chips.appendChild(b); hay = true; });
@@ -358,30 +363,28 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.token && !S.cerrado) { clearTimeout(timer); sondear(); } });
 
   // ---------- Acciones ----------
-  function iniciar(ev) {
-    ev.preventDefault();
-    var nombre = el.pn.value.trim(); el.err.textContent = '';
-    if (nombre.length < 2) { el.err.textContent = 'Cuéntanos tu nombre para empezar'; el.pn.focus(); return; }
-    var c = el.pc.value.trim(), cuerpo = { nombre: nombre, t: Date.now() - S.t0, web: el.trampa.value, dispositivo: dispositivo(), referrer: (document.referrer || '').slice(0, 300) };
-    if (c) { if (c.indexOf('@') >= 0) cuerpo.email = c; else cuerpo.telefono = c; }
-    if (cuerpo.email) LS.set('erp_chat_correo', '1'); else LS.del('erp_chat_correo');
-    S.correoEnviado = false; el.corrMsg.hidden = true;
-    var p = datosPagina(); for (var k in p) cuerpo[k] = p[k]; var at = atribucion(); for (var k2 in at) cuerpo[k2] = at[k2];
-    el.ok.disabled = true; el.ok.textContent = 'Conectando…';
-    llamar('iniciar', cuerpo).then(function (r) {
-      el.ok.disabled = false; el.ok.textContent = 'Iniciar chat';
-      if (!r.ok || r.j.error) { el.err.textContent = (r.j && r.j.error) || 'No pudimos conectar el chat. Intenta de nuevo.'; return; }
-      if (!r.j.token) { el.err.textContent = 'No pudimos conectar el chat. Intenta de nuevo.'; return; }
-      LS.set('erp_chat_nombre', nombre); LS.set('erp_chat_token', r.j.token);
-      S.token = r.j.token; S.cerrado = false; S.ultimoId = 0; S.cola = []; S.pend = []; S.mensajeDicho = false; S.ultimoMsg = null; el.msgs.textContent = '';
-      dl('erp_chat_iniciado');
-      vista(); aplicarRespuesta(r.j, false); programar(); setTimeout(function () { el.txt.focus(); }, 60);
-    }).catch(function () { el.ok.disabled = false; el.ok.textContent = 'Iniciar chat'; el.err.textContent = 'No pudimos conectar el chat. Revisa tu conexión e intenta de nuevo.'; });
+  // Crea la conversación (sin pedir nombre) y sigue con lo que la persona quería hacer (cb): enviar su primer mensaje, una opción o una foto.
+  function empezar(cb) {
+    if (S.iniciando) return; S.iniciando = true;
+    var espera = Math.max(0, 1300 - (Date.now() - S.t0)); // el servidor descarta a quien "escribe" en menos de 1,2 s desde que abrió el chat (robots)
+    setTimeout(function () {
+      var cuerpo = { t: Date.now() - S.t0, web: '', dispositivo: dispositivo(), referrer: (document.referrer || '').slice(0, 300) };
+      var p = datosPagina(); for (var k in p) cuerpo[k] = p[k]; var at = atribucion(); for (var k2 in at) cuerpo[k2] = at[k2];
+      var fallo = function (msg) { S.iniciando = false; errorRed(msg || 'No pudimos conectar el chat. Intenta de nuevo.'); };
+      llamar('iniciar', cuerpo).then(function (r) {
+        if (!r.ok || r.j.error || !r.j.token) { fallo(r.j && r.j.error); return; }
+        LS.del('erp_chat_correo'); LS.set('erp_chat_token', r.j.token);
+        S.token = r.j.token; S.cerrado = false; S.ultimoId = 0; S.cola = []; S.pend = []; S.mensajeDicho = false; S.ultimoMsg = null; S.correoEnviado = false; el.corrMsg.hidden = true; el.msgs.textContent = '';
+        S.iniciando = false; dl('erp_chat_iniciado');
+        vista(); aplicarRespuesta(r.j, true); programar(); cb();
+      }).catch(function () { fallo('No pudimos conectar el chat. Revisa tu conexión e intenta de nuevo.'); });
+    }, espera);
   }
   function enviar(o) {
-    if (!S.token || S.cerrado || S.enviando) return;
+    if (S.cerrado || S.enviando || S.iniciando) return;
     var texto = (o && o.texto !== undefined ? o.texto : el.txt.value).trim();
     if (!texto) return;
+    if (!S.token) { empezar(function () { enviar(o); }); return; }
     S.enviando = true;
     var cuerpo = { token: S.token, desde: S.ultimoId }; var p = datosPagina(); for (var k in p) cuerpo[k] = p[k];
     if (o && o.opcion) cuerpo.opcion = o.opcion; else cuerpo.texto = texto;
@@ -413,8 +416,9 @@
       im.src = url;
     });
   }
-  function subirFoto() {
-    var f = el.archivo.files && el.archivo.files[0]; el.archivo.value = ''; if (!f || !S.token || S.cerrado) return;
+  function subirFoto(arch) {
+    var f = arch || (el.archivo.files && el.archivo.files[0]); el.archivo.value = ''; if (!f || S.cerrado || S.iniciando) return;
+    if (!S.token) { empezar(function () { subirFoto(f); }); return; }
     el.foto.disabled = true;
     reducirImagen(f).then(function (datos) { return llamar('adjunto', { token: S.token, desde: S.ultimoId, nombre: f.name.replace(/\.[^.]+$/, '') + '.jpg', datos: datos }); })
       .then(function (r) { if (!r.ok || r.j.error) { errorRed(r.j && r.j.error); return; } aplicarRespuesta(r.j, false); clearTimeout(timer); programar(); })
@@ -470,19 +474,18 @@
   function abrir() {
     S.abierto = true; el.panel.hidden = false; if (!el.globo.hidden) dl('erp_chat_disparador_clic', { chat_tipo_pagina: el.globo.getAttribute('data-tipo') || '' }); el.globo.hidden = true; var ed = estadoDisparador(); ed.abierto = true; SS.set('erp_chat_disp', JSON.stringify(ed)); LS.set('erp_chat_abierto', '1');
     S.noLeidos = 0; pintarBadge(); el.burbuja.setAttribute('aria-label', 'Minimizar el chat');
-    if (!S.token) { S.cerrado = false; S.t0 = Date.now(); var n = LS.get('erp_chat_nombre'); if (n && !el.pn.value) el.pn.value = n; }
-    vista(); if (S.token && !S.cerrado) { bajar(true); setTimeout(function () { el.txt.focus(); }, 60); clearTimeout(timer); sondear(); } else if (!S.token) setTimeout(function () { el.pn.focus(); }, 60);
+    if (!S.token) { S.cerrado = false; S.t0 = Date.now(); }
+    vista(); if (S.token && !S.cerrado) { bajar(true); setTimeout(function () { el.txt.focus(); }, 60); clearTimeout(timer); sondear(); } else if (!S.token) setTimeout(function () { el.txt.focus(); }, 60);
   }
   function minimizar() { S.abierto = false; el.panel.hidden = true; LS.set('erp_chat_abierto', '0'); el.burbuja.setAttribute('aria-label', 'Abrir el chat'); programar(); }
   el.burbuja.addEventListener('click', function () { S.abierto ? minimizar() : abrir(); });
   el.min.addEventListener('click', minimizar);
   el.fin.addEventListener('click', terminar);
-  el.pre.addEventListener('submit', iniciar);
   el.env.addEventListener('click', function () { enviar(); });
   el.txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } });
   el.txt.addEventListener('input', ajustar);
   el.foto.addEventListener('click', function () { el.archivo.click(); });
-  el.archivo.addEventListener('change', subirFoto);
+  el.archivo.addEventListener('change', function () { subirFoto(); });
   el.corr.addEventListener('click', function () {
     if (!S.token) return;
     el.corr.disabled = true; el.corrMsg.hidden = false; el.corrMsg.textContent = 'Enviando…';
@@ -491,7 +494,7 @@
       el.corr.disabled = false; el.corrMsg.textContent = (r.j && r.j.error) || 'No pudimos enviarla. Intenta de nuevo.';
     }).catch(function () { el.corr.disabled = false; el.corrMsg.textContent = 'No pudimos enviarla. Revisa tu conexión.'; });
   });
-  el.nuevo.addEventListener('click', function () { S.token = null; S.cerrado = false; S.correoEnviado = false; el.corrMsg.hidden = true; S.estado = null; S.paso = null; S.ultimoMsg = null; el.msgs.textContent = ''; S.t0 = Date.now(); vista(); setTimeout(function () { el.pn.focus(); }, 60); });
+  el.nuevo.addEventListener('click', function () { S.token = null; S.cerrado = false; S.correoEnviado = false; el.corrMsg.hidden = true; S.estado = null; S.paso = null; S.ultimoMsg = null; el.msgs.textContent = ''; S.t0 = Date.now(); vista(); setTimeout(function () { el.txt.focus(); }, 60); });
   q('.globo .x').addEventListener('click', function (e) { e.stopPropagation(); el.globo.hidden = true; var ed = estadoDisparador(); ed.cerrado = true; SS.set('erp_chat_disp', JSON.stringify(ed)); });
   el.globo.addEventListener('click', abrir);
   sh.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.abierto) { minimizar(); el.burbuja.focus(); } });
