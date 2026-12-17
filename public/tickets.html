@@ -486,6 +486,10 @@
       <button class="btn-ghost btn-compact" onclick="rangoMetricas(30)">30 días</button>
       <button class="btn-ghost btn-compact" onclick="rangoMetricas(90)">90 días</button>
       <button class="btn-ghost btn-compact" onclick="rangoMetricas('mes')">Mes actual</button>
+      <div class="campo-m"><label for="mTipo">Tiquetera</label>
+        <select id="mTipo" onchange="cargarMetricas()" aria-label="Tiquetera de las métricas">
+          <option value="">Todas</option><option value="lead">Lead de venta</option><option value="postventa">Postventa</option><option value="servicio_tecnico">Servicio técnico</option><option value="soporte_ti">Soporte TI</option>
+        </select></div>
       <span id="mEstado" class="sub"></span>
     </div>
     <div id="mContenido"><div class="empty-note">Cargando…</div></div>
@@ -2012,11 +2016,15 @@ function rangoMetricas(d){
 async function cargarMetricas(){
   const token = E.mToken = (E.mToken || 0) + 1;
   const qs = new URLSearchParams({ recurso:'tickets-metricas', desde: $('mDesde').value, hasta: $('mHasta').value });
+  const tipo = $('mTipo').value;
+  if(tipo) qs.set('tipo', tipo);
   $('mEstado').textContent = 'Calculando…';
   try{
     const rapido = await api('/api/negocio?' + qs + '&sin_conversion=1');
     if(token !== E.mToken) return;
     E.mCargadas = true; pintarMetricas(rapido.metricas, 'cargando');
+    // La conversión a pedido solo existe para los leads: en las otras tiqueteras no hay nada que consultar a Shopify.
+    if(tipo && tipo !== 'lead'){ pintarMetricas(rapido.metricas, 'listo'); $('mEstado').textContent = ''; return; }
     $('mEstado').textContent = 'Consultando pedidos de Shopify para la conversión…';
     const completo = await api('/api/negocio?' + qs);
     if(token !== E.mToken) return;
@@ -2027,23 +2035,37 @@ function pintarMetricas(m, conv){
   const tp = m.porTipo, suma = k => tp.reduce((s, t) => s + (t[k] || 0), 0);
   const c = m.conversion;
   const kpi = (l, b, n) => `<div class="kpi"><div class="lbl">${l}</div><div class="big">${b}</div><div class="nota">${n || ''}</div></div>`;
+  const tq = m.tipo || '';                       // '' = todas las tiqueteras
+  const verLead = !tq || tq === 'lead', verPostventa = !tq || tq === 'postventa';
+  const uno = tq ? tp[0] : null;
+  const pie = tq ? `${esc(m.tipoEtiqueta)} · ${m.desde} al ${m.hasta}` : `${m.desde} al ${m.hasta}`;
   let h = `<div class="kpis">
-    ${kpi('Tickets creados', fmtN(m.total), `${m.desde} al ${m.hasta}`)}
+    ${kpi('Tickets creados', fmtN(m.total), pie)}
     ${kpi('Sin resolver', fmtN(suma('abiertos')), 'de los creados en el período')}
-    ${kpi('Primer contacto (leads)', fmtMin(m.primerContacto.mediana_min), `mediana · ${fmtN(m.primerContacto.leads_contactados)} leads contactados`)}
-    ${kpi('Abandono en postventa', pct(m.tasaAbandono.tasa), `${m.tasaAbandono.abandonados} abandonados de ${m.tasaAbandono.abandonados + m.tasaAbandono.cerrados} cerrados`)}
-    ${kpi('Lead → pedido', conv === 'cargando' ? '…' : c && c.disponible ? pct(c.tasa) : '—', c && c.disponible ? `${c.convertidos} de ${c.leads} leads (${c.dias} días)` : conv === 'cargando' ? 'calculando' : 'no disponible')}
+    ${uno ? kpi('Resueltos', fmtN(uno.resueltos), `${fmtN(uno.sinResolucion)} cerrados sin resolución`) : ''}
+    ${uno ? kpi('Tiempo de cierre', fmtHoras(uno.cierre_mediana_h), `mediana · promedio ${fmtHoras(uno.cierre_prom_h)}`) : ''}
+    ${verLead ? kpi('Primer contacto (leads)', fmtMin(m.primerContacto.mediana_min), `mediana · ${fmtN(m.primerContacto.leads_contactados)} leads contactados`) : ''}
+    ${verPostventa ? kpi('Abandono en postventa', pct(m.tasaAbandono.tasa), `${m.tasaAbandono.abandonados} abandonados de ${m.tasaAbandono.abandonados + m.tasaAbandono.cerrados} cerrados`) : ''}
+    ${verLead ? kpi('Lead → pedido', conv === 'cargando' ? '…' : c && c.disponible ? pct(c.tasa) : '—', c && c.disponible ? `${c.convertidos} de ${c.leads} leads (${c.dias} días)` : conv === 'cargando' ? 'calculando' : 'no disponible') : ''}
   </div>`;
-  h += `<div class="seccion"><h3>Por tiquetera</h3><div class="sub">"Sin resolución" son los que se cierran sin resolverse (leads sin datos, postventa abandonada, órdenes cerradas sin entrega). El tiempo de cierre no los incluye.</div>
+  if(tq){
+    h += `<div class="seccion"><h3>Por estado — ${esc(m.tipoEtiqueta)}</h3><div class="sub">Cuántos de los tickets creados en el período están hoy en cada estado.</div>
+      <div class="tabla-wrap"><table class="t"><thead><tr><th>Estado</th><th>Tipo</th><th class="num">Tickets</th><th></th></tr></thead><tbody>
+      ${m.porEstado.map(e => `<tr><td>${esc(e.etiqueta)}</td><td>${e.cierra ? (e.sinResolucion ? 'Cierra sin resolución' : 'Cierra resuelto') : 'Abierto'}</td><td class="num">${fmtN(e.n)}</td><td style="width:140px"><div class="barra"><span style="width:${m.total ? Math.round(e.n / m.total * 100) : 0}%"></span></div></td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  } else {
+    h += `<div class="seccion"><h3>Por tiquetera</h3><div class="sub">"Sin resolución" son los que se cierran sin resolverse (leads sin datos, postventa abandonada, órdenes cerradas sin entrega). El tiempo de cierre no los incluye.</div>
     <div class="tabla-wrap"><table class="t"><thead><tr><th>Tiquetera</th><th class="num">Creados</th><th class="num">Sin resolver</th><th class="num">Resueltos</th><th class="num">Sin resolución</th><th class="num">Cierre promedio</th><th class="num">Cierre mediana</th></tr></thead><tbody>
     ${tp.map(t => `<tr><td>${esc(t.etiqueta)}</td><td class="num">${fmtN(t.total)}</td><td class="num">${fmtN(t.abiertos)}</td><td class="num">${fmtN(t.resueltos)}</td><td class="num">${fmtN(t.sinResolucion)}</td><td class="num" data-valor="${t.cierre_prom_h ?? ''}">${fmtHoras(t.cierre_prom_h)}</td><td class="num" data-valor="${t.cierre_mediana_h ?? ''}">${fmtHoras(t.cierre_mediana_h)}</td></tr>`).join('')}
     </tbody></table></div></div>`;
-  h += `<div class="dos-col"><div class="seccion"><h3>Por origen</h3><div class="sub">De dónde llegan los tickets.</div><div class="tabla-wrap"><table class="t"><thead><tr><th>Origen</th><th class="num">Total</th><th class="num">Leads</th><th class="num">Postventa</th><th class="num">Serv. técnico</th><th class="num">Soporte TI</th></tr></thead><tbody>
-    ${m.porOrigen.length ? m.porOrigen.map(o => `<tr><td>${esc(o.etiqueta)}</td><td class="num">${fmtN(o.total)}</td><td class="num">${fmtN(o.porTipo.lead || 0)}</td><td class="num">${fmtN(o.porTipo.postventa || 0)}</td><td class="num">${fmtN(o.porTipo.servicio_tecnico || 0)}</td><td class="num">${fmtN(o.porTipo.soporte_ti || 0)}</td></tr>`).join('') : '<tr><td colspan="6" class="empty-note">Sin tickets en el período.</td></tr>'}
+  }
+  h += `<div class="dos-col"><div class="seccion"><h3>Por origen</h3><div class="sub">De dónde llegan los tickets.</div><div class="tabla-wrap"><table class="t"><thead><tr><th>Origen</th><th class="num">Total</th>${tq ? '' : '<th class="num">Leads</th><th class="num">Postventa</th><th class="num">Serv. técnico</th><th class="num">Soporte TI</th>'}</tr></thead><tbody>
+    ${m.porOrigen.length ? m.porOrigen.map(o => `<tr><td>${esc(o.etiqueta)}</td><td class="num">${fmtN(o.total)}</td>${tq ? '' : `<td class="num">${fmtN(o.porTipo.lead || 0)}</td><td class="num">${fmtN(o.porTipo.postventa || 0)}</td><td class="num">${fmtN(o.porTipo.servicio_tecnico || 0)}</td><td class="num">${fmtN(o.porTipo.soporte_ti || 0)}</td>`}</tr>`).join('') : `<tr><td colspan="${tq ? 2 : 6}" class="empty-note">Sin tickets en el período.</td></tr>`}
     </tbody></table></div></div>
     <div class="seccion"><h3>Carga por agente</h3><div class="sub">Lo abierto hoy y lo cerrado dentro del período.</div><div class="tabla-wrap"><table class="t"><thead><tr><th>Agente</th><th class="num">Abiertos hoy</th><th class="num">Sin movimiento +24 h</th><th class="num">Cerrados</th></tr></thead><tbody>
     ${m.cargaPorAgente.length ? m.cargaPorAgente.map(a => `<tr><td>${esc(a.nombre)}</td><td class="num">${fmtN(a.abiertos)}</td><td class="num">${fmtN(a.sin_movimiento)}</td><td class="num">${fmtN(a.cerrados)}</td></tr>`).join('') : '<tr><td colspan="4" class="empty-note">Sin datos.</td></tr>'}
     </tbody></table></div></div></div>`;
+  if(!verLead){ $('mContenido').innerHTML = h; return; }   // la conversión a pedido solo existe para los leads
   h += `<div class="seccion"><h3>Conversión de lead a pedido</h3><div class="sub">Un lead cuenta como convertido si el mismo correo o teléfono hizo un pedido en Shopify dentro de los ${(c && c.dias) || 7} días siguientes. Es una pista, no una prueba de que el contacto causó la venta.</div>`;
   if(conv === 'cargando') h += '<div class="empty-note">Calculando…</div>';
   else if(!c || !c.disponible) h += `<div class="nota-box err">No se pudo calcular: ${esc((c && c.error) || 'Shopify no está disponible')}</div>`;
