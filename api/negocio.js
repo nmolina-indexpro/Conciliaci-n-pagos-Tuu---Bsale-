@@ -40,6 +40,7 @@ import { manejarEnviosExpress, manejarEnviosExpressCron } from '../lib/envios-ex
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
 import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
 import { desgloseOrigenConversaciones } from '../lib/whatsapp-origen-conversaciones.js';
+import { quitarCodigoReferencia } from '../lib/codigo-referencia.js';
 import { manejarWaWidgetPublico, manejarWaWidgetAdmin, vincularToques as vincularToquesWaWidget, limpiarAntiguos as limpiarAntiguosWaWidget } from '../lib/wa-widget.js';
 import { armarResumenChatSemanal, leerDatosResumenChat, ejemploResumenChat, TIPO_RESUMEN_CHAT } from '../lib/chat-resumen-correo.js';
 import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } from '../lib/correo-chat.js';
@@ -10525,8 +10526,10 @@ async function armarContenidoConversacionParaIA(sql, conversacionId, { maxMensaj
   const partes = [];
   mensajes.forEach((m, i) => {
     const quien = m.direccion === 'in' ? 'Cliente' : 'IndexStore';
-    const pie = m.contenido_texto ? ` (texto que la acompaña: "${m.contenido_texto}")` : '';
-    if (m.tipo === 'texto') { partes.push({ type: 'text', text: `${quien}: ${m.contenido_texto || ''}` }); return; }
+    // El código «(ref ABC123)» que agrega nuestro sitio es una clave interna: la IA nunca lo ve (ver lib/codigo-referencia.js).
+    const textoMsg = quitarCodigoReferencia(m.contenido_texto || '');
+    const pie = textoMsg ? ` (texto que la acompaña: "${textoMsg}")` : '';
+    if (m.tipo === 'texto') { partes.push({ type: 'text', text: `${quien}: ${textoMsg}` }); return; }
     if (m.tipo === 'imagen') {
       const img = descargadas.get(i);
       if (img) {
@@ -10831,7 +10834,7 @@ async function generarBorradorBot(sql, conversacionId, { origen = 'manual', quie
   // Entrenamiento del negocio: preguntas modelo (las más parecidas a lo último que escribió el cliente) y saludo de bienvenida en la primera respuesta.
   // Lo que escribió el equipo en las respuestas modelo y en el saludo también cuenta como "respaldado" para la revisión de precios y enlaces.
   await asegurarTablaEjemplosBot(sql);
-  const textoReciente = msgs.filter(m => m.direccion === 'in').slice(-3).map(m => m.contenido_texto || '').join(' ');
+  const textoReciente = msgs.filter(m => m.direccion === 'in').slice(-3).map(m => quitarCodigoReferencia(m.contenido_texto || '')).join(' ');
   const preguntasModelo = elegirPreguntasModelo(await listarEjemplos(sql, { soloActivos: true }), textoReciente);
   const aplicaSaludo = !usados.length && cfg.saludo.activo && (cfg.saludo.cuando === 'siempre' || dentroDeHorarioBot(new Date(), cfg.horario));
   const conocimientoRevision = [cfg.conocimiento, cfg.reglasExtra, aplicaSaludo ? cfg.saludo.texto : '', ...preguntasModelo.map(e => e.respuesta)].filter(Boolean).join('\n');
@@ -10840,7 +10843,7 @@ async function generarBorradorBot(sql, conversacionId, { origen = 'manual', quie
     tono: cfg.tono, reglasExtra: cfg.reglasExtra, saludo: aplicaSaludo ? cfg.saludo.texto : '', preguntasModelo,
   });
   const ctxIA = await armarContenidoConversacionParaIA(sql, conversacionId, { maxMensajes: 25, maxImagenes: 3 });
-  const datosIA = [conv.categoria && `categoría ${conv.categoria}`, conv.producto && `producto ${conv.producto}`, conv.marca && `marca ${conv.marca}`, conv.modelo && `modelo ${conv.modelo}`, conv.especificaciones && `especificaciones ${conv.especificaciones}`].filter(Boolean).join(', ');
+  const datosIA = [conv.categoria && `categoría ${conv.categoria}`, conv.producto && `producto ${conv.producto}`, conv.marca && `marca ${conv.marca}`, conv.modelo && `modelo ${conv.modelo}`, conv.especificaciones && `especificaciones ${conv.especificaciones}`].filter(Boolean).map(quitarCodigoReferencia).join(', ');
   // Lo que el bot ya dedujo antes de esta conversación (para no volver a preguntarlo): solo los datos con valor.
   const solPrevia = conv.solicitud_bot ? sanitizarSolicitud(conv.solicitud_bot) : null;
   const datosPrevios = solPrevia ? Object.entries(solPrevia).filter(([k, v]) => k !== 'datos_faltantes' && v && v !== 'no_definido').map(([k, v]) => `${k.replace('_', ' ')}: ${v}`).join('; ') : '';
@@ -11303,7 +11306,7 @@ async function registrarCorreccionBot(sql, borrador, textoFinal) {
     ? await sql`SELECT contenido_texto FROM whatsapp_mensajes WHERE conversacion_id = ${borrador.conversacion_id} AND direccion = 'in' AND COALESCE(contenido_texto, '') <> ''
                 AND marca_tiempo <= (SELECT marca_tiempo FROM whatsapp_mensajes WHERE id = ${borrador.mensaje_cliente_id}) ORDER BY marca_tiempo DESC LIMIT 3;`
     : await sql`SELECT contenido_texto FROM whatsapp_mensajes WHERE conversacion_id = ${borrador.conversacion_id} AND direccion = 'in' AND COALESCE(contenido_texto, '') <> '' ORDER BY marca_tiempo DESC LIMIT 3;`;
-  const mensajeCliente = msgs.map(m => m.contenido_texto).reverse().join('\n');
+  const mensajeCliente = msgs.map(m => quitarCodigoReferencia(m.contenido_texto || '')).reverse().join('\n');
   await crearCandidatoCorreccion(sql, {
     conversacionId: borrador.conversacion_id, borradorId: borrador.id, mensajeCliente, textoBot: borrador.texto, textoFinal,
     nombres: [contacto[0]?.nombre],
@@ -14938,7 +14941,7 @@ async function ejecutarAnalisisIA(sql, conversacionId, quien) {
       contenido.push({ type: 'text', text: `[${hora}] ${remitente} envió esta imagen:` });
       contenido.push({ type: 'image', source: { type: 'base64', media_type: imagen.mediaType, data: imagen.base64 } });
     } else {
-      const texto = m.tipo === 'texto' ? (m.contenido_texto || '') : `[${m.tipo}, no disponible para ver]`;
+      const texto = m.tipo === 'texto' ? quitarCodigoReferencia(m.contenido_texto || '') : `[${m.tipo}, no disponible para ver]`; // sin el «(ref ABC123)» del sitio: no es el modelo ni un pedido
       contenido.push({ type: 'text', text: `[${hora}] ${remitente}: ${texto}` });
     }
   });
