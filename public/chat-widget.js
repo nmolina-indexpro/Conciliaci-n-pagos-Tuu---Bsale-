@@ -17,6 +17,7 @@
  * Cualquier elemento con el atributo data-erp-chat abre el chat al hacer clic.
  * Eventos para GTM / Google Ads (dataLayer): erp_chat_iniciado y erp_chat_mensaje (la persona escribió de verdad), erp_chat_disparador (se mostró el aviso automático) y erp_chat_disparador_clic.
  * Disparador automático (solo escritorio): a los 10 s en una página sale un aviso según lo que mira (cargador, batería, pantalla, servicio técnico…). data-disparador="no" lo apaga; data-disparador-seg cambia los segundos.
+ * Prueba A/B en páginas de baterías (colecciones y fichas): la mitad de los visitantes (variante B) recibe el aviso a los 5 s y la otra mitad (A, control) a los 10 s. data-ab="no" la apaga; data-ab-seg cambia los 5 s.
  */
 (function () {
   'use strict';
@@ -34,7 +35,7 @@
     // izquierdo y 30 px del inferior): así su centro queda a 50 px desde abajo, igual que el botón de WhatsApp, en escritorio y en celular. Los antiguos data-offset-x/y ya no se usan.
     lado: D.lado === 'derecha' ? 'der' : 'izq', offX: num(D.margenX, 10), offY: num(D.margenY, 30), titulo: D.titulo || 'IndexStore',
     etiqueta: D.etiqueta || 'Chat en línea', etiquetaMovil: D.etiquetaMovil || 'Chat',
-    disparador: D.disparador !== 'no', disparadorSeg: Math.max(3, num(D.disparadorSeg, 10)),
+    disparador: D.disparador !== 'no', disparadorSeg: Math.max(3, num(D.disparadorSeg, 10)), ab: D.ab !== 'no', abSeg: Math.max(3, num(D.abSeg, 5)),
     globo: D.globo || '¿Necesitas una cotización o ayuda con tu equipo? Escríbenos 👋', whatsapp: String(D.whatsapp || '').replace(/\D/g, ''), politica: /^https?:\/\//.test(D.politica || '') ? D.politica : '',
     ocultarSalesiq: D.ocultarSalesiq === 'si' || D.ocultarChats === 'si',
   };
@@ -370,6 +371,7 @@
     setTimeout(function () {
       var cuerpo = { t: Date.now() - S.t0, web: '', dispositivo: dispositivo(), referrer: (document.referrer || '').slice(0, 300) };
       var p = datosPagina(); for (var k in p) cuerpo[k] = p[k]; var at = atribucion(); for (var k2 in at) cuerpo[k2] = at[k2];
+      var tp = tipoDePagina(); if (enPrueba(tp)) { cuerpo.ab_variante = varianteAB(); cuerpo.ab_tipo = tp; } // la conversación cuenta para la prueba A/B
       var fallo = function (msg) { S.iniciando = false; errorRed(msg || 'No pudimos conectar el chat. Intenta de nuevo.'); };
       llamar('iniciar', cuerpo).then(function (r) {
         if (!r.ok || r.j.error || !r.j.token) { fallo(r.j && r.j.error); return; }
@@ -457,22 +459,43 @@
     return 'general';
   }
   function estadoDisparador() { try { return JSON.parse(SS.get('erp_chat_disp') || '{}') || {}; } catch (e) { return {}; } }
+  // Prueba A/B (baterías): cada visitante queda en A (control, 10 s) o B (5 s) para siempre en ese navegador. Los eventos permiten medir visitas, avisos y clics por variante.
+  function idVisitante() {
+    var v = LS.get('erp_chat_vid');
+    if (!v || !/^[0-9a-f]{12,40}$/.test(v)) { v = ''; for (var i = 0; i < 24; i++) v += Math.floor(Math.random() * 16).toString(16); LS.set('erp_chat_vid', v); }
+    return v;
+  }
+  function varianteAB() {
+    var v = LS.get('erp_chat_ab');
+    if (v !== 'A' && v !== 'B') { v = Math.random() < 0.5 ? 'A' : 'B'; LS.set('erp_chat_ab', v); }
+    return v;
+  }
+  function enPrueba(tipo) { return CFG.ab && tipo === 'bateria'; }
+  function eventoAB(evento, tipo) {
+    if (!enPrueba(tipo) || SS.get('erp_chat_ev_' + evento)) return;
+    SS.set('erp_chat_ev_' + evento, '1'); // una vez por visita al sitio; el servidor además deduplica por visitante y día
+    try { llamar('evento', { evento: evento, visitante: idVisitante(), variante: varianteAB(), tipo_pagina: tipo, pagina: location.pathname.slice(0, 300) }, 8000).catch(function () {}); } catch (e) { /* sin red: no importa */ }
+  }
   function programarDisparador() {
     if (!CFG.disparador) return;
     var tipo = tipoDePagina(); if (!tipo) return;
+    var variante = enPrueba(tipo) ? varianteAB() : '';
+    var segundos = variante === 'B' ? CFG.abSeg : CFG.disparadorSeg;
+    eventoAB('visita', tipo);
     setTimeout(function esperar() {
       if (document.visibilityState === 'hidden') { setTimeout(esperar, 2000); return; } // solo cuenta el tiempo con la pestaña a la vista
       var e = estadoDisparador(); e.vistos = e.vistos || [];
       if (S.abierto || S.token || e.abierto || e.cerrado || e.vistos.length >= 3 || e.vistos.indexOf(tipo) >= 0) return;
       el.gt.textContent = MENSAJES_DISPARADOR[tipo] || CFG.globo; el.globo.hidden = false; el.globo.setAttribute('data-tipo', tipo);
       e.vistos.push(tipo); SS.set('erp_chat_disp', JSON.stringify(e));
-      dl('erp_chat_disparador', { chat_tipo_pagina: tipo });
-    }, CFG.disparadorSeg * 1000);
+      dl('erp_chat_disparador', { chat_tipo_pagina: tipo, chat_variante: variante, chat_segundos: segundos });
+      eventoAB('visto', tipo);
+    }, segundos * 1000);
   }
 
   // ---------- Abrir / cerrar ----------
   function abrir() {
-    S.abierto = true; el.panel.hidden = false; if (!el.globo.hidden) dl('erp_chat_disparador_clic', { chat_tipo_pagina: el.globo.getAttribute('data-tipo') || '' }); el.globo.hidden = true; var ed = estadoDisparador(); ed.abierto = true; SS.set('erp_chat_disp', JSON.stringify(ed)); LS.set('erp_chat_abierto', '1');
+    S.abierto = true; el.panel.hidden = false; if (!el.globo.hidden) { var tg = el.globo.getAttribute('data-tipo') || ''; dl('erp_chat_disparador_clic', { chat_tipo_pagina: tg, chat_variante: enPrueba(tg) ? varianteAB() : '' }); eventoAB('clic', tg); } el.globo.hidden = true; var ed = estadoDisparador(); ed.abierto = true; SS.set('erp_chat_disp', JSON.stringify(ed)); LS.set('erp_chat_abierto', '1');
     S.noLeidos = 0; pintarBadge(); el.burbuja.setAttribute('aria-label', 'Minimizar el chat');
     if (!S.token) { S.cerrado = false; S.t0 = Date.now(); }
     vista(); if (S.token && !S.cerrado) { bajar(true); setTimeout(function () { el.txt.focus(); }, 60); clearTimeout(timer); sondear(); } else if (!S.token) setTimeout(function () { el.txt.focus(); }, 60);

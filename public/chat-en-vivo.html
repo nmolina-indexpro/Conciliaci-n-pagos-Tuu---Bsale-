@@ -950,9 +950,31 @@ async function cargarMetricas(){
           ${j.por_tipo.map(t => `<tr><td>${esc(t.etiqueta)}</td><td class="num">${t.chats}</td></tr>`).join('') || '<tr><td colspan="2" class="sub">Sin datos.</td></tr>'}</tbody></table></div>
         <div class="met-card"><h3>Dispositivo</h3><table><thead><tr><th>Dispositivo</th><th class="num">Chats</th></tr></thead><tbody>
           ${j.por_dispositivo.map(t => `<tr><td>${esc(t.dispositivo === 'movil' ? 'Celular' : t.dispositivo === 'escritorio' ? 'Computador' : t.dispositivo)}</td><td class="num">${t.chats}</td></tr>`).join('') || '<tr><td colspan="2" class="sub">Sin datos.</td></tr>'}</tbody></table></div>
+        ${bloqueAB(j.ab)}
       </div>`;
     $('metEstado').textContent = '';
   }catch(err){ $('metEstado').textContent = 'Error: ' + err.message; }
+}
+
+// Prueba A/B del aviso automático del widget en páginas de baterías: A (control) sale a los 10 s y B a los 5 s.
+function bloqueAB(ab){
+  if(!ab || !ab.filas) return '';
+  const pct = (x, n) => n ? (Math.round(x / n * 1000) / 10).toLocaleString('es-CL') + ' %' : '—';
+  const fila = f => `<tr><td><b>${f.variante}</b> · aviso a los ${f.segundos} s${f.variante === 'A' ? ' (control)' : ''}</td><td class="num">${f.visitantes}</td><td class="num">${f.avisos}</td><td class="num">${f.clics}</td><td class="num">${f.chats}</td><td class="num">${f.con_mensaje}</td><td class="num">${f.con_contacto}</td><td class="num"><b>${pct(f.con_mensaje, f.visitantes)}</b></td></tr>`;
+  const [a, b] = ab.filas, c = ab.comparacion || {};
+  let veredicto;
+  if(!a.visitantes && !b.visitantes) veredicto = 'Todavía sin datos: la prueba parte cuando los visitantes entran a páginas de baterías con el widget nuevo.';
+  else if(c.p == null) veredicto = 'Aún faltan visitantes en una de las dos variantes para comparar.';
+  else {
+    const mejor = c.p1 > c.p2 ? 'B (5 s)' : c.p1 < c.p2 ? 'A (10 s)' : null;
+    veredicto = c.concluyente
+      ? `Diferencia significativa (p = ${c.p.toLocaleString('es-CL', {maximumFractionDigits: 3})}): gana ${mejor}.`
+      : `Todavía no se puede concluir (p = ${c.p.toLocaleString('es-CL', {maximumFractionDigits: 2})}). Hacen falta más visitantes${mejor ? '; por ahora va adelante ' + mejor : ''}.`;
+  }
+  return `<div class="met-card" style="grid-column:1/-1"><h3>Prueba A/B: aviso automático en páginas de baterías</h3>
+    <table><thead><tr><th>Variante</th><th class="num">Visitantes</th><th class="num">Vieron el aviso</th><th class="num">Abrieron el chat</th><th class="num">Chats</th><th class="num">Escribieron</th><th class="num">Dejaron contacto</th><th class="num">Escribieron / visitantes</th></tr></thead><tbody>${fila(a)}${fila(b)}</tbody></table>
+    <div class="sub" style="margin-top:8px">${veredicto}</div>
+    <div class="sub" style="margin-top:4px">Cada visitante queda en una variante al azar y no cambia. «Visitantes» son personas distintas que entraron a una colección o ficha de baterías con el chat activo (escritorio); «Escribieron» son las conversaciones donde dejó al menos un mensaje.</div></div>`;
 }
 
 // ---------- Asistente con IA (interruptor, probador y uso) ----------
