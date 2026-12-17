@@ -15,7 +15,8 @@
  * data-whatsapp (número sin +, para el enlace de respaldo si el chat falla), data-politica (enlace a la política de privacidad),
  * data-ocultar-chats="si" (oculta el «Chat en línea» de Shopify Inbox y el botón de SalesIQ mientras este chat esté activo en ese navegador; evita que se encimen en el piloto).
  * Cualquier elemento con el atributo data-erp-chat abre el chat al hacer clic.
- * Eventos para GTM / Google Ads (dataLayer): erp_chat_iniciado y erp_chat_mensaje (la persona escribió de verdad).
+ * Eventos para GTM / Google Ads (dataLayer): erp_chat_iniciado y erp_chat_mensaje (la persona escribió de verdad), erp_chat_disparador (se mostró el aviso automático) y erp_chat_disparador_clic.
+ * Disparador automático (solo escritorio): a los 10 s en una página sale un aviso según lo que mira (cargador, batería, pantalla, servicio técnico…). data-disparador="no" lo apaga; data-disparador-seg cambia los segundos.
  */
 (function () {
   'use strict';
@@ -33,7 +34,8 @@
     // izquierdo y 30 px del inferior): así su centro queda a 50 px desde abajo, igual que el botón de WhatsApp, en escritorio y en celular. Los antiguos data-offset-x/y ya no se usan.
     lado: D.lado === 'derecha' ? 'der' : 'izq', offX: num(D.margenX, 10), offY: num(D.margenY, 30), titulo: D.titulo || 'IndexStore',
     etiqueta: D.etiqueta || 'Chat en línea', etiquetaMovil: D.etiquetaMovil || 'Chat',
-    globo: D.globo || '¿Necesitas ayuda? Escríbenos 👋', whatsapp: String(D.whatsapp || '').replace(/\D/g, ''), politica: /^https?:\/\//.test(D.politica || '') ? D.politica : '',
+    disparador: D.disparador !== 'no', disparadorSeg: Math.max(3, num(D.disparadorSeg, 10)),
+    globo: D.globo || '¿Necesitas una cotización o ayuda con tu equipo? Escríbenos 👋', whatsapp: String(D.whatsapp || '').replace(/\D/g, ''), politica: /^https?:\/\//.test(D.politica || '') ? D.politica : '',
     ocultarSalesiq: D.ocultarSalesiq === 'si' || D.ocultarChats === 'si',
   };
 
@@ -90,7 +92,7 @@
     return d;
   }
   function dispositivo() { return window.innerWidth < 750 ? 'movil' : 'escritorio'; }
-  function dl(evento) { try { window.dataLayer = window.dataLayer || []; window.dataLayer.push({ event: evento }); } catch (e) { /* sin GTM */ } }
+  function dl(evento, extra) { try { window.dataLayer = window.dataLayer || []; var o = { event: evento }; for (var k in (extra || {})) o[k] = extra[k]; window.dataLayer.push(o); } catch (e) { /* sin GTM */ } }
 
   // ---------- Estado ----------
   var S = { token: LS.get('erp_chat_token'), ultimoId: 0, estado: null, paso: null, agente: null, cerrado: false, abierto: false, noLeidos: 0, ultimaActividad: Date.now(),
@@ -117,7 +119,7 @@
     '.burbuja:hover{transform:translateY(-1px)}',
     '.burbuja:focus-visible,.min:focus-visible,.fin:focus-visible,.env:focus-visible,.foto:focus-visible,.chip:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
     '.badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}',
-    '.globo{position:absolute;bottom:50px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:max-content;max-width:240px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px 30px 12px 14px;cursor:pointer;animation:sube .3s ease-out}',
+    '.globo{position:absolute;bottom:50px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:max-content;max-width:270px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px 30px 12px 14px;cursor:pointer;animation:sube .3s ease-out}',
     '.globo .x{position:absolute;top:4px;right:6px;border:none;background:none;font-size:18px;color:#6b7280;padding:2px 6px;line-height:1}',
     '.panel{position:absolute;bottom:52px;' + (CFG.lado === 'izq' ? 'left' : 'right') + ':0;width:361px;height:min(440px,calc(100vh - ' + (CFG.offY + 76) + 'px));background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden;animation:sube .2s ease-out}',
     '.cab{background:' + CFG.color + ';color:#fff;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}',
@@ -426,9 +428,47 @@
   }
   function ajustar() { el.txt.style.height = 'auto'; el.txt.style.height = Math.min(el.txt.scrollHeight, 96) + 'px'; }
 
+  // ---------- Disparador automático (solo escritorio) ----------
+  // A los N segundos en una página sale un aviso según lo que la persona está mirando (como el disparador de SalesIQ).
+  // Reglas: una vez por tipo de página y visita, máximo 3 por visita, nunca si ya abrió el chat o cerró un aviso (×) en esta visita.
+  var MENSAJES_DISPARADOR = {
+    cargador: 'Si tienes dudas con el cargador, revisa siempre el voltaje (V) y el amperaje (A) de tu equipo. Escríbenos y te confirmamos cuál es 👋',
+    bateria: '¿Buscas una batería? Dime la marca y el modelo de tu notebook (o el código de la batería) y te confirmo si es compatible 👋',
+    pantalla: '¿Buscas una pantalla? Envíanos el modelo de tu equipo y te confirmamos tamaño, resolución y conector 👋',
+    repuesto: '¿Buscas el repuesto exacto para tu equipo? Dime marca y modelo y te confirmo la compatibilidad 👋',
+    servicio: '¿Tu equipo necesita reparación? Cuéntanos qué le pasa y te orientamos 👋',
+    producto: '¿Tienes dudas con este producto? Escríbenos y te ayudamos a elegir el correcto 👋',
+  };
+  function tipoDePagina() {
+    var ruta = ''; try { ruta = decodeURIComponent(location.pathname); } catch (e) { ruta = location.pathname; }
+    if (/^\/(cart|checkout|account|checkouts|orders|password)(\/|$)/.test(ruta)) return null; // páginas de compra/cuenta: sin avisos
+    var h1 = document.querySelector('h1'), t = (ruta + ' ' + (metaContenido('meta[property="og:title"]') || '') + ' ' + (h1 ? h1.textContent : '')).toLowerCase();
+    t = t.normalize ? t.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : t;
+    if (/cargador|charger|adaptador|fuente-de-poder|fuente de poder/.test(t)) return 'cargador';
+    if (/bateri/.test(t)) return 'bateria';
+    if (/pantalla|display|\blcd\b|\bled\b|screen/.test(t)) return 'pantalla';
+    if (/servicio.?tecnico|reparaci|reparar|diagnostic|mantencion/.test(t)) return 'servicio';
+    if (/teclado|bisagra|carcasa|disco|ssd|memoria|\bram\b|ventilador|cooler/.test(t)) return 'repuesto';
+    if (/\/products\//.test(ruta)) return 'producto';
+    return 'general';
+  }
+  function estadoDisparador() { try { return JSON.parse(SS.get('erp_chat_disp') || '{}') || {}; } catch (e) { return {}; } }
+  function programarDisparador() {
+    if (!CFG.disparador) return;
+    var tipo = tipoDePagina(); if (!tipo) return;
+    setTimeout(function esperar() {
+      if (document.visibilityState === 'hidden') { setTimeout(esperar, 2000); return; } // solo cuenta el tiempo con la pestaña a la vista
+      var e = estadoDisparador(); e.vistos = e.vistos || [];
+      if (S.abierto || S.token || e.abierto || e.cerrado || e.vistos.length >= 3 || e.vistos.indexOf(tipo) >= 0) return;
+      el.gt.textContent = MENSAJES_DISPARADOR[tipo] || CFG.globo; el.globo.hidden = false; el.globo.setAttribute('data-tipo', tipo);
+      e.vistos.push(tipo); SS.set('erp_chat_disp', JSON.stringify(e));
+      dl('erp_chat_disparador', { chat_tipo_pagina: tipo });
+    }, CFG.disparadorSeg * 1000);
+  }
+
   // ---------- Abrir / cerrar ----------
   function abrir() {
-    S.abierto = true; el.panel.hidden = false; el.globo.hidden = true; LS.set('erp_chat_globo', '1'); LS.set('erp_chat_abierto', '1');
+    S.abierto = true; el.panel.hidden = false; if (!el.globo.hidden) dl('erp_chat_disparador_clic', { chat_tipo_pagina: el.globo.getAttribute('data-tipo') || '' }); el.globo.hidden = true; var ed = estadoDisparador(); ed.abierto = true; SS.set('erp_chat_disp', JSON.stringify(ed)); LS.set('erp_chat_abierto', '1');
     S.noLeidos = 0; pintarBadge(); el.burbuja.setAttribute('aria-label', 'Minimizar el chat');
     if (!S.token) { S.cerrado = false; S.t0 = Date.now(); var n = LS.get('erp_chat_nombre'); if (n && !el.pn.value) el.pn.value = n; }
     vista(); if (S.token && !S.cerrado) { bajar(true); setTimeout(function () { el.txt.focus(); }, 60); clearTimeout(timer); sondear(); } else if (!S.token) setTimeout(function () { el.pn.focus(); }, 60);
@@ -452,7 +492,7 @@
     }).catch(function () { el.corr.disabled = false; el.corrMsg.textContent = 'No pudimos enviarla. Revisa tu conexión.'; });
   });
   el.nuevo.addEventListener('click', function () { S.token = null; S.cerrado = false; S.correoEnviado = false; el.corrMsg.hidden = true; S.estado = null; S.paso = null; S.ultimoMsg = null; el.msgs.textContent = ''; S.t0 = Date.now(); vista(); setTimeout(function () { el.pn.focus(); }, 60); });
-  q('.globo .x').addEventListener('click', function (e) { e.stopPropagation(); el.globo.hidden = true; LS.set('erp_chat_globo', '1'); });
+  q('.globo .x').addEventListener('click', function (e) { e.stopPropagation(); el.globo.hidden = true; var ed = estadoDisparador(); ed.cerrado = true; SS.set('erp_chat_disp', JSON.stringify(ed)); });
   el.globo.addEventListener('click', abrir);
   sh.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.abierto) { minimizar(); el.burbuja.focus(); } });
   document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-erp-chat]') : null; if (t) { e.preventDefault(); abrir(); } });
@@ -472,10 +512,8 @@
       }).catch(function () { vista(); });
     } else {
       vista();
-      // En celulares no sale el globo de texto (se superponía con el del widget de WhatsApp): solo los botones flotantes.
-      var angosto = false; try { angosto = window.matchMedia('(max-width:749px)').matches; } catch (e) { angosto = false; }
-      if (!angosto && !LS.get('erp_chat_globo')) setTimeout(function () { if (!S.abierto && !S.token) el.globo.hidden = false; }, 4000);
     }
+    programarDisparador(); // si hay una conversación en curso no sale (se revisa al cumplirse el tiempo)
   }
   if (document.body) arrancar(); else document.addEventListener('DOMContentLoaded', arrancar);
 })();
