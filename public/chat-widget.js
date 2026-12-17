@@ -10,7 +10,7 @@
  *   - data-modo="todos": todos los visitantes.
  *
  * El botón es una píldora abajo a la izquierda con el texto «Chat en línea» (escritorio) o «Chat» (celular), a la misma altura que el botón de WhatsApp de la tienda.
- * Atributos opcionales: data-color (#0F766E), data-lado (izquierda por defecto | derecha), data-margen-x / data-margen-y (px desde el borde; 10 y 33 por defecto), data-etiqueta y
+ * Atributos opcionales: data-color (#1E3A8A), data-lado (izquierda por defecto | derecha), data-margen-x / data-margen-y (px desde el borde; 10 y 33 por defecto), data-etiqueta y
  * data-movil="si" (por defecto el chat NO se muestra en celulares, solo queda WhatsApp), data-etiqueta-movil (texto del botón). Los antiguos data-offset-x/y ya no hacen nada (eran de cuando el botón estaba a la derecha), data-titulo (IndexStore), data-globo (texto del globo; se muestra una sola vez por visitante),
  * data-whatsapp (número sin +, para el enlace de respaldo si el chat falla), data-politica (enlace a la política de privacidad),
  * data-ocultar-chats="si" (oculta el «Chat en línea» de Shopify Inbox y el botón de SalesIQ mientras este chat esté activo en ese navegador; evita que se encimen en el piloto).
@@ -28,7 +28,7 @@
   var D = script.dataset || {};
   function num(v, d) { var n = Number(v); return isFinite(n) && v !== undefined && v !== '' ? n : d; }
   var CFG = {
-    modo: D.modo || 'piloto', porcentaje: num(D.porcentaje, 0), color: /^#[0-9a-f]{3,8}$/i.test(D.color || '') ? D.color : '#0F766E',
+    modo: D.modo || 'piloto', porcentaje: num(D.porcentaje, 0), color: /^#[0-9a-f]{3,8}$/i.test(D.color || '') ? D.color : '#1E3A8A',
     // El botón es una píldora de solo texto abajo a la IZQUIERDA, con las mismas medidas que el «Chat en línea» de Shopify Inbox que ya tiene la tienda (40 px de alto, a 10 px del borde
     // izquierdo y 30 px del inferior): así su centro queda a 50 px desde abajo, igual que el botón de WhatsApp, en escritorio y en celular. Los antiguos data-offset-x/y ya no se usan.
     lado: D.lado === 'derecha' ? 'der' : 'izq', offX: num(D.margenX, 10), offY: num(D.margenY, 30), titulo: D.titulo || 'IndexStore',
@@ -177,12 +177,12 @@
         '<div class="acc"><button class="fin" type="button" title="Terminar el chat" aria-label="Terminar el chat" hidden>⏻</button><button class="min" type="button" title="Minimizar" aria-label="Minimizar el chat">–</button></div></div>' +
       '<div class="cuerpo">' +
         '<form class="pre" novalidate hidden>' +
-          '<h3>¡Hola! 👋</h3><p>Cuéntanos tu nombre y te ayudamos con lo que necesites.</p>' +
+          '<h3>¿En qué podemos ayudar a tu empresa?</h3><p>Cotizamos repuestos y servicio técnico, con factura, para empresas y personas. Déjanos tus datos y te atendemos.</p>' +
           '<div><label for="pn">Tu nombre</label><input id="pn" type="text" maxlength="80" autocomplete="given-name" placeholder="Ej: María"></div>' +
-          '<div><label for="pc">WhatsApp o correo (opcional)</label><input id="pc" type="text" maxlength="120" autocomplete="off" placeholder="+56 9 1234 5678 o nombre@correo.cl"></div>' +
+          '<div><label for="pc">Correo o WhatsApp (para enviarte la cotización)</label><input id="pc" type="text" maxlength="120" autocomplete="off" placeholder="nombre@empresa.cl o +56 9 1234 5678"></div>' +
           '<input class="trampa" type="text" name="web" tabindex="-1" autocomplete="off" aria-hidden="true">' +
           '<div class="err" role="alert"></div>' +
-          '<button class="ok" type="submit">Comenzar chat</button>' +
+          '<button class="ok" type="submit">Iniciar chat</button>' +
           '<div class="legal">Usaremos tus datos solo para atenderte.<span class="pol"></span></div>' +
         '</form>' +
         '<div class="msgs" aria-live="polite" hidden></div>' +
@@ -249,7 +249,7 @@
     pintarEstado(); pintarChips();
   }
   function pintarEstado() {
-    var t = 'Respondemos en minutos';
+    var t = 'Empresas y personas · respondemos en minutos';
     if (S.cerrado) t = 'Chat finalizado';
     else if (S.estado === 'activo') t = S.agente && S.agente.nombre ? 'Te atiende ' + S.agente.nombre : 'Te atiende un ejecutivo';
     else if (S.estado === 'cola') t = 'Conectándote con un ejecutivo…';
@@ -367,14 +367,14 @@
     var p = datosPagina(); for (var k in p) cuerpo[k] = p[k]; var at = atribucion(); for (var k2 in at) cuerpo[k2] = at[k2];
     el.ok.disabled = true; el.ok.textContent = 'Conectando…';
     llamar('iniciar', cuerpo).then(function (r) {
-      el.ok.disabled = false; el.ok.textContent = 'Comenzar chat';
+      el.ok.disabled = false; el.ok.textContent = 'Iniciar chat';
       if (!r.ok || r.j.error) { el.err.textContent = (r.j && r.j.error) || 'No pudimos conectar el chat. Intenta de nuevo.'; return; }
       if (!r.j.token) { el.err.textContent = 'No pudimos conectar el chat. Intenta de nuevo.'; return; }
       LS.set('erp_chat_nombre', nombre); LS.set('erp_chat_token', r.j.token);
       S.token = r.j.token; S.cerrado = false; S.ultimoId = 0; S.cola = []; S.pend = []; S.mensajeDicho = false; S.ultimoMsg = null; el.msgs.textContent = '';
       dl('erp_chat_iniciado');
       vista(); aplicarRespuesta(r.j, false); programar(); setTimeout(function () { el.txt.focus(); }, 60);
-    }).catch(function () { el.ok.disabled = false; el.ok.textContent = 'Comenzar chat'; el.err.textContent = 'No pudimos conectar el chat. Revisa tu conexión e intenta de nuevo.'; });
+    }).catch(function () { el.ok.disabled = false; el.ok.textContent = 'Iniciar chat'; el.err.textContent = 'No pudimos conectar el chat. Revisa tu conexión e intenta de nuevo.'; });
   }
   function enviar(o) {
     if (!S.token || S.cerrado || S.enviando) return;
