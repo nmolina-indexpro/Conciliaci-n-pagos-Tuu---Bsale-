@@ -138,7 +138,9 @@ test('actualizar suma a quienes responden después y no duplica; desvincular con
   assert.ok(c.ok); assert.equal(c.total_lista, 3);
   // Errores.
   assert.match((await C.armarLista(sql, { clave: f.clave, nombre: 'Interesados en pantallas', reglas: {} })).error, /Ya existe una lista/);
-  assert.match((await C.armarLista(sql, { clave: 'pantallas', nombre: 'x', reglas: {} })).error, /armados en el ERP/);
+  assert.match((await C.armarLista(sql, { clave: 'postventa', nombre: 'x', reglas: {} })).error, /postventa no sirve para campañas/);
+  await sql.query(`INSERT INTO fm_formularios (clave, nombre, tipo, estado, detectado) VALUES ('zoho-pruebapostventa', 'PruebaPostVenta', 'externo', 'activo', true)`);
+  assert.match((await C.armarLista(sql, { clave: 'zoho-pruebapostventa', nombre: 'x', reglas: {} })).error, /no guarda sus respuestas en el ERP/);
   assert.match((await C.armarLista(sql, { clave: 'no-existe', nombre: 'x', reglas: {} })).error, /no existe/);
   assert.match((await C.actualizarLista(sql, 'no-es-uuid')).error, /inválida/);
   const otro = (await F.crearFormulario(sql, { nombre: 'Otro formulario' }, 'A')).formulario;
@@ -165,4 +167,60 @@ test('recurso mk-formularios del Mailing: lectura y acciones', async () => {
   assert.equal((await despachar('mk-formularios', { metodo: 'POST', sql, body: { accion: 'armar', clave: f.clave, nombre: 'x', reglas: { desde: 'xx' } } })).status, 400);
   assert.equal((await despachar('mk-formularios', { metodo: 'DELETE', sql })).status, 405);
   assert.equal((await despachar('mk-formularios', { metodo: 'POST', sql, body: { accion: 'desvincular', lista_id: arm.cuerpo.lista_id } })).status, 200);
+});
+
+// ---- Formularios de las landings (crean tickets de venta): sus «respuestas» son los leads de Tickets ----
+import { procesarFormulario } from '../../lib/tickets-entrada.js';
+
+async function lead(sql, formulario, datos, extra = {}) {
+  n++;
+  const r = await procesarFormulario(sql, { formulario, t: 9000, vid: 'l' + n, dispositivo: 'movil', pagina: 'https://www.indexstore.cl/pages/pantallas-notebook-chile?utm_source=google', utm_source: 'google', ...datos, ...extra });
+  assert.ok(r.ok && !r.descartado, r.error);
+}
+
+test('landing de pantallas: los leads de Tickets pasan a ser contactos con producto, marca, empresa y página', async () => {
+  const { sql } = await crearBase();
+  await lead(sql, 'pantallas', { nombre: 'Camila Soto', email: 'Camila@Taller.cl', telefono: '+56 9 8922 8249', producto: 'HP 250 G10', marca: 'HP', empresa: 'Taller Soto', cantidad: '2', mensaje: 'Para dos equipos' });
+  await lead(sql, 'pantallas', { nombre: 'Luis Vega', email: 'luis@correo.cl', producto: 'Lenovo E14' }, { utm_source: 'instagram', pagina: 'https://www.indexstore.cl/pages/pantallas-para-notebook' });
+  await lead(sql, 'pantallas', { nombre: 'Solo Teléfono', telefono: '+56 9 1111 2222' });            // sin correo
+  await lead(sql, 'cargadores', { nombre: 'Otra Landing', email: 'cargador@correo.cl', producto: 'Dell 65W' }); // otra landing: no entra a la de pantallas
+  await lead(sql, 'pantallas', { nombre: 'Equipo', email: 'equipo@indexstore.cl' });                  // propio
+  const v = await C.formulariosParaMailing(sql);
+  const f = v.formularios.find((x) => x.clave === 'pantallas');
+  assert.equal(f.via, 'landing'); assert.equal(f.respuestas, 4); assert.equal(f.con_correo, 2); assert.equal(f.correos_unicos, 2);
+  assert.ok(!v.formularios.some((x) => x.clave === 'postventa'), 'postventa no se ofrece');
+  assert.equal(v.formularios.find((x) => x.clave === 'cargadores').correos_unicos, 1);
+  assert.ok(f.campos.some((c) => c.id === 'producto'));
+  // Todos los que dejaron correo.
+  const r = await C.armarLista(sql, { clave: 'pantallas', nombre: 'Landing de pantallas', reglas: {} });
+  assert.ok(r.ok, r.error); assert.equal(r.correos_unicos, 2); assert.equal(r.sin_correo, 1); assert.equal(r.total_lista, 2);
+  const c = await contacto(sql, 'camila@taller.cl');
+  assert.equal(c.first_name, 'Camila'); assert.equal(c.last_name, 'Soto'); assert.equal(c.company_name, 'Taller Soto'); assert.equal(c.source, 'form'); assert.equal(c.consent_source, 'formulario:pantallas'); assert.ok(c.tags.includes('formulario-pantallas'));
+  const a = c.attributes.form_pantallas;
+  assert.equal(a.telefono, '+56989228249'); assert.equal(a.campos['Producto / modelo'], 'HP 250 G10'); assert.equal(a.campos.Marca, 'HP'); assert.equal(a.campos.Cantidad, '2'); assert.equal(a.campos.Mensaje, 'Para dos equipos');
+  assert.match(a.pagina, /pantallas-notebook-chile/); assert.ok(!a.pagina.includes('utm_source'));
+  assert.equal(await contacto(sql, 'cargador@correo.cl'), undefined);
+  // Reglas: por lo que pidieron, la fuente y la página.
+  const prev = (reglas) => C.previsualizarLista(sql, { clave: 'pantallas', reglas });
+  assert.equal((await prev({ campos: [{ id: 'marca', op: 'igual', valor: 'hp' }] })).correos_unicos, 1);
+  assert.equal((await prev({ campos: [{ id: 'producto', op: 'contiene', valor: 'lenovo' }] })).correos_unicos, 1);
+  assert.equal((await prev({ campos: [{ id: 'empresa', op: 'no_vacio' }] })).correos_unicos, 1);
+  assert.equal((await prev({ fuente: 'instagram' })).correos_unicos, 1);
+  assert.equal((await prev({ pagina_contiene: 'pantallas-para-notebook' })).correos_unicos, 1);
+  // Actualizar suma a quien llega después; las listas aparecen con el nombre del formulario y el criterio legible.
+  await lead(sql, 'pantallas', { nombre: 'Nueva Persona', email: 'nueva@correo.cl', producto: 'Asus X515' });
+  const act = await C.actualizarLista(sql, r.lista_id);
+  assert.equal(act.agregados_a_lista, 1); assert.equal(act.total_lista, 3);
+  const l = (await C.formulariosParaMailing(sql)).listas[0];
+  assert.equal(l.formulario, 'Landing de pantallas'); assert.equal(l.descripcion, 'todas las respuestas');
+  const l2 = await C.armarLista(sql, { clave: 'pantallas', nombre: 'Solo HP', reglas: { campos: [{ id: 'marca', op: 'igual', valor: 'HP' }] } });
+  assert.equal(l2.total_lista, 1);
+  assert.equal((await C.formulariosParaMailing(sql)).listas.find((x) => x.lista === 'Solo HP').descripcion, 'Marca = «HP»');
+});
+
+test('datosDeDescripcion lee las líneas de la solicitud original del ticket (y no se rompe con las antiguas)', () => {
+  const d = C.datosDeDescripcion('— Solicitud —\nFormulario: Landing de pantallas\nProducto / modelo: HP 250 G10\nMarca: HP\nCantidad: 2\nEmpresa: Taller Soto\nMensaje:\nPara dos equipos\nentrega urgente\n\n— Contacto —\nNombre: Camila\n\n— Origen —\nPágina: https://x.cl');
+  assert.deepEqual(d, { producto: 'HP 250 G10', marca: 'HP', cantidad: '2', empresa: 'Taller Soto', mensaje: 'Para dos equipos\nentrega urgente' });
+  assert.deepEqual(C.datosDeDescripcion('Lenovo\nCantidad: 1\nEmpresa: indexpro ltda'), { cantidad: '1', empresa: 'indexpro ltda' }, 'formato antiguo: solo lo que tiene etiqueta');
+  assert.deepEqual(C.datosDeDescripcion(null), {});
 });

@@ -815,7 +815,7 @@ async function cargarFormulariosMailing(){
 function pintarFormulariosMailing(){
   const caja = $('fmPanel'); if(!caja || !FM) return;
   const forms = FM.formularios.map(f => `<tr>
-      <td><b>${escapeHtml(f.nombre)}</b><div class="nota" style="margin:0;">${escapeHtml(f.clave)}${f.estado !== 'activo' ? ' · ' + escapeHtml(f.estado) : ''}</div></td>
+      <td><b>${escapeHtml(f.nombre)}</b><div class="nota" style="margin:0;">${escapeHtml(f.clave)}${f.via === 'landing' ? ' · landing (leads de Tickets)' : ''}${f.estado !== 'activo' ? ' · ' + escapeHtml(f.estado) : ''}</div></td>
       <td class="amount">${fmtNum(f.respuestas)}</td><td class="amount">${fmtNum(f.con_correo)}</td><td class="amount">${fmtNum(f.correos_unicos)}</td><td class="amount">${fmtNum(f.ya_en_mailing)}</td>
       <td>${f.ultima_respuesta ? fechaHora(f.ultima_respuesta) : '—'}</td>
       <td><button class="btn-primary btn-compact" ${f.correos_unicos ? '' : 'disabled title="Todavía no hay respuestas con correo"'} onclick="formListaFormulario('${escapeHtml(f.clave)}')">Crear lista…</button></td></tr>`).join('');
@@ -827,7 +827,8 @@ function pintarFormulariosMailing(){
   caja.innerHTML = `<h3>Contactos de formularios</h3>
     <div class="nota" style="margin:-4px 0 10px;">Arma listas con las personas que <b>respondieron un formulario</b> del ERP (Soporte › Formularios) y dejaron su correo. Puedes filtrar por lo que contestaron (por ejemplo, solo quienes marcaron «Pantallas»), por el período, por la página donde lo llenaron o por la fuente de la visita.
       Quedan en «Listas» como cualquier otra y se pueden usar en campañas. <b>Actualizar</b> suma a quienes respondan después; nunca saca a nadie. Quien ya se dio de baja, rebotó o reclamó queda en la lista pero no recibe campañas. Se omiten los correos de indexstore.cl e indexpro.cl.
-      Solo cuentan los formularios armados en el ERP: los de las landings que crean tickets y los de Zoho no guardan las respuestas aquí.</div>
+      Sirven los formularios armados en el ERP y los de las <b>landings que crean tickets</b> (pantallas, cargadores, baterías…): de esos se leen los leads de Tickets (correo, teléfono, producto, marca, empresa, cantidad, mensaje, página y campaña).
+      No sirven los de Zoho (sus respuestas no están en el ERP) ni el de postventa (son reclamos de clientes).</div>
     ${FM.formularios.length ? `<div class="tabla-wrap"><table><thead><tr><th>Formulario</th><th class="amount">Respuestas</th><th class="amount">Con correo</th><th class="amount" title="Correos distintos entre las respuestas">Personas</th><th class="amount" title="Contactos del Mailing que ya vienen de este formulario">Ya en el Mailing</th><th>Última respuesta</th><th data-sin-orden></th></tr></thead><tbody>${forms}</tbody></table></div>`
       : '<p class="nota">Todavía no hay formularios armados en el ERP.</p>'}
     ${FM.listas.length ? `<h3 style="margin:16px 0 6px;font-size:14px;">Listas armadas desde formularios</h3><div class="tabla-wrap"><table><thead><tr><th>Lista</th><th>Formulario</th><th>Qué incluye</th><th class="amount">Contactos</th><th>Actualizada</th><th data-sin-orden></th></tr></thead><tbody>${vinc}</tbody></table></div>` : ''}
