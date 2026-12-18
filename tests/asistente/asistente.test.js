@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { citext } from '@electric-sql/pglite/contrib/citext';
 import { reiniciarUnaVez } from '../../lib/una-vez.js';
-import { asegurarTablaPerfiles, asegurarTablaUsuarios, asegurarTablaStockHistorico, asegurarTablaComparativoVentas } from '../../lib/db.js';
+import { asegurarTablaPerfiles, asegurarTablaUsuarios, asegurarTablaStockHistorico, asegurarTablaComparativoVentas, asegurarTablaBuscadorIa } from '../../lib/db.js';
 import { asegurarTablaVentasDetalle } from '../../lib/detalle-ventas.js';
 import { manejarAsistente, herramientasDisponibles, fechaChileHoy } from '../../lib/asistente.js';
 
@@ -108,7 +108,7 @@ test('cada persona solo recibe y puede usar las herramientas de las páginas de 
     // El catálogo público de la tienda (producto_buscar) lo puede usar cualquiera con sesión; el resto exige página.
     assert.deepEqual(herramientasDisponibles(['tickets.html']).map((h) => h.nombre), ['producto_buscar', 'tickets_resumen', 'tickets_buscar', 'ticket_detalle']);
     assert.deepEqual(herramientasDisponibles([]).map((h) => h.nombre), ['producto_buscar']);
-    assert.equal(herramientasDisponibles(null).length, 8);
+    assert.equal(herramientasDisponibles(null).length, 20);
 
     // Ana (solo Tickets): a Gemini no se le ofrece ventas_resumen...
     const g = geminiFalso([
@@ -130,7 +130,7 @@ test('cada persona solo recibe y puede usar las herramientas de las páginas de 
     const l = await llamar(ana, {}, sql);
     assert.deepEqual([...new Set(l.json.herramientas.map((h) => h.etiqueta))], ['Catálogo', 'Tickets']);
     const beto = await llamar({ uid: ids.beto, email: 'beto@prueba.cl', rol: 'usuario' }, {}, sql);
-    assert.deepEqual(beto.json.herramientas.map((h) => h.nombre), ['stock_historico', 'bsale_stock_vivo', 'producto_buscar', 'ventas_resumen', 'stock_buscar']);
+    assert.deepEqual(beto.json.herramientas.map((h) => h.nombre), ['stock_historico', 'bsale_stock_vivo', 'producto_buscar', 'ventas_resumen', 'stock_buscar', 'inventario_analisis', 'sitio_pedidos_shopify']);
   } finally { await db.close(); }
 });
 
@@ -387,5 +387,96 @@ test('si el nombre en Bsale no trae la potencia, se busca sin ella y se avisa; y
     assert.equal(g.pedidos[7].cuerpo.tool_config.function_calling_config.mode, 'NONE');
     assert.match(textoDe(r.eventos), /stock fue 14/);
     assert.ok(!/límite/.test(textoDe(r.eventos)));
+  } finally { g.restaurar(); await db.close(); }
+});
+
+test('inventario_analisis cruza stock y ventas (quiebres, reposición, sin movimiento, ABC) y el tema «Stock e inventario» se ofrece según el perfil', async () => {
+  process.env.GEMINI_API_KEY = 'clave-de-prueba';
+  const { sql, hoy, ids, db } = await crearBase();
+  // Stock de hoy: CAR-LEN-65 = 10 u. (7 + 3), BAT-HP-01 = 0. Ventas de hoy: 3 cargadores y 1 batería. Más: un producto con stock y sin ventas.
+  await sql.query(`INSERT INTO stock_hist_actual (stock_id, sku, cantidad) VALUES (4, 'VIEJO-01', 25)`);
+  await sql.query(`INSERT INTO ventas_detalle (documento_id, sku, periodo, fecha, nombre, cantidad, monto, vendedor, canal_ml, online, es_nc) VALUES (9, 'VIEJO-01', '2020-01', '2020-01-15', 'Teclado antiguo', 1, 5000, 'Lesly', false, false, false)`);
+  const llamada = (analisis, extra = {}) => ({ functionCall: { name: 'inventario_analisis', args: { analisis, ...extra } } });
+  const g = geminiFalso([
+    [[llamada('resumen'), llamada('quiebres'), llamada('reposicion'), llamada('sin_movimiento'), llamada('abc')]],
+    [[{ text: 'Listo.' }]],
+  ]);
+  try {
+    const beto = { uid: ids.beto, email: 'beto@prueba.cl', nombre: 'Beto Comercial', rol: 'usuario' };
+    const r = await llamar(beto, { metodo: 'POST', cuerpo: { mensaje: 'estado del inventario' } }, sql);
+    assert.equal(r.eventos.at(-1).t, 'fin');
+    const res = (i) => g.pedidos[1].cuerpo.contents.at(-1).parts[i].functionResponse.response.resultado;
+    assert.equal(res(0).resumen.unidades_en_stock, 35); assert.equal(res(0).resumen.productos_vendidos_sin_stock, 1); assert.equal(res(0).resumen.productos_con_stock_sin_ventas, 1);
+    assert.equal(res(1).agotados_mas_vendidos[0].sku, 'BAT-HP-01');
+    // 3 u. en 90 días = 0,033 u./día: con 10 en stock hay ~300 días de cobertura, no hace falta reponer; la batería agotada sí.
+    assert.deepEqual(res(2).primeros.map((x) => x.sku), ['BAT-HP-01']); assert.equal(res(2).primeros[0].sugerencia_reponer, 1);
+    assert.equal(res(3).productos[0].sku, 'VIEJO-01'); assert.equal(res(3).unidades_total, 25);
+    assert.equal(res(4).clases.A.productos >= 1, true);
+    assert.ok(!/costo|margen/i.test(JSON.stringify(res(0))));
+
+    // Temas: cada perfil ve solo las preguntas cuya herramienta tiene.
+    const lb = await llamar(beto, {}, sql);
+    assert.equal(lb.json.temas[0].nombre, 'Stock e inventario'); assert.equal(lb.json.temas[0].preguntas.length, 9);
+    const la = await llamar({ uid: ids.admin, email: 'admin@prueba.cl', rol: 'admin' }, {}, sql);
+    assert.equal(la.json.temas[0].preguntas.length, 10);
+    const lana = await llamar({ uid: ids.ana, email: 'ana@prueba.cl', rol: 'usuario' }, {}, sql);
+    assert.deepEqual(lana.json.temas, []);
+    // Sin Detalle de ventas no se cruzan las ventas: el perfil solo con stock recibe un aviso.
+    const sinVentas = await inventarioSinVentas(sql, hoy);
+    assert.match(sinVentas.error, /Detalle de ventas/);
+  } finally { g.restaurar(); await db.close(); }
+});
+async function inventarioSinVentas(sql, hoy) {
+  const { inventarioAnalisis } = await import('../../lib/asistente-inventario.js');
+  return inventarioAnalisis(sql, { analisis: 'resumen' }, { paginas: ['alertas-stock.html'], hoy });
+}
+
+test('las herramientas del sitio web (Shopify y lo que mide el ERP) entregan datos agregados, sin datos de clientes, y respetan los permisos', async () => {
+  process.env.GEMINI_API_KEY = 'clave-de-prueba';
+  const { sql, hoy, ids, db } = await crearBase();
+  await asegurarTablaBuscadorIa(sql);
+  const fila = (c, sin, ua, cd) => sql.query(`INSERT INTO buscador_ia_consultas (consulta, consulta_norm, sin_resultado, ua_tipo, centro_datos, vid, ms) VALUES ($1, $1, $2, $3, $4, 'v1', 900)`, [c, sin, ua, cd]);
+  await fila('cargador lenovo 65w', false, 'navegador', false); await fila('cargador lenovo 65w', false, 'navegador', false);
+  await fila('bateria rara', true, 'navegador', false); await fila('spam de bot', false, 'navegador', true);
+  await sql.query(`CREATE TABLE orden_colecciones_estado (handle TEXT PRIMARY KEY, titulo TEXT, revisada_en TIMESTAMPTZ NOT NULL DEFAULT now(), productos INTEGER NOT NULL DEFAULT 0, movimientos INTEGER NOT NULL DEFAULT 0, hechos INTEGER NOT NULL DEFAULT 0, completa BOOLEAN NOT NULL DEFAULT true, error TEXT)`);
+  await sql.query(`CREATE TABLE orden_colecciones_config (id INTEGER PRIMARY KEY, activo BOOLEAN NOT NULL DEFAULT true)`);
+  await sql.query(`INSERT INTO orden_colecciones_config (id) VALUES (1)`);
+  await sql.query(`INSERT INTO orden_colecciones_estado (handle, titulo, productos, hechos, error) VALUES ('cargadores', 'Cargadores', 40, 3, NULL), ('baterias', 'Baterías', 12, 0, 'Throttled')`);
+  const pedido = (monto, lineas, extra = {}) => ({ node: { createdAt: new Date().toISOString(), cancelledAt: null, test: false, displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'FULFILLED', currentSubtotalPriceSet: { shopMoney: { amount: String(monto) } }, lineItems: { edges: lineas.map(([title, sku, quantity]) => ({ node: { title, sku, quantity } })) }, ...extra } });
+  const deps = {
+    shopifyGql: async () => async () => ({ data: { orders: { edges: [pedido(119000, [['Cargador Lenovo 65W', 'CAR-LEN-65', 2]]), pedido(59500, [['Cargador Lenovo 65W', 'CAR-LEN-65', 1]]), pedido(5000, [['X', 'X1', 1]], { cancelledAt: new Date().toISOString() }), pedido(1000, [['Prueba', 'T', 1]], { test: true })], pageInfo: { hasNextPage: false, endCursor: null } } } }),
+    searchConsole: async ({ seccion }) => ({ seccion, filas: [{ consulta: 'cargador lenovo', clics: 12, impresiones: 300 }] }),
+  };
+  const llamada = (name, args = {}) => ({ functionCall: { name, args } });
+  const g = geminiFalso([
+    [[llamada('sitio_pedidos_shopify', { desde: hoy, hasta: hoy }), llamada('sitio_buscador_ia'), llamada('sitio_orden_colecciones'), llamada('sitio_search_console', { seccion: 'consultas' }), llamada('sitio_filtros_uso')]],
+    [[{ text: 'Listo.' }]],
+    [[llamada('sitio_pedidos_shopify')]], [[{ text: 'Sin acceso.' }]],
+  ]);
+  try {
+    const admin = { uid: ids.admin, email: 'admin@prueba.cl', nombre: 'Admin Prueba', rol: 'admin' };
+    const r = await llamar(admin, { metodo: 'POST', cuerpo: { mensaje: '¿Cómo va el sitio?' } }, sql, deps);
+    assert.ok(!r.eventos.some((e) => e.t === 'error'), JSON.stringify(r.eventos.filter((e) => e.t === 'error')));
+    assert.equal(r.eventos.at(-1).t, 'fin');
+    const res = (i) => g.pedidos[1].cuerpo.contents.at(-1).parts[i].functionResponse.response.resultado;
+    // Pedidos: sin cancelados ni pruebas; con y sin IVA; sin datos de clientes.
+    assert.equal(res(0).pedidos, 2); assert.equal(res(0).cancelados, 1); assert.equal(res(0).unidades, 3);
+    assert.equal(res(0).monto_con_iva, 178500); assert.equal(res(0).monto_neto_sin_iva, 150000);
+    assert.deepEqual(res(0).top_productos[0], { sku: 'CAR-LEN-65', producto: 'Cargador Lenovo 65W', unidades: 3, pedidos: 2 });
+    // Buscador: solo personas (se excluye el centro de datos).
+    assert.equal(res(1).resumen.busquedas, 3); assert.equal(res(1).resumen.sin_resultado, 1);
+    assert.deepEqual(res(1).mas_buscadas[0], { consulta: 'cargador lenovo 65w', veces: 2 });
+    assert.equal(res(1).sin_resultado[0].consulta, 'bateria rara');
+    // Orden de colecciones y Search Console (por dependencia inyectada).
+    assert.equal(res(2).resumen.colecciones, 2); assert.equal(res(2).resumen.con_error, 1); assert.equal(res(2).colecciones_con_error[0].handle, 'baterias');
+    assert.equal(res(3).filas[0].clics, 12);
+    assert.ok(res(4).origenes !== undefined || res(4).error === undefined, 'los filtros del sitio responden sin error');
+    assert.ok(!/@|telefono|costo/i.test(JSON.stringify([res(0), res(1), res(2)])));
+
+    // Ana (solo Tickets) no tiene las herramientas del sitio ni puede usarlas aunque las pida.
+    const ana = { uid: ids.ana, email: 'ana@prueba.cl', nombre: 'Ana Tickets', rol: 'usuario' };
+    await llamar(ana, { metodo: 'POST', cuerpo: { mensaje: 'pedidos de la web' } }, sql, deps);
+    assert.ok(!g.pedidos[2].cuerpo.tools[0].function_declarations.some((d) => d.name.startsWith('sitio_')));
+    assert.match(g.pedidos[3].cuerpo.contents.at(-1).parts[0].functionResponse.response.resultado.error, /No tienes acceso/);
   } finally { g.restaurar(); await db.close(); }
 });

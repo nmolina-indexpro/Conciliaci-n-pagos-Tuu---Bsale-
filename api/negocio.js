@@ -378,6 +378,15 @@ export default async function handler(req, res) {
   if (recurso === 'asistente') return manejarAsistente(req, res, sesion, getSql, {
     buscarProductos: buscarProductosBot,
     stockVivo: stockBsaleVivoPorSucursal,
+    shopifyGql: descuentosWebGql,
+    searchConsole: consultarSearchConsole,
+    // Resultados de los descuentos por volumen (pedidos de Shopify + interés en las fichas), como en Sitio Web > Descuentos.
+    descuentosResultados: async (sqlD, desde, hasta) => {
+      const cfgD = await descuentosWebLeerConfig(sqlD), gqlD = await descuentosWebGql();
+      const rangoD = rangoResultadosDW({ desde, hasta });
+      const [resultados, interes] = await Promise.all([resultadosPedidosDW(gqlD, cfgD, rangoD), descuentosWebInteres(sqlD, rangoD).catch(() => null)]);
+      return { resultados, interes };
+    },
   });
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).

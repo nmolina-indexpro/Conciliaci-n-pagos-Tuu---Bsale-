@@ -91,6 +91,11 @@
   .vacio h2{font-family:'Space Grotesk',sans-serif;font-size:26px;margin:0 0 8px;} .vacio p{color:var(--muted);font-size:14px;margin:0 0 22px;line-height:1.55;}
   .ejemplos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;text-align:left;}
   .ejemplo{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-weight:500;font-size:13.5px;color:var(--text);text-align:left;line-height:1.45;}
+  .temas{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;text-align:left;margin-bottom:6px;}
+  .tema{background:var(--primary);color:#fff;border:0;border-radius:14px;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:4px;font-family:'Plus Jakarta Sans',sans-serif;}
+  .tema b{font-family:'Space Grotesk',sans-serif;font-size:16px;} .tema span{font-size:13px;opacity:.9;line-height:1.4;} .tema em{font-style:normal;font-size:11.5px;opacity:.8;margin-top:2px;} .tema:hover{filter:brightness(1.08);}
+  .sub-ej{margin:18px 0 8px;font-size:13px;color:var(--muted);} .tema-volver{background:none;border:0;color:var(--primary);font-weight:700;font-size:13px;margin:0 0 10px;padding:4px 0;cursor:pointer;}
+  .preguntas-tema{display:flex;flex-direction:column;gap:8px;text-align:left;} .preguntas-tema .ejemplo small{font-size:12px;}
   .ejemplo:hover{border-color:var(--primary);background:var(--primary-dim);} .ejemplo small{display:block;color:var(--primary);font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;}
   .aviso{background:var(--amber-dim);color:#8A4B04;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px;text-align:left;}
 
@@ -432,18 +437,36 @@ const msgsEl = () => $('msgs');
 function cercaDelFinal(){ const m = msgsEl(); return m.scrollHeight - m.scrollTop - m.clientHeight < 140; }
 function alFinal(forzar){ const m = msgsEl(); if(forzar || cercaDelFinal()) m.scrollTop = m.scrollHeight; }
 
-function pantallaVacia(){
-  const ej = (info.herramientas || []).filter(h => h.ejemplo);
-  let html = '<div class="vacio"><h2>¿En qué te ayudo?</h2>';
+// Pantalla de inicio: temas (cada uno despliega sus preguntas más importantes) y algunas preguntas sueltas de ejemplo.
+function pantallaVacia(temaAbierto){
+  const temas = info.temas || [];
+  const tema = temaAbierto && temas.find(t => t.id === temaAbierto);
+  let html = '<div class="vacio"><h2>' + (tema ? esc(tema.nombre) : '¿En qué te ayudo?') + '</h2>';
   if(!info.ia) html += '<div class="aviso">El asistente no está configurado todavía en el servidor (falta la clave de Gemini).</div>';
+  if(tema){
+    html += '<p>' + esc(tema.descripcion) + '. Toca una pregunta para que el asistente la responda con los datos de hoy.</p>' +
+      '<button class="tema-volver" id="temaVolver" type="button">← Volver a los temas</button><div class="preguntas-tema">' +
+      tema.preguntas.map((q, i) => `<button class="ejemplo pregunta-tema" data-q="${esc(q)}"><small>${i + 1}</small>${esc(q)}</button>`).join('') + '</div>';
+    $('msgsIn').innerHTML = html + '</div>';
+    $('msgsIn').querySelectorAll('.ejemplo').forEach(b => b.addEventListener('click', () => enviar(b.dataset.q)));
+    $('temaVolver').addEventListener('click', () => pantallaVacia());
+    return;
+  }
+  const ej = []; const vistas = new Set();
+  for(const h of (info.herramientas || [])){ if(h.ejemplo && !vistas.has(h.etiqueta) && ej.length < 6){ vistas.add(h.etiqueta); ej.push(h); } }
+  if(temas.length){
+    html += '<p>Elige un tema para ver sus preguntas más importantes, o escribe la tuya.</p><div class="temas">' +
+      temas.map(t => `<button class="tema" data-tema="${esc(t.id)}" type="button"><b>${esc(t.nombre)}</b><span>${esc(t.descripcion)}</span><em>${t.preguntas.length} preguntas</em></button>`).join('') + '</div>';
+  }
   if(ej.length){
-    html += '<p>Consulto los datos de Bsale y del ERP (ventas, stock de hoy y de fechas pasadas, tickets), los analizo y, si ayuda, te los muestro en gráficos. Prueba con alguna de estas preguntas o escribe la tuya.</p><div class="ejemplos">' +
+    html += (temas.length ? '<p class="sub-ej">O prueba con alguna de estas:</p>' : '<p>Consulto los datos de Bsale y del ERP (ventas, stock de hoy y de fechas pasadas, tickets, sitio web), los analizo y, si ayuda, te los muestro en gráficos. Prueba con alguna de estas preguntas o escribe la tuya.</p>') + '<div class="ejemplos">' +
       ej.map(h => `<button class="ejemplo" data-q="${esc(h.ejemplo)}"><small>${esc(h.etiqueta)}</small>${esc(h.ejemplo)}</button>`).join('') + '</div>';
   } else if(info.ia){
     html += '<p>Tu perfil todavía no tiene acceso a información que yo pueda consultar. Pídele a un administrador que te habilite páginas como Detalle de ventas, Alertas de stock o Tickets.</p>';
   }
   $('msgsIn').innerHTML = html + '</div>';
   $('msgsIn').querySelectorAll('.ejemplo').forEach(b => b.addEventListener('click', () => enviar(b.dataset.q)));
+  $('msgsIn').querySelectorAll('.tema').forEach(b => b.addEventListener('click', () => pantallaVacia(b.dataset.tema)));
 }
 
 function crearMensaje(rol, texto, herramientas){
