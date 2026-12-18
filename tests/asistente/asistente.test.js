@@ -358,3 +358,34 @@ test('producto_buscar usa el catálogo de la tienda y rechaza consultas demasiad
     assert.match(res(2).error, /Indica el producto/);
   } finally { g.restaurar(); await db.close(); }
 });
+
+test('si el nombre en Bsale no trae la potencia, se busca sin ella y se avisa; y la última ronda obliga a responder', async () => {
+  process.env.GEMINI_API_KEY = 'clave-de-prueba';
+  const { sql, hoy, ids, db } = await crearBase();
+  await datosStockHistorico(sql, hoy);
+  await sql.query(`UPDATE comparativo_productos SET nombre = 'CARGADOR ORIGINAL LENOVO' WHERE id = 1`);
+  await sql.query(`UPDATE comparativo_lineas SET nombre = 'CARGADOR ORIGINAL LENOVO'`);
+  // Siete rondas de una consulta cada una (como hizo el modelo en producción) y la octava solo puede responder.
+  const llamada = (args) => [[{ functionCall: { name: 'stock_historico', args } }]];
+  const g = geminiFalso([
+    llamada({ texto: 'cargador Lenovo 65W', fecha: hace(hoy, 6) }), llamada({ sku: 'CAR-LEN-65' }), llamada({ sku: 'CAR-LEN-65' }), llamada({ sku: 'CAR-LEN-65' }),
+    llamada({ sku: 'CAR-LEN-65' }), llamada({ sku: 'CAR-LEN-65' }), llamada({ sku: 'CAR-LEN-65' }),
+    [[{ text: 'Con lo que tengo: el stock fue 14.' }]],
+  ]);
+  try {
+    const beto = { uid: ids.beto, email: 'beto@prueba.cl', nombre: 'Beto Comercial', rol: 'usuario' };
+    const r = await llamar(beto, { metodo: 'POST', cuerpo: { mensaje: 'stock del cargador lenovo 65w' } }, sql);
+    assert.equal(r.eventos.at(-1).t, 'fin');
+    // La primera búsqueda («65W» no está en el nombre) igual encuentra el SKU y avisa que la coincidencia no es exacta.
+    const primero = g.pedidos[1].cuerpo.contents.at(-1).parts[0].functionResponse.response.resultado.resultados[0];
+    assert.equal(primero.sku, 'CAR-LEN-65');
+    assert.match(primero.aviso_coincidencia, /65W/);
+    assert.equal(primero.stock_estimado, 14);
+    // Solo la última ronda va con las herramientas desactivadas, y el usuario recibe una respuesta de verdad.
+    assert.equal(g.pedidos.length, 8);
+    assert.ok(g.pedidos.slice(0, 7).every((p) => !p.cuerpo.tool_config));
+    assert.equal(g.pedidos[7].cuerpo.tool_config.function_calling_config.mode, 'NONE');
+    assert.match(textoDe(r.eventos), /stock fue 14/);
+    assert.ok(!/límite/.test(textoDe(r.eventos)));
+  } finally { g.restaurar(); await db.close(); }
+});

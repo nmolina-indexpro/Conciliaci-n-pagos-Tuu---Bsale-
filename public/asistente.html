@@ -517,7 +517,7 @@ async function enviar(texto){
   const resp = crearMensaje('model', ''); cont.appendChild(resp);
   $('caja').value = ''; autoAltura(); alFinal(true);
   const burbuja = resp.querySelector('.burbuja'), pie = resp.querySelector('.pie-msg');
-  let acumulado = '', usadas = [], fallo = null, pendiente = false;
+  let acumulado = '', usadas = [], fallo = null, pendiente = false, termino = false;
   const pintar = () => { if(pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; burbuja.innerHTML = acumulado ? md(acumulado) : '<span class="escribiendo"><i></i><i></i><i></i></span>'; alFinal(); }); };
   estadoEnvio(true); ctrl = new AbortController();
   try{
@@ -530,6 +530,7 @@ async function enviar(texto){
       if(e.t === 'inicio') convId = e.conversacion_id;
       else if(e.t === 'herramienta'){ usadas.push({ nombre: e.nombre }); const c = pie.querySelector('.chips-uso') || pie.appendChild(Object.assign(document.createElement('div'), { className: 'chips-uso' })); c.innerHTML = `<span class="chip-uso vivo">Consultando ${esc(e.etiqueta ? e.etiqueta.toLowerCase() : e.nombre)}…</span>`; alFinal(); }
       else if(e.t === 'texto'){ acumulado += e.d; pintar(); }
+      else if(e.t === 'fin') termino = true;
       else if(e.t === 'error') fallo = e.mensaje;
     };
     while(true){
@@ -538,6 +539,7 @@ async function enviar(texto){
       let i; while((i = buf.indexOf('\n')) >= 0){ const linea = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if(linea){ try{ evento(JSON.parse(linea)); }catch(_){} } }
       if(done) break;
     }
+    if(!fallo && !termino) fallo = 'La respuesta se cortó antes de terminar (tardó demasiado o se perdió la conexión). Vuelve a preguntar, o pídelo por partes.';
     if(fallo) throw new Error(fallo);
     burbuja.innerHTML = md(acumulado); ponerPie(resp, acumulado, usadas);
   }catch(e){
