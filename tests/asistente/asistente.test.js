@@ -47,7 +47,7 @@ function geminiFalso(respuestas) {
 }
 
 // req / res mínimos del handler de Vercel.
-function llamar(sesion, { metodo = 'GET', query = {}, cuerpo = {} } = {}, sql) {
+function llamar(sesion, { metodo = 'GET', query = {}, cuerpo = {} } = {}, sql, deps = {}) {
   const req = { method: metodo, query: { recurso: 'asistente', ...query }, body: cuerpo, headers: {} };
   const eventos = []; let crudo = ''; let json = null; let codigo = 200; let cerrada = false;
   const res = {
@@ -56,7 +56,7 @@ function llamar(sesion, { metodo = 'GET', query = {}, cuerpo = {} } = {}, sql) {
     end() { cerrada = true; },
     status(c) { codigo = c; return this; }, json(o) { json = o; cerrada = true; return this; },
   };
-  const termino = manejarAsistente(req, res, sesion, async () => sql).then(() => ({ eventos, json, codigo: json ? codigo : res.statusCode, cerrada }));
+  const termino = manejarAsistente(req, res, sesion, async () => sql, deps).then(() => ({ eventos, json, codigo: json ? codigo : res.statusCode, cerrada }));
   return termino;
 }
 const textoDe = (eventos) => eventos.filter((e) => e.t === 'texto').map((e) => e.d).join('');
@@ -105,9 +105,10 @@ test('cada persona solo recibe y puede usar las herramientas de las páginas de 
   process.env.GEMINI_API_KEY = 'clave-de-prueba';
   const { sql, hoy, ids, db } = await crearBase();
   try {
-    assert.deepEqual(herramientasDisponibles(['tickets.html']).map((h) => h.nombre), ['tickets_resumen', 'tickets_buscar', 'ticket_detalle']);
-    assert.deepEqual(herramientasDisponibles([]).map((h) => h.nombre), []);
-    assert.equal(herramientasDisponibles(null).length, 5);
+    // El catálogo público de la tienda (producto_buscar) lo puede usar cualquiera con sesión; el resto exige página.
+    assert.deepEqual(herramientasDisponibles(['tickets.html']).map((h) => h.nombre), ['producto_buscar', 'tickets_resumen', 'tickets_buscar', 'ticket_detalle']);
+    assert.deepEqual(herramientasDisponibles([]).map((h) => h.nombre), ['producto_buscar']);
+    assert.equal(herramientasDisponibles(null).length, 6);
 
     // Ana (solo Tickets): a Gemini no se le ofrece ventas_resumen...
     const g = geminiFalso([
@@ -127,9 +128,9 @@ test('cada persona solo recibe y puede usar las herramientas de las páginas de 
 
     // El listado que ve la pantalla también respeta el perfil.
     const l = await llamar(ana, {}, sql);
-    assert.deepEqual([...new Set(l.json.herramientas.map((h) => h.etiqueta))], ['Tickets']);
+    assert.deepEqual([...new Set(l.json.herramientas.map((h) => h.etiqueta))], ['Catálogo', 'Tickets']);
     const beto = await llamar({ uid: ids.beto, email: 'beto@prueba.cl', rol: 'usuario' }, {}, sql);
-    assert.deepEqual(beto.json.herramientas.map((h) => h.nombre), ['ventas_resumen', 'stock_buscar']);
+    assert.deepEqual(beto.json.herramientas.map((h) => h.nombre), ['producto_buscar', 'ventas_resumen', 'stock_buscar']);
   } finally { await db.close(); }
 });
 
@@ -256,5 +257,41 @@ test('si Gemini falla se avisa con un evento de error y la pregunta queda regist
     assert.equal(ultimo.t, 'error'); assert.match(ultimo.mensaje, /cuota agotada/);
     const { rows } = await sql.query('SELECT rol FROM asistente_mensajes');
     assert.deepEqual(rows.map((m) => m.rol), ['user']);
+  } finally { g.restaurar(); await db.close(); }
+});
+
+test('redacción: el sistema trae la base de conocimiento y las reglas, y el precio sale solo de producto_buscar', async () => {
+  process.env.GEMINI_API_KEY = 'clave-de-prueba';
+  const { sql, ids, db } = await crearBase();
+  const consultas = [];
+  const deps = {
+    buscarProductos: async (texto) => { consultas.push(texto); return { productos: [{ titulo: 'Cargador Lenovo 65W', precio: 19990, sku: 'CAR-LEN-65', stock: 10, publicado: true, url: 'https://www.indexstore.cl/products/cargador-lenovo-65w', esServicio: false, opciones: [], descripcion: 'Punta rectangular' }], aviso: null }; },
+    conocimiento: async () => 'BASE PROPIA: retiro gratis en Providencia.',
+  };
+  const g = geminiFalso([
+    [[{ functionCall: { name: 'producto_buscar', args: { texto: 'cargador lenovo 65w' } } }]],
+    [[{ text: 'Hola, el cargador cuesta $19.990 y tenemos stock.' }]],
+  ]);
+  try {
+    // Ana solo tiene Tickets: aun así puede usar el catálogo público para redactar una respuesta.
+    const ana = { uid: ids.ana, email: 'ana@prueba.cl', nombre: 'Ana Tickets', rol: 'usuario' };
+    const r = await llamar(ana, { metodo: 'POST', cuerpo: { mensaje: 'Redacta una respuesta para un cliente que pregunta por un cargador Lenovo 65W' } }, sql, deps);
+    assert.equal(r.eventos.at(-1).t, 'fin');
+    assert.deepEqual(consultas, ['cargador lenovo 65w']);
+    const sistema = g.pedidos[0].cuerpo.system_instruction.parts[0].text;
+    assert.match(sistema, /REDACCIÓN/);
+    assert.match(sistema, /BASE PROPIA: retiro gratis en Providencia/);   // manda la base guardada por el admin
+    assert.match(sistema, /NUNCA prometas/);                                // reglas de no prometer del bot de WhatsApp
+    const resultado = g.pedidos[1].cuerpo.contents.at(-1).parts[0].functionResponse.response.resultado;
+    assert.equal(resultado.productos[0].precio, 19990);
+    assert.equal(resultado.productos[0].enlace, 'https://www.indexstore.cl/products/cargador-lenovo-65w');
+    assert.ok(!JSON.stringify(resultado).includes('costo'));
+    g.restaurar();
+
+    // Sin catálogo disponible la herramienta lo dice (no inventa) y una consulta muy corta se rechaza.
+    const g2 = geminiFalso([[[{ functionCall: { name: 'producto_buscar', args: { texto: 'a' } } }]], [[{ text: 'ok' }]]]);
+    await llamar(ana, { metodo: 'POST', cuerpo: { mensaje: 'precio' } }, sql);
+    assert.match(g2.pedidos[1].cuerpo.contents.at(-1).parts[0].functionResponse.response.resultado.error, /Indica el producto/);
+    g2.restaurar();
   } finally { g.restaurar(); await db.close(); }
 });

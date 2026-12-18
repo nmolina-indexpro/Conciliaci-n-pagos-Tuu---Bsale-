@@ -375,7 +375,10 @@ export default async function handler(req, res) {
   // Chat en vivo (reemplazo de SalesIQ): bandeja de los ejecutivos. Ver lib/chat.js.
   if (recurso === 'chat') return manejarChatAdmin(req, res, sesion, getSql, iaChat, avisosChat);
   // Asistente del ERP (chat con Gemini que consulta ventas, stock y tickets; solo lectura, respuesta en tiempo real). Ver lib/asistente.js.
-  if (recurso === 'asistente') return manejarAsistente(req, res, sesion, getSql);
+  if (recurso === 'asistente') return manejarAsistente(req, res, sesion, getSql, {
+    buscarProductos: buscarProductosBot,
+    conocimiento: async (sql) => (await leerConfigBot(sql)).conocimiento,
+  });
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
   if (recurso === 'tickets-postventa') {
