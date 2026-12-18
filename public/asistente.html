@@ -100,7 +100,8 @@
   .entrada textarea{min-height:44px;} /* una línea; crece sola al escribir (responsive.css pone 88px a los textarea en celular) */
   .entrada textarea:focus{outline:none;border-color:var(--primary);}
   .entrada .btn-primary{height:44px;padding:0 20px;}
-  .btn-mic{flex:none;width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--primary);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;}
+  .btn-mic{flex:none;min-width:44px;height:44px;gap:6px;padding:0 12px;font:inherit;font-size:13px;font-weight:600;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--primary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
+  @media (max-width:520px){.mic-txt{display:none;} .btn-mic{padding:0;width:44px;}}
   .btn-mic[hidden],.voz-estado[hidden]{display:none;} .btn-mic:hover{border-color:var(--primary);background:var(--primary-dim);}
   .btn-mic.escuchando{background:var(--red);border-color:var(--red);color:#fff;animation:latido 1.1s ease-in-out infinite;} .btn-mic:disabled{opacity:.45;cursor:default;}
   @keyframes latido{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.45)}50%{box-shadow:0 0 0 9px rgba(220,38,38,0)}}
@@ -252,12 +253,12 @@
       <div class="msgs" id="msgs"><div class="msgs-in" id="msgsIn"></div></div>
       <div class="entrada">
         <div class="entrada-in">
-          <textarea id="caja" rows="1" maxlength="2000" placeholder="Pregúntale al asistente…" aria-label="Pregunta para el asistente"></textarea>
-          <button type="button" class="btn-mic" id="btnMic" hidden aria-label="Preguntar por voz" title="Preguntar por voz"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
+          <textarea id="caja" rows="1" maxlength="2000" placeholder="Escribe tu pregunta o toca el micrófono para decirla…" aria-label="Pregunta para el asistente"></textarea>
+          <button type="button" class="btn-mic" id="btnMic" aria-label="Preguntar por voz" title="Toca y habla: el asistente escribe tu pregunta"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg><span class="mic-txt">Hablar</span></button>
           <button class="btn-primary" id="btnEnviar" onclick="enviarDesdeCaja()">Enviar</button>
         </div>
         <div class="voz-estado" id="vozEstado" hidden role="status" aria-live="polite"></div>
-        <div class="nota">El asistente puede equivocarse: revisa las cifras importantes en su página del ERP. Las ventas son netas (sin IVA).</div>
+        <div class="nota">Puedes escribir o hablar (micrófono). El asistente puede equivocarse: revisa las cifras importantes en su página del ERP. Las ventas son netas (sin IVA).</div>
       </div>
     </section>
   </div>
@@ -566,8 +567,10 @@ $('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey
 // ── Preguntar por voz (dictado del navegador: Chrome, Edge, Safari; el audio lo transcribe el navegador y solo el texto llega al asistente) ──
 (function(){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, btn = $('btnMic'), est = $('vozEstado'), caja = $('caja');
-  if(!SR) return;                       // Firefox u otro navegador sin dictado: el botón no se muestra
-  btn.hidden = false;
+  if(!SR){                              // Firefox u otro navegador sin dictado: el botón se ve igual y explica la alternativa
+    btn.addEventListener('click', () => { est.hidden = false; est.classList.add('error'); est.textContent = 'Este navegador no permite dictar por voz. Usa Chrome, Edge o Safari, o el micrófono del teclado de tu teléfono.'; });
+    return;
+  }
   let rec = null, escuchando = false, base = '', fin = '', huboTexto = false;
   const aviso = (t, error) => { est.textContent = t || ''; est.hidden = !t; est.classList.toggle('error', !!error); };
   const unir = (a, b) => (a && b ? a.replace(/\s+$/, '') + ' ' : a) + b;
