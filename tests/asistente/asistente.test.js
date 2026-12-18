@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { citext } from '@electric-sql/pglite/contrib/citext';
 import { reiniciarUnaVez } from '../../lib/una-vez.js';
-import { asegurarTablaPerfiles, asegurarTablaUsuarios, asegurarTablaStockHistorico } from '../../lib/db.js';
+import { asegurarTablaPerfiles, asegurarTablaUsuarios, asegurarTablaStockHistorico, asegurarTablaComparativoVentas } from '../../lib/db.js';
 import { asegurarTablaVentasDetalle } from '../../lib/detalle-ventas.js';
 import { manejarAsistente, herramientasDisponibles, fechaChileHoy } from '../../lib/asistente.js';
 
@@ -108,7 +108,7 @@ test('cada persona solo recibe y puede usar las herramientas de las páginas de 
     // El catálogo público de la tienda (producto_buscar) lo puede usar cualquiera con sesión; el resto exige página.
     assert.deepEqual(herramientasDisponibles(['tickets.html']).map((h) => h.nombre), ['producto_buscar', 'tickets_resumen', 'tickets_buscar', 'ticket_detalle']);
     assert.deepEqual(herramientasDisponibles([]).map((h) => h.nombre), ['producto_buscar']);
-    assert.equal(herramientasDisponibles(null).length, 6);
+    assert.equal(herramientasDisponibles(null).length, 8);
 
     // Ana (solo Tickets): a Gemini no se le ofrece ventas_resumen...
     const g = geminiFalso([
@@ -130,7 +130,7 @@ test('cada persona solo recibe y puede usar las herramientas de las páginas de 
     const l = await llamar(ana, {}, sql);
     assert.deepEqual([...new Set(l.json.herramientas.map((h) => h.etiqueta))], ['Catálogo', 'Tickets']);
     const beto = await llamar({ uid: ids.beto, email: 'beto@prueba.cl', rol: 'usuario' }, {}, sql);
-    assert.deepEqual(beto.json.herramientas.map((h) => h.nombre), ['producto_buscar', 'ventas_resumen', 'stock_buscar']);
+    assert.deepEqual(beto.json.herramientas.map((h) => h.nombre), ['stock_historico', 'bsale_stock_vivo', 'producto_buscar', 'ventas_resumen', 'stock_buscar']);
   } finally { await db.close(); }
 });
 
@@ -260,38 +260,101 @@ test('si Gemini falla se avisa con un evento de error y la pregunta queda regist
   } finally { g.restaurar(); await db.close(); }
 });
 
-test('redacción: el sistema trae la base de conocimiento y las reglas, y el precio sale solo de producto_buscar', async () => {
+// Datos de stock histórico: un SKU con 10 unidades hoy, 4 vendidas hace 5 días y 6 recibidas hace 10 días.
+const hace = (hoy, n) => new Date(Date.parse(hoy + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10);
+async function datosStockHistorico(sql, hoy) {
+  await asegurarTablaComparativoVentas(sql);
+  await sql.query(`INSERT INTO comparativo_productos (id, nombre, tipo_id, es_servicio) VALUES (1, 'Cargador Lenovo 65W', NULL, false)`);
+  await sql.query(`INSERT INTO comparativo_catalogo (sku, producto_id, variante_id) VALUES ('CAR-LEN-65', 1, 77)`);
+  await sql.query(`INSERT INTO comparativo_lineas (documento_id, sku, periodo, fecha, nombre, cantidad, monto) VALUES (100, 'CAR-LEN-65', $1, $2::date, 'Cargador Lenovo 65W', 4, 80000)`, [hace(hoy, 5).slice(0, 7), hace(hoy, 5)]);
+  await sql.query(`INSERT INTO stock_hist_mov (tipo, mov_id, variante_id, fecha, cantidad) VALUES ('recepcion', 1, 77, $1::date, 6)`, [hace(hoy, 10)]);
+}
+
+test('stock_historico entrega el stock de una fecha, la evolución y el total de la tienda; las fechas se validan', async () => {
+  process.env.GEMINI_API_KEY = 'clave-de-prueba';
+  const { sql, hoy, ids, db } = await crearBase();
+  await datosStockHistorico(sql, hoy);
+  const g = geminiFalso([
+    // Las cinco consultas van juntas en una sola ronda (el asistente tiene un máximo de rondas por respuesta).
+    [[
+      { functionCall: { name: 'stock_historico', args: { texto: 'cargador lenovo', fecha: hace(hoy, 6) } } },
+      { functionCall: { name: 'stock_historico', args: { sku: 'CAR-LEN-65', fecha: hace(hoy, 11) } } },
+      { functionCall: { name: 'stock_historico', args: { texto: 'lenovo 65w', desde: hace(hoy, 12), hasta: hoy } } },
+      { functionCall: { name: 'stock_historico', args: { fecha: hace(hoy, 6) } } },
+      { functionCall: { name: 'stock_historico', args: { texto: 'lenovo', fecha: '2001-01-01' } } },
+    ]],
+    [[{ text: 'listo' }]],
+  ]);
+  try {
+    const beto = { uid: ids.beto, email: 'beto@prueba.cl', nombre: 'Beto Comercial', rol: 'usuario' };
+    const r = await llamar(beto, { metodo: 'POST', cuerpo: { mensaje: 'stock del cargador' } }, sql);
+    assert.equal(r.eventos.at(-1).t, 'fin');
+    const res = (i) => g.pedidos[1].cuerpo.contents.at(-1).parts[i].functionResponse.response.resultado;
+    // Un día antes de la venta el stock era 14 (10 hoy + 4 vendidas); antes de la recepción de 6, era 8.
+    assert.deepEqual([res(0).resultados[0].sku, res(0).resultados[0].stock_estimado, res(0).resultados[0].stock_hoy], ['CAR-LEN-65', 14, 10]);
+    assert.equal(res(1).resultados[0].stock_estimado, 8);
+    const rango = res(2).resultados[0];
+    assert.deepEqual([rango.resumen.minimo, rango.resumen.maximo, rango.resumen.unidades_vendidas, rango.resumen.unidades_recibidas, rango.resumen.stock_al_final], [8, 14, 4, 6, 10]);
+    assert.equal(rango.serie.at(-1).fecha, hoy);
+    // Sin producto: total de unidades de la tienda (solo existe ese SKU con stock).
+    assert.equal(res(3).total_unidades_estimado, 14);
+    assert.match(res(3).nota, /Estimación/);
+    // Fuera de los 24 meses no inventa nada.
+    assert.match(res(4).error, /cubre desde/);
+    g.restaurar();
+  } finally { g.restaurar(); await db.close(); }
+});
+
+test('bsale_stock_vivo consulta Bsale por sucursal con el SKU resuelto, y el modelo recibe la instrucción de graficar', async () => {
+  process.env.GEMINI_API_KEY = 'clave-de-prueba';
+  const { sql, hoy, ids, db } = await crearBase();
+  await datosStockHistorico(sql, hoy);
+  const consultados = [];
+  const deps = { stockVivo: async (sku) => { consultados.push(sku); return { disponible_total: 9, total: 10, reservado: 1, sucursales: [{ sucursal: 'Casa Matriz', total: 10, reservado: 1, disponible: 9 }] }; } };
+  const g = geminiFalso([[[{ functionCall: { name: 'bsale_stock_vivo', args: { texto: 'lenovo 65w' } } }]], [[{ text: 'Hay 9 disponibles.' }]]]);
+  try {
+    const beto = { uid: ids.beto, email: 'beto@prueba.cl', nombre: 'Beto Comercial', rol: 'usuario' };
+    const r = await llamar(beto, { metodo: 'POST', cuerpo: { mensaje: '¿cuánto hay ahora en Bsale?' } }, sql, deps);
+    assert.equal(r.eventos.at(-1).t, 'fin');
+    assert.deepEqual(consultados, ['CAR-LEN-65']);
+    const res = g.pedidos[1].cuerpo.contents.at(-1).parts[0].functionResponse.response.resultado;
+    assert.equal(res.resultados[0].disponible_total, 9);
+    assert.equal(res.resultados[0].sucursales[0].sucursal, 'Casa Matriz');
+    // El sistema le enseña a pedir gráficos y a usar las herramientas de stock; el asistente es interno (no redacta para clientes).
+    const sistema = g.pedidos[0].cuerpo.system_instruction.parts[0].text;
+    assert.match(sistema, /```grafico/);
+    assert.match(sistema, /stock_historico/);
+    assert.ok(!/BASE DE CONOCIMIENTO/.test(sistema));
+    // Ana (solo Tickets) no recibe esas herramientas.
+    g.restaurar();
+    const g2 = geminiFalso([[[{ text: 'ok' }]]]);
+    await llamar({ uid: ids.ana, email: 'ana@prueba.cl', nombre: 'Ana Tickets', rol: 'usuario' }, { metodo: 'POST', cuerpo: { mensaje: 'hola' } }, sql, deps);
+    const ofrecidas = g2.pedidos[0].cuerpo.tools[0].function_declarations.map((d) => d.name);
+    assert.ok(!ofrecidas.includes('bsale_stock_vivo') && !ofrecidas.includes('stock_historico'));
+    g2.restaurar();
+  } finally { g.restaurar(); await db.close(); }
+});
+
+test('producto_buscar usa el catálogo de la tienda y rechaza consultas demasiado cortas', async () => {
   process.env.GEMINI_API_KEY = 'clave-de-prueba';
   const { sql, ids, db } = await crearBase();
   const consultas = [];
-  const deps = {
-    buscarProductos: async (texto) => { consultas.push(texto); return { productos: [{ titulo: 'Cargador Lenovo 65W', precio: 19990, sku: 'CAR-LEN-65', stock: 10, publicado: true, url: 'https://www.indexstore.cl/products/cargador-lenovo-65w', esServicio: false, opciones: [], descripcion: 'Punta rectangular' }], aviso: null }; },
-    conocimiento: async () => 'BASE PROPIA: retiro gratis en Providencia.',
-  };
+  const deps = { buscarProductos: async (texto) => { consultas.push(texto); return { productos: [{ titulo: 'Cargador Lenovo 65W', precio: 19990, sku: 'CAR-LEN-65', stock: 10, publicado: true, url: 'https://www.indexstore.cl/products/cargador-lenovo-65w', esServicio: false, opciones: [], descripcion: 'Punta rectangular' }], aviso: null }; } };
   const g = geminiFalso([
     [[{ functionCall: { name: 'producto_buscar', args: { texto: 'cargador lenovo 65w' } } }]],
-    [[{ text: 'Hola, el cargador cuesta $19.990 y tenemos stock.' }]],
+    [[{ functionCall: { name: 'producto_buscar', args: { texto: 'a' } } }]],
+    [[{ text: 'ok' }]],
   ]);
   try {
-    // Ana solo tiene Tickets: aun así puede usar el catálogo público para redactar una respuesta.
+    // Ana solo tiene Tickets: el catálogo público de la tienda lo puede consultar igual.
     const ana = { uid: ids.ana, email: 'ana@prueba.cl', nombre: 'Ana Tickets', rol: 'usuario' };
-    const r = await llamar(ana, { metodo: 'POST', cuerpo: { mensaje: 'Redacta una respuesta para un cliente que pregunta por un cargador Lenovo 65W' } }, sql, deps);
+    const r = await llamar(ana, { metodo: 'POST', cuerpo: { mensaje: 'precio del cargador lenovo 65w' } }, sql, deps);
     assert.equal(r.eventos.at(-1).t, 'fin');
     assert.deepEqual(consultas, ['cargador lenovo 65w']);
-    const sistema = g.pedidos[0].cuerpo.system_instruction.parts[0].text;
-    assert.match(sistema, /REDACCIÓN/);
-    assert.match(sistema, /BASE PROPIA: retiro gratis en Providencia/);   // manda la base guardada por el admin
-    assert.match(sistema, /NUNCA prometas/);                                // reglas de no prometer del bot de WhatsApp
-    const resultado = g.pedidos[1].cuerpo.contents.at(-1).parts[0].functionResponse.response.resultado;
-    assert.equal(resultado.productos[0].precio, 19990);
-    assert.equal(resultado.productos[0].enlace, 'https://www.indexstore.cl/products/cargador-lenovo-65w');
-    assert.ok(!JSON.stringify(resultado).includes('costo'));
-    g.restaurar();
-
-    // Sin catálogo disponible la herramienta lo dice (no inventa) y una consulta muy corta se rechaza.
-    const g2 = geminiFalso([[[{ functionCall: { name: 'producto_buscar', args: { texto: 'a' } } }]], [[{ text: 'ok' }]]]);
-    await llamar(ana, { metodo: 'POST', cuerpo: { mensaje: 'precio' } }, sql);
-    assert.match(g2.pedidos[1].cuerpo.contents.at(-1).parts[0].functionResponse.response.resultado.error, /Indica el producto/);
-    g2.restaurar();
+    const res = (i) => g.pedidos[i].cuerpo.contents.at(-1).parts[0].functionResponse.response.resultado;
+    assert.equal(res(1).productos[0].precio, 19990);
+    assert.equal(res(1).productos[0].enlace, 'https://www.indexstore.cl/products/cargador-lenovo-65w');
+    assert.ok(!JSON.stringify(res(1)).includes('costo'));
+    assert.match(res(2).error, /Indica el producto/);
   } finally { g.restaurar(); await db.close(); }
 });

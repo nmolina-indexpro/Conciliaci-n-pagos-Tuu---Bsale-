@@ -377,7 +377,7 @@ export default async function handler(req, res) {
   // Asistente del ERP (chat con Gemini que consulta ventas, stock y tickets; solo lectura, respuesta en tiempo real). Ver lib/asistente.js.
   if (recurso === 'asistente') return manejarAsistente(req, res, sesion, getSql, {
     buscarProductos: buscarProductosBot,
-    conocimiento: async (sql) => (await leerConfigBot(sql)).conocimiento,
+    stockVivo: stockBsaleVivoPorSucursal,
   });
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
@@ -10594,6 +10594,22 @@ async function leerConfigBot(sql) {
     topeDiario: Number.isInteger(r.tope_diario) && r.tope_diario > 0 ? Math.min(TOPE_DIARIO_MAX, r.tope_diario) : TOPE_DIARIO_DEFECTO,
     actualizadoPor: r.actualizado_por || null, actualizadoEn: r.actualizado_en || null,
   };
+}
+
+// Stock EN VIVO de un SKU en Bsale, por sucursal (Asistente del ERP). null = Bsale no respondió o no hay filas de ese SKU.
+async function stockBsaleVivoPorSucursal(sku) {
+  const token = (process.env.BSALE_ACCESS_TOKEN || '').trim();
+  if (!token || !sku) return null;
+  try {
+    const r = await fetchConTimeout(`https://api.bsale.io/v1/stocks.json?code=${encodeURIComponent(sku)}&expand=%5Bvariant%2Coffice%5D&limit=50`, { headers: { access_token: token } }, 9000);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const filas = (j.items || []).filter(s => String(s.variant?.code || '').trim().toUpperCase() === String(sku).trim().toUpperCase());
+    if (!filas.length) return null;
+    const n = v => Math.round((Number(v) || 0) * 100) / 100;
+    const sucursales = filas.map(s => ({ sucursal: s.office?.name || (s.office?.id != null ? 'Sucursal ' + s.office.id : 'Sin sucursal'), total: n(s.quantity), reservado: n(s.quantityReserved), disponible: n(s.quantityAvailable ?? s.quantity) }));
+    return { disponible_total: n(sucursales.reduce((a, s) => a + s.disponible, 0)), total: n(sucursales.reduce((a, s) => a + s.total, 0)), reservado: n(sucursales.reduce((a, s) => a + s.reservado, 0)), sucursales };
+  } catch { return null; }
 }
 
 // Stock de un SKU en Bsale (suma de las sucursales). null = sin dato (la IA lo informa como "el ejecutivo confirma").

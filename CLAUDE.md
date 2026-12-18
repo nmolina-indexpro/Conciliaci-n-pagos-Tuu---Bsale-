@@ -154,10 +154,11 @@ ejecutivo, enlaces, ventas, noche, borradores). Clientes reales y pruebas intern
 ejecutivos de WhatsApp debe tratar `origen = 'bot'` como del asistente.
 
 ## Asistente del ERP (chat tipo ChatGPT con Gemini)
-`public/asistente.html` + `?recurso=asistente` (`lib/asistente.js`): conversación con Gemini que CONSULTA el ERP con herramientas de solo lectura (`ventas_resumen`, `stock_buscar`,
-`tickets_resumen`, `tickets_buscar`, `ticket_detalle`, `producto_buscar`) y también REDACTA (respuestas a clientes, correos, informes): el prompt incluye la base de conocimiento del bot de WhatsApp
-(la guardada por el admin, o `CONOCIMIENTO_DEFECTO`) y `REGLAS_NO_PROMETER`; precio/stock/enlaces solo salen de `producto_buscar` (catálogo de Shopify + stock Bsale, vía `buscarProductosBot` inyectado
-desde `api/negocio.js`; `paginas: null` = la puede usar cualquiera con sesión); todo texto para clientes es borrador, el asistente no envía nada. La respuesta llega en tiempo real (NDJSON). Reglas: cada herramienta declara las páginas de perfil que exige (`HERRAMIENTAS[].paginas`) y
+`public/asistente.html` + `?recurso=asistente` (`lib/asistente.js`): asistente INTERNO (no habla con clientes: eso es el bot de WhatsApp, otra cosa). Conversación con Gemini que CONSULTA con herramientas de solo
+lectura (`ventas_resumen`, `stock_buscar`, `stock_historico` = stock en una fecha/evolución/total de la tienda reconstruido desde Bsale como Compras > Stock histórico, `bsale_stock_vivo` = stock de ahora por
+sucursal consultado en vivo a Bsale (`stockBsaleVivoPorSucursal` en `api/negocio.js`, inyectada por `deps`), `producto_buscar` = catálogo Shopify, `tickets_*`), analiza y dibuja GRÁFICOS: el modelo escribe un
+bloque ```grafico con JSON (linea/barras/barras_horizontales/torta) y `asistente.html` lo pinta en SVG (`dibujarGrafico`) con «Ver datos». `paginas: null` = herramienta usable por cualquiera con sesión.
+La respuesta llega en tiempo real (NDJSON). Reglas: cada herramienta declara las páginas de perfil que exige (`HERRAMIENTAS[].paginas`) y
 al modelo solo se le ofrecen las de esa persona (y se vuelve a validar al ejecutarlas); nunca costos ni márgenes; sin correos ni teléfonos de clientes; todo queda en `asistente_mensajes`
 (borrar una conversación solo la oculta; auditoría para admins en `?recurso=asistente&accion=auditoria`); tope por usuario (`RECURSOS_COSTOSOS`) y diario. Para agregar una herramienta: función en
 `lib/asistente.js` + entrada en `HERRAMIENTAS` (declaración Gemini, `paginas`, `etiqueta`, `ejemplo`) + prueba en `tests/asistente/`. Modelo: `ASISTENTE_MODEL` (por defecto `gemini-3.1-flash-lite`).
