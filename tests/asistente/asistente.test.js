@@ -247,6 +247,31 @@ test('rechaza preguntas vacías o muy largas, avisa si falta la clave y respeta 
   } finally { await db.close(); }
 });
 
+test('la voz se transcribe con Gemini (respaldo del dictado del navegador): valida el audio, no lo guarda y respeta el tope', async () => {
+  process.env.GEMINI_API_KEY = 'clave-de-prueba';
+  const { sql, ids, db } = await crearBase();
+  const ana = { uid: ids.ana, email: 'ana@prueba.cl', nombre: 'Ana', rol: 'usuario' };
+  const json = (texto) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: texto }] } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  const g = geminiFalso([json('¿Cuánto vendimos este mes?'), json('[sin voz]')]);
+  try {
+    const ok = await llamar(ana, { metodo: 'POST', query: { accion: 'transcribir' }, cuerpo: { audio: 'AAAAAAAA', mime: 'audio/webm;codecs=opus' } }, sql);
+    assert.equal(ok.json.texto, '¿Cuánto vendimos este mes?');
+    const parte = g.pedidos[0].cuerpo.contents[0].parts[1].inline_data;                   // el audio viaja como dato en línea, con su formato
+    assert.deepEqual(parte, { mime_type: 'audio/webm', data: 'AAAAAAAA' });
+    assert.match(g.pedidos[0].url, /:generateContent$/);
+    assert.equal((await sql.query('SELECT count(*)::int AS n FROM asistente_conversaciones')).rows[0].n, 0);   // transcribir no crea conversaciones ni guarda nada
+
+    assert.equal((await llamar(ana, { metodo: 'POST', query: { accion: 'transcribir' }, cuerpo: { audio: 'AAAAAAAA', mime: 'audio/webm' } }, sql)).json.texto, '');  // sin voz entendible
+    assert.equal((await llamar(ana, { metodo: 'POST', query: { accion: 'transcribir' }, cuerpo: { audio: 'AAAA', mime: 'text/html' } }, sql)).codigo, 400);
+    assert.equal((await llamar(ana, { metodo: 'POST', query: { accion: 'transcribir' }, cuerpo: { audio: 'no es base64!', mime: 'audio/webm' } }, sql)).codigo, 400);
+    assert.equal((await llamar(ana, { metodo: 'POST', query: { accion: 'transcribir' }, cuerpo: { audio: 'A'.repeat(3_400_001), mime: 'audio/webm' } }, sql)).codigo, 400);
+    assert.equal(g.pedidos.length, 2, 'los audios inválidos no llegan a Gemini');
+
+    await sql.query(`INSERT INTO limites_uso (clave, ventana, cuenta) VALUES ($1, $2, 200) ON CONFLICT (clave, ventana) DO UPDATE SET cuenta = 200`, [`asistente-voz:${ids.ana}`, Math.floor(Date.now() / 1000 / 86400)]);
+    assert.equal((await llamar(ana, { metodo: 'POST', query: { accion: 'transcribir' }, cuerpo: { audio: 'AAAAAAAA', mime: 'audio/webm' } }, sql)).codigo, 429);
+  } finally { g.restaurar(); await db.close(); }
+});
+
 test('si Gemini falla se avisa con un evento de error y la pregunta queda registrada', async () => {
   process.env.GEMINI_API_KEY = 'clave-de-prueba';
   const { sql, ids, db } = await crearBase();

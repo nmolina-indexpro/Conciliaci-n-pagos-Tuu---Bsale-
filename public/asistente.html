@@ -599,7 +599,30 @@ $('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey
     btn.addEventListener('click', () => { est.hidden = false; est.classList.add('error'); est.textContent = 'Este navegador no permite dictar por voz. Usa Chrome, Edge o Safari, o el micrófono del teclado de tu teléfono.'; });
     return;
   }
-  let rec = null, escuchando = false, querer = false, base = '', huboTexto = false, flujo = null, ctxAudio = null, analizador = null, raf = 0, niveles = [], sono = false, t0 = 0, diag = 0, reinicios = [], cierre = 0;
+  let rec = null, escuchando = false, querer = false, base = '', huboTexto = false, flujo = null, ctxAudio = null, analizador = null, raf = 0, niveles = [], sono = false, t0 = 0, diag = 0, reinicios = [], cierre = 0, grabador = null, trozos = [];
+  const MAX_SEG = 90;   // tope de una grabación (el audio se manda a transcribir si el dictado de Chrome no devolvió texto)
+  // Respaldo: si Chrome oye pero no devuelve texto (su servicio de voz puede estar bloqueado por la red), el audio grabado se transcribe en el servidor con Gemini.
+  function iniciarGrabacion(){
+    grabador = null; trozos = [];
+    if(!window.MediaRecorder || !flujo) return;
+    const tipo = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
+    try{ grabador = tipo ? new MediaRecorder(flujo, { mimeType: tipo, audioBitsPerSecond: 24000 }) : new MediaRecorder(flujo, { audioBitsPerSecond: 24000 }); }catch(e){ grabador = null; return; }
+    grabador.ondataavailable = (ev) => { if(ev.data && ev.data.size) trozos.push(ev.data); };
+    try{ grabador.start(1000); }catch(e){ grabador = null; }
+  }
+  const aBase64 = (blob) => new Promise((ok, mal) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1] || ''); f.onerror = () => mal(f.error); f.readAsDataURL(blob); });
+  async function transcribir(blob){
+    btn.disabled = true; aviso('Transcribiendo tu audio…');
+    try{
+      const r = await fetch(API + '&accion=transcribir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audio: await aBase64(blob), mime: blob.type || 'audio/webm' }) });
+      const j = await r.json().catch(() => ({}));
+      if(!r.ok || j.error) throw new Error(j.error || 'No se pudo transcribir el audio.');
+      if(!j.texto){ aviso('No alcancé a entender el audio. Toca el micrófono y habla de nuevo.', true); return; }
+      caja.value = unir(caja.value, j.texto).slice(0, 2000); autoAltura(); caja.focus(); aviso('Revisa el texto y toca Enviar.');
+      cierre = setTimeout(() => { if(!escuchando && est.textContent === 'Revisa el texto y toca Enviar.') aviso(''); }, 4000);
+    }catch(e){ aviso(String(e.message || e), true); }
+    finally{ btn.disabled = enCurso; }
+  }
   const aviso = (t, error) => { est.textContent = t || ''; est.hidden = !t; est.classList.toggle('error', !!error); };
   const unir = (a, b) => (a && b ? a.replace(/\s+$/, '') + ' ' : a) + b;
 
@@ -635,9 +658,15 @@ $('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey
     : 'No se pudo activar el micrófono' + (e && e.name ? ' (' + e.name + ')' : '') + '.';
 
   function finalizar(){
-    querer = false; escuchando = false; rec = null; clearInterval(diag); clearTimeout(cierre); cerrarAudio();
+    // ¿Chrome oyó pero no devolvió texto? Entonces se transcribe el audio grabado (respaldo con Gemini).
+    const g = grabador, necesitaRespaldo = !!g && !huboTexto && sono && (Date.now() - t0) > 900 && !(est.classList.contains('error') && /permiso|bloquea|deja usar|no permite|no encuentro/i.test(est.textContent));
+    const tipoGrab = g ? g.mimeType : '';
+    querer = false; escuchando = false; rec = null; grabador = null; clearInterval(diag); clearTimeout(cierre);
+    if(g && g.state !== 'inactive'){ g.onstop = () => { const blob = new Blob(trozos, { type: tipoGrab || 'audio/webm' }); trozos = []; if(necesitaRespaldo && blob.size > 1500) transcribir(blob); }; try{ g.stop(); }catch(e){} }
+    cerrarAudio();
     btn.classList.remove('escuchando'); btn.setAttribute('aria-label', 'Preguntar por voz'); if(txtBtn) txtBtn.textContent = 'Hablar'; btn.title = 'Toca y habla: el asistente escribe tu pregunta';
     if(huboTexto){ aviso('Revisa el texto y toca Enviar.'); cierre = setTimeout(() => { if(!escuchando && est.textContent === 'Revisa el texto y toca Enviar.') aviso(''); }, 4000); }
+    else if(necesitaRespaldo) aviso('Transcribiendo tu audio…');
     else if(!est.classList.contains('error')) aviso('');
   }
   function parar(){
@@ -676,13 +705,18 @@ $('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey
     btn.disabled = enCurso; if(enCurso){ cerrarAudio(); aviso(''); return; }
     escuchando = true; querer = true; huboTexto = false; sono = false; reinicios = []; t0 = Date.now();
     btn.classList.add('escuchando'); btn.setAttribute('aria-label', 'Dejar de escuchar'); if(txtBtn) txtBtn.textContent = 'Detener'; btn.title = 'Toca para dejar de escuchar';
-    aviso('Escuchando… habla ahora'); iniciarOnda();
+    aviso('Escuchando… habla ahora'); iniciarOnda(); iniciarGrabacion();
     try{ lanzar(); }catch(e){ aviso('No se pudo iniciar el dictado: ' + e.message, true); finalizar(); return; }
     // Diagnóstico a la vista: la onda dice si el micrófono capta sonido; este aviso, si Chrome devuelve texto
     diag = setInterval(() => {
-      if(huboTexto || !escuchando) return; const seg = (Date.now() - t0) / 1000;
+      if(!escuchando) return; const seg = (Date.now() - t0) / 1000;
+      if(seg >= MAX_SEG){ parar(); return; }
+      if(huboTexto) return;
       if(!sono && seg >= 5) aviso('No detecto sonido en el micrófono. Revisa que sea el correcto (Windows > Configuración > Sistema > Sonido > Entrada) y que no esté silenciado.', true);
-      else if(sono && seg >= 7) aviso('Se escucha tu voz, pero Chrome todavía no devuelve texto. Sigue hablando o inténtalo de nuevo.', true);
+      else if(sono && seg >= 6){
+        const m = grabador ? 'Chrome no está escribiendo en vivo. Sigue hablando y toca Detener: el asistente transcribirá tu audio.' : 'Se escucha tu voz, pero Chrome todavía no devuelve texto. Sigue hablando o inténtalo de nuevo.';
+        if(est.textContent !== m) aviso(m, !grabador);
+      }
     }, 1000);
   }
   btn.addEventListener('click', () => { if(escuchando) parar(); else empezar(); });
