@@ -379,6 +379,14 @@ export default async function handler(req, res) {
     buscarProductos: buscarProductosBot,
     stockVivo: stockBsaleVivoPorSucursal,
     shopifyGql: descuentosWebGql,
+    // Bsale con escritura (solo para los cambios de precio que un administrador confirma con el botón; ver lib/asistente-precios.js).
+    bsale: async (metodo, ruta, cuerpo) => {
+      const token = (process.env.BSALE_ACCESS_TOKEN || '').trim();
+      if (!token) throw new Error('BSALE_ACCESS_TOKEN no está configurada en el servidor');
+      const r = await fetchConTimeout(BSALE_BASE + ruta, { method: metodo, headers: { access_token: token, ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) }, ...(cuerpo ? { body: JSON.stringify(cuerpo) } : {}) }, 20000);
+      if (!r.ok) throw new Error('Bsale respondió ' + r.status + ' en ' + metodo + ' ' + ruta.split('?')[0] + ': ' + (await r.text().catch(() => '')).slice(0, 160));
+      return r.json();
+    },
     searchConsole: consultarSearchConsole,
     // Resultados de los descuentos por volumen (pedidos de Shopify + interés en las fichas), como en Sitio Web > Descuentos.
     descuentosResultados: async (sqlD, desde, hasta) => {

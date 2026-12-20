@@ -78,6 +78,18 @@
   .g-torta{display:flex;gap:18px;align-items:center;flex-wrap:wrap;} .g-torta svg{width:180px;max-width:100%;flex:none;} .g-leyenda-v{flex:1;min-width:180px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;}
   .g-fila{display:flex;align-items:center;gap:0;} .g-fila span{flex:1;overflow-wrap:anywhere;} .g-fila b{font-family:'IBM Plex Mono',monospace;font-size:12px;margin-left:10px;white-space:nowrap;}
   .g-esp{color:var(--muted);font-size:12.5px;padding:8px 0;font-style:italic;}
+  /* Propuesta de cambio de precios (solo administradores): tabla + botón Aplicar */
+  .prop{border:1.5px solid var(--line);border-radius:12px;background:var(--surface);margin:8px 0 12px;overflow:hidden;}
+  .prop-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:var(--primary-dim);}
+  .prop-est{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--surface);color:var(--primary-dark);white-space:nowrap;}
+  .prop-est.e-aplicada{background:#DCF3E6;color:#14683A;} .prop-est.e-parcial,.prop-est.e-fallida,.prop-est.e-deshecha_parcial{background:var(--amber-dim);color:#8A4B04;} .prop-est.e-vencida,.prop-est.e-descartada,.prop-est.e-deshecha{background:#EEF0F4;color:var(--muted);}
+  .prop-item{padding:10px 14px;border-top:1px solid var(--line);font-size:13px;}
+  .prop-item .sku{font-weight:700;} .prop-item .precio{font-variant-numeric:tabular-nums;font-weight:600;} .prop-item .var{font-size:12px;color:var(--muted);margin-left:4px;} .prop-item .var.alta{color:var(--red);font-weight:700;}
+  .prop-item details{margin-top:4px;font-size:12px;color:var(--muted);} .prop-item details table{margin-top:6px;}
+  .prop-adv{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--amber-dim);color:#8A4B04;font-size:12px;} .prop-err{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--red-bg);color:#991B1B;font-size:12px;}
+  .prop-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);background:#FAFBFD;}
+  .prop-pie button{font:inherit;font-size:13px;font-weight:600;padding:8px 16px;border-radius:10px;cursor:pointer;border:1.5px solid var(--line);background:var(--surface);color:var(--text);} .prop-pie button.ok{background:var(--primary);border-color:var(--primary);color:#fff;} .prop-pie button:disabled{opacity:.5;cursor:default;}
+  .prop-pie .nota-prop{font-size:12px;color:var(--muted);flex:1;min-width:160px;} .prop-msg{padding:8px 14px;font-size:12.5px;} .prop-msg.error{color:#991B1B;background:var(--red-bg);} .prop-msg.ok{color:#14683A;background:#DCF3E6;}
   .pie-msg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);}
   .pie-msg button{background:none;color:var(--muted);padding:3px 8px;font-size:11.5px;border:1px solid var(--line);border-radius:7px;font-family:'Plus Jakarta Sans',sans-serif;font-weight:600;}
   .pie-msg button:hover{color:var(--primary);border-color:var(--primary);}
@@ -403,11 +415,69 @@ function inline(s){
 }
 const esNum = t => /^[\s$\-+]*\d[\d.,]*\s*%?\s*$/.test(t);
 function celdas(l){ return l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()); }
+// ── Propuesta de cambio de precios (la crea el asistente; la confirma la persona con el botón) ──
+const PROP = {};   // id -> { cargando | error | datos, ocupado, mensaje }
+const ETQ_ESTADO_PROP = { pendiente: 'Pendiente de confirmar', aplicando: 'Aplicando…', aplicada: 'Aplicada', parcial: 'Aplicada en parte', fallida: 'No se pudo aplicar', deshecha: 'Deshecha', deshecha_parcial: 'Deshecha en parte', descartada: 'Descartada', vencida: 'Vencida' };
+const ETQ_PIEZA = { pendiente: '', aplicado: 'listo', omitido: 'omitido', error: 'error', revertido: 'revertido', error_revertir: 'no se pudo deshacer', cambio_posterior: 'no se tocó' };
+const peso = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
+async function cargarPropuesta(id){
+  try{
+    const r = await fetch(API + '&accion=propuesta&id=' + encodeURIComponent(id)); const j = await r.json();
+    PROP[id] = j.propuesta ? { datos: j.propuesta } : { error: j.error || 'No se pudo cargar la propuesta.' };
+  }catch(e){ PROP[id] = { error: 'No se pudo cargar la propuesta.' }; }
+  repintarPropuesta(id);
+}
+function repintarPropuesta(id){ document.querySelectorAll('.prop[data-id="' + id + '"]').forEach(el => { el.outerHTML = htmlPropuesta(id); }); }
+function htmlPropuesta(id){
+  let p = PROP[id];
+  if(!p){ p = PROP[id] = { cargando: true }; cargarPropuesta(id); }
+  const marco = (cab, cuerpo) => `<div class="prop" data-id="${esc(id)}"><div class="prop-cab"><strong>Cambio de precios</strong>${cab}</div>${cuerpo}</div>`;
+  if(p.cargando) return marco('<span class="prop-est">Cargando…</span>', '');
+  if(p.error) return marco('', `<div class="prop-msg error">${esc(p.error)}</div>`);
+  const f = p.datos, est = f.estado, items = f.items || [];
+  const filas = items.map(it => {
+    if(it.error) return `<div class="prop-item"><span class="sku">${esc(it.sku)}</span><div class="prop-err">${esc(it.error)}</div></div>`;
+    const b = it.bsale, nPub = it.shopify.reduce((t, x) => t + x.variantes.length, 0), alta = Math.abs(it.variacion_pct) >= 25;
+    const eb = b.cambia ? (ETQ_PIEZA[b.estado] ? ` · ${esc(ETQ_PIEZA[b.estado])}` : '') : ' · sin cambio';
+    const detalle = it.shopify.map(x => x.variantes.map(v => `<tr><td>${esc(x.producto)}<br><span class="var">${esc(x.tipo)}${x.estado && x.estado !== 'ACTIVE' ? ' · ' + esc(x.estado.toLowerCase()) : ''}</span></td><td class="n">${peso(v.precio_antes)} → ${peso(x.precio_nuevo)}</td><td>${esc(ETQ_PIEZA[v.estado] || '')}${v.error ? `<br><span class="var" style="color:var(--red)">${esc(v.error)}</span>` : ''}</td></tr>`).join('')).join('');
+    return `<div class="prop-item"><span class="sku">${esc(it.sku)}</span> · ${esc(it.nombre)}
+      <div>Bsale (lista base, con IVA): <span class="precio">${peso(b.bruto_antes)} → ${peso(b.bruto_nuevo)}</span><span class="var${alta ? ' alta' : ''}">${it.variacion_pct > 0 ? '+' : ''}${esc(String(it.variacion_pct).replace('.', ','))}%</span>${eb}</div>
+      ${b.error ? `<div class="prop-err">${esc(b.error)}</div>` : ''}
+      <details><summary>Tienda web (Shopify): ${nPub} publicación${nPub === 1 ? '' : 'es'}</summary><div class="tabla"><table><tbody>${detalle || '<tr><td>Ninguna publicación con este SKU.</td></tr>'}</tbody></table></div></details>
+      ${(it.advertencias || []).map(a => `<div class="prop-adv">${esc(a)}</div>`).join('')}</div>`;
+  }).join('');
+  const hayAplicado = items.some(it => !it.error && (it.bsale.estado === 'aplicado' || it.shopify.some(x => x.variantes.some(v => v.estado === 'aplicado'))));
+  const ocupado = !!p.ocupado, d = ocupado ? ' disabled' : '';
+  let botones = '';
+  if(est === 'pendiente') botones = `<button class="ok" data-acc-precios="aplicar-precios"${d}>${p.ocupado === 'aplicar-precios' ? 'Aplicando…' : 'Aplicar cambios'}</button><button data-acc-precios="descartar-precios"${d}>Descartar</button><span class="nota-prop">Cambia la lista base de Bsale y la tienda web. Vence a las ${esc(new Date(f.vence_en).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }))}.</span>`;
+  else if(est === 'parcial' || est === 'fallida') botones = `<button class="ok" data-acc-precios="aplicar-precios"${d}>${p.ocupado === 'aplicar-precios' ? 'Reintentando…' : 'Reintentar pendientes'}</button>${hayAplicado ? `<button data-acc-precios="deshacer-precios"${d}>Deshacer lo aplicado</button>` : ''}`;
+  else if(est === 'aplicada' || est === 'deshecha_parcial') botones = `<button data-acc-precios="deshacer-precios"${d}>${p.ocupado === 'deshacer-precios' ? 'Deshaciendo…' : 'Deshacer'}</button><span class="nota-prop">${est === 'aplicada' ? 'Aplicada por ' + esc(f.aplicada_por || '') + '. Si algo salió mal, vuelve a los precios anteriores.' : 'Quedaron pendientes: toca Deshacer otra vez.'}</span>`;
+  else if(est === 'vencida') botones = '<span class="nota-prop">Pasaron más de 30 minutos: pídele al asistente que la prepare de nuevo con los precios de hoy.</span>';
+  const msg = p.mensaje ? `<div class="prop-msg ${p.mensaje.error ? 'error' : 'ok'}">${esc(p.mensaje.error || p.mensaje.ok)}</div>` : '';
+  return marco(`<span class="prop-est e-${esc(est)}">${esc(ETQ_ESTADO_PROP[est] || est)}</span>`, filas + msg + (botones ? `<div class="prop-pie">${botones}</div>` : ''));
+}
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-acc-precios]'); if(!b) return;
+  const cont = b.closest('.prop'); if(!cont) return; const id = cont.dataset.id, acc = b.dataset.accPrecios, p = PROP[id]; if(!p || p.ocupado) return;
+  if(acc === 'aplicar-precios' && !confirm('¿Aplicar este cambio de precios en la lista base de Bsale y en la tienda web (Shopify)? Queda registrado y se puede deshacer.')) return;
+  if(acc === 'deshacer-precios' && !confirm('¿Deshacer este cambio y volver a los precios anteriores?')) return;
+  p.ocupado = acc; p.mensaje = null; repintarPropuesta(id);
+  try{
+    const r = await fetch(API + '&accion=' + acc, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    const j = await r.json().catch(() => ({})); if(j.propuesta) p.datos = j.propuesta;
+    if(j.error || !r.ok) p.mensaje = { error: j.error || `El servidor respondió ${r.status}.` };
+    else p.mensaje = { ok: acc === 'aplicar-precios' ? (j.propuesta.estado === 'aplicada' ? 'Listo: los precios quedaron cambiados.' : 'Se aplicó una parte: revisa las filas marcadas y reintenta.') : acc === 'deshacer-precios' ? 'Se volvió a los precios anteriores.' : 'Propuesta descartada.' };
+  }catch(e){ p.mensaje = { error: 'No se pudo comunicar con el servidor. Revisa el estado de la propuesta antes de reintentar.' }; }
+  p.ocupado = null; repintarPropuesta(id);
+});
+
 function md(texto){
   const lineas = String(texto || '').replace(/\r/g, '').split('\n');
   let out = '', i = 0;
   while(i < lineas.length){
     const l = lineas[i];
+    const mp = /^\s*\[\[propuesta-precios:([0-9a-f-]{36})\]\]\s*$/.exec(l);
+    if(mp){ out += htmlPropuesta(mp[1]); i++; continue; }
     if(/^```/.test(l)){
       const lang = l.replace(/^```/, '').trim().toLowerCase();
       let j = i + 1, cod = []; while(j < lineas.length && !/^```/.test(lineas[j])) cod.push(lineas[j++]);
@@ -491,7 +561,7 @@ function ponerPie(d, texto, herramientas){
   b.addEventListener('click', async () => { try{ await navigator.clipboard.writeText(texto); b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1400); }catch(e){} });
   pie.appendChild(b);
 }
-const ETIQ = { ventas_resumen: 'ventas', stock_buscar: 'stock', stock_historico: 'stock histórico', bsale_stock_vivo: 'Bsale en vivo', producto_buscar: 'catálogo', tickets_resumen: 'tickets', tickets_buscar: 'tickets', ticket_detalle: 'tickets' };
+const ETIQ = { ventas_resumen: 'ventas', stock_buscar: 'stock', stock_historico: 'stock histórico', bsale_stock_vivo: 'Bsale en vivo', producto_buscar: 'catálogo', tickets_resumen: 'tickets', tickets_buscar: 'tickets', ticket_detalle: 'tickets', precios_proponer: 'precios' };
 const etiquetaHerramienta = n => ETIQ[n] || n;
 
 function limpiarVacio(){ const v = $('msgsIn').querySelector('.vacio'); if(v) $('msgsIn').innerHTML = ''; }
