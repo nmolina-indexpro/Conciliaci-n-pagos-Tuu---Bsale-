@@ -102,6 +102,7 @@
   // Línea comparable de un producto (por categoría + nombre + marca) o null si no es una de las 6.
   function grupoProducto(s) {
     const cat = String((s && s.cat) || ''), nombre = String((s && s.nombre) || ''), marca = String((s && s.marca) || '');
+    if (!cat || /^sin (tipo|categor[ií]a)$/i.test(cat.trim())) return null; // los productos sin tipo en Bsale no entran a la comparativa
     const t = `${cat} ${nombre} ${marca}`, cn = `${cat} ${nombre}`;
     if (/pantall/i.test(cat) || /^\s*pantall/i.test(nombre)) {
       if (/celular|tablet|monitor/i.test(t)) return null;
@@ -216,7 +217,7 @@
     return { compras, stockFinal: stock, total: suma(compras) };
   }
 
-  function mezclaDeCategoria(skusCat, cfgCat) {
+  function mezclaDeCategoria(skusCat, cfgCat, recargoPct = 0) {
     // costo medio de cada origen en la categoría (ponderado por unidades base) y qué parte de las unidades es importada
     let uImp = 0, uNac = 0, cImp = 0, cNac = 0, uCImp = 0, uCNac = 0;
     for (const s of skusCat) {
@@ -225,8 +226,17 @@
       else { uNac += s.U0; if (s.costoEfectivo0 > 0) { cNac += s.costoEfectivo0 * s.U0; uCNac += s.U0; } }
     }
     const total = uImp + uNac;
-    const costoImp = cfgCat && cfgCat.costoImp > 0 ? cfgCat.costoImp : (uCImp > 0 ? cImp / uCImp : null);
-    const costoNac = cfgCat && cfgCat.costoNac > 0 ? cfgCat.costoNac : (uCNac > 0 ? cNac / uCNac : null);
+    // si ningún producto de la categoría se compra hoy en un origen, el costo de ese origen sale de los que tuvieron una compra ahí (24 meses): p. ej. cargadores que hoy se compran en Chile pero también se importaron
+    const deOtro = (origen) => {
+      let c = 0, u = 0;
+      for (const s of skusCat) {
+        const x = origen === 'importado' ? s.ultImp : s.ultNac;
+        if (s.U0 > 0 && s.origen !== origen && x && num(x[2]) > 0) { c += num(x[2]) * (origen === 'importado' ? 1 + recargoPct / 100 : 1) * s.U0; u += s.U0; }
+      }
+      return u > 0 ? c / u : null;
+    };
+    const costoImp = cfgCat && cfgCat.costoImp > 0 ? cfgCat.costoImp : (uCImp > 0 ? cImp / uCImp : deOtro('importado'));
+    const costoNac = cfgCat && cfgCat.costoNac > 0 ? cfgCat.costoNac : (uCNac > 0 ? cNac / uCNac : deOtro('nacional'));
     return { s0: total > 0 ? (uImp / total) * 100 : 0, costoImp, costoNac, uImp, uNac };
   }
 
@@ -250,7 +260,7 @@
       const pv = cc.precioVar != null ? cc.precioVar : cfg.precioVar;
       const cob = cc.cobertura != null ? cc.cobertura : cfg.coberturaMeses;
       const sh = base.estacionalidad[nombre] || base.shEmpresa;
-      const mezcla = mezclaDeCategoria(lista, cfg.categorias[nombre]);
+      const mezcla = mezclaDeCategoria(lista, cfg.categorias[nombre], cfg.recargoImportacion);
       let factorMezcla = 1, mezclaAplicada = false;
       const mixObjetivo = cfg.categorias[nombre] && cfg.categorias[nombre].mixImportado != null ? cfg.categorias[nombre].mixImportado : null;
       if (mixObjetivo != null && mezcla.costoImp > 0 && mezcla.costoNac > 0) {
@@ -329,25 +339,36 @@
   function comparativaOrigen(base) {
     const grupos = new Map();
     const nuevo = () => ({ nSkus: 0, U0: 0, V0: 0, costoU: 0, costoV: 0, costoDe: 0, conCostoV: 0 });
+    // Unidades, venta y % importado: según el origen de cada SKU (el de su última compra). Costo y margen de cada origen: de TODOS los SKU de la línea que tengan una compra en ese origen
+    // (24 meses), aunque hoy se compren en el otro: un cargador que hoy se compra en Chile pero que también se importó aporta al costo importado.
+    const recargo = 1 + base.config.recargoImportacion / 100;
     for (const s of base.skus) {
       if (s.U0 <= 0 || !s.grupo) continue; // solo las 6 líneas que se importan
       if (!grupos.has(s.cat)) grupos.set(s.cat, { nacional: nuevo(), importado: nuevo() });
-      const g = grupos.get(s.cat)[s.origen === 'importado' ? 'importado' : 'nacional'];
+      const fila = grupos.get(s.cat);
+      const g = fila[s.origen === 'importado' ? 'importado' : 'nacional'];
       g.nSkus++; g.U0 += s.U0; g.V0 += s.V0;
-      const c = s.origen === 'importado' ? s.costoBase * (1 + base.config.recargoImportacion / 100) : s.costoBase;
-      if (c > 0) { g.costoU += s.U0; g.costoDe += c * s.U0; g.conCostoV += s.V0; }
+      const costoDe = (origen) => {
+        if (s.origen === origen) return s.costoBase > 0 ? (origen === 'importado' ? s.costoBase * recargo : s.costoBase) : 0; // su propio origen: costo de reposición (compra, Bsale o promedio)
+        const u = origen === 'importado' ? s.ultImp : s.ultNac;
+        return u && num(u[2]) > 0 ? (origen === 'importado' ? num(u[2]) * recargo : num(u[2])) : 0; // el otro origen: solo si de verdad hubo una compra ahí
+      };
+      for (const origen of ['nacional', 'importado']) {
+        const c = costoDe(origen), x = fila[origen];
+        if (c > 0) { x.costoU += s.U0; x.costoDe += c * s.U0; x.conCostoV += s.V0; x.nSkusCosto = (x.nSkusCosto || 0) + 1; }
+      }
     }
     const fin = (g) => {
       const precio = g.U0 > 0 ? g.V0 / g.U0 : null;
       const costo = g.costoU > 0 ? g.costoDe / g.costoU : null;
       const precioConCosto = g.costoU > 0 ? g.conCostoV / g.costoU : null;
       const margenUnit = costo != null && precioConCosto != null ? precioConCosto - costo : null;
-      return { nSkus: g.nSkus, U0: g.U0, V0: g.V0, precio, costo, margenUnit, margenPct: margenUnit != null && precioConCosto > 0 ? (margenUnit / precioConCosto) * 100 : null };
+      return { nSkus: g.nSkus, nSkusCosto: g.nSkusCosto || 0, U0: g.U0, V0: g.V0, precio, costo, margenUnit, margenPct: margenUnit != null && precioConCosto > 0 ? (margenUnit / precioConCosto) * 100 : null };
     };
     const filas = [];
     for (const [cat, g] of grupos) {
       const nac = fin(g.nacional), imp = fin(g.importado);
-      const ambos = nac.nSkus > 0 && imp.nSkus > 0;
+      const ambos = nac.costo > 0 && imp.costo > 0;
       filas.push({ cat, nacional: nac, importado: imp, ambos,
         difCostoPct: ambos && nac.costo > 0 && imp.costo > 0 ? ((imp.costo - nac.costo) / nac.costo) * 100 : null,
         difMargenPts: ambos && nac.margenPct != null && imp.margenPct != null ? imp.margenPct - nac.margenPct : null,
@@ -355,7 +376,7 @@
     }
     filas.sort((a, b) => b.V0 - a.V0);
     const tot = { nacional: nuevo(), importado: nuevo() };
-    for (const g of grupos.values()) for (const o of ['nacional', 'importado']) for (const k of Object.keys(tot[o])) tot[o][k] += g[o][k];
+    for (const g of grupos.values()) for (const o of ['nacional', 'importado']) for (const k of Object.keys(tot[o])) tot[o][k] += g[o][k] || 0;
     return { filas, total: { nacional: fin(tot.nacional), importado: fin(tot.importado) } };
   }
 

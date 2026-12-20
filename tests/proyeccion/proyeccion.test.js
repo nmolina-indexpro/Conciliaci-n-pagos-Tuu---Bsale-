@@ -125,7 +125,7 @@ test('comparativa nacional vs importado: costo, precio y margen de cada origen',
   cerca(f.nacional.costo, 40000); cerca(f.importado.costo, 30000);
   cerca(f.difCostoPct, -25); // lo importado cuesta 25 % menos
   cerca(f.nacional.margenPct, (70000 - 40000) / 70000 * 100, 0.01);
-  cerca(f.importado.margenPct, (60000 - 30000) / 60000 * 100, 0.01);
+  cerca(f.importado.margenPct, (65000 - 30000) / 65000 * 100, 0.01); // el costo importado incluye la compra importada de NAC (precio medio 65.000)
   cerca(f.pctImportado, 50);
   const mp = PROY.mismoProducto(base);
   assert.equal(mp.length, 1); assert.equal(mp[0].sku, 'NAC'); cerca(mp[0].difPct, -25);
@@ -323,4 +323,21 @@ test('compras: el costo se contrasta con la factura de compra y manda la factura
   assert.equal(mapa.get('BAT1|Intcomex').verificado, 'sin factura');
   // sin facturas cargadas no se contrasta
   assert.equal(extraerCompras([rec(1, '4500', 14500)], variantes).get('BAT1|Laptop Center').verificado, null);
+});
+
+test('comparativa: el costo importado cuenta aunque hoy el producto se compre en Chile; los sin tipo quedan fuera', () => {
+  const skus = [
+    { sku: 'CARG1', nombre: 'Cargador original Dell 65W', cat: 'CARGADOR ORIGINAL', stock: 0, camino: 0, prov: ['Laptop Center', '2026-11-03', 20000], compras: [['Laptop Center', '2026-11-03', 20000], ['Importación directa', '2026-09-10', 9000]] },
+    { sku: 'SINTIPO', nombre: 'Pantalla notebook 15.6', cat: 'Sin tipo', costo: 500, stock: 0, camino: 0, compras: [] },
+  ];
+  const ventas = [[0, '2026-05', 10, 10 * 40000], [1, '2026-05', 3, 3 * 50000]];
+  const base = PROY.construirBase({ anioBase: 2026, parcial: null, skus, ventas }, {});
+  assert.equal(base.skus[0].origen, 'nacional'); // su última compra fue en Chile
+  const c = PROY.comparativaOrigen(base);
+  assert.equal(c.filas.length, 1, 'Sin tipo no entra');
+  assert.equal(c.filas[0].cat, 'CARGADOR ORIGINAL');
+  cerca(c.filas[0].nacional.costo, 20000); cerca(c.filas[0].importado.costo, 9000);
+  assert.equal(c.filas[0].importado.U0, 0); // las unidades siguen el origen de la última compra
+  assert.equal(c.filas[0].ambos, true);
+  assert.equal(PROY.grupoProducto({ cat: 'Sin tipo', nombre: 'Pantalla notebook' }), null);
 });
