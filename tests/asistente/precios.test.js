@@ -24,6 +24,7 @@ async function crearBase() {
     cargador: [
       { sku: 'CARLE65', skuProductoReal: 'CARLE65', titulo: 'Cargador Lenovo ThinkPad - Original', adminUrl: 'https://x.myshopify.com/admin/products/20', precioPropio: 65000 },
       { sku: 'CARLE65', skuProductoReal: null, titulo: 'Cargador mal apuntado', adminUrl: 'https://x.myshopify.com/admin/products/21', precioPropio: 50000 },
+      { sku: null, skuProductoReal: 'CARLE65', titulo: 'Cargador Lenovo Yoga', adminUrl: 'https://x.myshopify.com/admin/products/22', precioPropio: 64000 },
     ],
   })]);
   await asegurarTablaPrecios(sql);
@@ -47,8 +48,11 @@ function entorno() {
     [V(1)]: { sku: 'CARLE65', price: '78900', compareAtPrice: '90000', producto: P(10) },
     [V(2)]: { sku: null, price: '65000', compareAtPrice: null, producto: P(20) },
     [V(3)]: { sku: 'CARLE65', price: '70000', compareAtPrice: null, producto: P(30) },
+    [V(10)]: { sku: null, price: '64000', compareAtPrice: null, producto: P(22) },
   };
+  const busquedas = [];
   const productos = {
+    [P(22)]: { title: 'Cargador Lenovo Yoga (solo por producto real)', status: 'ACTIVE' },
     [P(10)]: { title: 'Cargador Lenovo 65W punta fina', status: 'ACTIVE' }, [P(20)]: { title: 'Cargador Lenovo ThinkPad - Original', status: 'ACTIVE' },
     [P(30)]: { title: 'Cargador archivado', status: 'ARCHIVED' }, [P(21)]: { title: 'Cargador mal apuntado', status: 'ACTIVE' },
   };
@@ -59,11 +63,17 @@ function entorno() {
       return { data: { productVariants: { nodes: Object.entries(variantes).filter(([, v]) => v.sku === sku).map(([id, v]) => ({ id, sku: v.sku, price: v.price, compareAtPrice: v.compareAtPrice, product: { id: v.producto, ...productos[v.producto] } })) } } };
     }
     if (/nodes\(ids/.test(query) && /on ProductVariant/.test(query)) return { data: { nodes: vars.ids.map((id) => (variantes[id] ? { id, price: variantes[id].price } : null)) } };
-    if (/nodes\(ids/.test(query)) {
-      return { data: { nodes: vars.ids.map((id) => id === P(20)
-        ? { id, ...productos[id], variants: { nodes: [{ id: V(2), sku: null, price: variantes[V(2)].price, compareAtPrice: null }] }, a: { value: 'CARLE65', type: 'single_line_text_field' }, b: null, c: null, real: { reference: { variants: { nodes: [{ sku: 'CARLE65' }] } } } }
-        : id === P(21) ? { id, ...productos[id], variants: { nodes: [{ id: V(9), sku: null, price: '50000', compareAtPrice: null }] }, a: { value: 'BATHP25', type: 'single_line_text_field' }, b: null, c: null, real: null } : null) } };
+    // Productos «de referencia» por modelo (el SKU vive en un metacampo, no en la variante)
+    const listado = (id) => id === P(20)
+      ? { id, ...productos[id], variants: { nodes: [{ id: V(2), sku: null, price: variantes[V(2)].price, compareAtPrice: null }] }, a: { value: 'CARLE65', type: 'single_line_text_field' }, b: null, c: null, real: { reference: { variants: { nodes: [{ sku: 'CARLE65' }] } } } }
+      : id === P(21) ? { id, ...productos[id], variants: { nodes: [{ id: V(9), sku: null, price: '50000', compareAtPrice: null }] }, a: { value: 'CARLE65', type: 'single_line_text_field' }, b: null, c: null, real: { reference: { variants: { nodes: [{ sku: 'BATHP25' }] } } } }
+      : id === P(22) ? { id, ...productos[id], variants: { nodes: [{ id: V(10), sku: null, price: '64000', compareAtPrice: null }] }, a: null, b: null, c: null, real: { reference: { variants: { nodes: [{ sku: 'CARLE65' }] } } } } : null;
+    if (/products\(first: 50/.test(query)) {   // búsqueda EN VIVO por metacampo: P20 y P21 (este último apunta mal) por sku_base; P22 no es buscable
+      const [, meta, sku] = /metafields\.custom\.(\w+):"([^"]+)"/.exec(vars.q);
+      busquedas.push(vars.q);
+      return { data: { products: { nodes: meta === 'sku_base' && sku === 'CARLE65' ? [listado(P(20)), listado(P(21))] : [], pageInfo: { hasNextPage: false, endCursor: null } } } };
     }
+    if (/nodes\(ids/.test(query)) return { data: { nodes: vars.ids.map(listado) } };
     if (/^mutation/.test(query)) {
       const data = {};
       for (const m of query.matchAll(/m(\d+): productVariantsBulkUpdate\(productId: "([^"]+)", variants: \[(.*?)\]\)/g)) {
@@ -76,7 +86,7 @@ function entorno() {
     }
     throw new Error('Shopify simulado: consulta inesperada');
   };
-  return { detalles, llamadasBsale, variantes, mutaciones, fallar, deps: { bsale, shopifyGql: async () => gql }, V, P };
+  return { detalles, llamadasBsale, variantes, mutaciones, fallar, busquedas, deps: { bsale, shopifyGql: async () => gql }, V, P };
 }
 
 const ctxAdmin = (e, registrados = []) => ({ sesion: ADMIN, paginas: null, deps: e.deps, registrar: (id) => registrados.push(id) });
@@ -89,8 +99,10 @@ test('proponer solo prepara: lee Bsale y Shopify, guarda la propuesta y NO cambi
     assert.equal(r.estado, 'pendiente'); assert.match(r.aviso, /NO se cambió nada/);
     assert.deepEqual(reg, [r.propuesta_id]);
     assert.equal(r.items[0].bsale_antes, 78900); assert.equal(r.items[0].bsale_nuevo, 74900);
-    assert.equal(r.items[0].publicaciones_shopify, 2);               // producto real + listado por modelo; el archivado y el mal apuntado no
-    assert.ok(r.items[0].advertencias.some((a) => /archivada/.test(a)) && r.items[0].advertencias.some((a) => /ya no apunta/.test(a)));
+    assert.equal(r.items[0].publicaciones_shopify, 3);               // producto real + listado hallado por metacampo + listado hallado solo por la lista guardada; el archivado y el mal apuntado no
+    assert.ok(r.items[0].advertencias.some((a) => /archivada/.test(a)) && r.items[0].advertencias.some((a) => /apunta a otro SKU \(BATHP25\)/.test(a)));
+    // la búsqueda de listados es EN VIVO por los tres metacampos de SKU (no depende solo del caché, que se corta en 3.000 productos)
+    assert.deepEqual(e.busquedas.slice(0, 3), ['metafields.custom.sku_base:"CARLE65"', 'metafields.custom.sku_base_baterias:"CARLE65"', 'metafields.custom.sku_base_pantallas:"CARLE65"']);
     // nada cambió
     assert.equal(e.detalles[101].variantValueWithTaxes, 78900); assert.equal(e.variantes[e.V(1)].price, '78900'); assert.equal(e.variantes[e.V(2)].price, '65000');
     assert.ok(e.llamadasBsale.every(([m]) => m === 'GET')); assert.equal(e.mutaciones.length, 0);
@@ -132,7 +144,8 @@ test('aplicar: solo administradores, cambia Bsale y Shopify al mismo valor, no s
     const ok = await aplicarPropuesta(sql, id, ADMIN, e.deps);
     assert.equal(ok.propuesta.estado, 'aplicada');
     assert.equal(e.detalles[101].variantValueWithTaxes, 74900);                    // Bsale con IVA
-    assert.equal(e.variantes[e.V(1)].price, '74900'); assert.equal(e.variantes[e.V(2)].price, '74900');   // producto real y listado por modelo
+    assert.equal(e.variantes[e.V(1)].price, '74900'); assert.equal(e.variantes[e.V(2)].price, '74900'); assert.equal(e.variantes[e.V(10)].price, '74900');   // producto real y listados por modelo
+    assert.equal(e.variantes[e.V(9)]?.price, undefined);                           // el que apunta a otro SKU no se toca
     assert.equal(e.variantes[e.V(3)].price, '70000');                              // el archivado no se toca
     assert.equal(e.variantes[e.V(1)].compareAtPrice, '90000');                     // el precio tachado tampoco
     assert.deepEqual(e.llamadasBsale.filter(([m]) => m === 'PUT').map(([, , c]) => c), [{ variantValue: 62941.18, id: 101 }]);
@@ -144,8 +157,22 @@ test('aplicar: solo administradores, cambia Bsale y Shopify al mismo valor, no s
     const des = await deshacerPropuesta(sql, id, ADMIN, e.deps);
     assert.equal(des.propuesta.estado, 'deshecha');
     assert.equal(e.detalles[101].variantValue, 66302.52); assert.equal(e.detalles[101].variantValueWithTaxes, 78900);
-    assert.equal(e.variantes[e.V(1)].price, '78900'); assert.equal(e.variantes[e.V(2)].price, '65000');
+    assert.equal(e.variantes[e.V(1)].price, '78900'); assert.equal(e.variantes[e.V(2)].price, '65000'); assert.equal(e.variantes[e.V(10)].price, '64000');
     assert.equal((await deshacerPropuesta(sql, id, ADMIN, e.deps)).codigo, 409);
+  } finally { await db.close(); }
+});
+
+test('si un SKU tiene demasiados productos por modelo, o Shopify falla al buscarlos, no se prepara ese SKU (nunca a medias)', async () => {
+  const { sql, db } = await crearBase(); const e = entorno();
+  try {
+    const original = await e.deps.shopifyGql();
+    const infinito = async (query, vars) => (/products\(first: 50/.test(query) ? { data: { products: { nodes: [], pageInfo: { hasNextPage: true, endCursor: 'x' } } } } : original(query, vars));
+    const r = await proponer(sql, cambio(), { ...ctxAdmin(e), deps: { ...e.deps, shopifyGql: async () => infinito } });
+    assert.match(r.items[0].error, /más de 200 productos por modelo/);
+    const roto = async (query, vars) => (/products\(first: 50/.test(query) ? { errors: [{ message: 'Throttled' }] } : original(query, vars));
+    const r2 = await proponer(sql, cambio(), { ...ctxAdmin(e), deps: { ...e.deps, shopifyGql: async () => roto } });
+    assert.match(r2.items[0].error, /no pudo buscar los productos por modelo/);
+    assert.equal(e.mutaciones.length, 0);
   } finally { await db.close(); }
 });
 
