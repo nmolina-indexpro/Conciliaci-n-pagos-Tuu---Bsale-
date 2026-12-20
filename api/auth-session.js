@@ -11,6 +11,7 @@ import { cookieSesion } from '../lib/auth-node.js';
 import { sesionVigente } from '../lib/seguridad.js';
 import { getSql } from '../lib/db.js';
 import { paginasEfectivas } from '../lib/paginas-perfil.js';
+import { esDuenoProyeccion } from '../lib/acceso-privado.js';
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
@@ -35,7 +36,8 @@ export default async function handler(req, res) {
       } catch { /* se sigue con lo que trae el token */ }
     }
 
-    return res.status(200).json({ email: sesion.email, nombre: sesion.nombre, rol: sesion.rol, paginas: paginasEfectivas(paginas) });
+    // `proyeccion`: la persona puede ver la página privada Proyección 2027 (lib/acceso-privado.js). Solo se informa si SÍ puede, para no repartir el correo del dueño a todas las pantallas.
+    return res.status(200).json({ email: sesion.email, nombre: sesion.nombre, rol: sesion.rol, paginas: paginasEfectivas(paginas), proyeccion: esDuenoProyeccion(sesion.email) });
   }
 
   if (req.method === 'DELETE') {

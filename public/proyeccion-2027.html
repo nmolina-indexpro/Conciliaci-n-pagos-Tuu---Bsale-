@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Proyección 2027 — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;padding:24px 32px 50px 32px;}
+  .wrap{max-width:none;margin:0;}
+  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px;gap:16px;}
+  .logo{height:42px;display:block;justify-self:start;}
+  .header-left{display:flex;align-items:center;gap:12px;position:relative;}
+  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
+  .page-nav::-webkit-scrollbar{display:none;}
+  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:0.1px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;transition:all .15s;white-space:nowrap;flex-shrink:0;}
+  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
+  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
+  .user-box b{color:var(--text);}
+  .btn-logout{background:none;border:1px solid var(--line);border-radius:8px;padding:7px 14px;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12px;color:var(--muted);cursor:pointer;text-decoration:none;display:inline-block;}
+  .btn-logout:hover{border-color:var(--red);color:var(--red);}
+
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:23px;margin:0 0 6px;}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:22px;}
+
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:10px 18px;cursor:pointer;}
+  button:disabled{opacity:0.5;cursor:not-allowed;}
+
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;}
+  @media (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr);}}
+  .card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:18px 20px;}
+  .card .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;font-weight:600;margin-bottom:8px;}
+  .card .big{font-family:'IBM Plex Mono',monospace;font-size:26px;font-weight:600;color:var(--text);}
+  .card .pct{font-size:13px;font-weight:700;color:var(--primary);margin-top:2px;}
+  .card.destacada{background:var(--primary-dim);border-color:var(--primary);}
+  .card .ver-detalle{font-size:11px;color:var(--muted);margin-top:6px;}
+
+  .ga-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0;}
+  @media (max-width:900px){.ga-tabs{grid-template-columns:repeat(2,1fr);}}
+  .ga-tab{background:var(--surface-2);border:1.5px solid var(--line);border-radius:12px;padding:16px 14px;text-align:left;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;transition:box-shadow .15s,transform .15s,border-color .15s,background .15s;}
+  .ga-tab:hover{box-shadow:var(--shadow);transform:translateY(-1px);}
+  .ga-tab.active{background:var(--primary-dim);border-color:var(--primary);}
+  .ga-tab-icono{font-size:20px;margin-bottom:6px;display:block;}
+  .ga-tab-titulo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13.5px;color:var(--text);}
+  .ga-tab-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+
+  .note-box{background:var(--blue-bg);border:1px solid #C3D9FB;border-radius:12px;padding:12px 16px;font-size:12.5px;margin-top:16px;color:var(--text);}
+  .empty-note{color:var(--muted);font-size:12.5px;padding:10px 0;}
+
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);}
+  .btn-ghost:hover{border-color:var(--primary);color:var(--primary);}
+  .btn-ghost.active{background:var(--primary-dim);color:var(--primary);border-color:var(--primary);}
+  .btn-compact{font-size:12px;padding:7px 13px;}
+
+  .filtros{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+  select{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:8px 12px;border-radius:9px;font-size:13px;}
+  input[type=date]{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:6px 10px;border-radius:9px;font-size:12.5px;}
+  .date-field{display:flex;align-items:center;gap:5px;}
+  .date-field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;font-weight:600;}
+  .filtro-rango-fechas{display:flex;align-items:center;gap:7px;}
+
+  .chart-legend{display:flex;gap:16px;margin:2px 0 14px;flex-wrap:wrap;}
+  .chart-legend-item{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);}
+  .chart-legend-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0;}
+
+  .canal-chart{max-height:420px;overflow-y:auto;padding-right:4px;}
+  .canal-grupo{margin-bottom:14px;}
+  .canal-titulo{font-size:12px;color:var(--text);margin-bottom:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .canal-fila{display:flex;align-items:center;gap:8px;margin-bottom:3px;}
+  .canal-pista{flex:1;background:var(--surface-2);border-radius:5px;height:12px;overflow:hidden;}
+  .canal-relleno{height:100%;border-radius:5px;min-width:3px;}
+  .canal-valor{width:56px;flex-shrink:0;text-align:right;font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--text);}
+
+  .tabla-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{text-align:left;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;font-size:10px;padding:9px;border-bottom:2px solid var(--line);background:var(--surface-2);white-space:nowrap;position:sticky;top:0;z-index:2;}
+  td{padding:9px;border-bottom:1px solid var(--line);vertical-align:middle;}
+  th.amount, td.amount{text-align:right;}
+  .amount{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;}
+
+  .ads-bloque{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:0 0 18px;box-shadow:var(--shadow);}
+  .ads-cab{display:flex;gap:14px;align-items:flex-start;margin-bottom:12px;}
+  .ads-num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--primary);color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;}
+  .ads-cab h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 3px;}
+  .ads-cab .sub{margin:0;font-size:12.5px;}
+  .ads-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0 14px;}
+  .ads-kpis .card{padding:12px 14px;} .ads-kpis .card .big{font-size:21px;} .ads-kpis .card .nota{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35;}
+  .lec-linea{margin-top:7px;} .lec-linea:first-child{margin-top:0;}
+  .lec-skus{font-size:12px;margin:2px 0 0 16px;color:var(--muted);line-height:1.5;} .lec-skus b{color:var(--text);}
+  .ads-lectura{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--primary-dim);border:1px solid #BFE0DB;font-size:12.5px;line-height:1.5;}
+  .ads-lectura.alerta{background:var(--amber-dim);border-color:#F3D9A8;}
+  .ads-error{margin:8px 0;padding:10px 14px;border-radius:10px;background:var(--red-bg);border:1px solid #F4C5C5;color:var(--red);font-size:12.5px;}
+  .ads-barra{display:inline-block;width:90px;height:8px;border-radius:5px;background:var(--surface-2);vertical-align:middle;margin-right:7px;overflow:hidden;}
+  .ads-barra i{display:block;height:100%;background:var(--primary);border-radius:5px;} .ads-barra i.rojo{background:var(--red);} .ads-barra i.ambar{background:var(--amber);}
+  .badge-ads{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;}
+  .badge-ads.si{background:var(--green-bg);color:var(--green);} .badge-ads.no{background:var(--red-bg);color:var(--red);}
+  .mejor{color:var(--green);font-weight:700;} .peor{color:var(--red);font-weight:700;}
+  .ads-pie{font-size:11.5px;color:var(--muted);margin:4px 0 0;}
+  .sub-titulo{font-family:'Space Grotesk',sans-serif;font-size:13.5px;margin:18px 0 8px;}
+  .cmp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:4px 0 14px;}
+  .cmp-kpis .card{padding:12px 14px;} .cmp-kpis .card .big{font-size:21px;} .cmp-kpis .card .nota{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35;}
+  .cmp-tabs{grid-template-columns:repeat(3,1fr);}
+  .cmp-check{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text);}
+  .cmp-sync{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--amber-dim);border:1px solid #F3D9A8;font-size:12.5px;line-height:1.5;}
+  .cmp-marca{font-size:12px;padding:4px 6px;max-width:150px;} .cmp-marca.sin{border-color:var(--amber);background:var(--amber-dim);} .cmp-marca.manual{border-color:var(--primary);font-weight:700;}
+  .cmp-nota-excl{font-size:12px;color:var(--muted);margin:0 0 10px;} .cmp-nota-excl:empty{display:none;}
+  .cmp-celda-exp{cursor:pointer;user-select:none;} .cmp-celda-exp:hover{background:var(--primary-dim);}
+  .cmp-flecha{display:inline-block;width:14px;color:var(--primary);font-weight:700;}
+  tr.fila-detalle > td{background:var(--surface-2);padding:12px 16px 16px;border-bottom:2px solid var(--line);}
+  .cmp-detalle table{background:var(--surface);}
+  input[type=search]{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:7px 12px;border-radius:9px;font-size:12.5px;}
+
+  /* ---- Proyección 2027 ---- */
+  .py-controles{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin:0 0 18px;box-shadow:var(--shadow);}
+  .py-fila{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-end;}
+  .py-campo{display:flex;flex-direction:column;gap:4px;min-width:118px;}
+  .py-campo label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700;}
+  .py-campo input[type=number],.py-campo input[type=text]{width:100%;background:var(--surface);border:1.5px solid var(--line);border-radius:9px;padding:7px 10px;font-family:'IBM Plex Mono',monospace;font-size:13.5px;color:var(--text);}
+  .py-campo input:focus{outline:none;border-color:var(--primary);}
+  .py-campo .ayuda{font-size:10.5px;color:var(--muted);max-width:190px;line-height:1.3;}
+  .py-rapidos{display:flex;gap:6px;flex-wrap:wrap;}
+  .py-guardado{font-size:11.5px;color:var(--muted);margin-left:auto;align-self:center;}
+  .py-guardado.ok{color:var(--green);} .py-guardado.err{color:var(--red);}
+  .py-aviso{margin:0 0 14px;padding:11px 15px;border-radius:10px;background:var(--amber-dim);border:1px solid #F3D9A8;font-size:12.5px;line-height:1.55;}
+  .py-aviso.info{background:var(--blue-bg);border-color:#C3D9FB;}
+  .py-aviso.error{background:var(--red-bg);border-color:#F4C5C5;color:var(--red);}
+  .py-aviso .py-barra{display:inline-block;width:170px;height:8px;border-radius:5px;background:#fff;vertical-align:middle;margin:0 8px;overflow:hidden;border:1px solid var(--line);}
+  .py-aviso .py-barra i{display:block;height:100%;background:var(--primary);}
+  .py-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;border-bottom:2px solid var(--line);}
+  .py-tab{background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:0;padding:9px 16px;color:var(--muted);font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13.5px;cursor:pointer;}
+  .py-tab:hover{color:var(--text);} .py-tab.active{color:var(--primary);border-bottom-color:var(--primary);}
+  .py-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin:0 0 16px;}
+  .py-kpis .card{padding:13px 15px;} .py-kpis .card .big{font-size:22px;} .py-kpis .card .nota{font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.4;}
+  .py-kpis .card.meta{background:var(--primary-dim);border-color:var(--primary);}
+  .py-kpis .card.invertir{background:var(--amber-dim);border-color:#EBC27A;}
+  .py-2col{display:grid;grid-template-columns:1fr 1fr;gap:16px;} @media (max-width:1100px){.py-2col{grid-template-columns:1fr;}}
+  .py-tabla input[type=number]{width:74px;background:var(--surface);border:1.5px solid var(--line);border-radius:7px;padding:4px 6px;font-family:'IBM Plex Mono',monospace;font-size:12px;text-align:right;}
+  .py-tabla input[type=number].pone{border-color:var(--primary);background:var(--primary-dim);font-weight:700;}
+  .py-tabla input[type=number].ancho{width:96px;}
+  .py-tabla select{font-size:12px;padding:4px 6px;max-width:120px;} .py-tabla select.pone{border-color:var(--primary);background:var(--primary-dim);font-weight:700;}
+  .py-tabla tr.excluida td{opacity:.45;}
+  .py-tabla tr.fila-actual td{background:var(--primary-dim);font-weight:700;}
+  .py-tabla td.nombre{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .py-chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:700;white-space:nowrap;}
+  .py-chip.imp{background:var(--blue-bg);color:var(--blue);} .py-chip.nac{background:var(--green-bg);color:var(--green);} .py-chip.sup{background:var(--amber-dim);color:var(--amber);}
+  .py-leyenda{display:flex;gap:16px;flex-wrap:wrap;margin:2px 0 8px;font-size:11.5px;color:var(--muted);}
+  .py-leyenda i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+  .py-grafico svg{width:100%;height:auto;display:block;} .py-grafico text{font-family:'IBM Plex Mono',monospace;font-size:10px;fill:#6B7568;}
+  .py-lectura{padding:12px 16px;border-radius:10px;background:var(--primary-dim);border:1px solid #BFE0DB;font-size:13px;line-height:1.65;margin:0 0 16px;}
+  .py-lectura p{margin:0 0 6px;} .py-lectura p:last-child{margin:0;}
+  .py-explica h3{font-family:'Space Grotesk',sans-serif;font-size:14.5px;margin:18px 0 6px;} .py-explica p,.py-explica li{font-size:13px;line-height:1.65;color:var(--text);} .py-explica ul{margin:4px 0 8px;padding-left:22px;}
+  .py-mas{margin:10px 0 0;text-align:center;}
+  .py-bloqueado{max-width:560px;margin:70px auto;text-align:center;} 
+  .py-filtros{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;}
+  td.num,th.num{text-align:right;font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  th.num{font-family:'Space Grotesk',sans-serif;}
+</style>
+<meta name="theme-color" content="#0F766E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="responsive.css">
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="header-left">
+      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
+      <div class="menu-herramientas" id="menuHerramientas">
+        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
+        <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
+        <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
+        <a href="reportar-error.html">🆘 Ayuda</a>
+        <a href="guia-uso.html">📘 Guía de uso</a>
+        <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
+      </div>
+      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
+    </div>
+    <nav class="page-nav">
+      <a href="home.html">Home</a>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navFinanzas')">Finanzas ▾</button>
+        <div class="nav-dropdown-menu" id="navFinanzas">
+          <a href="index.html">Flujo de Caja</a>
+          <a href="conciliacion.html">Conciliación</a>
+          <a href="contabilidad.html">Contabilidad</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navCompras')">Compras ▾</button>
+        <div class="nav-dropdown-menu" id="navCompras">
+          <a href="compras.html#resumen">Resumen</a>
+          <a href="compras.html#catalogo" data-requiere="compras.html#catalogo">Catálogo completo</a>
+          <a href="compras.html#recomendacion" data-requiere="compras.html#recomendacion">Recomendación con presupuesto</a>
+          <a href="compras.html#daxis" data-requiere="compras.html#daxis">Importación Daxis</a>
+          <a href="compras.html#dm" data-requiere="compras.html#dm">Compras DM</a>
+          <a href="compras.html#intcomex" data-requiere="compras.html#intcomex">Compras Intcomex</a>
+          <a href="compras.html#insumos" data-requiere="insumos-servicio-tecnico.html">Insumos servicio técnico</a>
+          <a href="compras.html#comparador" data-requiere="compras.html#comparador">Comparativa de cotizaciones</a>
+          <a href="alertas-stock.html">Alertas de Stock</a>
+          <a href="stock-historico.html">Stock histórico</a>
+          <a href="productos-en-transito.html">Productos en tránsito</a>
+          <a href="pedidos-pantallas.html">Productos a pedido</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navComercial')">Comercial ▾</button>
+        <div class="nav-dropdown-menu" id="navComercial">
+          <a href="oportunidades-comerciales.html">Ventas</a>
+          <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="cotizaciones-clientes.html">Cotizaciones</a>
+          <a href="compra-agil.html">Compra Ágil</a>
+          <a href="metas-de-venta.html">Metas de venta</a>
+          <a href="clientes-whatsapp.html">WhatsApp</a>
+          <a href="llamadas.html">Llamadas</a>
+          <a href="indexscale.html">IndexScale</a>
+          <a href="modelos-compatibles.html">Modelos compatibles</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <div class="nav-dropdown-menu" id="navSoporte">
+          <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
+          <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
+          <a href="formularios.html">Formularios (ex Zoho Forms)</a>
+          <a href="mailing.html">Mailing (ex Zoho Campaigns)</a>
+          <a href="soporte-indexpro.html">IndexPro</a>
+          <a href="reportar-error.html">Reportar error</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navServicioTecnico')">Servicio Técnico ▾</button>
+        <div class="nav-dropdown-menu" id="navServicioTecnico">
+          <a href="servicio-tecnico.html">Servicio Técnico</a>
+          <a href="identificacion-modelos.html">Identificación de Modelos</a>
+          <a href="electronica.html">Electrónica</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSitioWeb')">Sitio Web ▾</button>
+        <div class="nav-dropdown-menu" id="navSitioWeb">
+          <a href="sitio-web.html#resumen">Resumen</a>
+          <a href="sitio-web.html#stock">Stock oculto</a>
+          <a href="sitio-web.html#precios">Precios</a>
+          <a href="sitio-web.html#skus">SKU de referencia</a>
+          <a href="sitio-web.html#envio">Cotizador de envío</a>
+          <a href="sitio-web.html#filtros">Filtros por marca</a>
+          <a href="sitio-web.html#compat">Compatibilidad</a>
+          <a href="sitio-web.html#modelos">Modelos detectados</a>
+          <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
+          <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn active" onclick="toggleNavDropdown(event,'navAnalisis')">Análisis ▾</button>
+        <div class="nav-dropdown-menu" id="navAnalisis">
+          <a href="analisis.html">Análisis</a>
+          <a href="productos-estancados.html">Productos estancados</a>
+          <a href="frecuencia-precio.html">Frecuencia y precio</a>
+          <a href="google-analytics.html">Google Analytics</a>
+          <a href="google-ads.html">Google Ads</a>
+          <a href="search-console.html">Search Console</a>
+          <a href="instagram.html">Instagram</a>
+          <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="ventas-vs-ads.html">Ventas vs Google Ads</a>
+          <a href="proyeccion-2027.html" class="active">Proyección 2027</a>
+          <a href="widget-whatsapp.html">Widget WhatsApp</a>
+          <a href="productos-nuevos.html">Productos Nuevos</a>
+          <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
+        </div>
+      </div>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+  </header>
+  <div id="pyBloqueado" class="py-bloqueado" style="display:none;"><h2 style="font-family:'Space Grotesk',sans-serif;font-size:23px;margin:0 0 10px;">Página privada</h2><div class="sub">Proyección 2027 solo la puede ver la persona dueña del plan. Si crees que deberías tener acceso, avísale a quien administra el ERP.</div><a class="btn-logout" href="home.html">Volver al inicio</a></div>
+
+  <div id="pyPagina">
+  <h1>Proyección 2027</h1>
+  <div class="sub">Plan de ventas y <b>presupuesto de compras</b> para el año que viene, con el 2026 como base: cuánto hay que vender, cuánto hay que comprar y cuánto invertir para crecer un 10 % o un 15 %, y qué cambia si el producto se compra en Chile o se importa. Todo en <b>neto (sin IVA)</b>, leído de Bsale. Página privada: solo la ves tú.</div>
+
+  <div id="pyAvisos"></div>
+  <div id="pyProgreso"></div>
+
+  <section class="py-controles">
+    <div class="py-fila">
+      <div class="py-campo"><label for="pyCrec">Crecimiento 2027 (%)</label><input type="number" id="pyCrec" step="1" min="-90" max="500" oninput="cambioGlobal()"><div class="py-rapidos">
+        <button class="btn-ghost btn-compact" onclick="fijarCrecimiento(0)">0 %</button><button class="btn-ghost btn-compact" onclick="fijarCrecimiento(10)">10 %</button><button class="btn-ghost btn-compact" onclick="fijarCrecimiento(15)">15 %</button><button class="btn-ghost btn-compact" onclick="fijarCrecimiento(20)">20 %</button></div></div>
+      <div class="py-campo"><label for="pyCob">Stock al cierre (meses)</label><input type="number" id="pyCob" step="0.5" min="0" max="6" oninput="cambioGlobal()"><div class="ayuda">Meses de venta que debe cubrir el stock al terminar cada mes.</div></div>
+      <div class="py-campo"><label for="pyPrecio">Precio de venta (%)</label><input type="number" id="pyPrecio" step="1" min="-50" max="200" oninput="cambioGlobal()"><div class="ayuda">Cambio de precio en 2027.</div></div>
+      <div class="py-campo"><label for="pyCostoNac">Costo nacional (%)</label><input type="number" id="pyCostoNac" step="1" min="-50" max="200" oninput="cambioGlobal()"><div class="ayuda">Alza esperada de lo que se compra en Chile.</div></div>
+      <div class="py-campo"><label for="pyCostoImp">Costo importado (%)</label><input type="number" id="pyCostoImp" step="1" min="-50" max="200" oninput="cambioGlobal()"><div class="ayuda">Alza esperada de lo importado (dólar, flete).</div></div>
+      <div class="py-campo"><label for="pyRecargo">Recargo importación (%)</label><input type="number" id="pyRecargo" step="1" min="0" max="300" oninput="cambioGlobal()"><div class="ayuda">Se suma al costo importado que informa Bsale si ese costo no trae flete ni aduana.</div></div>
+      <label class="cmp-check" style="align-self:center;"><input type="checkbox" id="pyCompletar" onchange="cambioGlobal()"> <span>Completar el mes en curso</span></label>
+      <div class="py-guardado" id="pyGuardado"></div>
+    </div>
+  </section>
+
+  <div id="pyEstado" class="empty-note">Cargando…</div>
+
+  <div id="pyContenido" style="display:none;">
+    <div class="py-tabs">
+      <button class="py-tab active" id="tab-resumen" onclick="irTab('resumen')">Resumen</button>
+      <button class="py-tab" id="tab-categorias" onclick="irTab('categorias')">Presupuesto por categoría</button>
+      <button class="py-tab" id="tab-skus" onclick="irTab('skus')">Productos (SKU)</button>
+      <button class="py-tab" id="tab-origen" onclick="irTab('origen')">Nacional vs importado</button>
+      <button class="py-tab" id="tab-como" onclick="irTab('como')">Cómo se calcula</button>
+    </div>
+    <div id="vista-resumen"></div>
+    <div id="vista-categorias" style="display:none;"></div>
+    <div id="vista-skus" style="display:none;"></div>
+    <div id="vista-origen" style="display:none;"></div>
+    <div id="vista-como" style="display:none;"></div>
+  </div>
+  </div>
+</div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script src="menu-herramientas.js"></script>
+<script src="proyeccion-calculo.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+function escapeHtml(texto){
+  return String(texto ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+const fmtNum = n => new Intl.NumberFormat('es-CL').format(Math.round(n || 0));
+const fmtClp = n => n == null ? '—' : (n < 0 ? '−$' : '$') + new Intl.NumberFormat('es-CL').format(Math.abs(Math.round(n)));
+const fmtM = n => n == null ? '—' : (n < 0 ? '−$' : '$') + (Math.abs(n) / 1e6).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' M';
+const fmtPct = (n, signo) => n == null ? '—' : ((signo && n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(1).replace('.', ',') + '%');
+const fmtDec = (n, d = 1) => n == null ? '—' : Number(n).toFixed(d).replace('.', ',');
+const fmtDif = n => n == null ? '—' : (n > 0 ? '+' : n < 0 ? '−' : '') + fmtNum(Math.abs(n));
+const clase = n => n == null || Math.abs(n) < 0.05 ? '' : (n > 0 ? 'mejor' : 'peor');
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const etiquetaMes = m => { const [a, n] = m.split('-'); return MESES[Number(n) - 1] + ' ' + a; };
+const cero12 = () => new Array(12).fill(0);
+
+let datos = null, config = null, base = null, plan = null, esc = null, vista = 'resumen', ocupado = false, guardarTimer = null, calcTimer = null;
+let filtroSku = { cat: '', texto: '', soloCompras: false, soloSinVenta: false, limite: 300 }, ocultarChicas = true;
+
+async function cerrarSesion(){ await fetch('/api/auth-session', { method: 'DELETE' }); location.href = '/login.html'; }
+async function cargarSesionUsuario(){
+  try{
+    const res = await fetch('/api/auth-session');
+    if(!res.ok) return;
+    const u = await res.json();
+    $('userBox').innerHTML = `<span>Hola, <b>${escapeHtml(u.nombre || u.email)}</b></span>`;
+    if(u.rol === 'admin') ['navUsuarios', 'navActualizaciones', 'navMercadoLibre'].forEach(id => { const n = $(id); if(n) n.style.display = ''; });
+  }catch(err){ /* silencioso */ }
+}
+async function llamar(url, opciones){
+  const r = await fetch(url, opciones);
+  let j = null; try{ j = await r.json(); }catch(e){ /* sin cuerpo */ }
+  if(r.status === 403 && j && /privada/i.test(j.error || '')) { const e = new Error(j.error); e.privada = true; throw e; }
+  if(!r.ok) throw new Error((j && j.error) || ('Error ' + r.status));
+  if(j && j.error) throw new Error(j.error + (j.detail ? ' — ' + j.detail : ''));
+  return j;
+}
+
+// ---------------------------------------------------------------- carga
+async function cargar(){
+  $('pyEstado').style.display = ''; $('pyEstado').className = 'empty-note'; $('pyEstado').textContent = 'Cargando las ventas, costos y stock…';
+  try{
+    const j = await llamar('/api/negocio?recurso=proyeccion');
+    datos = j.datos; config = PROY.normalizarConfig(j.config);
+    if(j.guardadoEn) mostrarGuardado('Supuestos guardados el ' + new Date(j.guardadoEn).toLocaleString('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), 'ok');
+    $('pyEstado').style.display = 'none'; $('pyContenido').style.display = '';
+    pintarControles(); recalcular();
+  }catch(err){
+    if(err.privada){ $('pyPagina').style.display = 'none'; $('pyBloqueado').style.display = ''; return; }
+    $('pyEstado').className = 'py-aviso error'; $('pyEstado').textContent = 'No se pudo cargar: ' + err.message;
+  }
+}
+
+// ---------------------------------------------------------------- supuestos
+function pintarControles(){
+  $('pyCrec').value = config.crecimiento; $('pyCob').value = config.coberturaMeses; $('pyPrecio').value = config.precioVar;
+  $('pyCostoNac').value = config.costoNacionalVar; $('pyCostoImp').value = config.costoImportadoVar; $('pyRecargo').value = config.recargoImportacion;
+  $('pyCompletar').checked = config.completarMesActual;
+}
+function cambioGlobal(){
+  const n = (id, def) => { const v = $(id).value; return v === '' || !Number.isFinite(Number(v)) ? def : Number(v); };
+  config.crecimiento = n('pyCrec', 0); config.coberturaMeses = n('pyCob', 0); config.precioVar = n('pyPrecio', 0);
+  config.costoNacionalVar = n('pyCostoNac', 0); config.costoImportadoVar = n('pyCostoImp', 0); config.recargoImportacion = n('pyRecargo', 0);
+  config.completarMesActual = $('pyCompletar').checked;
+  recalcularLuego(); guardarLuego();
+}
+function fijarCrecimiento(g){ config.crecimiento = g; $('pyCrec').value = g; recalcular(); guardarLuego(); }
+function recalcularLuego(){ clearTimeout(calcTimer); calcTimer = setTimeout(recalcular, 250); }
+function mostrarGuardado(texto, tipo){ const e = $('pyGuardado'); e.textContent = texto; e.className = 'py-guardado ' + (tipo || ''); }
+function guardarLuego(){ clearTimeout(guardarTimer); mostrarGuardado('Cambios sin guardar…', ''); guardarTimer = setTimeout(guardarConfig, 900); }
+async function guardarConfig(){
+  try{
+    await llamar('/api/negocio?recurso=proyeccion&accion=guardar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config }) });
+    mostrarGuardado('Guardado', 'ok');
+  }catch(err){ mostrarGuardado('No se pudo guardar: ' + err.message, 'err'); }
+}
+function setCat(cat, campo, valor){
+  const c = config.categorias[cat] || (config.categorias[cat] = {});
+  if(valor === null || valor === '' || valor === false || (typeof valor === 'number' && !Number.isFinite(valor))) delete c[campo]; else c[campo] = valor;
+  if(!Object.keys(c).length) delete config.categorias[cat];
+}
+function setSku(sku, campo, valor){
+  const c = config.skus[sku] || (config.skus[sku] = {});
+  if(valor === null || valor === '' || valor === false) delete c[campo]; else c[campo] = valor;
+  if(!Object.keys(c).length) delete config.skus[sku];
+}
+// Todos los campos editables de las tablas se manejan acá (data-k = 'cat' | 'sku' | 'prov').
+document.addEventListener('change', (e) => {
+  const t = e.target; if(!t.dataset || !t.dataset.k) return;
+  const k = t.dataset.k, campo = t.dataset.campo;
+  let valor = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? null : Number(t.value)) : t.value;
+  if(k === 'cat') setCat(t.dataset.cat, campo, valor);
+  else if(k === 'sku') setSku(t.dataset.sku, campo, valor);
+  else if(k === 'prov') config.proveedoresImportados = String(t.value).split(',').map(s => s.trim()).filter(Boolean);
+  recalcular(); guardarLuego();
+});
+
+// ---------------------------------------------------------------- cálculo
+function recalcular(){
+  if(!datos) return;
+  base = PROY.construirBase(datos, config);
+  plan = PROY.planificar(base);
+  const g = [0, 5, 10, 15, 20]; if(!g.includes(base.config.crecimiento)) g.push(base.config.crecimiento);
+  esc = PROY.escenarios(base, g.sort((a, b) => a - b));
+  pintarAvisos(); pintarVista();
+}
+
+// ---------------------------------------------------------------- avisos y lectura de Bsale
+function pintarAvisos(){
+  const hoyMes = datos.hoy.slice(0, 7), cuerpo = [];
+  const faltan = PROY.mesesFaltantes(datos.cobertura, datos.anioBase, hoyMes).filter(m => !(m === hoyMes && datos.cobertura[m] && datos.cobertura[m].documentos > 0));
+  if(faltan.length){
+    const enBase = faltan.filter(m => m.startsWith(String(datos.anioBase)));
+    cuerpo.push(`<div class="py-aviso"><b>Faltan ${faltan.length} ${faltan.length === 1 ? 'mes' : 'meses'} de ventas por traer de Bsale</b> (${faltan.map(etiquetaMes).join(', ')}). ${enBase.length ? `Mientras falten, la base ${datos.anioBase} queda <b>subestimada</b> y la proyección también.` : 'Sirven para comparar contra el año anterior.'} <button class="btn-ghost btn-compact" id="btnMeses" onclick="traerMesesFaltantes()">Traer los meses faltantes</button></div>`);
+  }
+  const p = datos.parcial;
+  if(p && config.completarMesActual && p.factor > 1){
+    cuerpo.push(`<div class="py-aviso info"><b>${etiquetaMes(p.periodo)} todavía no termina:</b> hay ventas hasta el día ${p.diaDatos} de ${p.diasMes}. Para el cierre del año se multiplica por <b>${fmtDec(p.factor, 2)}</b> (${p.metodo === 'estacional' ? 'según cómo vendió ese mismo mes el año pasado' : 'a ritmo parejo de los días que quedan'}). <button class="btn-ghost btn-compact" id="btnMesActual" onclick="actualizarMesActual()">Actualizar ${MESES[Number(p.periodo.slice(5)) - 1]} desde Bsale</button></div>`);
+  }
+  const o = datos.origen;
+  if(!o.completo){
+    cuerpo.push(`<div class="py-aviso info"><b>Falta saber de dónde viene cada producto.</b> ${o.registros ? `Se han leído ${fmtNum(o.registros)} compras${o.total ? ` (${Math.min(99, Math.round(100 * o.hecho / o.total))} %)` : ''}.` : 'Todavía no se leen las compras a proveedores.'} Sirve para separar lo nacional de lo importado (Daxis). Mientras tanto, todo lo que no se pueda saber se supone <b>nacional</b>. <button class="btn-ghost btn-compact" id="btnCompras" onclick="leerCompras(false)">Leer compras de Bsale</button></div>`);
+  }
+  for(const a of datos.advertencias || []) cuerpo.push(`<div class="py-aviso">${escapeHtml(a)}</div>`);
+  const t = plan.total;
+  if(t.coberturaCosto != null && t.coberturaCosto < 90) cuerpo.push(`<div class="py-aviso">Solo el <b>${fmtDec(t.coberturaCosto, 0)} %</b> de la venta tiene costo conocido en Bsale: la inversión y el margen de lo demás no se pueden calcular (se estima con el costo medio de su categoría cuando existe).</div>`);
+  $('pyAvisos').innerHTML = cuerpo.join('');
+}
+function progreso(texto, pct){
+  $('pyProgreso').innerHTML = `<div class="py-aviso info">${texto}${pct != null ? ` <span class="py-barra"><i style="width:${pct}%"></i></span><b>${pct} %</b>` : ''}</div>`;
+}
+async function traerMesesFaltantes(){
+  if(ocupado) return; ocupado = true;
+  const hoyMes = datos.hoy.slice(0, 7);
+  const lista = PROY.mesesFaltantes(datos.cobertura, datos.anioBase, hoyMes).filter(m => !(m === hoyMes && datos.cobertura[m] && datos.cobertura[m].documentos > 0)).sort().reverse();
+  try{
+    for(let i = 0; i < lista.length; i++){
+      const mes = lista[i];
+      for(let k = 0; k < 400; k++){
+        const d = await llamar(`/api/negocio?recurso=ventas-detalle-sync&mes=${mes}`, { method: 'POST' });
+        progreso(`Trayendo ${etiquetaMes(mes)} desde Bsale (mes ${i + 1} de ${lista.length}): ${escapeHtml(d.fase || '')}.`, d.porcentaje);
+        if(d.completo) break;
+      }
+    }
+    progreso('Listo: se trajeron los meses que faltaban.', 100);
+  }catch(err){ $('pyProgreso').innerHTML = `<div class="py-aviso error">Se cortó la lectura: ${escapeHtml(err.message)}. Pulsa de nuevo para seguir donde quedó.</div>`; }
+  ocupado = false; await cargar();
+}
+async function actualizarMesActual(){
+  if(ocupado) return; ocupado = true;
+  try{
+    for(let k = 0; k < 200; k++){
+      const d = await llamar('/api/negocio?recurso=ventas-detalle-hoy', { method: 'POST' });
+      if(d.necesitaMes){
+        for(let j = 0; j < 400; j++){ const s = await llamar(`/api/negocio?recurso=ventas-detalle-sync&mes=${d.mes}`, { method: 'POST' }); progreso(`Trayendo ${etiquetaMes(d.mes)} desde Bsale: ${escapeHtml(s.fase || '')}.`, s.porcentaje); if(s.completo) break; }
+        continue;
+      }
+      progreso('Poniendo al día las ventas recientes desde Bsale…', d.porcentaje != null ? d.porcentaje : null);
+      if(d.listo) break;
+    }
+    progreso('Listo: ventas al día.', 100);
+  }catch(err){ $('pyProgreso').innerHTML = `<div class="py-aviso error">No se pudo actualizar: ${escapeHtml(err.message)}.</div>`; }
+  ocupado = false; await cargar();
+}
+async function leerCompras(refrescar){
+  if(ocupado) return; ocupado = true;
+  try{
+    let primera = !!refrescar;
+    for(let k = 0; k < 400; k++){
+      const d = await llamar(`/api/negocio?recurso=proyeccion-compras-sync${primera ? '&refrescar=1' : ''}`, { method: 'POST' });
+      primera = false;
+      progreso(`Leyendo las compras a proveedores desde Bsale (${fmtNum(d.registros)} registros)…`, d.porcentaje);
+      if(d.completo) break;
+    }
+    progreso('Listo: ya se sabe de qué proveedor viene cada producto.', 100);
+  }catch(err){ $('pyProgreso').innerHTML = `<div class="py-aviso error">No se pudieron leer las compras: ${escapeHtml(err.message)}. Pulsa de nuevo para seguir donde quedó.</div>`; }
+  ocupado = false; await cargar();
+}
+
+// ---------------------------------------------------------------- pestañas
+function irTab(t){
+  vista = t;
+  for(const x of ['resumen', 'categorias', 'skus', 'origen', 'como']){ $('tab-' + x).classList.toggle('active', x === t); $('vista-' + x).style.display = x === t ? '' : 'none'; }
+  pintarVista();
+}
+function pintarVista(){
+  if(!plan) return;
+  if(vista === 'resumen') pintarResumen(); else if(vista === 'categorias') pintarCategorias(); else if(vista === 'skus') pintarSkus(); else if(vista === 'origen') pintarOrigen(); else pintarComo();
+}
+
+// ---------------------------------------------------------------- gráficos (SVG)
+function techo(max){ const e = 10 ** Math.floor(Math.log10(Math.max(1, max))); for(const m of [1, 2, 2.5, 5, 10]) if(m * e >= max) return m * e; return 10 * e; }
+function svgGrafico(series, { barras = false } = {}){
+  const W = 720, H = 250, ml = 62, mr = 10, mt = 12, mb = 26;
+  const max = techo(Math.max(1, ...series.flatMap(s => s.valores))), pw = W - ml - mr, ph = H - mt - mb;
+  const x = i => ml + (barras ? (i + 0.5) * pw / 12 : (i + 0.5) * pw / 12), y = v => mt + ph - (v / max) * ph;
+  let g = '';
+  for(let i = 0; i <= 4; i++){ const v = max * i / 4, yy = y(v); g += `<line x1="${ml}" x2="${W - mr}" y1="${yy}" y2="${yy}" stroke="#E3E7DC"/><text x="${ml - 6}" y="${yy + 3}" text-anchor="end">${fmtM(v).replace(',0 M', ' M')}</text>`; }
+  PROY.MESES_CORTOS.forEach((m, i) => { g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${m}</text>`; });
+  if(barras){
+    const n = series.length, bw = Math.min(26, pw / 12 / (n + 0.6));
+    series.forEach((s, k) => s.valores.forEach((v, i) => { const bx = x(i) - (n * bw) / 2 + k * bw; g += `<rect x="${bx}" y="${y(v)}" width="${bw - 1.5}" height="${Math.max(0, mt + ph - y(v))}" rx="2" fill="${s.color}"><title>${s.nombre} · ${PROY.MESES_CORTOS[i]}: ${fmtClp(v)}</title></rect>`; }));
+  }else{
+    for(const s of series){
+      const pts = s.valores.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+      g += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${s.grueso ? 3 : 2}" ${s.punteado ? 'stroke-dasharray="6 4"' : ''} stroke-linejoin="round"/>`;
+      s.valores.forEach((v, i) => { g += `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${s.color}"><title>${s.nombre} · ${PROY.MESES_CORTOS[i]}: ${fmtClp(v)}</title></circle>`; });
+    }
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img">${g}</svg><div class="py-leyenda">${series.map(s => `<span><i style="background:${s.color}"></i>${escapeHtml(s.nombre)}</span>`).join('')}</div>`;
+}
+
+// ---------------------------------------------------------------- Resumen
+function pintarResumen(){
+  const t = plan.total, e0 = esc.find(x => x.g === 0), anio = datos.anioBase, obj = datos.anioObjetivo;
+  const invExtra = t.inversion - e0.inversion, margenExtra = t.M1 - e0.margen;
+  const pend = (datos.parcial && config.completarMesActual && datos.parcial.factor > 1) ? ' (con cierre estimado)' : '';
+  const kpis = `<div class="py-kpis">
+    <div class="card"><div class="lbl">Venta neta ${anio}${pend}</div><div class="big">${fmtM(t.V0)}</div><div class="nota">${t.varVenta == null ? '' : `<span class="${clase(t.varVenta)}">${fmtPct(t.varVenta, true)}</span> vs ${anio - 1} (${fmtM(t.VP)})`}</div></div>
+    <div class="card"><div class="lbl">Unidades vendidas ${anio}</div><div class="big">${fmtNum(t.U0)}</div><div class="nota">${t.var == null ? '' : `<span class="${clase(t.var)}">${fmtPct(t.var, true)}</span> vs ${anio - 1} (${fmtNum(t.UP)} u.)`}</div></div>
+    <div class="card"><div class="lbl">Margen ${anio}</div><div class="big">${fmtM(t.M0)}</div><div class="nota">${fmtPct(t.margenPct0)} sobre la venta con costo conocido (${fmtDec(t.coberturaCosto, 0)} % de la venta)</div></div>
+    <div class="card meta"><div class="lbl">Meta ${obj}: venta neta</div><div class="big">${fmtM(t.V1)}</div><div class="nota"><b>${fmtPct(t.crecimientoV, true)}</b> · ${fmtNum(t.U1)} unidades (${fmtDif(t.U1 - t.U0)})</div></div>
+    <div class="card meta"><div class="lbl">Margen estimado ${obj}</div><div class="big">${fmtM(t.M1)}</div><div class="nota">${fmtPct(t.margenPct1)} · ${fmtM(margenExtra)} ${margenExtra >= 0 ? 'más' : 'menos'} que mantener ${anio}</div></div>
+    <div class="card invertir"><div class="lbl">Inversión en compras ${obj}</div><div class="big">${fmtM(t.inversion)}</div><div class="nota">${fmtNum(t.comprasU)} unidades · con IVA ${fmtM(t.inversion * 1.19)}. Incluye terminar el año con ${fmtDec(config.coberturaMeses, 1)} meses de stock; ya descuenta el stock de hoy (${fmtNum(t.stock)} u.) y lo que viene en camino (${fmtNum(t.camino)} u.).</div></div>
+    <div class="card invertir"><div class="lbl">Inversión extra por crecer</div><div class="big">${fmtM(invExtra)}</div><div class="nota">Mantener ${anio} costaría ${fmtM(e0.inversion)} en compras. ${invExtra > 0 && margenExtra > 0 ? `Cada $1 extra invertido deja $${fmtDec(margenExtra / invExtra, 2)} de margen.` : ''}</div></div>
+  </div>`;
+  const lectura = `<div class="py-lectura">
+    <p>En ${anio} la empresa vende alrededor de <b>${fmtNum(t.U0)} unidades</b> y <b>${fmtM(t.V0)}</b> netos${t.varVenta != null ? `, <b class="${clase(t.varVenta)}">${fmtPct(t.varVenta, true)}</b> frente a ${anio - 1}` : ''}.</p>
+    <p>Con un crecimiento de <b>${fmtDec(config.crecimiento, 0)} %</b> la meta ${obj} son <b>${fmtNum(t.U1)} unidades</b> (${fmtDif(t.U1 - t.U0)}) y <b>${fmtM(t.V1)}</b> de venta neta (${fmtDif((t.V1 - t.V0) / 1e6)} M).</p>
+    <p>Para lograrlo hay que comprar unas <b>${fmtNum(t.comprasU)} unidades</b>, una inversión de <b>${fmtM(t.inversion)}</b> neto durante el año; <b>${fmtM(invExtra)}</b> de eso es lo adicional por crecer (mantener ${anio} pediría ${fmtM(e0.inversion)}).</p>
+  </div>`;
+  const filas = esc.map(e => `<tr class="${Math.abs(e.g - base.config.crecimiento) < 0.001 ? 'fila-actual' : ''}">
+      <td>${e.g === 0 ? 'Mantener ' + anio + ' (0 %)' : '+' + fmtDec(e.g, 0) + ' %'}</td><td class="num">${fmtNum(e.unidades)}</td><td class="num">${fmtClp(e.venta)}</td><td class="num">${fmtClp(e.margen)}</td><td class="num">${fmtPct(e.margenPct)}</td>
+      <td class="num">${fmtNum(e.compras)}</td><td class="num">${fmtClp(e.inversion)}</td><td class="num">${e.g === 0 ? '—' : fmtClp(e.inversionExtra)}</td><td class="num">${e.g === 0 ? '—' : fmtClp(e.margenExtra)}</td><td class="num">${e.retornoExtra == null ? '—' : '$' + fmtDec(e.retornoExtra, 2)}</td></tr>`).join('');
+  const actual = `<tr class="fila-actual"><td>Tu plan (con ajustes por categoría)</td><td class="num">${fmtNum(t.U1)}</td><td class="num">${fmtClp(t.V1)}</td><td class="num">${fmtClp(t.M1)}</td><td class="num">${fmtPct(t.margenPct1)}</td><td class="num">${fmtNum(t.comprasU)}</td><td class="num">${fmtClp(t.inversion)}</td><td class="num">${fmtClp(invExtra)}</td><td class="num">${fmtClp(margenExtra)}</td><td class="num">${invExtra > 0 ? '$' + fmtDec(margenExtra / invExtra, 2) : '—'}</td></tr>`;
+  const tabla = `<section class="ads-bloque"><div class="ads-cab"><div><h2>Cuánto cuesta crecer</h2><div class="sub">El mismo % para todas las categorías, comparado con solo mantener el nivel de ${anio}. "Retorno" = margen adicional por cada $1 adicional que se invierte en compras (el margen se recibe al vender, no es lo mismo que caja).</div></div></div>
+    <div class="tabla-wrap"><table data-sin-orden><thead><tr><th>Escenario</th><th class="num">Unidades</th><th class="num">Venta neta</th><th class="num">Margen</th><th class="num">Margen %</th><th class="num">Compras (u.)</th><th class="num">Inversión en compras</th><th class="num">Inversión extra</th><th class="num">Margen extra</th><th class="num">Retorno</th></tr></thead><tbody>${filas}${actual}</tbody></table></div></section>`;
+  const vP = cero12(); for(const s of base.skus) for(let m = 0; m < 12; m++) vP[m] += s.vP[m];
+  const graf1 = `<section class="ads-bloque py-grafico"><div class="ads-cab"><div><h2>Venta neta mes a mes</h2><div class="sub">${anio - 1} real, ${anio}${pend} y la meta ${obj}.</div></div></div>${svgGrafico([
+    { nombre: String(anio - 1), color: '#9AA39A', valores: vP }, { nombre: anio + (pend ? ' (cierre estimado)' : ''), color: '#0F766E', valores: plan.meses.v0, grueso: true }, { nombre: 'Meta ' + obj, color: '#2563EB', valores: plan.meses.v1, punteado: true, grueso: true }])}</section>`;
+  const graf2 = `<section class="ads-bloque py-grafico"><div class="ads-cab"><div><h2>Cuándo se invierte</h2><div class="sub">Compras de ${obj} mes a mes (neto): se compra antes de que se venda, según la curva de cada categoría y el stock que ya hay.</div></div></div>${svgGrafico([{ nombre: 'Compras ' + obj, color: '#D97706', valores: plan.meses.inversion }], { barras: true })}</section>`;
+  $('vista-resumen').innerHTML = kpis + lectura + tabla + `<div class="py-2col">${graf1}${graf2}</div>`;
+}
+
+// ---------------------------------------------------------------- Categorías
+function inputNum(k, campo, id, valor, ph, extra = ''){
+  const attr = k === 'cat' ? `data-cat="${escapeHtml(id)}"` : `data-sku="${escapeHtml(id)}"`;
+  return `<input type="number" class="${valor != null ? 'pone' : ''} ${extra}" data-k="${k}" ${attr} data-campo="${campo}" value="${valor != null ? valor : ''}" placeholder="${ph}" step="any">`;
+}
+function pintarCategorias(){
+  const anio = datos.anioBase, obj = datos.anioObjetivo, t = plan.total;
+  const lista = plan.categorias.filter(c => !ocultarChicas || c.V0 >= t.V0 * 0.005 || config.categorias[c.nombre]);
+  const ocultas = plan.categorias.length - lista.length, ocultasPct = t.V0 > 0 ? plan.categorias.filter(c => !lista.includes(c)).reduce((s, c) => s + c.V0, 0) / t.V0 * 100 : 0;
+  const filas = lista.map(c => {
+    const cc = config.categorias[c.nombre] || {};
+    return `<tr class="${c.excluida ? 'excluida' : ''}"><td data-valor="${escapeHtml(c.nombre)}">${escapeHtml(c.nombre)}<div class="sub" style="margin:0;font-size:11px;">${c.nSkus} SKU</div></td>
+      <td class="num">${fmtClp(c.V0)}</td><td class="num">${fmtNum(c.UP)}</td><td class="num">${fmtNum(c.U0)}</td><td class="num ${clase(c.var)}">${fmtPct(c.var, true)}</td>
+      <td class="num">${inputNum('cat', 'crecimiento', c.nombre, cc.crecimiento, fmtDec(config.crecimiento, 0))}</td>
+      <td class="num">${fmtNum(c.U1)}</td><td class="num">${fmtDif(c.U1 - c.U0)}</td><td class="num">${fmtClp(c.precio0)}</td><td class="num">${fmtClp(c.costo0)}</td><td class="num">${fmtPct(c.margenPct0)}</td>
+      <td class="num">${fmtNum(c.stock + c.camino)}</td><td class="num">${c.cobertura == null ? '—' : fmtDec(c.cobertura, 1)}</td><td class="num">${fmtNum(c.comprasU)}</td><td class="num"><b>${fmtClp(c.inversion)}</b></td>
+      <td class="num">${fmtDec(c.pctImportado, 0)} %</td><td class="num"><input type="checkbox" data-k="cat" data-cat="${escapeHtml(c.nombre)}" data-campo="excluida" ${c.excluida ? 'checked' : ''} title="Dejar esta categoría fuera del plan"></td></tr>`;
+  }).join('');
+  const total = `<tr class="total"><td><b>Total (todas las categorías)</b></td><td class="num">${fmtClp(t.V0)}</td><td class="num">${fmtNum(t.UP)}</td><td class="num">${fmtNum(t.U0)}</td><td class="num">${fmtPct(t.var, true)}</td><td></td><td class="num">${fmtNum(t.U1)}</td><td class="num">${fmtDif(t.U1 - t.U0)}</td><td></td><td></td><td class="num">${fmtPct(t.margenPct0)}</td><td class="num">${fmtNum(t.stock + t.camino)}</td><td></td><td class="num">${fmtNum(t.comprasU)}</td><td class="num"><b>${fmtClp(t.inversion)}</b></td><td></td><td></td></tr>`;
+  $('vista-categorias').innerHTML = `<section class="ads-bloque"><div class="ads-cab"><div><h2>Presupuesto por categoría</h2><div class="sub">Cada categoría es un "tipo de producto" de Bsale. Escribe un <b>crecimiento propio</b> para una categoría (queda resaltado); si lo dejas vacío usa el general (${fmtDec(config.crecimiento, 0)} %). Ejemplo: si en ${anio} se vendieron 1.000 pantallas y pones 10 %, la meta ${obj} son 1.100. Las compras descuentan el stock y lo que viene en camino, y dejan la cobertura de stock pedida arriba.</div></div></div>
+    <div class="py-filtros"><label class="cmp-check"><input type="checkbox" ${ocultarChicas ? 'checked' : ''} onchange="ocultarChicas=this.checked;pintarCategorias()"> Ocultar categorías de menos del 0,5 % de la venta${ocultas ? ` (${ocultas} ocultas, ${fmtDec(ocultasPct, 1)} % de la venta; igual cuentan en el total)` : ''}</label>
+      <button class="btn-ghost btn-compact" onclick="exportarCategorias()">Descargar CSV</button></div>
+    <div class="tabla-wrap"><table class="py-tabla"><thead><tr><th>Categoría</th><th class="num">Venta ${anio}</th><th class="num">Uds ${anio - 1}</th><th class="num">Uds ${anio}</th><th class="num">Var.</th><th class="num">Crec. meta %</th><th class="num">Uds meta ${obj}</th><th class="num">Más uds</th><th class="num">Precio medio</th><th class="num">Costo medio</th><th class="num">Margen %</th><th class="num">Stock + camino</th><th class="num">Cobertura (meses)</th><th class="num">Compras (u.)</th><th class="num">Inversión</th><th class="num">% importado</th><th>Excluir</th></tr></thead><tbody>${filas}${total}</tbody></table></div>
+    <p class="ads-pie">Precio y costo medios son netos por unidad. "Cobertura" = meses de venta que cubre el stock de hoy más lo que viene en camino. Una categoría excluida no suma meta ni compras (útil para productos que se dejan de vender).</p></section>`;
+}
+
+// ---------------------------------------------------------------- SKU
+function pintarSkus(){
+  const anio = datos.anioBase, obj = datos.anioObjetivo;
+  const cats = [...new Set(plan.skus.map(s => s.cat))].sort((a, b) => a.localeCompare(b, 'es'));
+  const hoyMs = Date.parse(datos.hoy + 'T00:00:00Z');
+  const sinVenta = s => s.ult && (hoyMs - Date.parse(s.ult + 'T00:00:00Z')) / 86400000 > 90;
+  const q = filtroSku.texto.trim().toLowerCase();
+  let lista = plan.skus.filter(s => (!filtroSku.cat || s.cat === filtroSku.cat) && (!filtroSku.soloCompras || s.comprasU > 0.5) && (!filtroSku.soloSinVenta || sinVenta(s)) && (!q || `${s.sku} ${s.nombre} ${s.marca} ${s.cat} ${s.proveedor || ''}`.toLowerCase().includes(q)));
+  lista.sort((a, b) => b.inversion - a.inversion || b.V0 - a.V0);
+  const total = lista.length, mostrar = lista.slice(0, filtroSku.limite);
+  const filas = mostrar.map(s => {
+    const o = config.skus[s.sku] || {};
+    const chipOrigen = `<span class="py-chip ${s.origen === 'importado' ? 'imp' : 'nac'}${s.origenFuente === 'supuesto' ? ' sup' : ''}" title="${escapeHtml(({ manual: 'Marcado a mano', recepcion: 'Por el proveedor de su última compra', transito: 'Está en Productos en tránsito', nombre: 'Por su nombre (Daxis)', supuesto: 'Supuesto: no hay datos de compra' })[s.origenFuente] || '')}">${s.origen === 'importado' ? 'Importado' : 'Nacional'}${s.origenFuente === 'supuesto' ? ' ?' : ''}</span>`;
+    return `<tr class="${s.excluido ? 'excluida' : ''}"><td>${escapeHtml(s.sku)}</td><td class="nombre" title="${escapeHtml(s.nombre)}">${escapeHtml(s.nombre)}</td><td>${escapeHtml(s.cat)}</td>
+      <td data-valor="${s.origen}">${chipOrigen}<br><select data-k="sku" data-sku="${escapeHtml(s.sku)}" data-campo="origen" class="${o.origen ? 'pone' : ''}"><option value="">Automático</option><option value="nacional" ${o.origen === 'nacional' ? 'selected' : ''}>Nacional</option><option value="importado" ${o.origen === 'importado' ? 'selected' : ''}>Importado</option></select></td>
+      <td>${escapeHtml(s.proveedor || '—')}</td><td class="num">${fmtNum(s.UP)}</td><td class="num">${fmtNum(s.U0)}</td><td class="num">${fmtNum(s.U1)}</td><td class="num">${fmtClp(s.P0)}</td>
+      <td class="num">${s.sinCosto ? '<span class="peor">sin costo</span>' : fmtClp(s.c0)}${s.costoEstimado ? '<span title="Costo estimado con el promedio de su categoría"> *</span>' : ''}</td>
+      <td class="num">${s.sinCosto || s.P0 <= 0 ? '—' : fmtPct((s.P0 - s.c0) / s.P0 * 100)}</td><td class="num">${fmtNum(s.stock)}</td><td class="num">${fmtNum(s.camino)}</td><td class="num">${s.cobertura == null ? '—' : fmtDec(s.cobertura, 1)}</td>
+      <td class="num">${fmtNum(s.comprasU)}</td><td class="num"><b>${fmtClp(s.inversion)}</b></td><td class="num" data-valor="${s.ult || ''}">${s.ult ? s.ult.split('-').reverse().join('-') : '—'}${sinVenta(s) ? ' <span class="peor" title="Sin ventas hace más de 90 días">!</span>' : ''}</td>
+      <td class="num"><input type="checkbox" data-k="sku" data-sku="${escapeHtml(s.sku)}" data-campo="excluido" ${config.skus[s.sku] && config.skus[s.sku].excluido ? 'checked' : ''}></td></tr>`;
+  }).join('');
+  $('vista-skus').innerHTML = `<section class="ads-bloque"><div class="ads-cab"><div><h2>Productos (SKU)</h2><div class="sub">El mismo plan, producto por producto: qué comprar y cuánto invertir. El crecimiento de cada SKU es el de su categoría. Si un producto se va a dejar de vender, márcalo en "Excluir". Un * en el costo indica que se estimó con el promedio de su categoría; "!" es un producto sin ventas hace más de 90 días.</div></div></div>
+    <div class="py-filtros"><select id="fSkuCat" onchange="filtroSku.cat=this.value;filtroSku.limite=300;pintarSkus()"><option value="">Todas las categorías</option>${cats.map(c => `<option value="${escapeHtml(c)}" ${filtroSku.cat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>
+      <input type="search" id="fSkuTxt" placeholder="Buscar SKU, producto, marca o proveedor…" value="${escapeHtml(filtroSku.texto)}" style="min-width:260px;" onchange="filtroSku.texto=this.value;filtroSku.limite=300;pintarSkus()">
+      <label class="cmp-check"><input type="checkbox" ${filtroSku.soloCompras ? 'checked' : ''} onchange="filtroSku.soloCompras=this.checked;pintarSkus()"> Solo con compras</label>
+      <label class="cmp-check"><input type="checkbox" ${filtroSku.soloSinVenta ? 'checked' : ''} onchange="filtroSku.soloSinVenta=this.checked;pintarSkus()"> Solo sin ventas hace 90 días</label>
+      <button class="btn-ghost btn-compact" onclick="exportarSkus()">Descargar CSV</button><span class="sub" style="margin:0;">${fmtNum(total)} productos${total > mostrar.length ? `, mostrando ${fmtNum(mostrar.length)}` : ''}</span></div>
+    <div class="tabla-wrap"><table class="py-tabla"><thead><tr><th>SKU</th><th>Producto</th><th>Categoría</th><th>Origen</th><th>Último proveedor</th><th class="num">Uds ${anio - 1}</th><th class="num">Uds ${anio}</th><th class="num">Meta ${obj}</th><th class="num">Precio</th><th class="num">Costo</th><th class="num">Margen %</th><th class="num">Stock</th><th class="num">En camino</th><th class="num">Cobertura (meses)</th><th class="num">Compras (u.)</th><th class="num">Inversión</th><th class="num">Última venta</th><th>Excluir</th></tr></thead><tbody>${filas}</tbody></table></div>
+    ${total > mostrar.length ? `<div class="py-mas"><button class="btn-ghost btn-compact" onclick="filtroSku.limite+=300;pintarSkus()">Mostrar 300 más</button></div>` : ''}</section>`;
+}
+
+// ---------------------------------------------------------------- Nacional vs importado
+function pintarOrigen(){
+  const anio = datos.anioBase, obj = datos.anioObjetivo;
+  const cmp = PROY.comparativaOrigen(base), conf = PROY.confianzaOrigen(base), mp = PROY.mismoProducto(base);
+  const porCat = new Map(plan.categorias.map(c => [c.nombre, c]));
+  const hayAmbos = cmp.filas.some(f => f.ambos);
+  const tN = cmp.total.nacional, tI = cmp.total.importado;
+  const resumen = `<div class="py-kpis">
+    <div class="card"><div class="lbl">Costo medio nacional</div><div class="big">${fmtClp(tN.costo)}</div><div class="nota">${fmtNum(tN.U0)} unidades · ${tN.nSkus} SKU · margen ${fmtPct(tN.margenPct)}</div></div>
+    <div class="card"><div class="lbl">Costo medio importado</div><div class="big">${fmtClp(tI.costo)}</div><div class="nota">${fmtNum(tI.U0)} unidades · ${tI.nSkus} SKU · margen ${fmtPct(tI.margenPct)}</div></div>
+    <div class="card"><div class="lbl">De dónde sale el origen</div><div class="big">${fmtDec(conf.pctDato, 0)} %</div><div class="nota">de la venta con origen conocido (compras de Bsale, tránsito o marcado a mano). El ${fmtDec(conf.pctSupuesto, 0)} % restante se supone nacional.</div></div>
+  </div>`;
+  const filas = cmp.filas.map(f => {
+    const c = porCat.get(f.cat) || {}, cc = config.categorias[f.cat] || {};
+    const ahorro = c.mezclaAplicada && c.factorMezcla ? c.inversion / c.factorMezcla - c.inversion : null;
+    return `<tr><td data-valor="${escapeHtml(f.cat)}">${escapeHtml(f.cat)}</td><td class="num">${fmtNum(f.nacional.U0)}</td><td class="num">${fmtClp(f.nacional.costo)}</td><td class="num">${fmtPct(f.nacional.margenPct)}</td>
+      <td class="num">${fmtNum(f.importado.U0)}</td><td class="num">${fmtClp(f.importado.costo)}</td><td class="num">${fmtPct(f.importado.margenPct)}</td>
+      <td class="num ${f.difCostoPct == null ? '' : f.difCostoPct < 0 ? 'mejor' : 'peor'}">${fmtPct(f.difCostoPct, true)}</td><td class="num ${clase(f.difMargenPts)}">${f.difMargenPts == null ? '—' : fmtDec(f.difMargenPts, 1).replace(/^(\d)/, '+$1') + ' pts'}</td>
+      <td class="num">${fmtDec(f.pctImportado, 0)} %</td>
+      <td class="num">${inputNum('cat', 'mixImportado', f.cat, cc.mixImportado, fmtDec(f.pctImportado, 0))}</td>
+      <td class="num">${inputNum('cat', 'costoNac', f.cat, cc.costoNac, f.nacional.costo ? fmtNum(f.nacional.costo) : '—', 'ancho')}</td>
+      <td class="num">${inputNum('cat', 'costoImp', f.cat, cc.costoImp, f.importado.costo ? fmtNum(f.importado.costo) : '—', 'ancho')}</td>
+      <td class="num ${ahorro == null ? '' : ahorro > 0 ? 'mejor' : 'peor'}">${ahorro == null ? '—' : fmtClp(ahorro)}</td></tr>`;
+  }).join('');
+  const filasMp = mp.slice(0, 80).map(x => `<tr><td>${escapeHtml(x.sku)}</td><td class="nombre" title="${escapeHtml(x.nombre)}">${escapeHtml(x.nombre)}</td><td>${escapeHtml(x.cat)}</td><td class="num">${fmtNum(x.U0)}</td><td class="num">${fmtClp(x.precio)}</td>
+      <td class="num">${fmtClp(x.costoNac)}<div class="sub" style="margin:0;font-size:10.5px;">${escapeHtml(x.provNac)} · ${x.fechaNac.split('-').reverse().join('-')}</div></td><td class="num">${fmtClp(x.costoImp)}<div class="sub" style="margin:0;font-size:10.5px;">${escapeHtml(x.provImp)} · ${x.fechaImp.split('-').reverse().join('-')}</div></td>
+      <td class="num ${x.difPct < 0 ? 'mejor' : 'peor'}">${fmtPct(x.difPct, true)}</td><td class="num">${fmtPct(x.margenNacPct)}</td><td class="num">${fmtPct(x.margenImpPct)}</td></tr>`).join('');
+  $('vista-origen').innerHTML = `${resumen}
+    <section class="ads-bloque"><div class="ads-cab"><div><h2>Costo, precio y margen según el origen</h2><div class="sub">Cada producto es <b>nacional</b> o <b>importado</b> según el proveedor de su última compra en Bsale (los proveedores que cuentan como importados se definen abajo), si está en Productos en tránsito, o si lo marcaste a mano en la pestaña de productos. La comparación pondera por unidades vendidas en ${anio}. "Costo dif." negativo = lo importado sale más barato. En <b>% importado ${obj}</b> puedes simular cuánto cambia la inversión si importas más (o menos) de esa categoría; si una categoría solo tiene un origen, escribe el costo del otro (puesto en bodega) para poder simular.</div></div></div>
+      <div class="py-filtros"><div class="py-campo" style="min-width:300px;"><label for="pyProv">Proveedores que cuentan como importados</label><input type="text" id="pyProv" data-k="prov" value="${escapeHtml((config.proveedoresImportados || []).join(', '))}" placeholder="Daxis, otro proveedor…"></div>
+        <button class="btn-ghost btn-compact" onclick="leerCompras(true)" title="Vuelve a leer todas las recepciones de Bsale">Releer compras de Bsale</button>
+        <span class="sub" style="margin:0;">${datos.origen.registros ? `${fmtNum(datos.origen.registros)} compras leídas${datos.origen.leidoEn ? ' el ' + new Date(datos.origen.leidoEn).toLocaleDateString('es-CL', { timeZone: 'America/Santiago' }) : ''}.` : 'Aún no se leen las compras.'}</span></div>
+      ${hayAmbos ? '' : '<div class="py-aviso info">Ninguna categoría tiene hoy productos de los dos orígenes. Marca a mano el origen de algunos productos (pestaña Productos) o escribe el costo del otro origen para poder compararlos.</div>'}
+      <div class="tabla-wrap"><table class="py-tabla"><thead><tr><th>Categoría</th><th class="num">Uds nacional</th><th class="num">Costo nacional</th><th class="num">Margen nac.</th><th class="num">Uds importado</th><th class="num">Costo importado</th><th class="num">Margen imp.</th><th class="num">Costo dif.</th><th class="num">Margen dif.</th><th class="num">% importado hoy</th><th class="num">% importado ${obj}</th><th class="num">Costo nac. manual</th><th class="num">Costo imp. manual</th><th class="num">Efecto en inversión</th></tr></thead><tbody>${filas}</tbody></table></div>
+      <p class="ads-pie">Costo = último costo de compra de Bsale (neto) de cada producto, más el recargo de importación de arriba para lo importado. "Efecto en inversión" = cuánto cambia la inversión de compras ${obj} de esa categoría si cambia la mezcla (negativo = ahorro). Los costos manuales reemplazan al medio calculado solo para esta simulación.</p></section>
+    <section class="ads-bloque"><div class="ads-cab"><div><h2>Mismo producto, comprado en los dos orígenes</h2><div class="sub">Productos que se compraron tanto a un proveedor nacional como a uno importado (última compra de cada uno). Es la comparación más limpia: mismo artículo, distinto origen, al precio de venta de hoy.</div></div></div>
+      ${mp.length ? `<div class="tabla-wrap"><table class="py-tabla"><thead><tr><th>SKU</th><th>Producto</th><th>Categoría</th><th class="num">Uds ${anio}</th><th class="num">Precio venta</th><th class="num">Costo nacional</th><th class="num">Costo importado</th><th class="num">Costo dif.</th><th class="num">Margen nac.</th><th class="num">Margen imp.</th></tr></thead><tbody>${filasMp}</tbody></table></div>` : '<div class="empty-note">Todavía no hay productos con compras en los dos orígenes (o aún no se leen las compras de Bsale).</div>'}</section>`;
+}
+
+// ---------------------------------------------------------------- Cómo se calcula
+function pintarComo(){
+  const anio = datos.anioBase, obj = datos.anioObjetivo;
+  $('vista-como').innerHTML = `<section class="ads-bloque py-explica"><div class="ads-cab"><div><h2>Cómo se calcula</h2></div></div>
+    <h3>1. La base: ${anio}</h3><p>Ventas netas (sin IVA) de Bsale por producto y mes, las mismas de Comercial &gt; Detalle de ventas: las notas de crédito restan, no cuentan cotizaciones, notas de venta ni pedidos, y se dejan fuera los servicios. La categoría es el "tipo de producto" de Bsale. Como ${etiquetaMes(datos.hoy.slice(0, 7))} no ha terminado, se completa multiplicando lo vendido hasta hoy por un factor de cierre (si hay datos, el que tuvo ese mismo mes el año anterior; si no, un ritmo parejo de días). Se puede desactivar arriba.</p>
+    <h3>2. La meta ${obj}</h3><p>Unidades meta = unidades ${anio} × (1 + crecimiento). El crecimiento general se puede cambiar por categoría. Venta meta = unidades meta × precio medio ${anio} × (1 + cambio de precio). Cada mes sigue la estacionalidad de su categoría en ${anio} (si la categoría vende muy poco, la de toda la empresa).</p>
+    <h3>3. El presupuesto de compras</h3><p>Producto por producto se simula mes a mes: se compra lo necesario para atender la venta del mes y para que el stock al cierre cubra los meses de venta siguientes que pediste (cobertura). Parte del stock de hoy, más lo que viene en camino (Productos en tránsito), menos lo que se espera vender del mes en curso. Inversión = unidades a comprar × costo unitario de reposición (último costo de compra de Bsale; si falta, el promedio de su categoría). No considera descuentos por volumen, productos nuevos ni quiebres de stock del proveedor.</p>
+    <h3>4. Nacional vs importado</h3><p>El origen de cada producto sale del proveedor de su última compra en Bsale (recepciones de mercadería): los proveedores que cuentan como importados se definen en esa pestaña (hoy Daxis); además se considera importado lo que está en Productos en tránsito o lleva "Daxis" en su nombre, y puedes fijarlo a mano. Lo que no se sabe se supone nacional y se marca con "?". El costo importado puede llevar un recargo (flete, aduana) y una alza esperada (dólar) distintas a las del costo nacional. La simulación de mezcla mueve el % de unidades importadas de una categoría y recalcula su costo con el costo medio de cada origen.</p>
+    <h3>5. Lo que esto NO es todavía</h3><ul><li>No es un forecast: la meta es un objetivo (cuánto hay que vender para crecer X %), no una predicción de cuánto se va a vender. El forecast con tendencia, estacionalidad y escenarios viene después, sobre esta misma base.</li><li>No incluye gastos (arriendo, sueldos, publicidad) ni el flujo de caja de los pagos a proveedores: la inversión es solo la compra de mercadería, en neto.</li><li>El margen es "venta menos costo de reposición actual", no el margen contable.</li><li>Con el IVA, la inversión es ${fmtNum(19)} % mayor en caja (el IVA de las compras se recupera contra el de las ventas).</li></ul>
+    <h3>Privacidad</h3><p>Esta página y su API solo responden a un correo (el tuyo); no se puede dar acceso desde Usuarios. Los supuestos que cambies se guardan automáticamente y se ven igual la próxima vez.</p></section>`;
+}
+
+// ---------------------------------------------------------------- CSV
+function descargarCsv(nombre, cabecera, filas){
+  const celda = v => { const t = String(v == null ? '' : v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const texto = '\ufeff' + [cabecera, ...filas].map(f => f.map(celda).join(';')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' })); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const num2 = n => n == null ? '' : String(Math.round(n * 100) / 100).replace('.', ',');
+function exportarCategorias(){
+  descargarCsv(`proyeccion-${datos.anioObjetivo}-categorias.csv`, ['Categoría', 'SKU', `Venta neta ${datos.anioBase}`, `Unidades ${datos.anioBase - 1}`, `Unidades ${datos.anioBase}`, 'Crecimiento %', `Unidades meta ${datos.anioObjetivo}`, 'Precio medio', 'Costo medio', 'Margen %', 'Stock + camino', 'Compras (u.)', 'Inversión neta', '% importado'],
+    plan.categorias.map(c => [c.nombre, c.nSkus, num2(c.V0), num2(c.UP), num2(c.U0), num2(c.g), num2(c.U1), num2(c.precio0), num2(c.costo0), num2(c.margenPct0), num2(c.stock + c.camino), num2(c.comprasU), num2(c.inversion), num2(c.pctImportado)]));
+}
+function exportarSkus(){
+  descargarCsv(`proyeccion-${datos.anioObjetivo}-productos.csv`, ['SKU', 'Producto', 'Categoría', 'Origen', 'Último proveedor', `Unidades ${datos.anioBase - 1}`, `Unidades ${datos.anioBase}`, `Meta ${datos.anioObjetivo}`, 'Precio', 'Costo', 'Stock', 'En camino', 'Compras (u.)', 'Inversión neta'],
+    plan.skus.map(s => [s.sku, s.nombre, s.cat, s.origen, s.proveedor || '', num2(s.UP), num2(s.U0), num2(s.U1), num2(s.P0), num2(s.sinCosto ? null : s.c0), num2(s.stock), num2(s.camino), num2(s.comprasU), num2(s.inversion)]));
+}
+
+cargarSesionUsuario();
+cargar();
+</script>
+<script src="tablas-ordenables.js"></script>
+</body>
+</html>

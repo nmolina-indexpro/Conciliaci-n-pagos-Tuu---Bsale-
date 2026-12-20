@@ -179,3 +179,16 @@ Sin montos, ventas ni costos de la empresa. Todo tipo nuevo se registra en `lib/
 ciertos días (o es instantánea), debe figurar en `PROGRAMACION_NOTIFICACION` (`lib/notificaciones.js`): la página y la API entonces solo ofrecen lo que se puede cumplir y
 avisan si la configuración guardada no se cumpliría. Al agregar o cambiar un cron de una notificación, actualizar esa lista. Nunca asumir en un handler que corre un día fijo
 (calcular las fechas a partir de hoy en Chile).
+
+## Proyección 2027 (página privada del dueño)
+`public/proyeccion-2027.html` (Análisis > Proyección 2027): plan del año siguiente con 2026 como base. SOLO la ve el dueño: la lista de correos está en `lib/acceso-privado.js`
+(`DUENOS_PROYECCION`, `PAGINAS_PRIVADAS`) y se exige en 3 lugares: `middleware.ts` (antes del perfil; el resto va a `home.html`), los handlers de la API (403) y el enlace del menú,
+que `public/menu-herramientas.js` agrega solo si `/api/auth-session` responde `proyeccion: true` (así el correo no se reparte a otros usuarios). A propósito NO está en
+`PAGINAS_DISPONIBLES`/`GRUPOS_PAGINAS`: no se puede dar acceso desde Usuarios; para sumar a otra persona hay que editar `DUENOS_PROYECCION`.
+Datos (`lib/proyeccion.js`, `?recurso=proyeccion`; GET datos + supuestos, POST `?accion=guardar`): `ventas_detalle` (neto por SKU y mes; faltan meses → botón «Traer los meses faltantes» que usa `ventas-detalle-sync`),
+`comparativo_*` (catálogo, costos), `stock_hist_actual`, `productos_transito_envios` y las compras por proveedor (`proy_compras_sku`, llenada por `?recurso=proyeccion-compras-sync` desde las recepciones de Bsale,
+reanudable, clave `proy-recep`). Supuestos en `proyeccion_config` (clave `plan-2027`). Todo NETO (sin IVA).
+Cálculo puro y probado en `public/proyeccion-calculo.js` (UMD: navegador `window.PROY` y Node), mismo patrón que `detalle-ventas-calculo.js`: meta = unidades 2026 × (1 + crecimiento) global o por categoría, mes en curso completado con factor de cierre
+(estacional del año anterior, si no lineal), compras por SKU mes a mes con la curva de la categoría, stock + en camino y cobertura al cierre, inversión = compras × último costo, escenarios 0/5/10/15/20 %.
+Origen nacional vs importado por SKU: manual por SKU → manual por categoría → proveedor de la última compra (`proveedoresImportados`, por defecto Daxis) → en tránsito → «daxis» en nombre/categoría → nacional (supuesto).
+Pruebas: `tests/proyeccion/` (cálculo puro + integración con PGlite). Pendiente (fase 2, pedida por el dueño): el FORECAST (tendencia/estacionalidad/escenarios) sobre esta base.

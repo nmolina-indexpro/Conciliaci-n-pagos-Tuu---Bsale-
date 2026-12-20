@@ -115,6 +115,22 @@ function agregarEnlaceAsistente(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceAsistente); else agregarEnlaceAsistente();
 
+// Enlace "Proyección 2027" (plan de ventas y presupuesto de compras) en el desplegable Análisis: página PRIVADA de una sola persona (lib/acceso-privado.js). El servidor dice
+// en /api/auth-session si esta persona puede verla (`proyeccion: true`); para el resto el enlace nunca existe. La página y su API repiten la regla.
+function agregarEnlaceProyeccion(){
+  const analisis = document.getElementById('navAnalisis');
+  if(!analisis || analisis.querySelector('a[href="proyeccion-2027.html"]')) return;
+  fetch('/api/auth-session').then(r => r.ok ? r.json() : null).then(u => {
+    if(!u || !u.proyeccion || analisis.querySelector('a[href="proyeccion-2027.html"]')) return;
+    const a = document.createElement('a');
+    a.href = 'proyeccion-2027.html';
+    a.textContent = 'Proyección 2027';
+    if(/proyeccion-2027\.html$/.test(location.pathname)){ analisis.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
+    analisis.appendChild(a);
+  }).catch(() => {});
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceProyeccion); else agregarEnlaceProyeccion();
+
 // "Actualizaciones ERP" (resumen de hoy y cambios) es solo para administradores,
 // igual que el acceso a Usuarios: cada página muestra #navUsuarios cuando la
 // sesión es admin, y este enlace lo acompaña sin tocar el código de cada página.

@@ -63,6 +63,8 @@ import { seleccionarRecepciones, armarCorreoRecepciones, leerRecepcionesReciente
 import { GRUPOS_TRASPASO, todosLosSkus, evaluarTodos, resumirPendientes, decidirAvisos, armarCorreoTraspasoStock } from '../lib/traspaso-stock.js';
 import { armarCorreoAlertasSitioWeb, armarCorreoProductosEstancados, armarCorreoLeadWeb } from '../lib/correos-notificaciones.js';
 import { asegurarTablaVentasDetalle, clasificarDocumento as clasificarDocumentoLib, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV } from '../lib/detalle-ventas.js';
+import { manejarProyeccion as manejarProyeccionLib, asegurarTablasProyeccion, extraerCompras as extraerComprasProy, guardarCompras as guardarComprasProy, mapaVariantes as mapaVariantesProy, CLAVE_ESTADO_COMPRAS as CLAVE_COMPRAS_PROY } from '../lib/proyeccion.js';
+import { esDuenoProyeccion } from '../lib/acceso-privado.js';
 import { SISTEMA_PRONOSTICO_IA, HERRAMIENTA_PRONOSTICO_IA, armarEntradaPronostico, textoParaIA as textoParaIAPronostico, normalizarAnalisisPronostico } from '../lib/detalle-ventas-pronostico-ia.js';
 import { conciliarDocumentos } from '../lib/ventas-conciliar.js';
 import { armarResumenSemanal, mesesParaActualizar as mesesResumenVentas, rangoNecesario as rangoResumenVentas, prepararLineasResumen, TIPOS_RESUMEN as TIPOS_RESUMEN_VENTAS } from '../lib/ventas-resumen-correo.js';
@@ -488,6 +490,9 @@ export default async function handler(req, res) {
   if (recurso === 'ventas-detalle-hoy') return manejarVentasDetalleHoy(req, res, sesion);
   if (recurso === 'ventas-detalle-conciliar') return manejarVentasDetalleConciliar(req, res, sesion);
   if (recurso === 'ventas-detalle-ia') return manejarVentasDetalleIA(req, res, sesion);
+  // Proyección 2027 (página privada del dueño, ver lib/acceso-privado.js y lib/proyeccion.js): datos del año base + supuestos; y la lectura de compras por proveedor desde Bsale.
+  if (recurso === 'proyeccion') return manejarProyeccionLib(req, res, sesion, { getSql, fechaHoy: fechaHoyChile });
+  if (recurso === 'proyeccion-compras-sync') return manejarProyeccionComprasSync(req, res, sesion);
   if (recurso === 'comparativo-marca') return manejarComparativoMarca(req, res, sesion);
   if (recurso === 'contabilidad' || recurso === 'contabilidad-sync' || recurso === 'contabilidad-categoria' || recurso === 'contabilidad-analisis') return manejarContabilidad(req, res, sesion);
   if (recurso === 'precios-sku-variacion') return manejarPreciosSkuVariacion(req, res, sesion);
@@ -20983,6 +20988,52 @@ async function manejarVentasDetalleIA(req, res, sesion) {
   }
 }
 // ===================== DETALLE DE VENTAS (fin) =====================
+
+// ===================== PROYECCIÓN 2027: compras por proveedor (privado del dueño) =====================
+// POST ?recurso=proyeccion-compras-sync[&refrescar=1] -> lee de Bsale las recepciones de mercadería (Stock > Recepciones) por tandas y guarda, por SKU y proveedor, la fecha y el costo de la última compra
+// (proy_compras_sku). De ahí la página sabe qué productos se compran a un importador (Daxis) y cuáles a proveedores nacionales. Se repite hasta completo=true (con %); reanuda donde quedó.
+async function manejarProyeccionComprasSync(req, res, sesion) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!esDuenoProyeccion(sesion && sesion.email)) return res.status(403).json({ error: 'Esta página es privada' });
+  const token = process.env.BSALE_ACCESS_TOKEN;
+  if (!token) return res.status(200).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
+  const inicio = Date.now();
+  try {
+    const sql = await getSql();
+    await asegurarTablasProyeccion(sql);
+    await asegurarTablaComparativoVentas(sql);
+    const variantes = await mapaVariantesProy(sql);
+    if (!variantes.size) return res.status(200).json({ error: 'Primero hay que traer las ventas desde Bsale (el catálogo de productos aún no se lee).' });
+    if (req.query.refrescar === '1') {
+      await sql.query('DELETE FROM proy_compras_sku');
+      await sql`INSERT INTO comparativo_estado (clave) VALUES (${CLAVE_COMPRAS_PROY}) ON CONFLICT (clave) DO NOTHING;`;
+      await sql`UPDATE comparativo_estado SET offset_a = 0, total_a = NULL, completo = false, actualizado_en = now() WHERE clave = ${CLAVE_COMPRAS_PROY};`;
+    }
+    let ultima = 0;
+    const ctx = {
+      token, restante: () => PUNTOS_SYNC_PRESUPUESTO_MS - (Date.now() - inicio),
+      ritmo: async (n) => { const espera = n * PUNTOS_SYNC_INTERVALO_MIN_MS - (Date.now() - ultima); if (espera > 0) await new Promise((r) => setTimeout(r, espera)); ultima = Date.now(); },
+    };
+    const urlBase = `${BSALE_BASE}/stocks/receptions.json?expand=details&limit=${PUNTOS_SYNC_LIMIT}&offset=`;
+    const r = await comparativoAvanzar(sql, CLAVE_COMPRAS_PROY, (o) => urlBase + o, async (items) => {
+      // una recepción con más de 25 líneas trae el resto aparte
+      const largas = items.filter((x) => x.details && x.details.next).slice(0, 15);
+      const extra = await Promise.all(largas.map(async (x) => {
+        try { const rr = await fetchConTimeout(`${BSALE_BASE}/stocks/receptions/${x.id}/details.json?limit=50&offset=25`, { headers: { access_token: token } }, 15000); return { id: x.id, items: rr.ok ? ((await rr.json()).items || []) : [] }; }
+        catch (e) { return { id: x.id, items: [] }; }
+      }));
+      const porId = new Map(extra.map((e) => [e.id, e.items]));
+      const completas = items.map((x) => (porId.has(x.id) ? { ...x, details: { ...x.details, items: [...((x.details && x.details.items) || []), ...porId.get(x.id)] } } : x));
+      await guardarComprasProy(sql, extraerComprasProy(completas, variantes));
+    }, ctx, false);
+    const { rows: n } = await sql.query('SELECT count(*)::int AS n FROM proy_compras_sku');
+    const porcentaje = r.completo ? 100 : r.total ? Math.min(99, Math.round((r.hecho / r.total) * 100)) : 0;
+    return res.status(200).json({ ok: true, completo: !!r.completo, porcentaje, hecho: r.hecho, total: r.total, registros: n[0].n });
+  } catch (err) {
+    return res.status(200).json({ error: 'No se pudieron leer las compras desde Bsale', detail: String(err.message || err).slice(0, 240) });
+  }
+}
+// ===================== PROYECCIÓN 2027 (fin) =====================
 
 // ===================== RESUMEN SEMANAL DE VENTAS (lunes y viernes) =====================
 // Correos 'ventas-resumen-lunes' y 'ventas-resumen-viernes' (lib/ventas-resumen-correo.js): venta día por día, productos y servicios, comparativos, cómo va el mes y el pronóstico de

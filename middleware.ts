@@ -74,6 +74,7 @@ function esTicketsCorreoPublico(pathname, searchParams) {
 // al momento del login).
 import { getSql } from './lib/db.js';
 import { paginasEfectivas } from './lib/paginas-perfil.js';
+import { duenosDePagina, normalizarCorreo } from './lib/acceso-privado.js';
 
 // El webhook de WhatsApp lo llama Meta directo, sin la cookie de sesión de
 // esta app -> tiene que quedar público. Vive multiplexado dentro de
@@ -338,6 +339,13 @@ export default async function middleware(req) {
       status: 302,
       headers: { Location: new URL('/login.html', req.url).toString(), 'Set-Cookie': 'session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' },
     });
+  }
+  // Páginas privadas de una sola persona (lib/acceso-privado.js): las ve solo ese correo, aunque otra persona sea administradora, y el perfil no cuenta
+  // (no se pueden repartir desde Usuarios). Quien no es el dueño vuelve al inicio. La API de la página repite la misma regla.
+  const duenos = duenosDePagina(pathname);
+  if (duenos) {
+    if (!duenos.includes(normalizarCorreo(sesion.email))) return Response.redirect(new URL('/home.html', req.url), 302);
+    return;
   }
   // Perfil de acceso a páginas (ver lib/db.js -> asegurarTablaPerfiles).
   // Solo aplica a navegación de páginas .html -- no a assets (css/js/
