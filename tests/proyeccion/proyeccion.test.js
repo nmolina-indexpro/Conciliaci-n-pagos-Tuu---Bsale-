@@ -202,3 +202,40 @@ test('compras por proveedor: última compra, sin notas de crédito ni ingresos i
   assert.equal(daxis.costo, 80);
   assert.equal(mapa.size, 3); // SKU1|Intcomex, SKU1|Daxis, SKU2|Intcomex (la NC, el ingreso interno, la variante desconocida y el costo 0 no cuentan)
 });
+
+test('importación directa: sin referencia o con guía MTJ cuenta como importado, solo donde se importa', () => {
+  const variantes = new Map([[1, 'PANT1'], [2, 'SSD1']]);
+  const item = (id, cost) => [{ variant: { id }, cost, quantity: 5 }];
+  const mapa = extraerCompras([
+    { id: 1, rawAdmissionDate: '2026-11-12', document: 'Sin Documento', documentNumber: '11997', details: { items: item(1, 37540) } },
+    { id: 2, rawAdmissionDate: '2026-11-23', document: 'Guía', documentNumber: 'MTJZH3175', details: { items: item(1, 34630) } },
+    { id: 3, rawAdmissionDate: '2026-11-24', document: 'Factura', documentNumber: '20994', note: 'Intcomex', details: { items: item(1, 40000) } },
+    { id: 4, rawAdmissionDate: '2026-11-25', document: 'Sin Documento', documentNumber: 'Laptop Center', details: { items: item(2, 22000) } },
+    { id: 5, rawAdmissionDate: '2026-11-26', document: 'Factura', documentNumber: '555', details: { items: item(2, 21000) } },
+  ], variantes);
+  assert.equal(mapa.get('PANT1|Importación directa').compras, 2);
+  assert.equal(mapa.get('PANT1|Importación directa').costo, 34630); // la más nueva
+  assert.ok(mapa.get('PANT1|Intcomex'));
+  assert.ok(mapa.get('SSD1|Laptop Center'), 'con texto en el número manda ese nombre'); // proveedor nombrado
+  assert.ok(!mapa.has('SSD1|Importación directa'), 'una factura con número no es importación directa');
+  assert.equal(PROY.PROV_DIRECTA, 'Importación directa');
+});
+
+test('importación directa: reglas por tipo de producto (pantallas, cargadores originales sin Asus, baterías originales HP/Dell)', () => {
+  const ok = (s) => PROY.aplicaImportacionDirecta(s);
+  assert.equal(ok({ cat: 'Pantalla Notebook', nombre: 'Pantalla 15.6 LED' }), true);
+  assert.equal(ok({ cat: 'Pantalla All in One', nombre: 'Pantalla 21.5' }), true);
+  assert.equal(ok({ cat: 'Pantalla Celular', nombre: 'Pantalla iPhone' }), false);
+  assert.equal(ok({ cat: 'Cargador Original', nombre: 'Cargador original HP 65W', marca: 'HP' }), true);
+  assert.equal(ok({ cat: 'Cargador Original', nombre: 'Cargador original Asus 65W', marca: 'Asus' }), false);
+  assert.equal(ok({ cat: 'Cargador Daxis', nombre: 'Cargador genérico 65W', marca: 'Daxis' }), false);
+  assert.equal(ok({ cat: 'Batería Original', nombre: 'Batería original Dell', marca: 'Dell' }), true);
+  assert.equal(ok({ cat: 'Batería Original', nombre: 'Batería original HP', marca: 'HP' }), true);
+  assert.equal(ok({ cat: 'Batería Original', nombre: 'Batería original Lenovo', marca: 'Lenovo' }), false);
+  assert.equal(ok({ cat: 'Disco SSD', nombre: 'SSD 480GB' }), false);
+  const dir = ['Importación directa', '2026-11-23', 34630];
+  // pantalla: la compra directa la vuelve importada; SSD: se ignora y queda nacional por su otra compra
+  assert.deepEqual(PROY.clasificarOrigen({ sku: 'P', cat: 'Pantalla Notebook', prov: dir, compras: [dir] }, PROY.CONFIG_DEFECTO), { origen: 'importado', fuente: 'recepcion' });
+  assert.deepEqual(PROY.clasificarOrigen({ sku: 'S', cat: 'Disco SSD', prov: dir, compras: [dir] }, PROY.CONFIG_DEFECTO), { origen: 'nacional', fuente: 'supuesto' });
+  assert.deepEqual(PROY.clasificarOrigen({ sku: 'A', cat: 'Cargador Original', nombre: 'Cargador original Asus', marca: 'Asus', prov: dir, compras: [dir] }, PROY.CONFIG_DEFECTO), { origen: 'nacional', fuente: 'supuesto' });
+});

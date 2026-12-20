@@ -85,10 +85,35 @@
 
   // ------------------------------------------------------------------ origen (nacional / importado)
   const RE_DAXIS = /daxis/i;
+  // Compra internacional directa: la recepción de Bsale llega SIN número de referencia («Sin Documento Nº 11997», solo el correlativo) o con una guía MTJ (código del proveedor, ej. «Guía Nº MTJZH3175»).
+  // lib/proyeccion.js (extraerCompras) guarda esas recepciones con este nombre de proveedor. Siempre cuenta como importado, pero SOLO para los productos donde se importa (aplicaImportacionDirecta).
+  const PROV_DIRECTA = 'Importación directa';
+  const RE_PROV_DIRECTA = /importaci[oó]n directa/i;
   function esProveedorImportado(nombre, lista) {
     const t = String(nombre || '').toLowerCase();
     if (!t) return false;
+    if (RE_PROV_DIRECTA.test(t)) return true;
     return (lista || []).some((p) => p && t.includes(String(p).toLowerCase()));
+  }
+  // Dónde se importa de verdad: pantallas de notebook y de all-in-one, cargadores originales (menos Asus, que no se puede importar) y baterías originales solo HP y Dell.
+  // Fuera de eso una recepción sin referencia o con MTJ no prueba importación (se ignora como pista de origen). Se mira categoría + nombre + marca del producto.
+  const RE_GENERICO = /gen[eé]ric|compatible|alternativ|daxis/i;
+  function aplicaImportacionDirecta(s) {
+    const cat = String((s && s.cat) || ''), nombre = String((s && s.nombre) || ''), marca = String((s && s.marca) || '');
+    const t = `${cat} ${nombre} ${marca}`;
+    if (/pantall/i.test(cat) || /^\s*pantall/i.test(nombre)) return /note|all[\s-]*in[\s-]*one|\baio\b|port[aá]til|laptop/i.test(t) && !/celular|tablet|monitor/i.test(t);
+    if (/original/i.test(`${cat} ${nombre}`) && !RE_GENERICO.test(`${cat} ${nombre}`)) {
+      if (/cargador/i.test(cat) || /^\s*cargador/i.test(nombre)) return !/\basus\b/i.test(t);
+      if (/bater/i.test(cat) || /^\s*bater/i.test(nombre)) return /\b(hp|dell)\b/i.test(marca) || /\b(hp|dell)\b/i.test(nombre);
+    }
+    return false;
+  }
+  // Quita las compras «Importación directa» de los productos donde no se importa (así no cambian su origen ni la comparación del mismo producto).
+  function depurarCompras(s) {
+    const compras = Array.isArray(s.compras) ? s.compras : [];
+    if (aplicaImportacionDirecta(s) || !compras.some((c) => RE_PROV_DIRECTA.test(String(c[0] || ''))) && !(Array.isArray(s.prov) && RE_PROV_DIRECTA.test(String(s.prov[0] || '')))) return { prov: s.prov || null, compras };
+    const limpias = compras.filter((c) => !RE_PROV_DIRECTA.test(String(c[0] || '')));
+    return { prov: limpias[0] || null, compras: limpias };
   }
   // sku: { sku, cat, marca, nombre, prov: [proveedor, fecha, costo] | null, transito: bool }. Devuelve { origen: 'importado'|'nacional', fuente }.
   // Orden: lo marcado a mano en el SKU, a mano en la categoría, el proveedor de la última compra, estar en Productos en tránsito, "Daxis" en su nombre; si nada, se supone nacional.
@@ -98,7 +123,8 @@
     if (delSku && delSku.origen) return { origen: delSku.origen, fuente: 'manual' };
     const delCat = c.categorias && c.categorias[sku.cat];
     if (delCat && delCat.origen) return { origen: delCat.origen, fuente: 'manual' };
-    if (Array.isArray(sku.prov) && sku.prov[0]) return { origen: esProveedorImportado(sku.prov[0], c.proveedoresImportados) ? 'importado' : 'nacional', fuente: 'recepcion' };
+    const prov = depurarCompras(sku).prov;
+    if (Array.isArray(prov) && prov[0]) return { origen: esProveedorImportado(prov[0], c.proveedoresImportados) ? 'importado' : 'nacional', fuente: 'recepcion' };
     if (sku.transito) return { origen: 'importado', fuente: 'transito' };
     if (RE_DAXIS.test(`${sku.cat || ''} ${sku.marca || ''} ${sku.nombre || ''}`)) return { origen: 'importado', fuente: 'nombre' };
     return { origen: 'nacional', fuente: 'supuesto' };
@@ -114,7 +140,8 @@
     const mesParcial = parcial ? mesDe(parcial.periodo) : -1;
     const lista = (datos.skus || []).map((s) => {
       const origen = clasificarOrigen(s, cfg);
-      return { ...s, cat: s.cat || SIN_CATEGORIA, origen: origen.origen, origenFuente: origen.fuente,
+      const dep = depurarCompras(s);
+      return { ...s, prov: dep.prov, compras: dep.compras, cat: s.cat || SIN_CATEGORIA, origen: origen.origen, origenFuente: origen.fuente,
         u0: cero12(), v0: cero12(), uBruto0: cero12(), uP: cero12(), vP: cero12() };
     });
     for (const [i, periodo, u, v] of datos.ventas || []) {
@@ -343,5 +370,5 @@
     return lista;
   }
 
-  return { MESES_CORTOS, CONFIG_DEFECTO, COBERTURA_MAX, normalizarConfig, clasificarOrigen, esProveedorImportado, construirBase, simularCompras, planificar, escenarios, comparativaOrigen, mismoProducto, confianzaOrigen, mesesFaltantes, redondear };
+  return { MESES_CORTOS, CONFIG_DEFECTO, COBERTURA_MAX, normalizarConfig, clasificarOrigen, esProveedorImportado, aplicaImportacionDirecta, PROV_DIRECTA, construirBase, simularCompras, planificar, escenarios, comparativaOrigen, mismoProducto, confianzaOrigen, mesesFaltantes, redondear };
 });
