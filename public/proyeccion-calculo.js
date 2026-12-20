@@ -160,7 +160,14 @@
       const ultima = (arr) => arr.filter((c) => num(c[2]) > 0).sort((a, b) => String(b[1]).localeCompare(String(a[1])))[0] || null;
       const ultImp = ultima(dep.compras.filter((c) => esProveedorImportado(c[0], cfg.proveedoresImportados)));
       const ultNac = ultima(dep.compras.filter((c) => !esProveedorImportado(c[0], cfg.proveedoresImportados)));
-      return { ...s, prov: dep.prov, compras: dep.compras, ultImp, ultNac, grupo: grupoProducto(s), cat: s.cat || SIN_CATEGORIA, origen: origen.origen, origenFuente: origen.fuente,
+      // Reparto de las unidades vendidas entre origen nacional e importado: si el producto se compró en los dos orígenes (24 meses), según las unidades compradas en cada uno
+      // (c[6]); si no, todo en su origen. Un origen marcado a mano o por tránsito/nombre manda sobre las compras.
+      const unidades = (arr) => arr.reduce((a, c) => a + (num(c[6]) > 0 ? num(c[6]) : 0), 0);
+      const uI = unidades(dep.compras.filter((c) => esProveedorImportado(c[0], cfg.proveedoresImportados)));
+      const uN = unidades(dep.compras.filter((c) => !esProveedorImportado(c[0], cfg.proveedoresImportados)));
+      const dividido = origen.fuente === 'recepcion' && !!ultImp && !!ultNac && uI > 0 && uN > 0;
+      const shareImp = dividido ? uI / (uI + uN) : (origen.origen === 'importado' ? 1 : 0);
+      return { ...s, prov: dep.prov, compras: dep.compras, ultImp, ultNac, dividido, shareImp, grupo: grupoProducto(s), cat: s.cat || SIN_CATEGORIA, origen: origen.origen, origenFuente: origen.fuente,
         u0: cero12(), v0: cero12(), uBruto0: cero12(), uP: cero12(), vP: cero12() };
     });
     for (const [i, periodo, u, v] of datos.ventas || []) {
@@ -222,8 +229,14 @@
     let uImp = 0, uNac = 0, cImp = 0, cNac = 0, uCImp = 0, uCNac = 0;
     for (const s of skusCat) {
       if (s.U0 <= 0) continue;
-      if (s.origen === 'importado') { uImp += s.U0; if (s.costoEfectivo0 > 0) { cImp += s.costoEfectivo0 * s.U0; uCImp += s.U0; } }
-      else { uNac += s.U0; if (s.costoEfectivo0 > 0) { cNac += s.costoEfectivo0 * s.U0; uCNac += s.U0; } }
+      // las unidades se reparten entre los dos orígenes según lo comprado en cada uno (shareImp); el costo de cada origen es el de su última compra ahí
+      const si = s.shareImp != null ? s.shareImp : (s.origen === 'importado' ? 1 : 0);
+      const wI = s.U0 * si, wN = s.U0 * (1 - si);
+      const cI = s.ultImp && num(s.ultImp[2]) > 0 ? num(s.ultImp[2]) * (1 + recargoPct / 100) : (s.origen === 'importado' ? num(s.costoEfectivo0) : 0);
+      const cN = s.ultNac && num(s.ultNac[2]) > 0 ? num(s.ultNac[2]) : (s.origen !== 'importado' ? num(s.costoEfectivo0) : 0);
+      uImp += wI; uNac += wN;
+      if (wI > 0 && cI > 0) { cImp += cI * wI; uCImp += wI; }
+      if (wN > 0 && cN > 0) { cNac += cN * wN; uCNac += wN; }
     }
     const total = uImp + uNac;
     // si ningún producto de la categoría se compra hoy en un origen, el costo de ese origen sale de los que tuvieron una compra ahí (24 meses): p. ej. cargadores que hoy se compran en Chile pero también se importaron
@@ -249,7 +262,8 @@
     const porCat = new Map();
     for (const s of base.skus) { if (!porCat.has(s.cat)) porCat.set(s.cat, []); porCat.get(s.cat).push(s); }
     const recargo = 1 + cfg.recargoImportacion / 100;
-    for (const s of base.skus) s.costoEfectivo0 = s.costoBase * (s.origen === 'importado' ? recargo : 1);
+    // costo de reposición: el de su origen; si se compra en los dos, el promedio de las dos últimas compras según el reparto de unidades (la importada con el recargo)
+    for (const s of base.skus) s.costoEfectivo0 = s.dividido ? num(s.ultNac[2]) * (1 - s.shareImp) + num(s.ultImp[2]) * recargo * s.shareImp : s.costoBase * (s.origen === 'importado' ? recargo : 1);
 
     const cats = [], skusOut = [];
     const totalMes = { v0: cero12(), v1: cero12(), u0: cero12(), u1: cero12(), compraUnid: cero12(), inversion: cero12() };
@@ -272,8 +286,8 @@
         origenUImp: 0, costoTot0: 0, uConCosto0: 0, mezcla, mezclaAplicada, factorMezcla, costoUnit1: 0, sinCostoV0: 0, meses: { u0: cero12(), u1: cero12(), v0: cero12(), v1: cero12(), inversion: cero12(), compraUnid: cero12() } };
       for (const s of lista) {
         const excluido = excluidaCat || !!(cfg.skus[s.sku] && cfg.skus[s.sku].excluido);
-        const imp = s.origen === 'importado';
-        const variacion = 1 + (imp ? cfg.costoImportadoVar : cfg.costoNacionalVar) / 100;
+        const shI = s.shareImp != null ? s.shareImp : (s.origen === 'importado' ? 1 : 0);
+        const variacion = 1 + (shI * cfg.costoImportadoVar + (1 - shI) * cfg.costoNacionalVar) / 100;
         const c1 = s.costoEfectivo0 * variacion * factorMezcla;
         const U1 = excluido ? 0 : s.U0 * (1 + g / 100);
         const P0 = s.U0 > 0 ? s.V0 / s.U0 : 0, P1 = P0 * (1 + pv / 100);
@@ -284,13 +298,13 @@
         const stock0 = Math.max(0, num(s.stock) + num(s.camino) - Math.max(0, s.restoMes)); // stock al 1 de enero: lo de hoy y lo que viene, menos lo que se venderá del mes en curso
         const sim = U1 > 0 ? simularCompras(U1, sh, stock0, cob) : { compras: cero12(), stockFinal: stock0, total: 0 };
         const inversion = sim.total * c1;
-        skusOut.push({ sku: s.sku, nombre: s.nombre, cat: nombre, marca: s.marca, origen: s.origen, origenFuente: s.origenFuente, grupo: s.grupo || null, ultNac: s.ultNac || null, ultImp: s.ultImp || null, costoFuente: s.costoFuente, proveedor: Array.isArray(s.prov) ? s.prov[0] : null, ult: s.ult || null,
+        skusOut.push({ sku: s.sku, nombre: s.nombre, cat: nombre, marca: s.marca, origen: s.origen, origenFuente: s.origenFuente, dividido: !!s.dividido, shareImp: shI, grupo: s.grupo || null, ultNac: s.ultNac || null, ultImp: s.ultImp || null, costoFuente: s.costoFuente, proveedor: Array.isArray(s.prov) ? s.prov[0] : null, ult: s.ult || null,
           U0: s.U0, UP: s.UP, V0: s.V0, P0, P1, c0: s.costoEfectivo0, c1, costoEstimado: s.costoEstimado, sinCosto: !tieneCosto, M0, U1, V1, M1, stock: num(s.stock), camino: num(s.camino),
           cobertura: s.U0 > 0 ? (num(s.stock) + num(s.camino)) / (s.U0 / 12) : null, comprasU: sim.total, inversion, stockFinal: sim.stockFinal, excluido });
         cat.nSkus++; cat.U0 += s.U0; cat.V0 += s.V0; cat.UP += s.UP; cat.VP += s.VP;
         if (tieneCosto) { cat.M0 += M0; cat.conCosto0 += s.V0; cat.M1 += M1; cat.costoTot0 += s.U0 * s.costoEfectivo0; cat.uConCosto0 += s.U0; } else cat.sinCostoV0 += s.V0;
         cat.U1 += U1; cat.V1 += V1; cat.stock += num(s.stock); cat.camino += num(s.camino); cat.comprasU += sim.total; cat.inversion += inversion; cat.stockFinal += sim.stockFinal;
-        if (imp) cat.origenUImp += s.U0;
+        cat.origenUImp += s.U0 * shI;
         for (let m = 0; m < 12; m++) {
           const dem = U1 * sh[m];
           cat.meses.u0[m] += s.u0[m]; cat.meses.v0[m] += s.v0[m]; cat.meses.u1[m] += dem; cat.meses.v1[m] += dem * P1;
@@ -346,8 +360,14 @@
       if (s.U0 <= 0 || !s.grupo) continue; // solo las 6 líneas que se importan
       if (!grupos.has(s.cat)) grupos.set(s.cat, { nacional: nuevo(), importado: nuevo() });
       const fila = grupos.get(s.cat);
-      const g = fila[s.origen === 'importado' ? 'importado' : 'nacional'];
-      g.nSkus++; g.U0 += s.U0; g.V0 += s.V0;
+      // unidades y venta repartidas entre los dos orígenes según lo comprado en cada uno (24 meses); un producto que se compra en un solo origen va entero a ese
+      const si = s.shareImp != null ? s.shareImp : (s.origen === 'importado' ? 1 : 0);
+      const parte = { nacional: 1 - si, importado: si };
+      for (const origen of ['nacional', 'importado']) {
+        if (parte[origen] <= 0) continue;
+        const g = fila[origen];
+        g.nSkus++; g.U0 += s.U0 * parte[origen]; g.V0 += s.V0 * parte[origen];
+      }
       const costoDe = (origen) => {
         if (s.origen === origen) return s.costoBase > 0 ? (origen === 'importado' ? s.costoBase * recargo : s.costoBase) : 0; // su propio origen: costo de reposición (compra, Bsale o promedio)
         const u = origen === 'importado' ? s.ultImp : s.ultNac;
@@ -355,7 +375,9 @@
       };
       for (const origen of ['nacional', 'importado']) {
         const c = costoDe(origen), x = fila[origen];
-        if (c > 0) { x.costoU += s.U0; x.costoDe += c * s.U0; x.conCostoV += s.V0; x.nSkusCosto = (x.nSkusCosto || 0) + 1; }
+        // peso del SKU en el costo de ese origen: sus unidades en ese origen; si el reparto no lo incluye pero sí hubo una compra ahí (sin unidades guardadas), todas sus unidades
+        const w = parte[origen] > 0 ? s.U0 * parte[origen] : s.U0;
+        if (c > 0 && w > 0) { x.costoU += w; x.costoDe += c * w; x.conCostoV += s.V0 * (w / s.U0); x.nSkusCosto = (x.nSkusCosto || 0) + 1; }
       }
     }
     const fin = (g) => {

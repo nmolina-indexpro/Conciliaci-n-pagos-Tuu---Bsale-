@@ -334,7 +334,7 @@
 <script src="restriccion-usuario.js"></script>
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
-<script src="proyeccion-calculo.js?v=20261220b"></script>
+<script src="proyeccion-calculo.js?v=20261220c"></script>
 <script>
 const $ = id => document.getElementById(id);
 function escapeHtml(texto){
@@ -586,7 +586,7 @@ function inputNum(k, campo, id, valor, ph, extra = ''){
   return `<input type="number" class="${valor != null ? 'pone' : ''} ${extra}" data-k="${k}" ${attr} data-campo="${campo}" value="${valor != null ? valor : ''}" placeholder="${ph}" step="any">`;
 }
 function chipDeOrigen(s){
-  return `<span class="py-chip ${s.origen === 'importado' ? 'imp' : 'nac'}${s.origenFuente === 'supuesto' ? ' sup' : ''}" title="${escapeHtml(({ manual: 'Marcado a mano', recepcion: 'Por el proveedor de su última compra (24 meses)', transito: 'Está en Productos en tránsito', nombre: 'Por su nombre (Daxis)', supuesto: 'Supuesto: no hay datos de compra' })[s.origenFuente] || '')}">${s.origen === 'importado' ? 'Importado' : 'Nacional'}${s.origenFuente === 'supuesto' ? ' ?' : ''}</span>`;
+  return `<span class="py-chip ${s.origen === 'importado' ? 'imp' : 'nac'}${s.origenFuente === 'supuesto' ? ' sup' : ''}" title="${escapeHtml(s.dividido ? 'Se compró en los dos orígenes en los últimos 24 meses: sus ventas se reparten según las unidades compradas en cada uno' : ({ manual: 'Marcado a mano', recepcion: 'Por el proveedor de su última compra (24 meses)', transito: 'Está en Productos en tránsito', nombre: 'Por su nombre (Daxis)', supuesto: 'Supuesto: no hay datos de compra' })[s.origenFuente] || '')}">${s.dividido ? `Mixto · ${fmtDec((s.shareImp || 0) * 100, 0)} % imp.` : (s.origen === 'importado' ? 'Importado' : 'Nacional')}${s.origenFuente === 'supuesto' ? ' ?' : ''}</span>`;
 }
 const fechaCorta = f => (f ? String(f).split('-').reverse().join('-') : '');
 // Despliegue de una categoría: sus productos (modelos) con las mismas columnas de la tabla
@@ -680,14 +680,16 @@ function hijosOrigen(cat){
   const celda = (valor, ult, extra) => valor > 0 ? `<td class="num">${fmtClp(valor)}${ult ? detalleCompra(ult) : (extra ? `<div class="sub">${extra}</div>` : '')}</td>` : '<td class="num">—</td>';
   return lista.map(x => {
     const nacional = x.origen !== 'importado', nota = ({ bsale: 'último costo de Bsale', promedio: 'promedio de su categoría' })[x.costoFuente] || '';
-    const cNac = nacional ? x.c0 : (x.ultNac ? x.ultNac[2] : 0);
-    const cImp = !nacional ? x.c0 : (x.ultImp ? x.ultImp[2] * rec : 0);
-    const uNac = x.costoFuente === 'compra' ? x.ultNac : (nacional ? null : x.ultNac), uImp = x.costoFuente === 'compra' ? x.ultImp : (!nacional ? null : x.ultImp);
+    const sh = x.shareImp != null ? x.shareImp : (nacional ? 0 : 1), div = !!x.dividido;
+    const cNac = div ? x.ultNac[2] : (nacional ? x.c0 : (x.ultNac ? x.ultNac[2] : 0));
+    const cImp = div ? x.ultImp[2] * rec : (!nacional ? x.c0 : (x.ultImp ? x.ultImp[2] * rec : 0));
+    const uNac = div || x.costoFuente === 'compra' ? x.ultNac : (nacional ? null : x.ultNac), uImp = div || x.costoFuente === 'compra' ? x.ultImp : (!nacional ? null : x.ultImp);
+    const unid = v => (v > 0.5 ? fmtNum(v) : '—');
     const mg = c => (c > 0 && x.P0 > 0 ? (x.P0 - c) / x.P0 * 100 : null);
     const dif = cNac > 0 && cImp > 0 ? (cImp - cNac) / cNac * 100 : null, dm = mg(cNac) != null && mg(cImp) != null ? mg(cImp) - mg(cNac) : null;
-    return `<tr class="py-hijo" data-padre="c:${escapeHtml(cat)}"><td><b>${escapeHtml(x.sku)}</b> ${escapeHtml(x.nombre)} ${chipDeOrigen(x)}<div class="sub">Precio de venta ${fmtClp(x.P0)}</div></td>
-      <td class="num">${nacional ? fmtNum(x.U0) : '—'}</td>${celda(cNac, nacional ? uNac : x.ultNac, nacional ? nota : '')}<td class="num">${fmtPct(mg(cNac))}</td>
-      <td class="num">${!nacional ? fmtNum(x.U0) : '—'}</td>${celda(cImp, !nacional ? uImp : x.ultImp, !nacional ? nota : '')}<td class="num">${fmtPct(mg(cImp))}</td>
+    return `<tr class="py-hijo" data-padre="c:${escapeHtml(cat)}"><td><b>${escapeHtml(x.sku)}</b> ${escapeHtml(x.nombre)} ${chipDeOrigen(x)}<div class="sub">Precio de venta ${fmtClp(x.P0)}${div ? ` · compras 24 m: ${fmtDec(sh * 100, 0)} % importado` : ''}</div></td>
+      <td class="num">${unid(x.U0 * (1 - sh))}</td>${celda(cNac, nacional || div ? uNac : x.ultNac, nacional ? nota : '')}<td class="num">${fmtPct(mg(cNac))}</td>
+      <td class="num">${unid(x.U0 * sh)}</td>${celda(cImp, !nacional || div ? uImp : x.ultImp, !nacional ? nota : '')}<td class="num">${fmtPct(mg(cImp))}</td>
       <td class="num ${dif == null ? '' : dif < 0 ? 'mejor' : 'peor'}">${fmtPct(dif, true)}</td><td class="num ${clase(dm)}">${dm == null ? '—' : fmtDec(dm, 1).replace(/^(\d)/, '+$1') + ' pts'}</td><td colspan="5"></td></tr>`;
   }).join('') || `<tr class="py-hijo" data-padre="c:${escapeHtml(cat)}"><td colspan="14">Sin productos con venta.</td></tr>`;
 }
@@ -772,6 +774,6 @@ function exportarSkus(){
 cargarSesionUsuario();
 cargar();
 </script>
-<script src="tablas-ordenables.js?v=20261220b"></script>
+<script src="tablas-ordenables.js?v=20261220c"></script>
 </body>
 </html>

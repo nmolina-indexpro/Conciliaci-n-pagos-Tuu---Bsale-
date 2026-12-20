@@ -132,7 +132,9 @@ test('compras: contrasta con las facturas de Contabilidad y guarda documento y c
     const facturas = await cargarFacturas(sql, [rec]);
     assert.equal(facturas.get('4500').length, 1, 'la nota de crédito no cuenta como factura');
     await guardarCompras(sql, extraerCompras([rec], new Map([[100, 'PAN1']]), { facturas }));
-    const { rows } = await sql.query('SELECT ultimo_costo::float AS costo, costo_bsale::float AS bsale, verificado, documento FROM proy_compras_sku');
-    assert.equal(rows[0].costo, 29000); assert.equal(rows[0].bsale, 14500); assert.equal(rows[0].verificado, 'ajustado'); assert.match(rows[0].documento, /4500/);
+    const { rows } = await sql.query('SELECT ultimo_costo::float AS costo, costo_bsale::float AS bsale, verificado, documento, unidades::float AS unidades FROM proy_compras_sku');
+    assert.equal(rows[0].costo, 29000); assert.equal(rows[0].bsale, 14500); assert.equal(rows[0].verificado, 'ajustado'); assert.match(rows[0].documento, /4500/); assert.equal(rows[0].unidades, 10);
+    const d = await leerDatosProyeccion(sql, { hoy: '2026-12-20', anioBase: 2026 });
+    assert.equal(d.skus.find((x) => x.sku === 'PAN1').compras[0][6], 10, 'las unidades llegan en la ficha');
   } finally { await cerrar(); }
 });

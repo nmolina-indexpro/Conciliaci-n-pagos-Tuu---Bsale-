@@ -341,3 +341,27 @@ test('comparativa: el costo importado cuenta aunque hoy el producto se compre en
   assert.equal(c.filas[0].ambos, true);
   assert.equal(PROY.grupoProducto({ cat: 'Sin tipo', nombre: 'Pantalla notebook' }), null);
 });
+
+test('reparto de unidades: un producto comprado en los dos orígenes se reparte según lo comprado en cada uno', () => {
+  // CARG1: 300 u. nacionales (última compra en Chile) y 100 importadas -> 25 % importado; CARG2 solo se compró en Chile
+  const skus = [
+    { sku: 'CARG1', nombre: 'Cargador original HP 65W', cat: 'CARGADOR ORIGINAL', stock: 0, camino: 0, prov: ['Laptop Center', '2026-09-08', 20000],
+      compras: [['Laptop Center', '2026-09-08', 20000, null, null, null, 300], ['Importación directa', '2025-02-17', 10000, null, null, null, 100]] },
+    { sku: 'CARG2', nombre: 'Cargador original Dell', cat: 'CARGADOR ORIGINAL', stock: 0, camino: 0, prov: ['Coimco', '2026-10-01', 18000], compras: [['Coimco', '2026-10-01', 18000, null, null, null, 50]] },
+  ];
+  const ventas = [[0, '2026-05', 100, 100 * 40000], [1, '2026-05', 50, 50 * 36000]];
+  const base = PROY.construirBase({ anioBase: 2026, parcial: null, skus, ventas }, {});
+  assert.equal(base.skus[0].dividido, true); cerca(base.skus[0].shareImp, 0.25);
+  assert.equal(base.skus[1].dividido, false); assert.equal(base.skus[1].shareImp, 0);
+  const f = PROY.comparativaOrigen(base).filas[0];
+  cerca(f.importado.U0, 25); cerca(f.nacional.U0, 125); cerca(f.pctImportado, 25 / 150 * 100);
+  cerca(f.importado.costo, 10000); // la compra importada de CARG1
+  cerca(f.nacional.costo, (20000 * 75 + 18000 * 50) / 125);
+  // el costo de reposición del producto mixto es el promedio de sus dos últimas compras según el reparto
+  const plan = PROY.planificar(base);
+  cerca(plan.skus.find((x) => x.sku === 'CARG1').c0, 20000 * 0.75 + 10000 * 0.25);
+  cerca(plan.categorias[0].pctImportado, 25 / 150 * 100);
+  // un origen marcado a mano manda sobre el reparto
+  const manual = PROY.construirBase({ anioBase: 2026, parcial: null, skus, ventas }, { skus: { CARG1: { origen: 'nacional' } } });
+  assert.equal(manual.skus[0].dividido, false); assert.equal(manual.skus[0].shareImp, 0);
+});
