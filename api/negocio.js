@@ -121,6 +121,7 @@ import { armarCorreoModelosPendientes } from '../lib/compat-recordatorio.js';
 import { resolverEntradaProducto, datosProductoIdentificado, columnaCompatibilidad, esLink, handleDesdeLink, skuValidoParaBuscar, productoDesdeShopify, productoDesdeVariantes } from '../lib/compat-propuestas.js';
 import { analizarGoogleAds, validarRango as validarRangoGoogleAds } from '../lib/google-ads-analisis.js';
 import { consultarInstagram } from '../lib/instagram.js';
+import { manejarRedesSociales, manejarRedesMedia, manejarRedesCron } from '../lib/redes-sociales.js';
 import { consultarSearchConsole, validarRutaExtra as validarRutaExtraSearchConsole } from '../lib/search-console.js';
 import * as sc404 from '../lib/search-console-404.js';
 import { armarEntradaFiltrosIA, normalizarAnalisisFiltros, SISTEMA_FILTROS_IA, HERRAMIENTA_FILTROS_IA } from '../lib/filtros-uso-ia.js';
@@ -255,6 +256,10 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'ventas-resumen-semanal') return manejarVentasResumenSemanal(req, res);
   if (req.query.recurso === 'envios-express-cron') return manejarEnviosExpressCron(req, res, { getSql, gql: descuentosWebGql }); // cada 10 min (CRON_SECRET): abre/cierra el Envío Express en la tienda según las franjas
   if (req.query.recurso === 'chat-resumen-semanal') return manejarChatResumenSemanal(req, res); // cron de los viernes (CRON_SECRET); ver lib/chat-resumen-correo.js
+  // Comercial > Redes sociales: el cron (cada 10 min, CRON_SECRET) publica lo aprobado a su hora; redes-media entrega a Meta las imágenes de cada publicación
+  // (público, protegido por el token aleatorio de cada imagen). La administración con sesión es el recurso redes-sociales. Ver lib/redes-sociales.js.
+  if (req.query.recurso === 'redes-sociales-cron') return manejarRedesCron(req, res, { getSql });
+  if (req.query.recurso === 'redes-media') return manejarRedesMedia(req, res, { getSql });
   if (req.query.recurso === 'mercadolibre-sync') return manejarMercadoLibreSyncCron(req, res);
   if (req.query.recurso === 'cambio-imagen') return manejarCambioImagen(req, res);
   if (req.query.recurso === 'bsale-webhook') return manejarBsaleWebhook(req, res);
@@ -441,6 +446,7 @@ export default async function handler(req, res) {
   if (recurso === 'search-console') return manejarSearchConsole(req, res, sesion);
   if (recurso === 'search-console-404') return manejarSearchConsole404(req, res, sesion);
   if (recurso === 'instagram') return manejarInstagram(req, res, sesion);
+  if (recurso === 'redes-sociales') return manejarRedesSociales(req, res, sesion, { getSql });
   if (recurso === 'whatsapp-perdidas-ads') return manejarWhatsappPerdidasAds(req, res, sesion);
   if (recurso === 'whatsapp-diagnostico-meta') return manejarWhatsappDiagnosticoMeta(req, res, sesion);
   if (recurso === 'descuentos-web') return manejarDescuentosWeb(req, res, sesion);

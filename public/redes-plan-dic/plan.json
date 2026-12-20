@@ -1,0 +1,62 @@
+{
+ "nombre": "IndexStore - Ayuda técnica de diciembre",
+ "piezas": [
+  {
+   "id": "p7",
+   "tipo": "reel",
+   "titulo": "5 señales de que se calienta de más",
+   "fecha": "2026-12-21",
+   "hora": "19:00",
+   "copy": "¿Tu notebook se calienta de más? Revisa si te pasa alguna de estas 5 señales:\n\n1. Se pone muy caliente aunque lo uses poco.\n2. El ventilador suena a máxima velocidad todo el rato.\n3. Se vuelve lento incluso en tareas simples.\n4. Se apaga solo, sin avisar.\n5. La parte de abajo quema al tocarla.\n\nEn muchos casos el problema no es Windows ni la RAM: es la temperatura interna. El polvo acumulado en los ventiladores y la pasta térmica seca son las dos causas más comunes, y le pasa a cualquier marca y modelo, no solo a los notebooks gamer.\n\nMás en el blog de IndexStore: indexstore.cl/blogs/blog-indexstore\n\n#notebook #sobrecalentamiento #soportetecnico #tips #IndexStore",
+   "fuente": "Fuente: «¿Tu notebook se calienta demasiado? La importancia de la limpieza y pasta térmica» (blog, 25-may-2026).",
+   "guion": "Reel de 30 a 40 segundos, vertical 9:16, con texto en pantalla (que se entienda sin sonido). Tomas reales con un equipo propio; sin personas generadas ni imágenes de stock.\n\n1) 0–3 s · Gancho. Notebook en uso. Texto: «5 señales de que tu notebook se calienta de más».\n2) 3–8 s · Señal 1. Una mano sobre la base del notebook. Texto: «Se calienta aunque lo uses poco».\n3) 8–13 s · Señal 2. Primer plano de la rejilla de ventilación. Texto: «El ventilador suena a máxima velocidad».\n4) 13–18 s · Señal 3. Una ventana que tarda en abrirse. Texto: «Lento en tareas simples».\n5) 18–23 s · Señal 4. La pantalla se apaga. Texto: «Se apaga solo».\n6) 23–28 s · Señal 5. Un dedo toca la parte de abajo del equipo. Texto: «La base quema al tocarla».\n7) 28–35 s · Cierre. Texto: «En muchos casos el problema es la temperatura interna, no Windows ni la RAM». Logo de IndexStore.",
+   "imagenes": [
+    "p7-1.jpg"
+   ]
+  },
+  {
+   "id": "p8",
+   "tipo": "carrusel",
+   "titulo": "Checklist notebook usado",
+   "fecha": "2026-12-23",
+   "hora": "19:00",
+   "copy": "¿Vas a comprar un notebook usado? Antes de pagar, revisa lo importante.\n\nAntes de ir: pide una foto legible de la etiqueta con el modelo, la pantalla con fondos claros y oscuros, y el informe de batería si está disponible.\n\nEn persona: que encienda y puedas entrar al sistema; bisagras y carcasa firmes; pantalla, teclado y touchpad; puertos y cargador; batería, ruido y temperatura; y que el procesador, la RAM y el almacenamiento coincidan con lo que dice el aviso.\n\nY pregunta: por qué lo vende, si fue reparado, si tuvo golpes o líquidos y si permite una revisión técnica antes de cerrar la compra.\n\nNingún checklist garantiza detectar todas las fallas: no reemplaces una prueba en persona por fotos o promesas.\n\nMás en el blog de IndexStore: indexstore.cl/blogs/blog-indexstore\n\n#notebookusado #consejos #tecnologia #tips #IndexStore",
+   "fuente": "Fuente: «¿Vas a comprar un notebook usado? Checklist para revisarlo antes de pagar» (blog, 23-nov-2026).",
+   "guion": "",
+   "imagenes": [
+    "p8-1.jpg",
+    "p8-2.jpg",
+    "p8-3.jpg",
+    "p8-4.jpg",
+    "p8-5.jpg",
+    "p8-6.jpg"
+   ]
+  },
+  {
+   "id": "p9",
+   "tipo": "estatico",
+   "titulo": "Windows 10: qué significa",
+   "fecha": "2026-12-28",
+   "hora": "19:00",
+   "copy": "Windows 10 terminó su soporte: ¿qué significa para tu notebook?\n\nEl 14 de octubre de 2025 terminó el soporte de Windows 10 en las versiones de uso habitual. Tu notebook no deja de funcionar, pero ya no recibe actualizaciones gratuitas de seguridad (salvo que esté cubierto por un programa vigente). Tienes tres caminos:\n\n1. Actualizar a Windows 11 si tu equipo es compatible: puedes comprobarlo con la herramienta Comprobación de estado del PC de Microsoft o en Windows Update.\n2. Evaluar las Actualizaciones de Seguridad Extendidas (ESU): según Microsoft, para particulares pueden cubrir hasta el 12 de octubre de 2027. Revisa las condiciones y los costos vigentes.\n3. Planificar un cambio de equipo cuando tenga sentido.\n\nAntes de cambiar algo, respalda tus archivos importantes. Y recuerda: un antivirus no reemplaza las actualizaciones de seguridad del sistema.\n\nMás en el blog de IndexStore: indexstore.cl/blogs/blog-indexstore\n\n#windows10 #windows11 #seguridad #tips #IndexStore",
+   "fuente": "Fuente: «Mi notebook sigue con Windows 10: ¿qué significa y qué puedo hacer?» (blog, 16-nov-2026).",
+   "guion": "",
+   "imagenes": [
+    "p9-1.jpg"
+   ]
+  },
+  {
+   "id": "p10",
+   "tipo": "story",
+   "titulo": "Notebook suspendido en la mochila",
+   "fecha": "2026-12-30",
+   "hora": "13:00",
+   "copy": "",
+   "fuente": "Fuente: «¿Qué es lo mejor para un equipo portátil, hibernar, suspender o apagar?» (blog). Las stories llevan solo la imagen.",
+   "guion": "",
+   "imagenes": [
+    "p10-1.jpg"
+   ]
+  }
+ ]
+}

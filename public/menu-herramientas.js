@@ -79,6 +79,24 @@ function agregarEnlaceBotWhatsapp(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceBotWhatsapp); else agregarEnlaceBotWhatsapp();
 
+// Enlace "Redes sociales" (calendario de publicaciones de Instagram y Facebook) en el desplegable Comercial, después de IndexScale. Se agrega acá, una sola vez,
+// y no en el nav de cada página; la página aplica los permisos del perfil (aplicarRestriccionPaginas) para ocultarlo a quien no tenga acceso.
+function agregarEnlaceRedesSociales(){
+  const comercial = document.getElementById('navComercial');
+  if(!comercial || comercial.querySelector('a[href="redes-sociales.html"]')) return;
+  const ancla = comercial.querySelector('a[href="indexscale.html"]') || comercial.querySelector('a[href="llamadas.html"]');
+  if(!ancla) return;
+  const a = document.createElement('a');
+  a.href = 'redes-sociales.html';
+  a.textContent = 'Redes sociales';
+  if(/redes-sociales\.html$/.test(location.pathname)){
+    comercial.querySelectorAll('a.active').forEach(x => x.classList.remove('active'));
+    a.classList.add('active');
+  }
+  ancla.insertAdjacentElement('afterend', a);
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceRedesSociales); else agregarEnlaceRedesSociales();
+
 // Enlace "Configuración WhatsApp" (dashboard, clientes, analítica, respuestas rápidas, etiquetas) en el desplegable Comercial, junto a Bot WhatsApp.
 // El chat (WhatsApp) ahora es una pantalla completa sin menú: todo lo demás del módulo vive en esta página. Mismo criterio que arriba: se agrega acá una sola
 // vez y la página aplica los permisos del perfil (aplicarRestriccionPaginas) para ocultarlo a quien no tenga la página.

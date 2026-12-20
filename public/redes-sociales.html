@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Redes sociales — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;padding:24px 32px 50px 32px;}
+  .wrap{max-width:none;margin:0;}
+  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px;gap:16px;}
+  .logo{height:42px;display:block;justify-self:start;}
+  .header-left{display:flex;align-items:center;gap:12px;position:relative;}
+  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
+  .page-nav::-webkit-scrollbar{display:none;}
+  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:0.1px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;transition:all .15s;white-space:nowrap;flex-shrink:0;}
+  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
+  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
+  .user-box b{color:var(--text);}
+  .btn-logout{background:none;border:1px solid var(--line);border-radius:8px;padding:7px 14px;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12px;color:var(--muted);cursor:pointer;text-decoration:none;display:inline-block;}
+  .btn-logout:hover{border-color:var(--red);color:var(--red);}
+
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:23px;margin:0 0 6px;}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:22px;}
+
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:10px 18px;cursor:pointer;}
+  button:disabled{opacity:0.5;cursor:not-allowed;}
+
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;}
+  @media (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr);}}
+  .card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:18px 20px;}
+  .card .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;font-weight:600;margin-bottom:8px;}
+  .card .big{font-family:'IBM Plex Mono',monospace;font-size:26px;font-weight:600;color:var(--text);}
+  .card .pct{font-size:13px;font-weight:700;color:var(--primary);margin-top:2px;}
+  .card.destacada{background:var(--primary-dim);border-color:var(--primary);}
+  .card .ver-detalle{font-size:11px;color:var(--muted);margin-top:6px;}
+
+  .ga-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0;}
+  @media (max-width:900px){.ga-tabs{grid-template-columns:repeat(2,1fr);}}
+  .ga-tab{background:var(--surface-2);border:1.5px solid var(--line);border-radius:12px;padding:16px 14px;text-align:left;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;transition:box-shadow .15s,transform .15s,border-color .15s,background .15s;}
+  .ga-tab:hover{box-shadow:var(--shadow);transform:translateY(-1px);}
+  .ga-tab.active{background:var(--primary-dim);border-color:var(--primary);}
+  .ga-tab-icono{font-size:20px;margin-bottom:6px;display:block;}
+  .ga-tab-titulo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13.5px;color:var(--text);}
+  .ga-tab-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+
+  .note-box{background:var(--blue-bg);border:1px solid #C3D9FB;border-radius:12px;padding:12px 16px;font-size:12.5px;margin-top:16px;color:var(--text);}
+  .empty-note{color:var(--muted);font-size:12.5px;padding:10px 0;}
+
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);}
+  .btn-ghost:hover{border-color:var(--primary);color:var(--primary);}
+  .btn-ghost.active{background:var(--primary-dim);color:var(--primary);border-color:var(--primary);}
+  .btn-compact{font-size:12px;padding:7px 13px;}
+
+  .filtros{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+  select{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:8px 12px;border-radius:9px;font-size:13px;}
+  input[type=date]{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:6px 10px;border-radius:9px;font-size:12.5px;}
+  .date-field{display:flex;align-items:center;gap:5px;}
+  .date-field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;font-weight:600;}
+  .filtro-rango-fechas{display:flex;align-items:center;gap:7px;}
+
+  .chart-legend{display:flex;gap:16px;margin:2px 0 14px;flex-wrap:wrap;}
+  .chart-legend-item{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);}
+  .chart-legend-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0;}
+
+  .canal-chart{max-height:420px;overflow-y:auto;padding-right:4px;}
+  .canal-grupo{margin-bottom:14px;}
+  .canal-titulo{font-size:12px;color:var(--text);margin-bottom:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .canal-fila{display:flex;align-items:center;gap:8px;margin-bottom:3px;}
+  .canal-pista{flex:1;background:var(--surface-2);border-radius:5px;height:12px;overflow:hidden;}
+  .canal-relleno{height:100%;border-radius:5px;min-width:3px;}
+  .canal-valor{width:56px;flex-shrink:0;text-align:right;font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--text);}
+
+  .tabla-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{text-align:left;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;font-size:10px;padding:9px;border-bottom:2px solid var(--line);background:var(--surface-2);white-space:nowrap;position:sticky;top:0;z-index:2;}
+  td{padding:9px;border-bottom:1px solid var(--line);vertical-align:middle;}
+  th.amount, td.amount{text-align:right;}
+  .amount{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;}
+
+  .ads-bloque{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:0 0 18px;box-shadow:var(--shadow);}
+  .ads-cab{display:flex;gap:14px;align-items:flex-start;margin-bottom:12px;}
+  .ads-num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--primary);color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;}
+  .ads-cab h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 3px;}
+  .ads-cab .sub{margin:0;font-size:12.5px;}
+  .ads-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0 14px;}
+  .ads-kpis .card{padding:12px 14px;} .ads-kpis .card .big{font-size:21px;} .ads-kpis .card .nota{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35;}
+  .ads-lectura{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--primary-dim);border:1px solid #BFE0DB;font-size:12.5px;line-height:1.5;}
+  .ads-lectura.alerta{background:var(--amber-dim);border-color:#F3D9A8;}
+  .ads-error{margin:8px 0;padding:10px 14px;border-radius:10px;background:var(--red-bg);border:1px solid #F4C5C5;color:var(--red);font-size:12.5px;}
+  .ads-barra{display:inline-block;width:90px;height:8px;border-radius:5px;background:var(--surface-2);vertical-align:middle;margin-right:7px;overflow:hidden;}
+  .ads-barra i{display:block;height:100%;background:var(--primary);border-radius:5px;} .ads-barra i.rojo{background:var(--red);} .ads-barra i.ambar{background:var(--amber);}
+  .badge-ads{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;}
+  .badge-ads.si{background:var(--green-bg);color:var(--green);} .badge-ads.no{background:var(--red-bg);color:var(--red);}
+  .mejor{color:var(--green);font-weight:700;} .peor{color:var(--red);font-weight:700;}
+  .ads-pie{font-size:11.5px;color:var(--muted);margin:4px 0 0;}
+  .sub-titulo{font-family:'Space Grotesk',sans-serif;font-size:13.5px;margin:18px 0 8px;}
+</style>
+<meta name="theme-color" content="#0F766E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="responsive.css">
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="header-left">
+      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
+      <div class="menu-herramientas" id="menuHerramientas">
+        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
+        <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
+        <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
+        <a href="reportar-error.html">🆘 Ayuda</a>
+        <a href="guia-uso.html">📘 Guía de uso</a>
+        <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
+      </div>
+      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
+    </div>
+    <nav class="page-nav">
+      <a href="home.html">Home</a>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navFinanzas')">Finanzas ▾</button>
+        <div class="nav-dropdown-menu" id="navFinanzas">
+          <a href="index.html">Flujo de Caja</a>
+          <a href="conciliacion.html">Conciliación</a>
+          <a href="contabilidad.html">Contabilidad</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navCompras')">Compras ▾</button>
+        <div class="nav-dropdown-menu" id="navCompras">
+          <a href="compras.html#resumen">Resumen</a>
+          <a href="compras.html#catalogo" data-requiere="compras.html#catalogo">Catálogo completo</a>
+          <a href="compras.html#recomendacion" data-requiere="compras.html#recomendacion">Recomendación con presupuesto</a>
+          <a href="compras.html#daxis" data-requiere="compras.html#daxis">Importación Daxis</a>
+          <a href="compras.html#dm" data-requiere="compras.html#dm">Compras DM</a>
+          <a href="compras.html#intcomex" data-requiere="compras.html#intcomex">Compras Intcomex</a>
+          <a href="compras.html#insumos" data-requiere="insumos-servicio-tecnico.html">Insumos servicio técnico</a>
+          <a href="compras.html#comparador" data-requiere="compras.html#comparador">Comparativa de cotizaciones</a>
+          <a href="alertas-stock.html">Alertas de Stock</a>
+          <a href="stock-historico.html">Stock histórico</a>
+          <a href="productos-en-transito.html">Productos en tránsito</a>
+          <a href="pedidos-pantallas.html">Productos a pedido</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn active" onclick="toggleNavDropdown(event,'navComercial')">Comercial ▾</button>
+        <div class="nav-dropdown-menu" id="navComercial">
+          <a href="oportunidades-comerciales.html">Ventas</a>
+          <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="cotizaciones-clientes.html">Cotizaciones</a>
+          <a href="compra-agil.html">Compra Ágil</a>
+          <a href="metas-de-venta.html">Metas de venta</a>
+          <a href="clientes-whatsapp.html">WhatsApp</a>
+          <a href="llamadas.html">Llamadas</a>
+          <a href="indexscale.html">IndexScale</a>
+          <a href="modelos-compatibles.html">Modelos compatibles</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <div class="nav-dropdown-menu" id="navSoporte">
+          <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
+          <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
+          <a href="formularios.html">Formularios (ex Zoho Forms)</a>
+          <a href="mailing.html">Mailing (ex Zoho Campaigns)</a>
+          <a href="soporte-indexpro.html">IndexPro</a>
+          <a href="reportar-error.html">Reportar error</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navServicioTecnico')">Servicio Técnico ▾</button>
+        <div class="nav-dropdown-menu" id="navServicioTecnico">
+          <a href="servicio-tecnico.html">Servicio Técnico</a>
+          <a href="identificacion-modelos.html">Identificación de Modelos</a>
+          <a href="electronica.html">Electrónica</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSitioWeb')">Sitio Web ▾</button>
+        <div class="nav-dropdown-menu" id="navSitioWeb">
+          <a href="sitio-web.html#resumen">Resumen</a>
+          <a href="sitio-web.html#stock">Stock oculto</a>
+          <a href="sitio-web.html#precios">Precios</a>
+          <a href="sitio-web.html#skus">SKU de referencia</a>
+          <a href="sitio-web.html#envio">Cotizador de envío</a>
+          <a href="sitio-web.html#filtros">Filtros por marca</a>
+          <a href="sitio-web.html#compat">Compatibilidad</a>
+          <a href="sitio-web.html#modelos">Modelos detectados</a>
+          <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
+          <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navAnalisis')">Análisis ▾</button>
+        <div class="nav-dropdown-menu" id="navAnalisis">
+          <a href="analisis.html">Análisis</a>
+          <a href="productos-estancados.html">Productos estancados</a>
+          <a href="frecuencia-precio.html">Frecuencia y precio</a>
+          <a href="google-analytics.html">Google Analytics</a>
+          <a href="google-ads.html">Google Ads</a>
+          <a href="search-console.html">Search Console</a>
+          <a href="instagram.html">Instagram</a>
+          <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="ventas-vs-ads.html">Ventas vs Google Ads</a>
+          <a href="widget-whatsapp.html">Widget WhatsApp</a>
+          <a href="productos-nuevos.html">Productos Nuevos</a>
+          <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
+        </div>
+      </div>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+  </header>
+
+  <style>
+    .sc-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 18px;max-width:900px;}
+    @media (max-width:600px){.sc-tabs{grid-template-columns:repeat(1,1fr);}}
+    .sc-tab{background:var(--surface-2);border:1.5px solid var(--line);border-radius:12px;padding:13px 12px;text-align:left;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;color:var(--text);transition:box-shadow .15s,border-color .15s,background .15s;}
+    .sc-tab:hover{box-shadow:var(--shadow);}
+    .sc-tab.active{background:var(--primary-dim);border-color:var(--primary);}
+    .sc-tab b{display:block;font-family:'Space Grotesk',sans-serif;font-size:13.5px;} .sc-tab span{font-size:11px;color:var(--muted);font-weight:400;}
+    .sc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:0 0 16px;}
+    .sc-kpis .card .big{font-size:23px;}
+    .dl{font-size:12px;font-weight:700;margin-top:3px;} .dl.mejor{color:var(--green);} .dl.peor{color:var(--red);} .dl.neutro{color:var(--muted);font-weight:500;}
+    .sc-bloque{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:0 0 18px;box-shadow:var(--shadow);}
+    .sc-bloque h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 3px;} .sc-bloque .sub{font-size:12.5px;margin:0 0 12px;}
+    .sc-error{margin:8px 0;padding:10px 14px;border-radius:10px;background:var(--red-bg);border:1px solid #F4C5C5;color:var(--red);font-size:12.5px;line-height:1.5;}
+    .sc-aviso{margin:0 0 14px;padding:12px 16px;border-radius:12px;background:var(--blue-bg);border:1px solid #C3D9FB;font-size:12.5px;line-height:1.55;}
+    .sc-url{color:var(--primary-dark);text-decoration:none;word-break:break-all;} .sc-url:hover{text-decoration:underline;}
+    td.txt{max-width:420px;word-break:break-word;}
+    .mejor{color:var(--green);font-weight:700;} .peor{color:var(--red);font-weight:700;}
+    .ads-pie{font-size:11.5px;color:var(--muted);margin:4px 0 0;}
+    .sc-grafico{display:flex;align-items:flex-end;gap:2px;height:120px;margin:6px 0 4px;}
+    .sc-grafico i{flex:1;background:var(--primary);border-radius:2px 2px 0 0;min-height:2px;opacity:.85;} .sc-grafico i:hover{opacity:1;}
+    .sc-ejes{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);}
+    .ig-perfil{display:flex;align-items:center;gap:14px;margin:0 0 16px;}
+    .ig-perfil img{width:54px;height:54px;border-radius:50%;object-fit:cover;border:1px solid var(--line);}
+    .ig-perfil b{font-family:'Space Grotesk',sans-serif;font-size:16px;} .ig-perfil span{display:block;font-size:12px;color:var(--muted);}
+    .ig-dos{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;} @media (max-width:900px){.ig-dos{grid-template-columns:1fr;}}
+    .ig-barra{display:inline-block;width:110px;height:8px;border-radius:5px;background:var(--surface-2);vertical-align:middle;margin-right:7px;overflow:hidden;} .ig-barra i{display:block;height:100%;background:var(--primary);border-radius:5px;}
+  </style>
+
+  <style>
+    .rs-aviso{margin:0 0 12px;padding:11px 15px;border-radius:12px;font-size:12.5px;line-height:1.55;border:1px solid var(--line);background:var(--surface-2);}
+    .rs-aviso.info{background:var(--blue-bg);border-color:#C3D9FB;} .rs-aviso.alerta{background:var(--amber-dim);border-color:#F3D9A8;} .rs-aviso.error{background:var(--red-bg);border-color:#F4C5C5;color:var(--red);} .rs-aviso.ok{background:var(--green-bg);border-color:#BCE5C6;}
+    .rs-barra{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px;}
+    .rs-mes{display:flex;align-items:center;gap:8px;} .rs-mes b{font-family:'Space Grotesk',sans-serif;font-size:17px;min-width:150px;text-align:center;text-transform:capitalize;}
+    .rs-resumen{display:flex;gap:8px;flex-wrap:wrap;flex:1;}
+    .rs-pill{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);}
+    .rs-pill.propuesta{background:var(--amber-dim);color:var(--amber);border-color:#F3D9A8;} .rs-pill.programada{background:var(--blue-bg);color:var(--blue);border-color:#C3D9FB;} .rs-pill.publicada{background:var(--green-bg);color:var(--green);border-color:#BCE5C6;} .rs-pill.error{background:var(--red-bg);color:var(--red);border-color:#F4C5C5;}
+    .btn-primario{background:var(--primary);color:#fff;} .btn-primario:hover:not(:disabled){background:var(--primary-dark);}
+    .btn-peligro{background:var(--surface);color:var(--red);border:1.5px solid #F4C5C5;} .btn-peligro:hover{background:var(--red-bg);}
+    .rs-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:0 0 22px;}
+    .rs-dow{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);padding:2px 6px;}
+    .rs-dia{background:var(--surface);border:1px solid var(--line);border-radius:10px;min-height:118px;padding:6px;display:flex;flex-direction:column;gap:5px;}
+    .rs-dia.fuera{background:var(--surface-2);opacity:.65;} .rs-dia.hoy{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset;}
+    .rs-dnum{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:var(--muted);}
+    .rs-dnum .dm{font-weight:500;font-size:10.5px;text-transform:capitalize;}
+    .rs-mas{padding:0;width:22px;height:22px;border-radius:6px;background:transparent;color:var(--muted);border:1px dashed var(--line);font-size:14px;line-height:1;} .rs-mas:hover{color:var(--primary);border-color:var(--primary);}
+    .rs-chip{display:flex;gap:6px;align-items:stretch;text-align:left;width:100%;padding:4px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;font-weight:500;font-size:11.5px;color:var(--text);}
+    .rs-chip:hover{border-color:var(--primary);}
+    .rs-chip.e-propuesta{border-left:4px solid var(--amber);} .rs-chip.e-programada{border-left:4px solid var(--blue);} .rs-chip.e-publicada{border-left:4px solid var(--green);} .rs-chip.e-error{border-left:4px solid var(--red);}
+    .rs-chip img{width:30px;height:38px;object-fit:cover;border-radius:4px;flex:none;background:var(--line);}
+    .rs-chip .tx{min-width:0;display:flex;flex-direction:column;gap:1px;} .rs-chip .t1{font-weight:700;font-size:10.5px;color:var(--muted);} .rs-chip .t2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .rs-chip .t3{font-size:10px;color:var(--muted);}
+    @media (max-width:760px){ .rs-cal{grid-template-columns:1fr;} .rs-dow{display:none;} .rs-dia{min-height:0;} .rs-dia.vacio{display:none;} .rs-chip .t2{white-space:normal;} }
+    .rs-tabla td.txt{max-width:340px;word-break:break-word;} .rs-link{background:none;border:none;padding:0;color:var(--primary-dark);font:inherit;font-weight:600;cursor:pointer;text-align:left;} .rs-link:hover{text-decoration:underline;}
+    .st{display:inline-block;padding:1px 9px;border-radius:10px;font-size:11px;font-weight:700;} .st.propuesta{background:var(--amber-dim);color:var(--amber);} .st.programada{background:var(--blue-bg);color:var(--blue);} .st.publicada{background:var(--green-bg);color:var(--green);} .st.error{background:var(--red-bg);color:var(--red);}
+    /* editor lateral */
+    .rs-fondo{position:fixed;inset:0;background:rgba(20,30,25,.45);z-index:900;display:none;} .rs-fondo.abierto{display:block;}
+    .rs-panel{position:fixed;top:0;right:0;bottom:0;width:min(700px,100vw);background:var(--bg);z-index:901;overflow-y:auto;box-shadow:-8px 0 30px rgba(0,0,0,.18);transform:translateX(104%);transition:transform .18s;padding:0 22px 40px;}
+    .rs-panel.abierto{transform:none;}
+    .rs-ph{position:sticky;top:0;background:var(--bg);z-index:3;padding:16px 0 12px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start;justify-content:space-between;margin-bottom:14px;}
+    .rs-ph h2{font-family:'Space Grotesk',sans-serif;font-size:18px;margin:0 0 4px;} .rs-ph .sub{margin:0;font-size:12px;}
+    .rs-paso{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0 0 14px;}
+    .rs-paso h3{font-family:'Space Grotesk',sans-serif;font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:9px;}
+    .rs-paso h3 .n{width:24px;height:24px;border-radius:50%;background:var(--primary);color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center;}
+    .rs-paso h3 .ok{margin-left:auto;font-size:11px;font-weight:700;color:var(--green);background:var(--green-bg);padding:1px 9px;border-radius:10px;}
+    .rs-f{display:block;font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:10px 0 4px;}
+    .rs-panel input[type=text],.rs-panel input[type=date],.rs-panel input[type=time],.rs-panel select,.rs-panel textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);border-radius:9px;padding:9px 11px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13.5px;color:var(--text);}
+    .rs-panel textarea{resize:vertical;line-height:1.5;} .rs-panel input:disabled,.rs-panel textarea:disabled,.rs-panel select:disabled{background:var(--surface-2);color:var(--muted);}
+    .rs-dos{display:grid;grid-template-columns:1fr 1fr;gap:12px;} @media (max-width:520px){.rs-dos{grid-template-columns:1fr;}}
+    .rs-cnt{font-size:11.5px;color:var(--muted);text-align:right;margin-top:3px;} .rs-cnt.mal{color:var(--red);font-weight:700;}
+    .rs-miniaturas{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0;}
+    .rs-mini{width:104px;} .rs-mini .im{width:104px;height:130px;border-radius:9px;object-fit:cover;background:var(--line);border:1px solid var(--line);display:block;cursor:zoom-in;}
+    .rs-mini .ctl{display:flex;gap:3px;margin-top:4px;} .rs-mini .ctl button{padding:3px 0;flex:1;font-size:11px;border-radius:6px;background:var(--surface-2);color:var(--text);border:1px solid var(--line);}
+    .rs-mini .num{font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all;}
+    .rs-subir{display:inline-block;margin-top:6px;} .rs-subir input{display:none;}
+    .rs-subir span{display:inline-block;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:12.5px;padding:8px 14px;border-radius:9px;border:1.5px solid var(--primary);color:var(--primary);cursor:pointer;background:var(--surface);}
+    .rs-ayuda{font-size:12px;color:var(--muted);line-height:1.5;margin:6px 0 0;}
+    .rs-sug{margin-top:10px;padding:12px 14px;border-radius:12px;background:var(--primary-dim);border:1px solid #BFE0DB;font-size:13px;white-space:pre-wrap;line-height:1.5;}
+    .rs-sug h4{margin:0 0 6px;font-size:12px;font-family:'Space Grotesk',sans-serif;} .rs-sug ul{margin:8px 0 0 18px;padding:0;font-size:12px;color:var(--muted);white-space:normal;} .rs-sug .fila{display:flex;gap:8px;margin-top:10px;}
+    .rs-checks{display:flex;gap:18px;flex-wrap:wrap;} .rs-checks label{display:flex;align-items:center;gap:7px;font-size:13.5px;cursor:pointer;}
+    .rs-faltas{margin:0 0 10px;padding:10px 14px;border-radius:10px;background:var(--amber-dim);border:1px solid #F3D9A8;font-size:12.5px;line-height:1.5;} .rs-faltas ul{margin:4px 0 0 18px;padding:0;}
+    .rs-acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center;}
+    .rs-res{margin-top:12px;padding:11px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-size:12.5px;line-height:1.55;} .rs-res .mal{color:var(--red);} .rs-res .bien{color:var(--green);font-weight:700;}
+    .rs-modal{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(680px,94vw);max-height:90vh;overflow-y:auto;background:var(--bg);z-index:910;border-radius:16px;padding:20px 22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:none;}
+    .rs-modal.abierto{display:block;} .rs-modal h2{font-family:'Space Grotesk',sans-serif;font-size:18px;margin:0 0 4px;}
+    .rs-radio{display:block;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;margin:6px 0;cursor:pointer;font-size:13px;background:var(--surface);} .rs-radio.sel{border-color:var(--primary);background:var(--primary-dim);} .rs-radio b{display:block;font-size:13.5px;}
+    .rs-progreso{height:10px;border-radius:6px;background:var(--surface-2);overflow:hidden;margin-top:8px;} .rs-progreso i{display:block;height:100%;background:var(--primary);width:0;transition:width .2s;}
+    .rs-zoom{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;cursor:zoom-out;} .rs-zoom.abierto{display:flex;} .rs-zoom img{max-width:94vw;max-height:94vh;border-radius:8px;}
+  </style>
+
+  <h1>Redes sociales</h1>
+  <div class="sub">Calendario de publicaciones de Instagram y Facebook de IndexStore. Cada día lleva una gráfica y un texto: solo lo que un administrador aprueba queda programado y se publica solo a su hora. Si se cambia algo después de aprobar, vuelve a «Por aprobar».</div>
+
+  <div id="rsAvisos"></div>
+
+  <div class="rs-barra">
+    <div class="rs-mes">
+      <button type="button" class="btn-ghost btn-compact" id="rsPrev" aria-label="Mes anterior">‹</button>
+      <b id="rsMesTitulo">…</b>
+      <button type="button" class="btn-ghost btn-compact" id="rsNext" aria-label="Mes siguiente">›</button>
+      <button type="button" class="btn-ghost btn-compact" id="rsHoy">Hoy</button>
+    </div>
+    <div class="rs-resumen" id="rsResumen"></div>
+    <button type="button" class="btn-ghost btn-compact" id="rsBtnConfig" style="display:none;">Configuración</button>
+    <button type="button" class="btn-primario btn-compact" id="rsBtnNueva">Nueva publicación</button>
+  </div>
+
+  <div class="rs-cal" id="rsCal"></div>
+
+  <div class="sc-bloque">
+    <h2>Publicaciones del mes</h2>
+    <div class="sub">Haz clic en el título para abrirla. Se puede ordenar por cualquier columna.</div>
+    <div class="tabla-wrap">
+      <table class="rs-tabla" id="rsTabla">
+        <thead><tr><th>Fecha</th><th>Hora</th><th>Tipo</th><th>Título</th><th>Dónde</th><th>Estado</th><th>Resultado</th></tr></thead>
+        <tbody id="rsTbody"></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="ads-pie" id="rsPie"></p>
+
+</div>
+
+<div class="rs-fondo" id="rsFondo"></div>
+<aside class="rs-panel" id="rsPanel" aria-label="Editor de publicación"></aside>
+
+<div class="rs-modal" id="rsConfig" role="dialog" aria-label="Configuración de redes sociales"></div>
+<div class="rs-zoom" id="rsZoom"><img alt="Vista ampliada" id="rsZoomImg"></div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script src="menu-herramientas.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+function esc(t){ return String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const DIAS = ['dom','lun','mar','mié','jue','vie','sáb'];
+const TIPOS = { estatico: 'Imagen', carrusel: 'Carrusel', reel: 'Reel', story: 'Historia' };
+const ESTADOS = { propuesta: 'Por aprobar', programada: 'Programada', publicada: 'Publicada', error: 'Con error' };
+const PLAT = { instagram: 'Instagram', facebook: 'Facebook' };
+const MAX_TEXTO = 2200;
+
+const S = { mes: null, d: null, E: null, sug: null, ocupado: false, rol: null };
+
+async function cargarSesionUsuario(){
+  try{
+    const res = await fetch('/api/auth-session');
+    if(!res.ok) return;
+    const u = await res.json();
+    $('userBox').innerHTML = `<span>Hola, <b>${esc(u.nombre || u.email)}</b></span>`;
+    S.rol = u.rol;
+    aplicarRestriccionesUsuario(u.rol);
+    aplicarRestriccionPaginas(u.paginas);
+    if(u.rol === 'admin'){
+      ['navUsuarios', 'navActualizaciones', 'navMercadoLibre'].forEach(id => { const n = $(id); if(n) n.style.display = ''; });
+    }
+  }catch(err){ /* silencioso */ }
+}
+async function cerrarSesion(){
+  await fetch('/api/auth-session', { method: 'DELETE' });
+  location.href = '/login.html';
+}
+
+// ---------- API ----------
+async function api(accion, cuerpo = {}){
+  const r = await fetch('/api/negocio?recurso=redes-sociales', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion, ...cuerpo }) });
+  if(r.status === 401){ location.href = '/login.html'; throw new Error('La sesión venció'); }
+  const j = await r.json().catch(() => ({}));
+  if(!j.ok) throw new Error(j.error || 'No se pudo completar la acción');
+  return j;
+}
+async function leerMes(mes){
+  const r = await fetch('/api/negocio?recurso=redes-sociales&mes=' + encodeURIComponent(mes));
+  if(r.status === 401){ location.href = '/login.html'; throw new Error('La sesión venció'); }
+  const j = await r.json().catch(() => ({}));
+  if(!j.ok) throw new Error(j.error || 'No se pudo leer el calendario');
+  return j;
+}
+
+// ---------- Fechas ----------
+const hoyISO = () => (S.d && S.d.hoy ? S.d.hoy.fecha : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }));
+const mesDe = iso => iso.slice(0, 7);
+function sumarMes(mes, n){ const [y, m] = mes.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); }
+function partes(iso){ const d = new Date(iso + 'T00:00:00Z'); return { dia: d.getUTCDate(), dow: d.getUTCDay(), mes: d.getUTCMonth() }; }
+function fechaLarga(iso){ const p = partes(iso); return `${DIAS[p.dow]} ${p.dia} ${MESES[p.mes].slice(0, 3)}`; }
+function fechaHoraLarga(iso, hora){ return `${fechaLarga(iso)} a las ${hora}`; }
+function haceUnRato(ts){ if(!ts) return ''; const m = Math.round((Date.now() - new Date(ts).getTime()) / 60000); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; }
+
+// ---------- Carga y calendario ----------
+async function cargar(){
+  try{
+    const d = await leerMes(S.mes);
+    S.d = d;
+    $('rsBtnConfig').style.display = d.esAdmin ? '' : 'none';
+    dibujar();
+  }catch(e){ $('rsAvisos').innerHTML = `<div class="rs-aviso error">No se pudo cargar: ${esc(e.message)}</div>`; }
+}
+
+function avisos(){
+  const d = S.d; let h = '';
+  if(d.modo !== 'real') h += `<div class="rs-aviso info"><b>Modo sombra.</b> El ERP programa y revisa todo, pero todavía <b>no publica en Instagram ni Facebook</b>: a la hora de cada publicación aprobada solo comprueba la conexión y que las imágenes se abran desde internet. ${d.esAdmin ? 'Cuando lo hayas probado, activa la publicación real en Configuración.' : 'Un administrador activa la publicación real.'}</div>`;
+  else h += '<div class="rs-aviso ok"><b>Publicación real activa.</b> Lo que se apruebe se publica solo, a su hora, en Instagram y Facebook de IndexStore.</div>';
+  if(!d.meta.token) h += '<div class="rs-aviso alerta"><b>Falta conectar Meta.</b> Hay que cargar <code>REDES_META_TOKEN</code> (token de un usuario del sistema con permiso para publicar) en las variables de Vercel.</div>';
+  else if(!d.meta.tokenPropio) h += '<div class="rs-aviso alerta">Se está usando el token de Análisis &gt; Instagram, que normalmente no tiene permiso para publicar. Conviene cargar <code>REDES_META_TOKEN</code>.</div>';
+  $('rsAvisos').innerHTML = h;
+}
+
+function dibujar(){
+  const d = S.d, hoy = hoyISO();
+  avisos();
+  const [y, m] = S.mes.split('-').map(Number);
+  $('rsMesTitulo').textContent = `${MESES[m - 1]} ${y}`;
+  const cuenta = { propuesta: 0, programada: 0, publicada: 0, error: 0 };
+  const delMes = d.publicaciones.filter(p => mesDe(p.fecha) === S.mes);
+  delMes.forEach(p => { cuenta[p.estado]++; });
+  $('rsResumen').innerHTML = Object.keys(ESTADOS).map(k => `<span class="rs-pill ${k}">${ESTADOS[k]}: ${cuenta[k]}</span>`).join('');
+
+  // calendario de semanas completas (lunes a domingo)
+  const prim = new Date(Date.UTC(y, m - 1, 1)), ult = new Date(Date.UTC(y, m, 0));
+  const ini = new Date(prim); ini.setUTCDate(ini.getUTCDate() - ((ini.getUTCDay() + 6) % 7));
+  const fin = new Date(ult); fin.setUTCDate(fin.getUTCDate() + ((7 - ult.getUTCDay()) % 7));
+  let h = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(x => `<div class="rs-dow">${x}</div>`).join('');
+  for(const f = new Date(ini); f <= fin; f.setUTCDate(f.getUTCDate() + 1)){
+    const iso = f.toISOString().slice(0, 10), fuera = mesDe(iso) !== S.mes;
+    const ps = d.publicaciones.filter(p => p.fecha === iso);
+    const dm = (f.getUTCDate() === 1 || fuera) ? `<span class="dm"> ${MESES[f.getUTCMonth()].slice(0, 3)}</span>` : '';
+    h += `<div class="rs-dia${fuera ? ' fuera' : ''}${iso === hoy ? ' hoy' : ''}${ps.length ? '' : ' vacio'}">
+      <div class="rs-dnum"><span>${f.getUTCDate()}${dm}<span class="dm"> · ${DIAS[f.getUTCDay()]}</span></span><button type="button" class="rs-mas" data-nueva="${iso}" title="Crear una publicación este día" aria-label="Crear una publicación el ${fechaLarga(iso)}">+</button></div>
+      ${ps.map(chip).join('')}</div>`;
+  }
+  $('rsCal').innerHTML = h;
+
+  // tabla
+  $('rsTbody').innerHTML = delMes.length ? delMes.map(p => `<tr>
+      <td data-valor="${esc(p.fecha)} ${esc(p.hora)}">${esc(fechaLarga(p.fecha))}</td><td>${esc(p.hora)}</td><td>${TIPOS[p.tipo]}</td>
+      <td class="txt"><button type="button" class="rs-link" data-abrir="${p.id}">${esc(p.titulo || 'Sin título')}</button></td>
+      <td>${p.plataformas.map(x => PLAT[x]).join(' y ') || '—'}</td><td><span class="st ${p.estado}">${ESTADOS[p.estado]}</span></td>
+      <td class="txt">${esc(resumenCorto(p))}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty-note">No hay publicaciones este mes. Usa «Nueva publicación» o el + de un día.</td></tr>';
+  $('rsPie').textContent = `Las horas son de Chile. ${d.meta.base ? 'Meta descarga las imágenes desde ' + d.meta.base + '.' : ''}`;
+}
+
+function chip(p){
+  const im = p.imagenes[0];
+  return `<button type="button" class="rs-chip e-${p.estado}" data-abrir="${p.id}" title="${esc(p.titulo)}">
+    ${im ? `<img src="${esc(im.url)}" alt="" loading="lazy">` : '<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">'}
+    <span class="tx"><span class="t1">${TIPOS[p.tipo]} · ${esc(p.hora)}</span><span class="t2">${esc(p.titulo || 'Sin título')}</span><span class="t3">${ESTADOS[p.estado]}</span></span></button>`;
+}
+
+function resumenCorto(p){
+  const r = p.resultado || {};
+  if(p.estado === 'publicada') return 'Publicada ' + haceUnRato(p.publicada_en);
+  if(r.error) return r.error;
+  if(r.sombra) return r.sombra.avisos && r.sombra.avisos.length ? 'Sombra: ' + r.sombra.avisos[0] : 'Sombra: revisada, lista para publicar';
+  if(p.estado === 'propuesta' && p.faltas.length) return 'Falta: ' + p.faltas[0];
+  if(p.estado === 'programada') return 'Se publica sola el ' + fechaHoraLarga(p.fecha, p.hora);
+  return '';
+}
+
+// ---------- Editor ----------
+function copiaEditable(p){
+  return { id: p.id || null, fecha: p.fecha, hora: p.hora || '19:00', tipo: p.tipo || 'estatico', titulo: p.titulo || '', copy: p.copy || '', plataformas: [...(p.plataformas || ['instagram', 'facebook'])],
+    imagenes: (p.imagenes || []).map(i => ({ ...i })), video_url: p.video_url || '', guion: p.guion || '', fuente: p.fuente || '', estado: p.estado || 'propuesta',
+    resultado: p.resultado || {}, aprobado_por: p.aprobado_por || null, aprobado_en: p.aprobado_en || null, publicada_en: p.publicada_en || null, intentos: p.intentos || 0, dirty: !p.id };
+}
+function abrirPublicacion(id){
+  const p = S.d.publicaciones.find(x => x.id === Number(id));
+  if(!p) return;
+  S.E = copiaEditable(p); S.sug = null; abrirPanel();
+}
+function nuevaPublicacion(fecha){
+  const f = fecha || (mesDe(hoyISO()) === S.mes ? hoyISO() : S.mes + '-01');
+  S.E = copiaEditable({ fecha: f, hora: '19:00', tipo: 'estatico', plataformas: ['instagram', 'facebook'] }); S.sug = null; abrirPanel();
+}
+function abrirPanel(){ dibujarEditor(); $('rsPanel').classList.add('abierto'); $('rsFondo').classList.add('abierto'); $('rsPanel').scrollTop = 0; }
+function cerrarPanel(){
+  if(S.E && S.E.dirty && !confirm('Hay cambios sin guardar. ¿Cerrar de todos modos?')) return;
+  $('rsPanel').classList.remove('abierto'); $('rsFondo').classList.remove('abierto'); S.E = null;
+}
+
+// Lo mismo que valida el servidor, para avisar mientras se escribe (el servidor vuelve a validar al aprobar).
+function faltasLocal(e){
+  const f = [];
+  if(!e.plataformas.length) f.push('elegir dónde se publica (Instagram, Facebook o ambos)');
+  const n = e.imagenes.length;
+  if(e.tipo === 'carrusel'){ if(n < 2) f.push('al menos 2 imágenes para el carrusel'); }
+  else if(e.tipo === 'reel'){ if(!e.video_url) f.push('el enlace al video del reel'); }
+  else if(n < 1) f.push('la imagen');
+  if(e.tipo === 'estatico' || e.tipo === 'carrusel'){
+    for(const i of e.imagenes){ if(i.ancho && i.alto){ const r = i.ancho / i.alto; if(r < 0.79 || r > 1.92) f.push(`la imagen «${i.nombre}» tiene proporción ${i.ancho}×${i.alto}: Instagram solo acepta entre 4:5 y 1,91:1`); } }
+  }
+  if(e.tipo !== 'story'){
+    if(!e.copy.trim()) f.push('el texto de la publicación');
+    if(e.copy.length > MAX_TEXTO) f.push(`acortar el texto (máximo ${MAX_TEXTO} caracteres)`);
+    if(/\[COMPLETAR/i.test(e.copy)) f.push('reemplazar el dato que está entre corchetes [COMPLETAR…]');
+  }
+  return f;
+}
+
+function resultadoHTML(e){
+  const r = e.resultado || {}; let h = '';
+  if(r.sombra){
+    const s = r.sombra;
+    h += `<div><b>Revisión en modo sombra</b> (${haceUnRato(s.ts)}): ${s.pagina ? `página «${esc(s.pagina)}»` : 'sin comprobar la página'}${s.instagram ? `, Instagram @${esc(s.instagram)}` : ''}.</div>`;
+    h += (s.avisos || []).length ? s.avisos.map(a => `<div class="mal">· ${esc(a)}</div>`).join('') : '<div class="bien">Todo en orden: en modo real se publicaría sin problemas.</div>';
+  }
+  for(const k of ['instagram', 'facebook']){
+    const x = r[k]; if(!x) continue;
+    if(x.estado === 'ok') h += `<div><b>${PLAT[k]}:</b> <span class="bien">publicada</span> ${haceUnRato(x.ts)}${x.enlace ? ` · <a href="${esc(x.enlace)}" target="_blank" rel="noopener noreferrer">ver publicación</a>` : ''}</div>`;
+    else if(x.estado === 'pendiente') h += `<div><b>${PLAT[k]}:</b> procesando el archivo, se reintenta sola.</div>`;
+    else h += `<div><b>${PLAT[k]}:</b> <span class="mal">error — ${esc(x.error)}</span></div>`;
+  }
+  if(r.error) h += `<div class="mal">${esc(r.error)}</div>`;
+  if(e.intentos && e.estado !== 'publicada') h += `<div>Intentos: ${e.intentos} de 3.</div>`;
+  return h ? `<div class="rs-res">${h}</div>` : '';
+}
+
+function dibujarEditor(){
+  const e = S.E, d = S.d; if(!e) return;
+  const bloqueada = e.estado === 'publicada', dis = bloqueada ? 'disabled' : '';
+  const esAdmin = d.esAdmin, faltas = faltasLocal(e);
+  const imgs = e.imagenes.map((i, k) => `<div class="rs-mini"><img class="im" src="${esc(i.url)}" alt="Imagen ${k + 1}" data-zoom="${esc(i.url)}">
+      ${bloqueada ? '' : `<div class="ctl">${e.tipo === 'carrusel' && e.imagenes.length > 1 ? `<button type="button" data-mover="${k}|-1" ${k === 0 ? 'disabled' : ''} aria-label="Mover antes">◀</button><button type="button" data-mover="${k}|1" ${k === e.imagenes.length - 1 ? 'disabled' : ''} aria-label="Mover después">▶</button>` : ''}<button type="button" data-quitar="${k}">Quitar</button></div>`}
+      <div class="num">${e.tipo === 'carrusel' ? (k + 1) + '. ' : ''}${esc(i.nombre)}${i.ancho ? `<br>${i.ancho}×${i.alto}` : ''}</div></div>`).join('');
+  const uno = e.tipo !== 'carrusel';
+  const textoSubir = uno ? (e.imagenes.length ? 'Cambiar la imagen' : e.tipo === 'reel' ? 'Agregar la portada (opcional)' : 'Agregar la imagen') : 'Agregar imágenes';
+  const marcado = (k) => (e.plataformas.includes(k) ? 'checked' : '');
+  const bloqueAccion = (() => {
+    if(bloqueada) return `<p class="rs-ayuda">Esta publicación ya salió${e.publicada_en ? ' (' + haceUnRato(e.publicada_en) + ')' : ''}: no se puede editar.</p>`;
+    let h = '';
+    if(e.estado === 'programada') h += `<div class="rs-aviso info" style="margin:0 0 10px"><b>Programada.</b> ${esc(e.aprobado_por || 'Un administrador')} la aprobó ${haceUnRato(e.aprobado_en)}. Se publicará sola el <b>${esc(fechaHoraLarga(e.fecha, e.hora))}</b>${d.modo === 'real' ? '' : ' (en modo sombra solo se revisa, no se publica)'}. Si cambias algo, vuelve a «Por aprobar».</div>`;
+    if(e.estado === 'error') h += `<div class="rs-aviso error" style="margin:0 0 10px"><b>No se pudo publicar.</b> Revisa el detalle más abajo.${esAdmin ? ' Cuando esté resuelto, usa «Reintentar».' : ''}</div>`;
+    if(e.estado === 'propuesta' && faltas.length) h += `<div class="rs-faltas"><b>Antes de aprobar falta:</b><ul>${faltas.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+    h += '<div class="rs-acciones">';
+    h += `<button type="button" class="btn-ghost" data-act="guardar" ${S.ocupado || (!e.dirty && e.id) ? 'disabled' : ''}>${e.id ? 'Guardar cambios' : 'Guardar como propuesta'}</button>`;
+    if(e.estado === 'propuesta' || e.dirty){
+      if(esAdmin) h += `<button type="button" class="btn-primario" data-act="aprobar" ${S.ocupado || faltas.length ? 'disabled' : ''}>${e.dirty ? 'Guardar y aprobar' : 'Aprobar y programar'}</button>`;
+      else h += '<span class="rs-ayuda" style="margin:0">Un administrador debe aprobarla para que quede programada.</span>';
+    }
+    if(esAdmin && e.id && !e.dirty){
+      if(e.estado === 'programada'){
+        h += `<button type="button" class="btn-ghost" data-act="publicar-ahora" ${S.ocupado ? 'disabled' : ''}>${d.modo === 'real' ? 'Publicar ahora' : 'Simular ahora'}</button>`;
+        h += '<button type="button" class="btn-ghost" data-act="quitar-aprobacion">Quitar la aprobación</button>';
+      }
+      if(e.estado === 'error') h += '<button type="button" class="btn-primario" data-act="reintentar">Reintentar</button>';
+    }
+    return h + '</div>';
+  })();
+  const pasoOk = (ok) => ok ? '<span class="ok">Listo</span>' : '';
+  $('rsPanel').innerHTML = `
+    <div class="rs-ph"><div><h2>${e.id ? esc(e.titulo || 'Publicación') : 'Nueva publicación'}</h2><div class="sub">${esc(fechaHoraLarga(e.fecha, e.hora))} · <span class="st ${e.estado}">${ESTADOS[e.estado]}</span>${e.dirty ? ' · cambios sin guardar' : ''}</div></div>
+      <button type="button" class="btn-ghost btn-compact" data-act="cerrar">Cerrar</button></div>
+
+    <div class="rs-paso"><h3><span class="n">1</span>Gráfica ${pasoOk(e.tipo === 'carrusel' ? e.imagenes.length >= 2 : e.tipo === 'reel' ? !!e.video_url : e.imagenes.length === 1)}</h3>
+      <label class="rs-f" for="rsTipo">Formato</label>
+      <select id="rsTipo" data-campo="tipo" ${dis}>${Object.keys(TIPOS).map(k => `<option value="${k}" ${e.tipo === k ? 'selected' : ''}>${TIPOS[k]}</option>`).join('')}</select>
+      ${e.tipo === 'reel' ? `<label class="rs-f" for="rsVideo">Enlace al video (https)</label><input type="text" id="rsVideo" data-campo="video_url" inputmode="url" maxlength="500" placeholder="https://…/video.mp4" value="${esc(e.video_url)}" ${dis}>
+        <p class="rs-ayuda">El video tiene que abrirse desde internet sin iniciar sesión (MP4, vertical 9:16, hasta 90 segundos). Un enlace de Drive o de WhatsApp no sirve. Meta lo descarga desde ahí.</p>` : ''}
+      <div class="rs-miniaturas">${imgs}</div>
+      ${bloqueada ? '' : `<label class="rs-subir"><input type="file" id="rsArchivos" accept="image/jpeg,image/png,image/webp" ${uno ? '' : 'multiple'}><span>${textoSubir}</span></label> <span class="rs-ayuda" id="rsSubiendo"></span>`}
+      <p class="rs-ayuda">${e.tipo === 'story' ? 'Historia: imagen vertical de 1080×1920 (9:16).' : e.tipo === 'reel' ? 'La imagen es la portada del reel (vertical, 1080×1920).' : 'Publicación: 1080×1350 (4:5) o cuadrada. Instagram no acepta proporciones fuera de 4:5 a 1,91:1.'} ${e.tipo === 'carrusel' ? 'De 2 a 10 imágenes; el orden es el del carrusel.' : ''}</p>
+    </div>
+
+    <div class="rs-paso"><h3><span class="n">2</span>Texto ${pasoOk(e.tipo === 'story' || (e.copy.trim() && e.copy.length <= MAX_TEXTO && !/\[COMPLETAR/i.test(e.copy)))}</h3>
+      <label class="rs-f" for="rsTitulo">Título (solo para ti, no se publica)</label>
+      <input type="text" id="rsTitulo" data-campo="titulo" maxlength="120" value="${esc(e.titulo)}" ${dis}>
+      ${e.tipo === 'story' ? '<p class="rs-ayuda">Las historias llevan solo la imagen: no tienen texto.</p>' : `
+      <label class="rs-f" for="rsCopy">Texto de la publicación</label>
+      <textarea id="rsCopy" data-campo="copy" rows="10" maxlength="4000" placeholder="Escribe el texto, o pide una sugerencia a la IA." ${dis}>${esc(e.copy)}</textarea>
+      <div class="rs-cnt ${e.copy.length > MAX_TEXTO ? 'mal' : ''}" id="rsCnt">${e.copy.length} de ${MAX_TEXTO.toLocaleString('es-CL')} caracteres</div>
+      ${bloqueada ? '' : `<label class="rs-f" for="rsIndic">Si quieres, dile a la IA cómo</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="rsIndic" maxlength="400" placeholder="Ej.: más corto, enfócate en el ventilador" style="flex:1 1 220px;width:auto"><button type="button" class="btn-ghost" data-act="sugerir" ${S.ocupado ? 'disabled' : ''}>Pedir sugerencia de texto</button></div>
+      <p class="rs-ayuda">La IA (Gemini) solo escribe ayuda técnica, sin precios ni ventas, y marca con [COMPLETAR] lo que no sabe. Siempre revisa el texto antes de aprobar.</p>`}
+      ${S.sug ? `<div class="rs-sug"><h4>Sugerencia de la IA</h4>${esc(S.sug.texto)}${S.sug.notas.length ? `<ul>${S.sug.notas.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}<div class="fila"><button type="button" class="btn-primario btn-compact" data-act="usar-sug">Usar este texto</button><button type="button" class="btn-ghost btn-compact" data-act="descartar-sug">Descartar</button></div></div>` : ''}`}
+      ${e.fuente ? `<p class="rs-ayuda">Fuente: ${esc(e.fuente.replace(/^Fuente:\s*/i, ''))}</p>` : ''}
+    </div>
+
+    <div class="rs-paso"><h3><span class="n">3</span>Dónde y cuándo</h3>
+      <div class="rs-checks">
+        <label><input type="checkbox" data-plat="instagram" ${marcado('instagram')} ${dis}> Instagram</label>
+        <label><input type="checkbox" data-plat="facebook" ${marcado('facebook')} ${dis || e.tipo === 'story' ? 'disabled' : ''}> Facebook${e.tipo === 'story' ? ' (las historias van solo a Instagram)' : ''}</label>
+      </div>
+      <div class="rs-dos"><div><label class="rs-f" for="rsFecha">Fecha</label><input type="date" id="rsFecha" data-campo="fecha" value="${esc(e.fecha)}" ${dis}></div>
+        <div><label class="rs-f" for="rsHora">Hora (Chile)</label><input type="time" id="rsHora" data-campo="hora" value="${esc(e.hora)}" ${dis}></div></div>
+    </div>
+
+    <div class="rs-paso"><h3><span class="n">4</span>Aprobar y programar</h3>
+      ${bloqueAccion}${resultadoHTML(e)}
+    </div>
+
+    ${e.id && !bloqueada ? '<div class="rs-acciones"><button type="button" class="btn-peligro btn-compact" data-act="eliminar">Eliminar esta publicación</button></div>' : ''}
+    ${e.id && bloqueada && d.esAdmin ? '<div class="rs-acciones"><button type="button" class="btn-peligro btn-compact" data-act="eliminar">Quitar del calendario</button></div>' : ''}`;
+}
+
+// ---------- Acciones del editor ----------
+function camposDe(e){
+  return { fecha: e.fecha, hora: e.hora, tipo: e.tipo, titulo: e.titulo, copy: e.copy, plataformas: e.plataformas, imagenes: e.imagenes.map(i => i.id), video_url: e.video_url, guion: e.guion, fuente: e.fuente };
+}
+async function conOcupado(fn){
+  if(S.ocupado) return;
+  S.ocupado = true; dibujarEditor();
+  try{ await fn(); }
+  catch(err){ alert(err.message); }
+  finally{ S.ocupado = false; if(S.E) dibujarEditor(); }
+}
+async function guardarEditor(){
+  const e = S.E;
+  if(!e.fecha){ throw new Error('Falta la fecha'); }
+  const j = e.id ? await api('guardar', { id: e.id, ...camposDe(e) }) : await api('crear', camposDe(e));
+  S.E = copiaEditable(j.publicacion);
+  S.mes = mesDe(S.E.fecha) === S.mes ? S.mes : mesDe(S.E.fecha);
+  await cargar();
+}
+async function accion(act){
+  const e = S.E;
+  if(act === 'cerrar') return cerrarPanel();
+  if(act === 'guardar') return conOcupado(guardarEditor);
+  if(act === 'aprobar') return conOcupado(async () => {
+    if(e.estado === 'programada' && !e.dirty) return;
+    if(e.dirty || !e.id) await guardarEditor();
+    const j = await api('aprobar', { id: S.E.id });
+    S.E = copiaEditable(j.publicacion); await cargar();
+  });
+  if(act === 'quitar-aprobacion') return conOcupado(async () => { const j = await api('quitar-aprobacion', { id: e.id }); S.E = copiaEditable(j.publicacion); await cargar(); });
+  if(act === 'reintentar') return conOcupado(async () => { const j = await api('reintentar', { id: e.id }); S.E = copiaEditable(j.publicacion); await cargar(); });
+  if(act === 'publicar-ahora'){
+    const real = S.d.modo === 'real';
+    if(!confirm(real ? `¿Publicar ahora «${e.titulo || 'esta publicación'}» en ${e.plataformas.map(x => PLAT[x]).join(' y ')}? No se puede deshacer desde el ERP.` : 'Modo sombra: se hará la revisión completa sin publicar. ¿Continuar?')) return;
+    return conOcupado(async () => { const j = await api('publicar-ahora', { id: e.id }); S.E = copiaEditable(j.publicacion); await cargar(); });
+  }
+  if(act === 'eliminar'){
+    if(!confirm(`¿Eliminar «${e.titulo || 'esta publicación'}» del calendario? No se puede deshacer.`)) return;
+    return conOcupado(async () => { await api('eliminar', { id: e.id }); S.E.dirty = false; $('rsPanel').classList.remove('abierto'); $('rsFondo').classList.remove('abierto'); S.E = null; await cargar(); });
+  }
+  if(act === 'sugerir') return conOcupado(async () => {
+    const j = await api('sugerir-texto', { id: e.id, tipo: e.tipo, titulo: e.titulo, copy: e.copy, fecha: e.fecha, fuente: e.fuente, indicacion: ($('rsIndic') || {}).value || '' });
+    S.sug = { texto: j.texto, notas: j.notas || [] };
+  });
+  if(act === 'usar-sug'){ e.copy = S.sug.texto; e.dirty = true; S.sug = null; return dibujarEditor(); }
+  if(act === 'descartar-sug'){ S.sug = null; return dibujarEditor(); }
+}
+
+// Reduce la imagen en el navegador (máx. 2000 px por lado, JPEG) antes de subirla.
+async function reducirImagen(archivo){
+  const bmp = await createImageBitmap(archivo);
+  const esc2 = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * esc2), h = Math.round(bmp.height * esc2);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(bmp, 0, 0, w, h);
+  let q = 0.9, datos = '';
+  for(let i = 0; i < 4; i++){ datos = c.toDataURL('image/jpeg', q).split(',')[1]; if(datos.length * 0.75 < 2.6 * 1024 * 1024) break; q -= 0.12; }
+  return { datos, ancho: w, alto: h };
+}
+async function subirArchivos(lista){
+  const e = S.E, aviso = $('rsSubiendo');
+  const archivos = [...lista];
+  let ok = 0;
+  for(const [k, f] of archivos.entries()){
+    if(e.tipo === 'carrusel' && e.imagenes.length >= 10){ aviso.textContent = 'Un carrusel admite hasta 10 imágenes.'; break; }
+    aviso.textContent = `Subiendo ${k + 1} de ${archivos.length} (${Math.round(k / archivos.length * 100)}%)…`;
+    try{
+      const r = await reducirImagen(f);
+      const j = await api('subir-imagen', { nombre: f.name.replace(/\.\w+$/, '') + '.jpg', mime: 'image/jpeg', ...r });
+      if(e.tipo === 'carrusel') e.imagenes.push(j.imagen); else e.imagenes = [j.imagen];
+      ok++;
+    }catch(err){ aviso.textContent = `No se pudo subir «${f.name}»: ${err.message}`; break; }
+  }
+  if(ok){ e.dirty = true; dibujarEditor(); }
+}
+
+// ---------- Eventos ----------
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button, [data-zoom]'); if(!t) return;
+  if(t.dataset.nueva) return nuevaPublicacion(t.dataset.nueva);
+  if(t.dataset.abrir) return abrirPublicacion(t.dataset.abrir);
+  if(t.dataset.zoom){ $('rsZoomImg').src = t.dataset.zoom; $('rsZoom').classList.add('abierto'); return; }
+  if(!S.E) return;
+  if(t.dataset.act) return accion(t.dataset.act);
+  if(t.dataset.quitar != null){ S.E.imagenes.splice(Number(t.dataset.quitar), 1); S.E.dirty = true; return dibujarEditor(); }
+  if(t.dataset.mover != null){ const [k, dir] = t.dataset.mover.split('|').map(Number); const a = S.E.imagenes; [a[k], a[k + dir]] = [a[k + dir], a[k]]; S.E.dirty = true; return dibujarEditor(); }
+});
+$('rsZoom').addEventListener('click', () => $('rsZoom').classList.remove('abierto'));
+$('rsFondo').addEventListener('click', cerrarPanel);
+document.addEventListener('keydown', ev => { if(ev.key === 'Escape'){ if($('rsZoom').classList.contains('abierto')) $('rsZoom').classList.remove('abierto'); else if($('rsConfig').classList.contains('abierto')) cerrarConfig(); else if(S.E) cerrarPanel(); } });
+document.addEventListener('input', ev => {
+  const t = ev.target; if(!S.E || !t.dataset) return;
+  if(t.dataset.campo){
+    S.E[t.dataset.campo] = t.value; S.E.dirty = true;
+    if(t.dataset.campo === 'copy'){ const c = $('rsCnt'); if(c){ c.textContent = `${t.value.length} de ${MAX_TEXTO.toLocaleString('es-CL')} caracteres`; c.classList.toggle('mal', t.value.length > MAX_TEXTO); } }
+  }
+});
+document.addEventListener('change', ev => {
+  const t = ev.target; if(!S.E || !t.dataset) return;
+  if(t.id === 'rsArchivos' && t.files.length){ subirArchivos(t.files); t.value = ''; return; }
+  if(t.dataset.plat){ const a = S.E.plataformas; const i = a.indexOf(t.dataset.plat); if(t.checked && i < 0) a.push(t.dataset.plat); if(!t.checked && i >= 0) a.splice(i, 1); S.E.dirty = true; return dibujarEditor(); }
+  if(t.dataset.campo === 'tipo'){
+    const e = S.E; e.tipo = t.value;
+    if(e.tipo !== 'carrusel') e.imagenes = e.imagenes.slice(0, 1);
+    if(e.tipo === 'story') e.plataformas = e.plataformas.filter(x => x === 'instagram');
+    e.dirty = true; return dibujarEditor();
+  }
+  if(t.dataset.campo === 'fecha' || t.dataset.campo === 'hora') dibujarEditor();
+});
+$('rsPrev').onclick = () => { S.mes = sumarMes(S.mes, -1); cargar(); };
+$('rsNext').onclick = () => { S.mes = sumarMes(S.mes, 1); cargar(); };
+$('rsHoy').onclick = () => { S.mes = mesDe(hoyISO()); cargar(); };
+$('rsBtnNueva').onclick = () => nuevaPublicacion();
+$('rsBtnConfig').onclick = () => abrirConfig();
+
+// ---------- Configuración (administrador) ----------
+function abrirConfig(){
+  const d = S.d;
+  $('rsConfig').innerHTML = `
+    <h2>Configuración de redes sociales</h2><div class="sub">Solo para administradores.</div>
+    <label class="rs-f">Cómo publica el ERP</label>
+    <label class="rs-radio ${d.modo !== 'real' ? 'sel' : ''}"><input type="radio" name="rsModo" value="sombra" ${d.modo !== 'real' ? 'checked' : ''}> <b>Modo sombra (recomendado al empezar)</b>A la hora de cada publicación aprobada revisa la conexión con Meta y las imágenes, pero no publica nada.</label>
+    <label class="rs-radio ${d.modo === 'real' ? 'sel' : ''}"><input type="radio" name="rsModo" value="real" ${d.modo === 'real' ? 'checked' : ''}> <b>Publicación real</b>Publica sola, a su hora, lo que esté aprobado, en Instagram y Facebook de IndexStore.</label>
+    <label class="rs-f" for="rsHechos">Datos que la IA puede usar (uno por línea)</label>
+    <textarea id="rsHechos" rows="4">${esc((d.hechos || []).join('\n'))}</textarea>
+    <label class="rs-f" for="rsReglas">Reglas de la IA para redactar</label>
+    <textarea id="rsReglas" rows="9">${esc(d.reglas_ia || '')}</textarea>
+    <div class="rs-acciones"><button type="button" class="btn-primario" id="rsCfgGuardar">Guardar configuración</button>
+      <button type="button" class="btn-ghost" id="rsCfgProbar">Probar la conexión con Meta</button>
+      <button type="button" class="btn-ghost" id="rsCfgPlan">Cargar plan de diciembre</button>
+      <button type="button" class="btn-ghost" id="rsCfgCerrar">Cerrar</button></div>
+    <div id="rsCfgMsg"></div>`;
+  $('rsFondo').classList.add('abierto'); $('rsConfig').classList.add('abierto');
+  document.querySelectorAll('input[name=rsModo]').forEach(r => r.addEventListener('change', () => document.querySelectorAll('.rs-radio').forEach(l => l.classList.toggle('sel', l.querySelector('input').checked))));
+  $('rsCfgCerrar').onclick = cerrarConfig;
+  $('rsCfgGuardar').onclick = guardarConfig;
+  $('rsCfgProbar').onclick = probarConexion;
+  $('rsCfgPlan').onclick = importarPlan;
+}
+function cerrarConfig(){ $('rsConfig').classList.remove('abierto'); if(!S.E) $('rsFondo').classList.remove('abierto'); }
+function msgConfig(html, tipo){ $('rsCfgMsg').innerHTML = `<div class="rs-aviso ${tipo || 'info'}" style="margin-top:12px">${html}</div>`; }
+async function guardarConfig(){
+  const modo = (document.querySelector('input[name=rsModo]:checked') || {}).value;
+  if(modo === 'real' && S.d.modo !== 'real' && !confirm('Con la publicación real activa, lo que ya esté aprobado y haya llegado a su hora se publicará en Instagram y Facebook en los próximos minutos. ¿Activarla?')) return;
+  try{
+    await api('guardar-config', { modo, hechos: $('rsHechos').value, reglas_ia: $('rsReglas').value });
+    msgConfig('Configuración guardada.', 'ok'); await cargar();
+  }catch(err){ msgConfig(esc(err.message), 'error'); }
+}
+async function probarConexion(){
+  msgConfig('Consultando a Meta…');
+  try{
+    const j = await api('probar-conexion');
+    let h = `<b>Conectado.</b> Página de Facebook: «${esc(j.pagina)}». Instagram: ${j.instagram ? '@' + esc(j.instagram) : '<b>no hay una cuenta de Instagram vinculada a esa página</b>'}.`;
+    if(!j.tokenPropio) h += '<br>Se usa el token de Análisis &gt; Instagram; para publicar conviene cargar <code>REDES_META_TOKEN</code>.';
+    if(j.faltantes && j.faltantes.length) h += `<br><b>Permisos que faltan para publicar:</b> ${j.faltantes.map(esc).join(', ')}.`;
+    else if(j.faltantes) h += '<br>Tiene todos los permisos necesarios.';
+    else h += '<br>No se pudieron leer los permisos del token; la prueba real es publicar una historia o una imagen de prueba.';
+    msgConfig(h, j.faltantes && j.faltantes.length ? 'alerta' : 'ok');
+  }catch(err){ msgConfig('No se pudo conectar: ' + esc(err.message), 'error'); }
+}
+
+// Importa las publicaciones de diciembre que ya están preparadas (public/redes-plan-dic) y todavía no pasaron. No duplica las que ya existan.
+async function blobABase64(blob){ return new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(blob); }); }
+async function medirImagen(blob){ const b = await createImageBitmap(blob); return { ancho: b.width, alto: b.height }; }
+async function importarPlan(){
+  const boton = $('rsCfgPlan'); boton.disabled = true;
+  try{
+    const plan = await (await fetch('redes-plan-dic/plan.json')).json();
+    const hoy = hoyISO();
+    const existentes = new Set();
+    for(const mes of [...new Set(plan.piezas.map(p => mesDe(p.fecha)))]){ (await leerMes(mes)).publicaciones.forEach(p => existentes.add(p.fecha + '|' + p.titulo)); }
+    const nuevas = plan.piezas.filter(p => p.fecha >= hoy && !existentes.has(p.fecha + '|' + p.titulo));
+    if(!nuevas.length){ msgConfig('No hay publicaciones nuevas para cargar: las del plan ya están en el calendario o su fecha ya pasó.', 'info'); boton.disabled = false; return; }
+    const total = nuevas.reduce((a, p) => a + p.imagenes.length + 1, 0); let hecho = 0;
+    const barra = () => { const pc = Math.round(hecho / total * 100); msgConfig(`Cargando el plan… <b>${pc}%</b> — ${hecho} de ${total} pasos<div class="rs-progreso"><i style="width:${pc}%"></i></div>`); };
+    barra();
+    for(const p of nuevas){
+      const ids = [];
+      for(const nombre of p.imagenes){
+        const blob = await (await fetch('redes-plan-dic/' + nombre)).blob();
+        const m = await medirImagen(blob);
+        const j = await api('subir-imagen', { nombre: nombre.replace(/\.\w+$/, ''), mime: 'image/jpeg', datos: await blobABase64(blob), ...m });
+        ids.push(j.imagen.id); hecho++; barra();
+      }
+      await api('crear', { fecha: p.fecha, hora: p.hora, tipo: p.tipo, titulo: p.titulo, copy: p.copy, fuente: p.fuente, guion: p.guion, imagenes: ids, plataformas: p.tipo === 'story' ? ['instagram'] : ['instagram', 'facebook'], origen: 'plan' });
+      hecho++; barra();
+    }
+    msgConfig(`Listo: se cargaron ${nuevas.length} publicaciones como «Por aprobar». Revísalas y apruébalas una por una. El reel necesita que se agregue el enlace de su video.`, 'ok');
+    S.mes = mesDe(nuevas[0].fecha); await cargar();
+  }catch(err){ msgConfig('No se pudo cargar el plan: ' + esc(err.message), 'error'); }
+  boton.disabled = false;
+}
+
+// ---------- Inicio ----------
+cargarSesionUsuario();
+S.mes = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }).slice(0, 7);
+cargar();
+</script>
+<script src="tablas-ordenables.js"></script>
+</body>
+</html>
