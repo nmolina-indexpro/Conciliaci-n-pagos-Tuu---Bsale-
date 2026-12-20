@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import PROY from '../../public/proyeccion-calculo.js';
 import { esDuenoProyeccion, duenosDePagina, normalizarCorreo } from '../../lib/acceso-privado.js';
-import { calcularFactorCierre, extraerCompras, anioBaseDefecto, desdeCompras } from '../../lib/proyeccion.js';
+import { calcularFactorCierre, extraerCompras, anioBaseDefecto, desdeCompras, esIngresoNoCompra, numeroFactura } from '../../lib/proyeccion.js';
 
 const cerca = (a, b, tol = 0.01) => assert.ok(Math.abs(a - b) <= tol, `${a} no está cerca de ${b}`);
 
@@ -286,4 +286,41 @@ test('ventana de compras de 24 meses', () => {
   const rec = (id, fecha, nota) => ({ id, rawAdmissionDate: fecha, note: nota, document: 'Factura', documentNumber: String(id), details: { items: [{ variant: { id: 1 }, cost: 100, quantity: 1 }] } });
   const m = extraerCompras([rec(1, '2024-11-01', 'intcomex'), rec(2, '2025-03-01', 'coimco')], variantes, { desde: desdeCompras('2026-12-20') });
   assert.equal(m.size, 1); assert.ok(m.get('SKU1|COIMCO'));
+});
+
+test('compras: garantías y recepciones manuales no son compra', () => {
+  const variantes = new Map([[1, 'BAT1']]);
+  const item = (cost) => [{ variant: { id: 1 }, cost, quantity: 2 }];
+  assert.equal(esIngresoNoCompra({ note: 'garantía laptop', document: 'Sin Documento', documentNumber: '' }), true);
+  assert.equal(esIngresoNoCompra({ note: 'Recepcion / NICOLAS MOLINA', document: 'Sin Documento' }), true);
+  assert.equal(esIngresoNoCompra({ note: '', document: 'Sin Documento', documentNumber: 'Recepcion / NICOLAS MOLINA' }), true);
+  assert.equal(esIngresoNoCompra({ note: 'Laptop Center', document: 'Factura', documentNumber: '4500' }), false);
+  const mapa = extraerCompras([
+    { id: 1, rawAdmissionDate: '2026-09-10', note: 'Recepcion / NICOLAS MOLINA', document: 'Sin Documento', documentNumber: '1', details: { items: item(16500) } },
+    { id: 2, rawAdmissionDate: '2026-11-03', note: 'garantía laptop', document: 'Sin Documento', documentNumber: '2', details: { items: item(20500) } },
+    { id: 3, rawAdmissionDate: '2026-05-03', note: 'Laptop Center', document: 'Factura Electrónica', documentNumber: '4500', details: { items: item(31000) } },
+  ], variantes);
+  assert.equal(mapa.size, 1);
+  assert.equal(mapa.get('BAT1|Laptop Center').costo, 31000); // la garantía y la recepción manual, aunque más nuevas, no pisan la compra real
+});
+
+test('compras: el costo se contrasta con la factura de compra y manda la factura', () => {
+  const variantes = new Map([[1, 'BAT1'], [2, 'BAT2'], [3, 'BAT3']]);
+  const rec = (id, num, cost, nota = 'Laptop Center') => ({ id, rawAdmissionDate: '2026-11-03', note: nota, document: 'Factura Electrónica', documentNumber: num, details: { items: [{ variant: { id }, cost, quantity: 10 }] } });
+  assert.equal(numeroFactura({ document: 'Factura Electrónica', documentNumber: '004500' }), '4500');
+  assert.equal(numeroFactura({ document: 'Sin Documento', documentNumber: '11997' }), null);
+  assert.equal(numeroFactura({ document: 'Guía', documentNumber: '123' }), null);
+  const facturas = new Map([
+    ['4500', [{ proveedor: 'LAPTOP CENTER SPA', neto: 290000 }]],   // recepción: 10 x 14.500 = 145.000 -> la factura es casi el doble
+    ['4501', [{ proveedor: 'Laptop Center Spa', neto: 155000 }]],   // 10 x 15.500 = 155.000 -> calza
+    ['4502', [{ proveedor: 'Laptop Center Spa', neto: 9000000 }]],  // incoherente (más de 5 veces): no se corrige
+  ]);
+  const mapa = extraerCompras([rec(1, '4500', 14500), rec(2, '4501', 15500), rec(3, '4502', 15500), rec(1, '9999', 7000, 'Intcomex')], variantes, { facturas });
+  const a = mapa.get('BAT1|Laptop Center');
+  assert.equal(a.verificado, 'ajustado'); assert.equal(a.costo, 29000); assert.equal(a.costoBsale, 14500); assert.match(a.documento, /4500/);
+  assert.equal(mapa.get('BAT2|Laptop Center').verificado, 'factura'); assert.equal(mapa.get('BAT2|Laptop Center').costo, 15500);
+  assert.equal(mapa.get('BAT3|Laptop Center').verificado, 'revisar'); assert.equal(mapa.get('BAT3|Laptop Center').costo, 15500);
+  assert.equal(mapa.get('BAT1|Intcomex').verificado, 'sin factura');
+  // sin facturas cargadas no se contrasta
+  assert.equal(extraerCompras([rec(1, '4500', 14500)], variantes).get('BAT1|Laptop Center').verificado, null);
 });

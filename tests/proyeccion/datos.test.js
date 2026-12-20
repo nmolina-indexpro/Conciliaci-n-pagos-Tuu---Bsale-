@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { crearBase } from '../mailing/_pg.js';
 import { asegurarTablaVentasDetalle } from '../../lib/detalle-ventas.js';
 import { asegurarTablaComparativoVentas, asegurarTablaStockHistorico, asegurarTablaProductosTransito } from '../../lib/db.js';
-import { leerDatosProyeccion, leerConfig, guardarConfig, guardarCompras, extraerCompras, manejarProyeccion } from '../../lib/proyeccion.js';
+import { leerDatosProyeccion, leerConfig, guardarConfig, guardarCompras, extraerCompras, cargarFacturas, manejarProyeccion } from '../../lib/proyeccion.js';
 import PROY from '../../public/proyeccion-calculo.js';
 
 async function sembrar() {
@@ -76,7 +76,7 @@ test('proveedor de la última compra por SKU llega con la ficha', async () => {
     await guardarCompras(sql, extraerCompras([{ id: 3, rawAdmissionDate: '2026-01-01', note: 'intcomex', document: 'Factura', details: { items: [{ variant: { id: 100 }, cost: 20000, quantity: 1 }] } }], variantes));
     const d = await leerDatosProyeccion(sql, { hoy: '2026-12-20', anioBase: 2026 });
     const s = d.skus[0];
-    assert.deepEqual(s.prov, ['Intcomex', '2026-08-01', 35000]);
+    assert.deepEqual(s.prov.slice(0, 3), ['Intcomex', '2026-08-01', 35000]);
     assert.equal(s.compras.length, 2);
     assert.equal(d.origen.registros, 2);
     const base = PROY.construirBase(d, {});
@@ -119,5 +119,20 @@ test('el manejador es solo del dueño: otro usuario, aunque sea admin, recibe 40
     await manejarProyeccion({ method: 'POST', query: { accion: 'guardar' }, body: { config: { crecimiento: 99 } } }, guardarAjeno, { email: 'otra@indexstore.cl', rol: 'admin' }, deps);
     assert.equal(guardarAjeno.codigo, 403);
     assert.equal((await leerConfig(sql)).config.crecimiento, 20); // lo del ajeno no se guardó
+  } finally { await cerrar(); }
+});
+
+test('compras: contrasta con las facturas de Contabilidad y guarda documento y costo de Bsale', async () => {
+  const { sql, cerrar } = await sembrar();
+  try {
+    const rec = { id: 1, rawAdmissionDate: '2026-11-03', note: 'Laptop Center', document: 'Factura Electrónica', documentNumber: '4500', details: { items: [{ variant: { id: 100 }, cost: 14500, quantity: 10 }] } };
+    assert.equal((await cargarFacturas(sql, [rec])).size, 0, 'sin facturas leídas no hay con qué contrastar');
+    await sql.query(`INSERT INTO contabilidad_dte (id, clave, proveedor, numero, codigo_sii, fecha, periodo, neto) VALUES
+      (1, 'x', 'LAPTOP CENTER SPA', '4500', '33', '2026-11-02', '2026-11', 290000), (2, 'x', 'LAPTOP CENTER SPA', '4500', '61', '2026-11-05', '2026-11', 50000)`);
+    const facturas = await cargarFacturas(sql, [rec]);
+    assert.equal(facturas.get('4500').length, 1, 'la nota de crédito no cuenta como factura');
+    await guardarCompras(sql, extraerCompras([rec], new Map([[100, 'PAN1']]), { facturas }));
+    const { rows } = await sql.query('SELECT ultimo_costo::float AS costo, costo_bsale::float AS bsale, verificado, documento FROM proy_compras_sku');
+    assert.equal(rows[0].costo, 29000); assert.equal(rows[0].bsale, 14500); assert.equal(rows[0].verificado, 'ajustado'); assert.match(rows[0].documento, /4500/);
   } finally { await cerrar(); }
 });
