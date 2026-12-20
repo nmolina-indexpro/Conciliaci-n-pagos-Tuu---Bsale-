@@ -16,8 +16,8 @@
  * data-ocultar-chats="si" (oculta el «Chat en línea» de Shopify Inbox y el botón de SalesIQ mientras este chat esté activo en ese navegador; evita que se encimen en el piloto).
  * Cualquier elemento con el atributo data-erp-chat abre el chat al hacer clic.
  * Eventos para GTM / Google Ads (dataLayer): erp_chat_iniciado y erp_chat_mensaje (la persona escribió de verdad), erp_chat_disparador (se mostró el aviso automático) y erp_chat_disparador_clic.
- * Disparador automático (solo escritorio): a los 10 s en una página sale un aviso según lo que mira (cargador, batería, pantalla, servicio técnico…). data-disparador="no" lo apaga; data-disparador-seg cambia los segundos.
- * Prueba A/B en páginas de baterías (colecciones y fichas): la mitad de los visitantes (variante B) recibe el aviso a los 5 s y la otra mitad (A, control) a los 10 s. data-ab="no" la apaga; data-ab-seg cambia los 5 s.
+ * Disparador automático (solo escritorio): a los 5 s en una página sale un aviso según lo que mira (cargador, batería, pantalla, servicio técnico…). data-disparador="no" lo apaga; data-disparador-seg cambia los segundos.
+ * Prueba A/B en baterías (APAGADA desde el 20-dic-2026: el aviso sale a los 5 s en todo el sitio; el resultado quedó en Métricas). data-ab="si" la reactiva: la mitad (B) a los data-ab-seg (5) y la otra mitad (A, control) a data-disparador-seg; para compararla, poner data-disparador-seg="10".
  */
 (function () {
   'use strict';
@@ -35,7 +35,7 @@
     // izquierdo y 30 px del inferior): así su centro queda a 50 px desde abajo, igual que el botón de WhatsApp, en escritorio y en celular. Los antiguos data-offset-x/y ya no se usan.
     lado: D.lado === 'derecha' ? 'der' : 'izq', offX: num(D.margenX, 10), offY: num(D.margenY, 30), titulo: D.titulo || 'IndexStore',
     etiqueta: D.etiqueta || 'Chat en línea', etiquetaMovil: D.etiquetaMovil || 'Chat',
-    disparador: D.disparador !== 'no', disparadorSeg: Math.max(3, num(D.disparadorSeg, 10)), ab: D.ab !== 'no', abSeg: Math.max(3, num(D.abSeg, 5)),
+    disparador: D.disparador !== 'no', disparadorSeg: Math.max(3, num(D.disparadorSeg, 5)), ab: D.ab === 'si', abSeg: Math.max(3, num(D.abSeg, 5)),
     globo: D.globo || '¿Necesitas una cotización o ayuda con tu equipo? Escríbenos 👋', whatsapp: String(D.whatsapp || '').replace(/\D/g, ''), politica: /^https?:\/\//.test(D.politica || '') ? D.politica : '',
     ocultarSalesiq: D.ocultarSalesiq === 'si' || D.ocultarChats === 'si',
   };
@@ -261,7 +261,7 @@
   // Saludo local (igual al que manda el servidor al crear la conversación) y aviso de privacidad. No crea nada en el servidor hasta que la persona escribe o elige una opción.
   // Copia de SALUDOS_CTX de lib/chat-bot.js (el servidor manda el mismo texto al crear la conversación; hay una prueba que lo vigila).
   var SALUDOS_CTX = {"pantalla": "¡Hola! 👋 Veo que estás mirando pantallas para notebook. Para confirmarte que sea la compatible, ¿me indicas la *marca y el modelo* de tu equipo? Lo encuentras en la etiqueta de la parte trasera (donde dice \"model\"). También puedes enviarme una foto 📷", "bateria": "¡Hola! 👋 Veo que estás mirando baterías para notebook. Para confirmarte la compatibilidad, ¿me indicas la *marca y el modelo* de tu equipo? Si lo tienes a mano, dime también el código de tu batería actual (viene impreso en ella) o envíame una foto 📷", "cargador": "¡Hola! 👋 Veo que estás mirando cargadores para notebook. Para confirmarte cuál es, ¿me indicas la *marca y el modelo* de tu equipo? Si tienes a mano tu cargador actual, dime también su *voltaje (V), amperaje (A) y watts (W)*, que vienen en su etiqueta, o envíame una foto 📷", "repuesto": "¡Hola! 👋 Veo que estás buscando un repuesto. ¿Qué repuesto necesitas y para qué equipo? Indícame la *marca y el modelo* del notebook (está en la etiqueta de la parte trasera) o envíame una foto 📷", "servicio": "¡Hola! 👋 Veo que estás mirando nuestro servicio técnico. Cuéntame qué equipo es (*marca y modelo*) y qué le está pasando, y te oriento."};
-  var SALUDO_GENERAL = '¡Hola! 👋 Soy el asistente de IndexStore. Atendemos a empresas y personas: ¿qué necesitas cotizar o resolver?';
+  var SALUDO_GENERAL = '¡Hola! Somos del equipo de IndexStore. ¿Qué necesitas cotizar o resolver?';
   function contextoChat() { var t = tipoDePagina(); return t && SALUDOS_CTX[t] ? t : null; }
   var TIPOS_LOCAL = [['pantalla', 'Pantalla'], ['bateria', 'Batería'], ['cargador', 'Cargador'], ['otro_repuesto', 'Otro repuesto'], ['servicio_tecnico', 'Servicio técnico'], ['postventa', 'Mi pedido (postventa)'], ['otra', 'Otra consulta']];
   function pintarBorrador() {
@@ -395,7 +395,8 @@
       var cuerpo = { t: Date.now() - S.t0, web: '', dispositivo: dispositivo(), referrer: (document.referrer || '').slice(0, 300) };
       var p = datosPagina(); for (var k in p) cuerpo[k] = p[k]; var at = atribucion(); for (var k2 in at) cuerpo[k2] = at[k2];
       var cx = contextoChat(); if (cx) cuerpo.ctx_tipo = cx; // el servidor responde con el saludo y la pregunta de esa página
-      var tp = tipoDePagina(); if (enPrueba(tp)) { cuerpo.ab_variante = varianteAB(); cuerpo.ab_tipo = tp; } // la conversación cuenta para la prueba A/B
+      var tp = tipoDePagina(); if (tp) cuerpo.pag_tipo = tp; if (SS.get('erp_chat_via_aviso')) cuerpo.desde_aviso = 'si';
+      if (enPrueba(tp)) { cuerpo.ab_variante = varianteAB(); cuerpo.ab_tipo = tp; } // la conversación cuenta para la prueba A/B
       var fallo = function (msg) { S.iniciando = false; errorRed(msg || 'No pudimos conectar el chat. Intenta de nuevo.'); };
       llamar('iniciar', cuerpo).then(function (r) {
         if (!r.ok || r.j.error || !r.j.token) { fallo(r.j && r.j.error); return; }
@@ -495,10 +496,11 @@
     return v;
   }
   function enPrueba(tipo) { return CFG.ab && tipo === 'bateria'; }
+  // Se cuenta en todas las páginas con aviso (visita / aviso visto / clic); en baterías además lleva la variante A o B, en el resto «-».
   function eventoAB(evento, tipo) {
-    if (!enPrueba(tipo) || SS.get('erp_chat_ev_' + evento)) return;
-    SS.set('erp_chat_ev_' + evento, '1'); // una vez por visita al sitio; el servidor además deduplica por visitante y día
-    try { llamar('evento', { evento: evento, visitante: idVisitante(), variante: varianteAB(), tipo_pagina: tipo, pagina: location.pathname.slice(0, 300) }, 8000).catch(function () {}); } catch (e) { /* sin red: no importa */ }
+    if (!tipo || SS.get('erp_chat_ev_' + evento + '_' + tipo)) return;
+    SS.set('erp_chat_ev_' + evento + '_' + tipo, '1'); // una vez por visita al sitio y tipo de página; el servidor además deduplica por visitante y día
+    try { llamar('evento', { evento: evento, visitante: idVisitante(), variante: enPrueba(tipo) ? varianteAB() : '-', tipo_pagina: tipo, pagina: location.pathname.slice(0, 300) }, 8000).catch(function () {}); } catch (e) { /* sin red: no importa */ }
   }
   function verGlobo(si) { el.globo.hidden = !si; el.burbuja.classList.toggle('llama', !!si); }
   function descartarGlobo() { verGlobo(false); var ed = estadoDisparador(); ed.cerrado = true; SS.set('erp_chat_disp', JSON.stringify(ed)); }
@@ -521,7 +523,7 @@
 
   // ---------- Abrir / cerrar ----------
   function abrir() {
-    S.abierto = true; el.panel.hidden = false; if (!el.globo.hidden) { var tg = el.globo.getAttribute('data-tipo') || ''; dl('erp_chat_disparador_clic', { chat_tipo_pagina: tg, chat_variante: enPrueba(tg) ? varianteAB() : '' }); eventoAB('clic', tg); } verGlobo(false); var ed = estadoDisparador(); ed.abierto = true; SS.set('erp_chat_disp', JSON.stringify(ed)); LS.set('erp_chat_abierto', '1');
+    S.abierto = true; el.panel.hidden = false; if (!el.globo.hidden) { var tg = el.globo.getAttribute('data-tipo') || ''; dl('erp_chat_disparador_clic', { chat_tipo_pagina: tg, chat_variante: enPrueba(tg) ? varianteAB() : '' }); eventoAB('clic', tg); SS.set('erp_chat_via_aviso', '1'); } verGlobo(false); var ed = estadoDisparador(); ed.abierto = true; SS.set('erp_chat_disp', JSON.stringify(ed)); LS.set('erp_chat_abierto', '1');
     S.noLeidos = 0; pintarBadge(); el.burbuja.setAttribute('aria-label', 'Minimizar el chat');
     if (!S.token) { S.cerrado = false; S.t0 = Date.now(); }
     vista(); if (S.token && !S.cerrado) { bajar(true); setTimeout(function () { el.txt.focus(); }, 60); clearTimeout(timer); sondear(); } else if (!S.token) setTimeout(function () { el.txt.focus(); }, 60);

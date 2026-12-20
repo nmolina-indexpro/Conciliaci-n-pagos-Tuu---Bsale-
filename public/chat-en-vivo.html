@@ -951,6 +951,7 @@ async function cargarMetricas(){
         <div class="met-card"><h3>Dispositivo</h3><table><thead><tr><th>Dispositivo</th><th class="num">Chats</th></tr></thead><tbody>
           ${j.por_dispositivo.map(t => `<tr><td>${esc(t.dispositivo === 'movil' ? 'Celular' : t.dispositivo === 'escritorio' ? 'Computador' : t.dispositivo)}</td><td class="num">${t.chats}</td></tr>`).join('') || '<tr><td colspan="2" class="sub">Sin datos.</td></tr>'}</tbody></table></div>
         ${bloqueAB(j.ab)}
+        ${bloqueAviso(j.aviso)}
       </div>`;
     $('metEstado').textContent = '';
   }catch(err){ $('metEstado').textContent = 'Error: ' + err.message; }
@@ -974,7 +975,20 @@ function bloqueAB(ab){
   return `<div class="met-card" style="grid-column:1/-1"><h3>Prueba A/B: aviso automático en páginas de baterías</h3>
     <table><thead><tr><th>Variante</th><th class="num">Visitantes</th><th class="num">Vieron el aviso</th><th class="num">Abrieron el chat</th><th class="num">Chats</th><th class="num">Escribieron</th><th class="num">Dejaron contacto</th><th class="num">Escribieron / visitantes</th></tr></thead><tbody>${fila(a)}${fila(b)}</tbody></table>
     <div class="sub" style="margin-top:8px">${veredicto}</div>
-    <div class="sub" style="margin-top:4px">Cada visitante queda en una variante al azar y no cambia. «Visitantes» son personas distintas que entraron a una colección o ficha de baterías con el chat activo (escritorio); «Escribieron» son las conversaciones donde dejó al menos un mensaje.</div></div>`;
+    <div class="sub" style="margin-top:4px"><b>Prueba cerrada el 20-dic-2026</b> (sin diferencia concluyente en los chats; a los 5 s el aviso lo ve el triple de gente): desde entonces el aviso sale a los 5 s en todo el sitio y estas cifras no crecen. Cada visitante quedaba en una variante al azar y no cambiaba. «Visitantes» son personas distintas que entraron a una colección o ficha de baterías con el chat activo (escritorio); «Escribieron» son las conversaciones donde dejó al menos un mensaje.</div></div>`;
+}
+
+// Aviso automático del widget en todo el sitio, por tipo de página (todas las variantes juntas).
+const TIPOS_AVISO = {bateria:'Baterías', cargador:'Cargadores', pantalla:'Pantallas', servicio:'Servicio técnico', repuesto:'Repuestos', producto:'Otros productos', general:'Resto del sitio'};
+function bloqueAviso(av){
+  if(!av) return '';
+  const pct = (x, n) => n ? (Math.round(x / n * 1000) / 10).toLocaleString('es-CL') + ' %' : '—';
+  const filas = av.map(f => `<tr><td>${TIPOS_AVISO[f.tipo] || f.tipo}</td><td class="num">${f.visitantes}</td><td class="num">${f.avisos}</td><td class="num">${pct(f.avisos, f.visitantes)}</td><td class="num">${f.clics}</td><td class="num">${pct(f.clics, f.avisos)}</td><td class="num">${f.chats}</td><td class="num">${f.chats_aviso}</td></tr>`).join('');
+  const t = av.reduce((a, f) => ({v: a.v + f.visitantes, av: a.av + f.avisos, c: a.c + f.clics, ch: a.ch + f.chats, cha: a.cha + f.chats_aviso}), {v:0, av:0, c:0, ch:0, cha:0});
+  const total = av.length ? `<tr><td><b>Total</b></td><td class="num"><b>${t.v}</b></td><td class="num"><b>${t.av}</b></td><td class="num"><b>${pct(t.av, t.v)}</b></td><td class="num"><b>${t.c}</b></td><td class="num"><b>${pct(t.c, t.av)}</b></td><td class="num"><b>${t.ch}</b></td><td class="num"><b>${t.cha}</b></td></tr>` : '';
+  return `<div class="met-card" style="grid-column:1/-1"><h3>Aviso automático en todo el sitio, por tipo de página</h3>
+    ${av.length ? `<table><thead><tr><th>Tipo de página</th><th class="num">Visitantes</th><th class="num">Vieron el aviso</th><th class="num">% que lo vio</th><th class="num">Lo abrieron</th><th class="num">% de clic</th><th class="num">Chats iniciados</th><th class="num">De ellos, desde el aviso</th></tr></thead><tbody>${filas}${total}</tbody></table>` : '<div class="sub">Todavía sin datos de este período.</div>'}
+    <div class="sub" style="margin-top:8px">Cuenta personas distintas por día en escritorio. Los chats se asignan a la página donde empezaron; los anteriores al 20-dic solo se reconocen en baterías. Visitantes y avisos de páginas distintas se pueden repetir si la misma persona recorrió varias.</div></div>`;
 }
 
 // ---------- Asistente con IA (interruptor, probador y uso) ----------
