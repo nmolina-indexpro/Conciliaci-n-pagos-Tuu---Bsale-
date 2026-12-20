@@ -314,6 +314,25 @@
     .rs-radio{display:block;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;margin:6px 0;cursor:pointer;font-size:13px;background:var(--surface);} .rs-radio.sel{border-color:var(--primary);background:var(--primary-dim);} .rs-radio b{display:block;font-size:13.5px;}
     .rs-progreso{height:10px;border-radius:6px;background:var(--surface-2);overflow:hidden;margin-top:8px;} .rs-progreso i{display:block;height:100%;background:var(--primary);width:0;transition:width .2s;}
     .rs-zoom{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;cursor:zoom-out;} .rs-zoom.abierto{display:flex;} .rs-zoom img{max-width:94vw;max-height:94vh;border-radius:8px;}
+    .rs-pv-tabs{display:flex;gap:6px;margin:0 0 12px;justify-content:center;} .rs-pv-tabs button{padding:6px 16px;border-radius:999px;font-size:12.5px;font-weight:700;border:1.5px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;} .rs-pv-tabs button.on{border-color:var(--primary);color:var(--primary);background:var(--primary-dim);}
+    .rs-pv{display:flex;justify-content:center;}
+    .rs-pv-tel{width:100%;max-width:300px;background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,.10);color:#111;}
+    .rs-pv-cab{display:flex;align-items:center;gap:8px;padding:9px 11px;font-size:12.5px;}
+    .rs-pv-av{width:28px;height:28px;border-radius:50%;background:var(--primary);color:#fff;font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none;}
+    .rs-pv-nom{font-weight:700;line-height:1.15;} .rs-pv-nom small{display:block;font-weight:400;color:#65676b;font-size:11px;}
+    .rs-pv-media{position:relative;background:#111;overflow:hidden;} .rs-pv-media img,.rs-pv-media video{width:100%;height:100%;display:block;object-fit:cover;}
+    .rs-pv-media.v916{aspect-ratio:9/16;} .rs-pv-media video{object-fit:contain;background:#000;}
+    .rs-pv-barra{position:absolute;top:7px;left:10px;right:10px;height:3px;border-radius:2px;background:rgba(255,255,255,.4);z-index:3;} .rs-pv-barra::after{content:'';position:absolute;left:0;top:0;bottom:0;width:35%;background:#fff;border-radius:2px;}
+    .rs-pv-sup{position:absolute;top:0;left:0;right:0;padding:18px 11px 22px;display:flex;align-items:center;gap:8px;color:#fff;font-size:12.5px;background:linear-gradient(rgba(0,0,0,.55),transparent);pointer-events:none;z-index:2;}
+    .rs-pv-nav{position:absolute;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;border:0;background:rgba(255,255,255,.88);color:#111;cursor:pointer;z-index:3;font-size:18px;line-height:1;padding:0;} .rs-pv-nav.ant{left:6px;} .rs-pv-nav.sig{right:6px;}
+    .rs-pv-cont{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;padding:2px 9px;border-radius:12px;z-index:3;}
+    .rs-pv-aviso{position:absolute;left:10px;right:10px;bottom:58px;background:rgba(0,0,0,.72);color:#fff;font-size:11.5px;line-height:1.4;padding:8px 10px;border-radius:8px;z-index:3;text-align:center;}
+    .rs-pv-falta{display:flex;align-items:center;justify-content:center;text-align:center;color:#cbd5e1;font-size:12.5px;padding:20px;height:100%;}
+    .rs-pv-acc{display:flex;align-items:center;padding:9px 11px 2px;gap:12px;} .rs-pv-acc svg{width:22px;height:22px;stroke:#111;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;display:block;}
+    .rs-pv-acc .pts{flex:1;display:flex;justify-content:center;gap:4px;} .rs-pv-acc .pts i{width:6px;height:6px;border-radius:50%;background:#C7CDD4;} .rs-pv-acc .pts i.on{background:#0095f6;}
+    .rs-pv-cap{padding:6px 12px 12px;font-size:12.5px;line-height:1.4;word-break:break-word;} .rs-pv-cap.vacio{color:#8a8f98;font-style:italic;} .rs-pv-cap b{font-weight:700;} .rs-pv-cap .mas{color:#65676b;cursor:pointer;background:none;border:0;padding:0;font:inherit;} .rs-pv-tag{color:#00376b;}
+    .rs-pv-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#fff;} .rs-pv-grid>div{aspect-ratio:1;position:relative;overflow:hidden;background:#111;} .rs-pv-grid img{width:100%;height:100%;object-fit:cover;display:block;} .rs-pv-grid .mas4{position:absolute;inset:0;background:rgba(0,0,0,.55);color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center;}
+    .rs-pv-fbacc{display:flex;justify-content:space-around;padding:9px 6px;font-size:12px;font-weight:700;color:#65676b;border-top:1px solid #e4e6eb;}
   </style>
 
   <h1>Redes sociales</h1>
@@ -368,7 +387,7 @@ const ESTADOS = { propuesta: 'Por aprobar', programada: 'Programada', publicada:
 const PLAT = { instagram: 'Instagram', facebook: 'Facebook' };
 const MAX_TEXTO = 2200;
 
-const S = { mes: null, d: null, E: null, sug: null, ocupado: false, rol: null };
+const S = { mes: null, d: null, E: null, sug: null, ocupado: false, rol: null, pv: { plat: 'instagram', idx: 0, mas: false } };
 
 async function cargarSesionUsuario(){
   try{
@@ -410,7 +429,7 @@ const hoyISO = () => (S.d && S.d.hoy ? S.d.hoy.fecha : new Date().toLocaleDateSt
 const mesDe = iso => iso.slice(0, 7);
 function sumarMes(mes, n){ const [y, m] = mes.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); }
 function partes(iso){ const d = new Date(iso + 'T00:00:00Z'); return { dia: d.getUTCDate(), dow: d.getUTCDay(), mes: d.getUTCMonth() }; }
-function fechaLarga(iso){ const p = partes(iso); return `${DIAS[p.dow]} ${p.dia} ${MESES[p.mes].slice(0, 3)}`; }
+function fechaLarga(iso){ if(!iso) return 'sin fecha'; const p = partes(iso); return `${DIAS[p.dow]} ${p.dia} ${MESES[p.mes].slice(0, 3)}`; }
 function fechaHoraLarga(iso, hora){ return `${fechaLarga(iso)} a las ${hora}`; }
 function haceUnRato(ts){ if(!ts) return ''; const m = Math.round((Date.now() - new Date(ts).getTime()) / 60000); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; }
 
@@ -500,7 +519,7 @@ function nuevaPublicacion(fecha){
   const f = fecha || (mesDe(hoyISO()) === S.mes ? hoyISO() : S.mes + '-01');
   S.E = copiaEditable({ fecha: f, hora: '19:00', tipo: 'estatico', plataformas: ['instagram', 'facebook'] }); S.sug = null; abrirPanel();
 }
-function abrirPanel(){ dibujarEditor(); $('rsPanel').classList.add('abierto'); $('rsFondo').classList.add('abierto'); $('rsPanel').scrollTop = 0; }
+function abrirPanel(){ S.pv = { plat: 'instagram', idx: 0, mas: false }; dibujarEditor(); $('rsPanel').classList.add('abierto'); $('rsFondo').classList.add('abierto'); $('rsPanel').scrollTop = 0; }
 function cerrarPanel(){
   if(S.E && S.E.dirty && !confirm('Hay cambios sin guardar. ¿Cerrar de todos modos?')) return;
   $('rsPanel').classList.remove('abierto'); $('rsFondo').classList.remove('abierto'); S.E = null;
@@ -543,6 +562,94 @@ function resultadoHTML(e){
   return h ? `<div class="rs-res">${h}</div>` : '';
 }
 
+function accionesHTML(){
+  const e = S.E, d = S.d, bloqueada = e.estado === 'publicada', esAdmin = d.esAdmin, faltas = faltasLocal(e);
+  if(bloqueada) return `<p class="rs-ayuda">Esta publicación ya salió${e.publicada_en ? ' (' + haceUnRato(e.publicada_en) + ')' : ''}: no se puede editar.</p>`;
+  let h = '';
+  if(e.estado === 'programada') h += `<div class="rs-aviso info" style="margin:0 0 10px"><b>Programada.</b> ${esc(e.aprobado_por || 'Un administrador')} la aprobó ${haceUnRato(e.aprobado_en)}. Se publicará sola el <b>${esc(fechaHoraLarga(e.fecha, e.hora))}</b>${d.modo === 'real' ? '' : ' (en modo sombra solo se revisa, no se publica)'}. Si cambias algo, vuelve a «Por aprobar».</div>`;
+  if(e.estado === 'error') h += `<div class="rs-aviso error" style="margin:0 0 10px"><b>No se pudo publicar.</b> Revisa el detalle más abajo.${esAdmin ? ' Cuando esté resuelto, usa «Reintentar».' : ''}</div>`;
+  if(e.estado === 'propuesta' && faltas.length) h += `<div class="rs-faltas"><b>Antes de aprobar falta:</b><ul>${faltas.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  h += '<div class="rs-acciones">';
+  h += `<button type="button" class="btn-ghost" data-act="guardar" ${S.ocupado || (!e.dirty && e.id) ? 'disabled' : ''}>${e.id ? 'Guardar cambios' : 'Guardar como propuesta'}</button>`;
+  if(e.estado === 'propuesta' || e.dirty){
+    if(esAdmin) h += `<button type="button" class="btn-primario" data-act="aprobar" ${S.ocupado || faltas.length ? 'disabled' : ''}>${e.dirty ? 'Guardar y aprobar' : 'Aprobar y programar'}</button>`;
+    else h += '<span class="rs-ayuda" style="margin:0">Un administrador debe aprobarla para que quede programada.</span>';
+  }
+  if(esAdmin && e.id && !e.dirty){
+    if(e.estado === 'programada'){
+      h += `<button type="button" class="btn-ghost" data-act="publicar-ahora" ${S.ocupado ? 'disabled' : ''}>${d.modo === 'real' ? 'Publicar ahora' : 'Simular ahora'}</button>`;
+      h += '<button type="button" class="btn-ghost" data-act="quitar-aprobacion">Quitar la aprobación</button>';
+    }
+    if(e.estado === 'error') h += '<button type="button" class="btn-primario" data-act="reintentar">Reintentar</button>';
+  }
+  return h + '</div>';
+}
+
+// ---------- Vista previa aproximada de cómo se verá en Instagram y Facebook ----------
+const PV_AV = '<span class="rs-pv-av">IS</span>';
+const PV_ICO = '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8.2 3.100 5 6.500 5c2 0 3.600 1.100 5.500 3.200C13.900 6.100 15.500 5 17.500 5 20.900 5 23 8.200 21.500 11.700 19.500 16.400 12 21 12 21z"/></svg><svg viewBox="0 0 24 24"><path d="M21 11.500a8.500 8.500 0 0 1-12.300 7.600L3 21l1.900-5.400A8.500 8.500 0 1 1 21 11.500z"/></svg><svg viewBox="0 0 24 24"><path d="M22 3 2 10.500l7.500 3L13 21z"/><path d="M22 3 9.500 13.500"/></svg>';
+function conHashtags(t){ return esc(t).replace(/(?<![&\p{L}\p{N}_])(#[\p{L}\p{N}_]+)/gu, '<span class="rs-pv-tag">$1</span>').replace(/\n/g, '<br>'); }
+function razon(i, min, max, defecto){ return i && i.ancho && i.alto ? Math.min(max, Math.max(min, i.ancho / i.alto)) : defecto; }
+function capHTML(e, plat){
+  const t = (e.copy || '').trim();
+  if(!t) return '<div class="rs-pv-cap vacio" id="rsPvCap">Todavía no hay texto.</div>';
+  const lim = plat === 'instagram' ? 125 : 480;
+  const corta = t.length > lim && !S.pv.mas;
+  const ver = corta ? t.slice(0, lim).trimEnd() : t;
+  return `<div class="rs-pv-cap" id="rsPvCap">${plat === 'instagram' ? '<b>indexstore.cl</b> ' : ''}${conHashtags(ver)}${corta ? `… <button type="button" class="mas" data-pvmas="1">${plat === 'instagram' ? 'más' : 'Ver más'}</button>` : ''}</div>`;
+}
+function mediaHTML(e, plat){
+  const im = e.imagenes, n = im.length, k = n ? Math.min(S.pv.idx, n - 1) : 0;
+  const aviso = (x) => `<div class="rs-pv-aviso">${x}</div>`;
+  const vacio = (x, r) => `<div class="rs-pv-media" style="aspect-ratio:${r}"><div class="rs-pv-falta">${x}</div></div>`;
+  const sup = plat === 'instagram' ? `<div class="rs-pv-sup">${PV_AV}<span><b>indexstore.cl</b>${e.tipo === 'story' ? ' · ahora' : ''}</span></div>` : '';
+  const conNav = plat === 'instagram' && e.tipo === 'carrusel' && n > 1;
+  let h;
+  if(e.tipo === 'story'){
+    h = !n ? vacio('Falta la imagen de la historia', '9/16') : `<div class="rs-pv-media v916"><div class="rs-pv-barra"></div>${sup}<img src="${esc(im[0].url)}" alt="Historia"></div>`;
+  }else if(e.tipo === 'reel'){
+    const ok = /^https:\/\//i.test(e.video_url || '');
+    h = `<div class="rs-pv-media v916">${sup}${ok
+      ? `<video class="rs-pv-video" src="${esc(e.video_url)}" ${n ? `poster="${esc(im[0].url)}"` : ''} controls playsinline preload="metadata"></video>`
+      : `${n ? `<img src="${esc(im[0].url)}" alt="Portada">` : ''}${aviso(e.video_url ? 'El enlace del video debe empezar con https://' : 'Falta el enlace del video: aquí iría el reproductor. Esta es la portada.')}`}</div>`;
+  }else if(!n){
+    h = vacio('Falta la imagen', '4/5');
+  }else if(plat === 'facebook' && e.tipo === 'carrusel' && n > 1){
+    h = `<div class="rs-pv-grid">${im.slice(0, 4).map((i, x) => `<div><img src="${esc(i.url)}" alt="">${x === 3 && n > 4 ? `<span class="mas4">+${n - 4}</span>` : ''}</div>`).join('')}</div>`;
+  }else{
+    const r = plat === 'instagram' ? razon(im[0], 0.8, 1.91, 0.8) : razon(im[k], 0.6, 2, 1);
+    h = `<div class="rs-pv-media" style="aspect-ratio:${r}"><img src="${esc(im[k].url)}" alt="Imagen ${k + 1}">${conNav ? `<span class="rs-pv-cont">${k + 1}/${n}</span>${k > 0 ? '<button type="button" class="rs-pv-nav ant" data-pvnav="-1" aria-label="Imagen anterior">‹</button>' : ''}${k < n - 1 ? '<button type="button" class="rs-pv-nav sig" data-pvnav="1" aria-label="Imagen siguiente">›</button>' : ''}` : ''}</div>`;
+  }
+  const acc = plat === 'instagram' && (e.tipo === 'estatico' || e.tipo === 'carrusel') && n
+    ? `<div class="rs-pv-acc">${PV_ICO}<span class="pts">${conNav ? im.map((_, x) => `<i class="${x === k ? 'on' : ''}"></i>`).join('') : ''}</span><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.500L6 21z"/></svg></div>` : '';
+  return h + acc;
+}
+function telHTML(e, plat){
+  const med = `<div id="rsPvMedia">${mediaHTML(e, plat)}</div>`;
+  if(plat === 'facebook') return `<div class="rs-pv-cab">${PV_AV}<div class="rs-pv-nom">IndexStore<small>Ahora · Público</small></div></div>${capHTML(e, 'facebook')}${med}<div class="rs-pv-fbacc"><span>Me gusta</span><span>Comentar</span><span>Compartir</span></div>`;
+  if(e.tipo === 'story') return med;
+  if(e.tipo === 'reel') return med + capHTML(e, 'instagram');
+  return `<div class="rs-pv-cab">${PV_AV}<div class="rs-pv-nom">indexstore.cl</div></div>${med}${capHTML(e, 'instagram')}`;
+}
+function vistaHTML(e){
+  const plats = e.tipo === 'story' ? ['instagram'] : e.plataformas;
+  if(!plats.length) return '<p class="rs-ayuda" style="margin:0">Elige dónde se publica para ver cómo se verá.</p>';
+  if(!plats.includes(S.pv.plat)) S.pv.plat = plats[0];
+  const tabs = plats.length > 1 ? `<div class="rs-pv-tabs">${plats.map(x => `<button type="button" data-pvplat="${x}" class="${S.pv.plat === x ? 'on' : ''}">${PLAT[x]}</button>`).join('')}</div>` : '';
+  const nota = S.pv.plat === 'instagram'
+    ? (e.tipo === 'story' ? 'Las historias duran 24 horas y no llevan texto.' : 'Instagram muestra solo las primeras 125 letras y el resto aparece al tocar «más».')
+    : 'Facebook muestra «Ver más» en los textos largos.';
+  return `${tabs}<div class="rs-pv"><div class="rs-pv-tel" id="rsPvTel">${telHTML(e, S.pv.plat)}</div></div>
+    ${e.tipo === 'reel' ? '<p class="rs-ayuda" id="rsPvVid" style="text-align:center"></p>' : ''}
+    <p class="rs-ayuda" style="text-align:center">Vista aproximada: el diseño real puede variar un poco. ${nota}</p>`;
+}
+function actualizarVista(){ const v = $('rsVista'); if(v && S.E) v.innerHTML = vistaHTML(S.E); }
+function actualizarMedia(){ const m = $('rsPvMedia'); if(m && S.E) m.innerHTML = mediaHTML(S.E, S.pv.plat); const i = $('rsPvVid'); if(i) i.textContent = ''; }
+function actualizarCap(){ const c = $('rsPvCap'); if(c && S.E) c.outerHTML = capHTML(S.E, S.pv.plat); }
+function subHTML(e){ return `${e.fecha && e.hora ? esc(fechaHoraLarga(e.fecha, e.hora)) : 'Sin fecha'} · <span class="st ${e.estado}">${ESTADOS[e.estado]}</span>${e.dirty ? ' · cambios sin guardar' : ''}`; }
+// Vuelve a dibujar solo el bloque de aprobar (y el subtítulo), sin tocar los campos que se están escribiendo.
+function refrescarAcciones(){ if(!S.E) return; const a = $('rsAcc'); if(a) a.innerHTML = accionesHTML() + resultadoHTML(S.E); const s = $('rsSub'); if(s) s.innerHTML = subHTML(S.E); }
+
 function dibujarEditor(){
   const e = S.E, d = S.d; if(!e) return;
   const bloqueada = e.estado === 'publicada', dis = bloqueada ? 'disabled' : '';
@@ -553,30 +660,10 @@ function dibujarEditor(){
   const uno = e.tipo !== 'carrusel';
   const textoSubir = uno ? (e.imagenes.length ? 'Cambiar la imagen' : e.tipo === 'reel' ? 'Agregar la portada (opcional)' : 'Agregar la imagen') : 'Agregar imágenes';
   const marcado = (k) => (e.plataformas.includes(k) ? 'checked' : '');
-  const bloqueAccion = (() => {
-    if(bloqueada) return `<p class="rs-ayuda">Esta publicación ya salió${e.publicada_en ? ' (' + haceUnRato(e.publicada_en) + ')' : ''}: no se puede editar.</p>`;
-    let h = '';
-    if(e.estado === 'programada') h += `<div class="rs-aviso info" style="margin:0 0 10px"><b>Programada.</b> ${esc(e.aprobado_por || 'Un administrador')} la aprobó ${haceUnRato(e.aprobado_en)}. Se publicará sola el <b>${esc(fechaHoraLarga(e.fecha, e.hora))}</b>${d.modo === 'real' ? '' : ' (en modo sombra solo se revisa, no se publica)'}. Si cambias algo, vuelve a «Por aprobar».</div>`;
-    if(e.estado === 'error') h += `<div class="rs-aviso error" style="margin:0 0 10px"><b>No se pudo publicar.</b> Revisa el detalle más abajo.${esAdmin ? ' Cuando esté resuelto, usa «Reintentar».' : ''}</div>`;
-    if(e.estado === 'propuesta' && faltas.length) h += `<div class="rs-faltas"><b>Antes de aprobar falta:</b><ul>${faltas.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
-    h += '<div class="rs-acciones">';
-    h += `<button type="button" class="btn-ghost" data-act="guardar" ${S.ocupado || (!e.dirty && e.id) ? 'disabled' : ''}>${e.id ? 'Guardar cambios' : 'Guardar como propuesta'}</button>`;
-    if(e.estado === 'propuesta' || e.dirty){
-      if(esAdmin) h += `<button type="button" class="btn-primario" data-act="aprobar" ${S.ocupado || faltas.length ? 'disabled' : ''}>${e.dirty ? 'Guardar y aprobar' : 'Aprobar y programar'}</button>`;
-      else h += '<span class="rs-ayuda" style="margin:0">Un administrador debe aprobarla para que quede programada.</span>';
-    }
-    if(esAdmin && e.id && !e.dirty){
-      if(e.estado === 'programada'){
-        h += `<button type="button" class="btn-ghost" data-act="publicar-ahora" ${S.ocupado ? 'disabled' : ''}>${d.modo === 'real' ? 'Publicar ahora' : 'Simular ahora'}</button>`;
-        h += '<button type="button" class="btn-ghost" data-act="quitar-aprobacion">Quitar la aprobación</button>';
-      }
-      if(e.estado === 'error') h += '<button type="button" class="btn-primario" data-act="reintentar">Reintentar</button>';
-    }
-    return h + '</div>';
-  })();
+  const bloqueAccion = accionesHTML();
   const pasoOk = (ok) => ok ? '<span class="ok">Listo</span>' : '';
   $('rsPanel').innerHTML = `
-    <div class="rs-ph"><div><h2>${e.id ? esc(e.titulo || 'Publicación') : 'Nueva publicación'}</h2><div class="sub">${esc(fechaHoraLarga(e.fecha, e.hora))} · <span class="st ${e.estado}">${ESTADOS[e.estado]}</span>${e.dirty ? ' · cambios sin guardar' : ''}</div></div>
+    <div class="rs-ph"><div><h2>${e.id ? esc(e.titulo || 'Publicación') : 'Nueva publicación'}</h2><div class="sub" id="rsSub">${subHTML(e)}</div></div>
       <button type="button" class="btn-ghost btn-compact" data-act="cerrar">Cerrar</button></div>
 
     <div class="rs-paso"><h3><span class="n">1</span>Gráfica ${pasoOk(e.tipo === 'carrusel' ? e.imagenes.length >= 2 : e.tipo === 'reel' ? !!e.video_url : e.imagenes.length === 1)}</h3>
@@ -612,8 +699,10 @@ function dibujarEditor(){
         <div><label class="rs-f" for="rsHora">Hora (Chile)</label><input type="time" id="rsHora" data-campo="hora" value="${esc(e.hora)}" ${dis}></div></div>
     </div>
 
+    <div class="rs-paso"><h3>Vista previa</h3><div id="rsVista">${vistaHTML(e)}</div></div>
+
     <div class="rs-paso"><h3><span class="n">4</span>Aprobar y programar</h3>
-      ${bloqueAccion}${resultadoHTML(e)}
+      <div id="rsAcc">${bloqueAccion}${resultadoHTML(e)}</div>
     </div>
 
     ${e.id && !bloqueada ? '<div class="rs-acciones"><button type="button" class="btn-peligro btn-compact" data-act="eliminar">Eliminar esta publicación</button></div>' : ''}
@@ -703,10 +792,28 @@ document.addEventListener('click', ev => {
   if(t.dataset.abrir) return abrirPublicacion(t.dataset.abrir);
   if(t.dataset.zoom){ $('rsZoomImg').src = t.dataset.zoom; $('rsZoom').classList.add('abierto'); return; }
   if(!S.E) return;
+  if(t.dataset.pvplat){ S.pv = { plat: t.dataset.pvplat, idx: 0, mas: false }; return actualizarVista(); }
+  if(t.dataset.pvnav != null){ const n = S.E.imagenes.length; S.pv.idx = Math.max(0, Math.min(n - 1, S.pv.idx + Number(t.dataset.pvnav))); return actualizarMedia(); }
+  if(t.dataset.pvmas){ S.pv.mas = true; return actualizarCap(); }
   if(t.dataset.act) return accion(t.dataset.act);
   if(t.dataset.quitar != null){ S.E.imagenes.splice(Number(t.dataset.quitar), 1); S.E.dirty = true; return dibujarEditor(); }
   if(t.dataset.mover != null){ const [k, dir] = t.dataset.mover.split('|').map(Number); const a = S.E.imagenes; [a[k], a[k + dir]] = [a[k + dir], a[k]]; S.E.dirty = true; return dibujarEditor(); }
 });
+// El video del reel se prueba en el propio navegador: avisa si no abre o si no cumple lo que pide Instagram.
+document.addEventListener('error', ev => {
+  const v = ev.target; if(!v || !v.classList || !v.classList.contains('rs-pv-video')) return;
+  const m = v.closest('.rs-pv-media');
+  if(m && !m.querySelector('.rs-pv-aviso')) m.insertAdjacentHTML('beforeend', '<div class="rs-pv-aviso">No se pudo reproducir este enlace. Tiene que ser un MP4 que abra desde internet sin iniciar sesión (un enlace de Drive o de WhatsApp no sirve). Si no carga aquí, Meta tampoco podrá descargarlo.</div>');
+}, true);
+document.addEventListener('loadedmetadata', ev => {
+  const v = ev.target, info = $('rsPvVid'); if(!info || !v || !v.classList || !v.classList.contains('rs-pv-video')) return;
+  const dur = v.duration, w = v.videoWidth, h = v.videoHeight, r = w / h, avisos = [];
+  if(dur > 90) avisos.push('dura más de 90 segundos: Instagram no lo aceptará como reel');
+  if(dur < 3) avisos.push('dura menos de 3 segundos');
+  if(Math.abs(r - 9 / 16) > 0.06) avisos.push(r > 1 ? 'es horizontal' : 'no es 9:16') && avisos.push('Instagram lo mostrará con barras negras');
+  const mm = Math.floor(dur / 60), ss = String(Math.floor(dur % 60)).padStart(2, '0');
+  info.innerHTML = `Video: ${w}×${h}, ${mm}:${ss}. ` + (avisos.length ? `<span style="color:var(--red);font-weight:700">Atención: ${avisos.join('; ')}.</span>` : '<span style="color:var(--green);font-weight:700">Formato correcto para un reel.</span>');
+}, true);
 $('rsZoom').addEventListener('click', () => $('rsZoom').classList.remove('abierto'));
 $('rsFondo').addEventListener('click', cerrarPanel);
 document.addEventListener('keydown', ev => { if(ev.key === 'Escape'){ if($('rsZoom').classList.contains('abierto')) $('rsZoom').classList.remove('abierto'); else if($('rsConfig').classList.contains('abierto')) cerrarConfig(); else if(S.E) cerrarPanel(); } });
@@ -714,7 +821,8 @@ document.addEventListener('input', ev => {
   const t = ev.target; if(!S.E || !t.dataset) return;
   if(t.dataset.campo){
     S.E[t.dataset.campo] = t.value; S.E.dirty = true;
-    if(t.dataset.campo === 'copy'){ const c = $('rsCnt'); if(c){ c.textContent = `${t.value.length} de ${MAX_TEXTO.toLocaleString('es-CL')} caracteres`; c.classList.toggle('mal', t.value.length > MAX_TEXTO); } }
+    if(t.dataset.campo === 'copy'){ const c = $('rsCnt'); if(c){ c.textContent = `${t.value.length} de ${MAX_TEXTO.toLocaleString('es-CL')} caracteres`; c.classList.toggle('mal', t.value.length > MAX_TEXTO); } actualizarCap(); }
+    refrescarAcciones();
   }
 });
 document.addEventListener('change', ev => {
@@ -727,7 +835,8 @@ document.addEventListener('change', ev => {
     if(e.tipo === 'story') e.plataformas = e.plataformas.filter(x => x === 'instagram');
     e.dirty = true; return dibujarEditor();
   }
-  if(t.dataset.campo === 'fecha' || t.dataset.campo === 'hora') dibujarEditor();
+  if(t.dataset.campo === 'fecha' || t.dataset.campo === 'hora') refrescarAcciones();
+  if(t.dataset.campo === 'video_url') actualizarMedia();
 });
 $('rsPrev').onclick = () => { S.mes = sumarMes(S.mes, -1); cargar(); };
 $('rsNext').onclick = () => { S.mes = sumarMes(S.mes, 1); cargar(); };
