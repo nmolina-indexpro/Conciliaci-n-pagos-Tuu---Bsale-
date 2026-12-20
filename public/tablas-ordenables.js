@@ -56,8 +56,12 @@
     var cuerpo = tabla.tBodies[0];
     if (!cuerpo) return;
     // las filas de total, de aviso (celda combinada) o sin esa columna no se mueven: quedan al final
-    var filas = Array.prototype.slice.call(cuerpo.rows).filter(function (r) { return r.cells.length > idx && !esFilaFija(r); });
-    var sueltas = Array.prototype.slice.call(cuerpo.rows).filter(function (r) { return filas.indexOf(r) < 0; });
+    // filas de detalle (data-padre="id de la fila madre"): no se ordenan solas, se quedan pegadas debajo de su fila madre (data-id)
+    var todas = Array.prototype.slice.call(cuerpo.rows);
+    var hijos = {};
+    todas.forEach(function (r) { var p = r.getAttribute('data-padre'); if (p) (hijos[p] = hijos[p] || []).push(r); });
+    var filas = todas.filter(function (r) { return !r.hasAttribute('data-padre') && r.cells.length > idx && !esFilaFija(r); });
+    var sueltas = todas.filter(function (r) { return !r.hasAttribute('data-padre') && filas.indexOf(r) < 0; });
     if (filas.length < 2) return;
     var datos = filas.map(function (r, i) { return { r: r, i: i, x: valor(r.cells[idx]) }; });
     var con = datos.filter(function (d) { return d.x.tipo !== 'vacio'; });
@@ -73,7 +77,11 @@
       else c = String(a.x.v).localeCompare(String(b.x.v), 'es', { numeric: true });
       return c === 0 ? a.i - b.i : (desc ? -c : c);
     });
-    datos.forEach(function (d) { cuerpo.appendChild(d.r); });
+    datos.forEach(function (d) {
+      cuerpo.appendChild(d.r);
+      var h = hijos[d.r.getAttribute('data-id')];
+      if (h) h.forEach(function (x) { cuerpo.appendChild(x); });
+    });
     sueltas.forEach(function (r) { cuerpo.appendChild(r); });
     Array.prototype.forEach.call(tabla.tHead.rows[0].cells, function (c) { c.removeAttribute('aria-sort'); });
     th.setAttribute('aria-sort', desc ? 'descending' : 'ascending');

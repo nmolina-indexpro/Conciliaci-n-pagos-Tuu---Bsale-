@@ -63,7 +63,7 @@ import { seleccionarRecepciones, armarCorreoRecepciones, leerRecepcionesReciente
 import { GRUPOS_TRASPASO, todosLosSkus, evaluarTodos, resumirPendientes, decidirAvisos, armarCorreoTraspasoStock } from '../lib/traspaso-stock.js';
 import { armarCorreoAlertasSitioWeb, armarCorreoProductosEstancados, armarCorreoLeadWeb } from '../lib/correos-notificaciones.js';
 import { asegurarTablaVentasDetalle, clasificarDocumento as clasificarDocumentoLib, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV } from '../lib/detalle-ventas.js';
-import { manejarProyeccion as manejarProyeccionLib, asegurarTablasProyeccion, extraerCompras as extraerComprasProy, guardarCompras as guardarComprasProy, mapaVariantes as mapaVariantesProy, CLAVE_ESTADO_COMPRAS as CLAVE_COMPRAS_PROY } from '../lib/proyeccion.js';
+import { manejarProyeccion as manejarProyeccionLib, asegurarTablasProyeccion, extraerCompras as extraerComprasProy, guardarCompras as guardarComprasProy, mapaVariantes as mapaVariantesProy, CLAVE_ESTADO_COMPRAS as CLAVE_COMPRAS_PROY, desdeCompras as desdeComprasProy } from '../lib/proyeccion.js';
 import { esDuenoProyeccion } from '../lib/acceso-privado.js';
 import { SISTEMA_PRONOSTICO_IA, HERRAMIENTA_PRONOSTICO_IA, armarEntradaPronostico, textoParaIA as textoParaIAPronostico, normalizarAnalisisPronostico } from '../lib/detalle-ventas-pronostico-ia.js';
 import { conciliarDocumentos } from '../lib/ventas-conciliar.js';
@@ -21024,7 +21024,7 @@ async function manejarProyeccionComprasSync(req, res, sesion) {
       }));
       const porId = new Map(extra.map((e) => [e.id, e.items]));
       const completas = items.map((x) => (porId.has(x.id) ? { ...x, details: { ...x.details, items: [...((x.details && x.details.items) || []), ...porId.get(x.id)] } } : x));
-      await guardarComprasProy(sql, extraerComprasProy(completas, variantes));
+      await guardarComprasProy(sql, extraerComprasProy(completas, variantes, { desde: desdeComprasProy(fechaHoyChile()) })); // solo los últimos 24 meses de compras
     }, ctx, false);
     const { rows: n } = await sql.query('SELECT count(*)::int AS n FROM proy_compras_sku');
     const porcentaje = r.completo ? 100 : r.total ? Math.min(99, Math.round((r.hecho / r.total) * 100)) : 0;

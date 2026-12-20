@@ -97,16 +97,30 @@
   }
   // Dónde se importa de verdad: pantallas de notebook y de all-in-one, cargadores originales (menos Asus, que no se puede importar) y baterías originales solo HP y Dell.
   // Fuera de eso una recepción sin referencia o con MTJ no prueba importación (se ignora como pista de origen). Se mira categoría + nombre + marca del producto.
-  const RE_GENERICO = /gen[eé]ric|compatible|alternativ|daxis/i;
-  function aplicaImportacionDirecta(s) {
+  // Las 6 líneas que se comparan nacional vs importado (todo lo demás no se trae importado y queda fuera de la comparativa).
+  const GRUPOS_COMPARABLES = ['Pantallas notebook', 'Pantallas all-in-one', 'Cargadores originales', 'Baterías originales', 'Cargadores Daxis', 'Baterías Daxis'];
+  // Línea comparable de un producto (por categoría + nombre + marca) o null si no es una de las 6.
+  function grupoProducto(s) {
     const cat = String((s && s.cat) || ''), nombre = String((s && s.nombre) || ''), marca = String((s && s.marca) || '');
-    const t = `${cat} ${nombre} ${marca}`;
-    if (/pantall/i.test(cat) || /^\s*pantall/i.test(nombre)) return /note|all[\s-]*in[\s-]*one|\baio\b|port[aá]til|laptop/i.test(t) && !/celular|tablet|monitor/i.test(t);
-    if (/original/i.test(`${cat} ${nombre}`) && !RE_GENERICO.test(`${cat} ${nombre}`)) {
-      if (/cargador/i.test(cat) || /^\s*cargador/i.test(nombre)) return !/\basus\b/i.test(t);
-      if (/bater/i.test(cat) || /^\s*bater/i.test(nombre)) return /\b(hp|dell)\b/i.test(marca) || /\b(hp|dell)\b/i.test(nombre);
+    const t = `${cat} ${nombre} ${marca}`, cn = `${cat} ${nombre}`;
+    if (/pantall/i.test(cat) || /^\s*pantall/i.test(nombre)) {
+      if (/celular|tablet|monitor/i.test(t)) return null;
+      if (/all[\s-]*in[\s-]*one|\baio\b/i.test(t)) return 'Pantallas all-in-one';
+      return /note|port[aá]til|laptop/i.test(t) ? 'Pantallas notebook' : null;
     }
-    return false;
+    const carg = /cargador/i.test(cat) || /^\s*cargador/i.test(nombre), bat = /bater/i.test(cat) || /^\s*bater/i.test(nombre);
+    if (!carg && !bat) return null;
+    const tipo = carg ? 'Cargadores' : 'Baterías';
+    if (RE_DAXIS.test(t)) return `${tipo} Daxis`;
+    return /original/i.test(cn) && !/gen[eé]ric|compatible|alternativ/i.test(cn) ? `${tipo} originales` : null;
+  }
+  function aplicaImportacionDirecta(s) {
+    const g = grupoProducto(s);
+    if (!g) return false;
+    const t = `${(s && s.nombre) || ''} ${(s && s.marca) || ''}`;
+    if (g === 'Cargadores originales') return !/\basus\b/i.test(t);
+    if (g === 'Baterías originales') return /\b(hp|dell)\b/i.test(t);
+    return true;
   }
   // Quita las compras «Importación directa» de los productos donde no se importa (así no cambian su origen ni la comparación del mismo producto).
   function depurarCompras(s) {
@@ -141,7 +155,11 @@
     const lista = (datos.skus || []).map((s) => {
       const origen = clasificarOrigen(s, cfg);
       const dep = depurarCompras(s);
-      return { ...s, prov: dep.prov, compras: dep.compras, cat: s.cat || SIN_CATEGORIA, origen: origen.origen, origenFuente: origen.fuente,
+      // última compra de cada origen (dentro de la ventana de compras que lee el servidor): el costo de un producto es el de la compra de SU origen, no el último costo de cualquier origen
+      const ultima = (arr) => arr.filter((c) => num(c[2]) > 0).sort((a, b) => String(b[1]).localeCompare(String(a[1])))[0] || null;
+      const ultImp = ultima(dep.compras.filter((c) => esProveedorImportado(c[0], cfg.proveedoresImportados)));
+      const ultNac = ultima(dep.compras.filter((c) => !esProveedorImportado(c[0], cfg.proveedoresImportados)));
+      return { ...s, prov: dep.prov, compras: dep.compras, ultImp, ultNac, grupo: grupoProducto(s), cat: s.cat || SIN_CATEGORIA, origen: origen.origen, origenFuente: origen.fuente,
         u0: cero12(), v0: cero12(), uBruto0: cero12(), uP: cero12(), vP: cero12() };
     });
     for (const [i, periodo, u, v] of datos.ventas || []) {
@@ -155,11 +173,21 @@
       s.restoMes = mesParcial >= 0 ? s.u0[mesParcial] - s.uBruto0[mesParcial] : 0; // lo que falta por vender del mes en curso (estimado)
     }
     // costo de reposición de cada SKU: el último costo conocido; si no hay, el promedio ponderado de su categoría (marcado como estimado)
-    const sumas = new Map();
-    for (const s of lista) if (num(s.costo) > 0 && s.U0 > 0) { const x = sumas.get(s.cat) || { c: 0, u: 0 }; x.c += s.costo * s.U0; x.u += s.U0; sumas.set(s.cat, x); }
+    // Orden: la última compra del MISMO origen del producto; si no hay, el último costo que informa Bsale; si no, el promedio de su categoría y origen (marcado como estimado).
+    const sumas = new Map(), sumasCat = new Map();
     for (const s of lista) {
-      if (num(s.costo) > 0) { s.costoBase = num(s.costo); s.costoEstimado = false; }
-      else { const x = sumas.get(s.cat); s.costoBase = x && x.u > 0 ? x.c / x.u : 0; s.costoEstimado = s.costoBase > 0; }
+      const delOrigen = s.origen === 'importado' ? s.ultImp : s.ultNac;
+      if (delOrigen) { s.costoBase = num(delOrigen[2]); s.costoEstimado = false; s.costoFuente = 'compra'; }
+      else if (num(s.costo) > 0) { s.costoBase = num(s.costo); s.costoEstimado = false; s.costoFuente = 'bsale'; }
+      else s.costoBase = 0;
+      if (s.costoBase > 0 && s.U0 > 0) {
+        for (const [m, k] of [[sumas, `${s.cat}|${s.origen}`], [sumasCat, s.cat]]) { const x = m.get(k) || { c: 0, u: 0 }; x.c += s.costoBase * s.U0; x.u += s.U0; m.set(k, x); }
+      }
+    }
+    for (const s of lista) {
+      if (s.costoBase > 0) continue;
+      const x = sumas.get(`${s.cat}|${s.origen}`) || sumasCat.get(s.cat);
+      s.costoBase = x && x.u > 0 ? x.c / x.u : 0; s.costoEstimado = s.costoBase > 0; s.costoFuente = s.costoEstimado ? 'promedio' : 'sin';
     }
     // estacionalidad: participación de cada mes en el año, de la categoría y de toda la empresa
     const porCat = new Map(); const empresa = cero12();
@@ -246,7 +274,7 @@
         const stock0 = Math.max(0, num(s.stock) + num(s.camino) - Math.max(0, s.restoMes)); // stock al 1 de enero: lo de hoy y lo que viene, menos lo que se venderá del mes en curso
         const sim = U1 > 0 ? simularCompras(U1, sh, stock0, cob) : { compras: cero12(), stockFinal: stock0, total: 0 };
         const inversion = sim.total * c1;
-        skusOut.push({ sku: s.sku, nombre: s.nombre, cat: nombre, marca: s.marca, origen: s.origen, origenFuente: s.origenFuente, proveedor: Array.isArray(s.prov) ? s.prov[0] : null, ult: s.ult || null,
+        skusOut.push({ sku: s.sku, nombre: s.nombre, cat: nombre, marca: s.marca, origen: s.origen, origenFuente: s.origenFuente, grupo: s.grupo || null, ultNac: s.ultNac || null, ultImp: s.ultImp || null, costoFuente: s.costoFuente, proveedor: Array.isArray(s.prov) ? s.prov[0] : null, ult: s.ult || null,
           U0: s.U0, UP: s.UP, V0: s.V0, P0, P1, c0: s.costoEfectivo0, c1, costoEstimado: s.costoEstimado, sinCosto: !tieneCosto, M0, U1, V1, M1, stock: num(s.stock), camino: num(s.camino),
           cobertura: s.U0 > 0 ? (num(s.stock) + num(s.camino)) / (s.U0 / 12) : null, comprasU: sim.total, inversion, stockFinal: sim.stockFinal, excluido });
         cat.nSkus++; cat.U0 += s.U0; cat.V0 += s.V0; cat.UP += s.UP; cat.VP += s.VP;
@@ -302,7 +330,7 @@
     const grupos = new Map();
     const nuevo = () => ({ nSkus: 0, U0: 0, V0: 0, costoU: 0, costoV: 0, costoDe: 0, conCostoV: 0 });
     for (const s of base.skus) {
-      if (s.U0 <= 0) continue;
+      if (s.U0 <= 0 || !s.grupo) continue; // solo las 6 líneas que se importan
       if (!grupos.has(s.cat)) grupos.set(s.cat, { nacional: nuevo(), importado: nuevo() });
       const g = grupos.get(s.cat)[s.origen === 'importado' ? 'importado' : 'nacional'];
       g.nSkus++; g.U0 += s.U0; g.V0 += s.V0;
@@ -337,6 +365,7 @@
     const lista = base.config.proveedoresImportados;
     const filas = [];
     for (const s of base.skus) {
+      if (!s.grupo) continue;
       const compras = Array.isArray(s.compras) ? s.compras : [];
       const imp = compras.filter((c) => esProveedorImportado(c[0], lista) && num(c[2]) > 0).sort((a, b) => String(b[1]).localeCompare(String(a[1])))[0];
       const nac = compras.filter((c) => !esProveedorImportado(c[0], lista) && num(c[2]) > 0).sort((a, b) => String(b[1]).localeCompare(String(a[1])))[0];
@@ -370,5 +399,5 @@
     return lista;
   }
 
-  return { MESES_CORTOS, CONFIG_DEFECTO, COBERTURA_MAX, normalizarConfig, clasificarOrigen, esProveedorImportado, aplicaImportacionDirecta, PROV_DIRECTA, construirBase, simularCompras, planificar, escenarios, comparativaOrigen, mismoProducto, confianzaOrigen, mesesFaltantes, redondear };
+  return { MESES_CORTOS, CONFIG_DEFECTO, COBERTURA_MAX, normalizarConfig, clasificarOrigen, esProveedorImportado, aplicaImportacionDirecta, grupoProducto, GRUPOS_COMPARABLES, PROV_DIRECTA, construirBase, simularCompras, planificar, escenarios, comparativaOrigen, mismoProducto, confianzaOrigen, mesesFaltantes, redondear };
 });

@@ -156,6 +156,8 @@
   .py-tabla tr.fila-actual td{background:var(--primary-dim);font-weight:700;}
   .py-tabla td.nombre{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .py-chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:700;white-space:nowrap;}
+  .py-abrir{border:0;background:transparent;cursor:pointer;color:var(--blue);font-size:13px;padding:0 6px 0 0;line-height:1;}
+  tr.py-hijo td{background:#f7f9f4;font-size:12px;} tr.py-hijo td:first-child{padding-left:26px;min-width:260px;} tr.py-hijo .sub{margin:0;font-size:10.5px;}
   .py-chip.imp{background:var(--blue-bg);color:var(--blue);} .py-chip.nac{background:var(--green-bg);color:var(--green);} .py-chip.sup{background:var(--amber-dim);color:var(--amber);}
   .py-leyenda{display:flex;gap:16px;flex-wrap:wrap;margin:2px 0 8px;font-size:11.5px;color:var(--muted);}
   .py-leyenda i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
@@ -351,6 +353,7 @@ const cero12 = () => new Array(12).fill(0);
 
 let datos = null, config = null, base = null, plan = null, esc = null, vista = 'resumen', ocupado = false, guardarTimer = null, calcTimer = null;
 let filtroSku = { cat: '', texto: '', soloCompras: false, soloSinVenta: false, limite: 300 }, ocultarChicas = true;
+const abiertasCat = new Set(), abiertasOrigen = new Set();
 
 async function cerrarSesion(){ await fetch('/api/auth-session', { method: 'DELETE' }); location.href = '/login.html'; }
 async function cargarSesionUsuario(){
@@ -582,21 +585,50 @@ function inputNum(k, campo, id, valor, ph, extra = ''){
   const attr = k === 'cat' ? `data-cat="${escapeHtml(id)}"` : `data-sku="${escapeHtml(id)}"`;
   return `<input type="number" class="${valor != null ? 'pone' : ''} ${extra}" data-k="${k}" ${attr} data-campo="${campo}" value="${valor != null ? valor : ''}" placeholder="${ph}" step="any">`;
 }
+function chipDeOrigen(s){
+  return `<span class="py-chip ${s.origen === 'importado' ? 'imp' : 'nac'}${s.origenFuente === 'supuesto' ? ' sup' : ''}" title="${escapeHtml(({ manual: 'Marcado a mano', recepcion: 'Por el proveedor de su última compra (24 meses)', transito: 'Está en Productos en tránsito', nombre: 'Por su nombre (Daxis)', supuesto: 'Supuesto: no hay datos de compra' })[s.origenFuente] || '')}">${s.origen === 'importado' ? 'Importado' : 'Nacional'}${s.origenFuente === 'supuesto' ? ' ?' : ''}</span>`;
+}
+const fechaCorta = f => (f ? String(f).split('-').reverse().join('-') : '');
+// Despliegue de una categoría: sus productos (modelos) con las mismas columnas de la tabla
+function hijosCategoria(nombre){
+  const lista = plan.skus.filter(x => x.cat === nombre && (x.U0 > 0 || x.UP > 0 || x.comprasU > 0)).sort((a, b) => b.V0 - a.V0 || b.inversion - a.inversion);
+  if(!lista.length) return `<tr class="py-hijo" data-padre="c:${escapeHtml(nombre)}"><td colspan="17">Sin productos con venta.</td></tr>`;
+  return lista.map(x => {
+    const v = x.UP > 0 ? (x.U0 - x.UP) / x.UP * 100 : null;
+    return `<tr class="py-hijo ${x.excluido ? 'excluida' : ''}" data-padre="c:${escapeHtml(nombre)}"><td><b>${escapeHtml(x.sku)}</b> ${escapeHtml(x.nombre)}</td>
+      <td class="num">${fmtClp(x.V0)}</td><td class="num">${fmtNum(x.UP)}</td><td class="num">${fmtNum(x.U0)}</td><td class="num ${clase(v)}">${fmtPct(v, true)}</td><td></td>
+      <td class="num">${fmtNum(x.U1)}</td><td class="num">${fmtDif(x.U1 - x.U0)}</td><td class="num">${fmtClp(x.P0)}</td><td class="num">${x.sinCosto ? '<span class="peor">sin costo</span>' : fmtClp(x.c0)}${x.costoEstimado ? ' *' : ''}</td>
+      <td class="num">${x.sinCosto || x.P0 <= 0 ? '—' : fmtPct((x.P0 - x.c0) / x.P0 * 100)}</td><td class="num">${fmtNum(x.stock + x.camino)}</td><td class="num">${x.cobertura == null ? '—' : fmtDec(x.cobertura, 1)}</td>
+      <td class="num">${fmtNum(x.comprasU)}</td><td class="num"><b>${fmtClp(x.inversion)}</b></td><td class="num">${chipDeOrigen(x)}</td>
+      <td class="num"><input type="checkbox" data-k="sku" data-sku="${escapeHtml(x.sku)}" data-campo="excluido" ${config.skus[x.sku] && config.skus[x.sku].excluido ? 'checked' : ''} title="Dejar este producto fuera del plan"></td></tr>`;
+  }).join('');
+}
+function alternarCategoria(btn){
+  const nombre = btn.dataset.cat, tr = btn.closest('tr'), id = 'c:' + nombre;
+  if(abiertasCat.has(nombre)){
+    abiertasCat.delete(nombre); btn.textContent = '▸';
+    [...tr.parentNode.rows].filter(r => r.getAttribute('data-padre') === id).forEach(r => r.remove());
+  }else{
+    abiertasCat.add(nombre); btn.textContent = '▾';
+    tr.insertAdjacentHTML('afterend', hijosCategoria(nombre));
+  }
+}
 function pintarCategorias(){
   const anio = datos.anioBase, obj = datos.anioObjetivo, t = plan.total;
   const lista = plan.categorias.filter(c => !ocultarChicas || c.V0 >= t.V0 * 0.005 || config.categorias[c.nombre]);
   const ocultas = plan.categorias.length - lista.length, ocultasPct = t.V0 > 0 ? plan.categorias.filter(c => !lista.includes(c)).reduce((s, c) => s + c.V0, 0) / t.V0 * 100 : 0;
   const filas = lista.map(c => {
     const cc = config.categorias[c.nombre] || {};
-    return `<tr class="${c.excluida ? 'excluida' : ''}"><td data-valor="${escapeHtml(c.nombre)}">${escapeHtml(c.nombre)}<div class="sub" style="margin:0;font-size:11px;">${c.nSkus} SKU</div></td>
+    const abierta = abiertasCat.has(c.nombre);
+    return `<tr class="${c.excluida ? 'excluida' : ''}" data-id="c:${escapeHtml(c.nombre)}"><td data-valor="${escapeHtml(c.nombre)}"><button type="button" class="py-abrir" data-cat="${escapeHtml(c.nombre)}" onclick="alternarCategoria(this)" title="Ver los modelos (SKU) de esta categoría">${abierta ? '▾' : '▸'}</button>${escapeHtml(c.nombre)}<div class="sub" style="margin:0;font-size:11px;padding-left:18px;">${c.nSkus} SKU</div></td>
       <td class="num">${fmtClp(c.V0)}</td><td class="num">${fmtNum(c.UP)}</td><td class="num">${fmtNum(c.U0)}</td><td class="num ${clase(c.var)}">${fmtPct(c.var, true)}</td>
       <td class="num">${inputNum('cat', 'crecimiento', c.nombre, cc.crecimiento, fmtDec(config.crecimiento, 0))}</td>
       <td class="num">${fmtNum(c.U1)}</td><td class="num">${fmtDif(c.U1 - c.U0)}</td><td class="num">${fmtClp(c.precio0)}</td><td class="num">${fmtClp(c.costo0)}</td><td class="num">${fmtPct(c.margenPct0)}</td>
       <td class="num">${fmtNum(c.stock + c.camino)}</td><td class="num">${c.cobertura == null ? '—' : fmtDec(c.cobertura, 1)}</td><td class="num">${fmtNum(c.comprasU)}</td><td class="num"><b>${fmtClp(c.inversion)}</b></td>
-      <td class="num">${fmtDec(c.pctImportado, 0)} %</td><td class="num"><input type="checkbox" data-k="cat" data-cat="${escapeHtml(c.nombre)}" data-campo="excluida" ${c.excluida ? 'checked' : ''} title="Dejar esta categoría fuera del plan"></td></tr>`;
+      <td class="num">${fmtDec(c.pctImportado, 0)} %</td><td class="num"><input type="checkbox" data-k="cat" data-cat="${escapeHtml(c.nombre)}" data-campo="excluida" ${c.excluida ? 'checked' : ''} title="Dejar esta categoría fuera del plan"></td></tr>${abierta ? hijosCategoria(c.nombre) : ''}`;
   }).join('');
   const total = `<tr class="total"><td><b>Total (todas las categorías)</b></td><td class="num">${fmtClp(t.V0)}</td><td class="num">${fmtNum(t.UP)}</td><td class="num">${fmtNum(t.U0)}</td><td class="num">${fmtPct(t.var, true)}</td><td></td><td class="num">${fmtNum(t.U1)}</td><td class="num">${fmtDif(t.U1 - t.U0)}</td><td></td><td></td><td class="num">${fmtPct(t.margenPct0)}</td><td class="num">${fmtNum(t.stock + t.camino)}</td><td></td><td class="num">${fmtNum(t.comprasU)}</td><td class="num"><b>${fmtClp(t.inversion)}</b></td><td></td><td></td></tr>`;
-  $('vista-categorias').innerHTML = `<section class="ads-bloque"><div class="ads-cab"><div><h2>Presupuesto por categoría</h2><div class="sub">Cada categoría es un "tipo de producto" de Bsale. Escribe un <b>crecimiento propio</b> para una categoría (queda resaltado); si lo dejas vacío usa el general (${fmtDec(config.crecimiento, 0)} %). Ejemplo: si en ${anio} se vendieron 1.000 pantallas y pones 10 %, la meta ${obj} son 1.100. Las compras descuentan el stock y lo que viene en camino, y dejan la cobertura de stock pedida arriba.</div></div></div>
+  $('vista-categorias').innerHTML = `<section class="ads-bloque"><div class="ads-cab"><div><h2>Presupuesto por categoría</h2><div class="sub">Cada categoría es un "tipo de producto" de Bsale. Con ▸ abres cada categoría y ves sus modelos (SKU). Escribe un <b>crecimiento propio</b> para una categoría (queda resaltado); si lo dejas vacío usa el general (${fmtDec(config.crecimiento, 0)} %). Ejemplo: si en ${anio} se vendieron 1.000 pantallas y pones 10 %, la meta ${obj} son 1.100. Las compras descuentan el stock y lo que viene en camino, y dejan la cobertura de stock pedida arriba.</div></div></div>
     <div class="py-filtros"><label class="cmp-check"><input type="checkbox" ${ocultarChicas ? 'checked' : ''} onchange="ocultarChicas=this.checked;pintarCategorias()"> Ocultar categorías de menos del 0,5 % de la venta${ocultas ? ` (${ocultas} ocultas, ${fmtDec(ocultasPct, 1)} % de la venta; igual cuentan en el total)` : ''}</label>
       <button class="btn-ghost btn-compact" onclick="exportarCategorias()">Descargar CSV</button></div>
     <div class="tabla-wrap"><table class="py-tabla"><thead><tr><th>Categoría</th><th class="num">Venta ${anio}</th><th class="num">Uds ${anio - 1}</th><th class="num">Uds ${anio}</th><th class="num">Var.</th><th class="num">Crec. meta %</th><th class="num">Uds meta ${obj}</th><th class="num">Más uds</th><th class="num">Precio medio</th><th class="num">Costo medio</th><th class="num">Margen %</th><th class="num">Stock + camino</th><th class="num">Cobertura (meses)</th><th class="num">Compras (u.)</th><th class="num">Inversión</th><th class="num">% importado</th><th>Excluir</th></tr></thead><tbody>${filas}${total}</tbody></table></div>
@@ -615,7 +647,7 @@ function pintarSkus(){
   const total = lista.length, mostrar = lista.slice(0, filtroSku.limite);
   const filas = mostrar.map(s => {
     const o = config.skus[s.sku] || {};
-    const chipOrigen = `<span class="py-chip ${s.origen === 'importado' ? 'imp' : 'nac'}${s.origenFuente === 'supuesto' ? ' sup' : ''}" title="${escapeHtml(({ manual: 'Marcado a mano', recepcion: 'Por el proveedor de su última compra', transito: 'Está en Productos en tránsito', nombre: 'Por su nombre (Daxis)', supuesto: 'Supuesto: no hay datos de compra' })[s.origenFuente] || '')}">${s.origen === 'importado' ? 'Importado' : 'Nacional'}${s.origenFuente === 'supuesto' ? ' ?' : ''}</span>`;
+    const chipOrigen = chipDeOrigen(s);
     return `<tr class="${s.excluido ? 'excluida' : ''}"><td>${escapeHtml(s.sku)}</td><td class="nombre" title="${escapeHtml(s.nombre)}">${escapeHtml(s.nombre)}</td><td>${escapeHtml(s.cat)}</td>
       <td data-valor="${s.origen}">${chipOrigen}<br><select data-k="sku" data-sku="${escapeHtml(s.sku)}" data-campo="origen" class="${o.origen ? 'pone' : ''}"><option value="">Automático</option><option value="nacional" ${o.origen === 'nacional' ? 'selected' : ''}>Nacional</option><option value="importado" ${o.origen === 'importado' ? 'selected' : ''}>Importado</option></select></td>
       <td>${escapeHtml(s.proveedor || '—')}</td><td class="num">${fmtNum(s.UP)}</td><td class="num">${fmtNum(s.U0)}</td><td class="num">${fmtNum(s.U1)}</td><td class="num">${fmtClp(s.P0)}</td>
@@ -635,6 +667,34 @@ function pintarSkus(){
 }
 
 // ---------------------------------------------------------------- Nacional vs importado
+// Despliegue de una categoría en Nacional vs importado: cada modelo con su último costo comprado en cada origen (24 meses)
+function hijosOrigen(cat){
+  const rec = 1 + (base.config.recargoImportacion || 0) / 100;
+  const lista = plan.skus.filter(x => x.cat === cat && x.grupo && x.U0 > 0).sort((a, b) => b.V0 - a.V0);
+  const celda = (valor, ult, extra) => valor > 0 ? `<td class="num">${fmtClp(valor)}${ult ? `<div class="sub">${escapeHtml(ult[0])} · ${fechaCorta(ult[1])}</div>` : (extra ? `<div class="sub">${extra}</div>` : '')}</td>` : '<td class="num">—</td>';
+  return lista.map(x => {
+    const nacional = x.origen !== 'importado', nota = ({ bsale: 'último costo de Bsale', promedio: 'promedio de su categoría' })[x.costoFuente] || '';
+    const cNac = nacional ? x.c0 : (x.ultNac ? x.ultNac[2] : 0);
+    const cImp = !nacional ? x.c0 : (x.ultImp ? x.ultImp[2] * rec : 0);
+    const uNac = x.costoFuente === 'compra' ? x.ultNac : (nacional ? null : x.ultNac), uImp = x.costoFuente === 'compra' ? x.ultImp : (!nacional ? null : x.ultImp);
+    const mg = c => (c > 0 && x.P0 > 0 ? (x.P0 - c) / x.P0 * 100 : null);
+    const dif = cNac > 0 && cImp > 0 ? (cImp - cNac) / cNac * 100 : null, dm = mg(cNac) != null && mg(cImp) != null ? mg(cImp) - mg(cNac) : null;
+    return `<tr class="py-hijo" data-padre="c:${escapeHtml(cat)}"><td><b>${escapeHtml(x.sku)}</b> ${escapeHtml(x.nombre)} ${chipDeOrigen(x)}<div class="sub">Precio de venta ${fmtClp(x.P0)}</div></td>
+      <td class="num">${nacional ? fmtNum(x.U0) : '—'}</td>${celda(cNac, nacional ? uNac : x.ultNac, nacional ? nota : '')}<td class="num">${fmtPct(mg(cNac))}</td>
+      <td class="num">${!nacional ? fmtNum(x.U0) : '—'}</td>${celda(cImp, !nacional ? uImp : x.ultImp, !nacional ? nota : '')}<td class="num">${fmtPct(mg(cImp))}</td>
+      <td class="num ${dif == null ? '' : dif < 0 ? 'mejor' : 'peor'}">${fmtPct(dif, true)}</td><td class="num ${clase(dm)}">${dm == null ? '—' : fmtDec(dm, 1).replace(/^(\d)/, '+$1') + ' pts'}</td><td colspan="5"></td></tr>`;
+  }).join('') || `<tr class="py-hijo" data-padre="c:${escapeHtml(cat)}"><td colspan="14">Sin productos con venta.</td></tr>`;
+}
+function alternarOrigen(btn){
+  const cat = btn.dataset.cat, tr = btn.closest('tr'), id = 'c:' + cat;
+  if(abiertasOrigen.has(cat)){
+    abiertasOrigen.delete(cat); btn.textContent = '▸';
+    [...tr.parentNode.rows].filter(r => r.getAttribute('data-padre') === id).forEach(r => r.remove());
+  }else{
+    abiertasOrigen.add(cat); btn.textContent = '▾';
+    tr.insertAdjacentHTML('afterend', hijosOrigen(cat));
+  }
+}
 function pintarOrigen(){
   const anio = datos.anioBase, obj = datos.anioObjetivo;
   const cmp = PROY.comparativaOrigen(base), conf = PROY.confianzaOrigen(base), mp = PROY.mismoProducto(base);
@@ -642,34 +702,36 @@ function pintarOrigen(){
   const hayAmbos = cmp.filas.some(f => f.ambos);
   const tN = cmp.total.nacional, tI = cmp.total.importado;
   const resumen = `<div class="py-kpis">
-    <div class="card"><div class="lbl">Costo medio nacional</div><div class="big">${fmtClp(tN.costo)}</div><div class="nota">${fmtNum(tN.U0)} unidades · ${tN.nSkus} SKU · margen ${fmtPct(tN.margenPct)}</div></div>
-    <div class="card"><div class="lbl">Costo medio importado</div><div class="big">${fmtClp(tI.costo)}</div><div class="nota">${fmtNum(tI.U0)} unidades · ${tI.nSkus} SKU · margen ${fmtPct(tI.margenPct)}</div></div>
+    <div class="card"><div class="lbl">Costo medio nacional (6 líneas)</div><div class="big">${fmtClp(tN.costo)}</div><div class="nota">${fmtNum(tN.U0)} unidades · ${tN.nSkus} SKU · margen ${fmtPct(tN.margenPct)}</div></div>
+    <div class="card"><div class="lbl">Costo medio importado (6 líneas)</div><div class="big">${fmtClp(tI.costo)}</div><div class="nota">${fmtNum(tI.U0)} unidades · ${tI.nSkus} SKU · margen ${fmtPct(tI.margenPct)}</div></div>
     <div class="card"><div class="lbl">De dónde sale el origen</div><div class="big">${fmtDec(conf.pctDato, 0)} %</div><div class="nota">de la venta con origen conocido (compras de Bsale, tránsito o marcado a mano). El ${fmtDec(conf.pctSupuesto, 0)} % restante se supone nacional.</div></div>
   </div>`;
   const filas = cmp.filas.map(f => {
     const c = porCat.get(f.cat) || {}, cc = config.categorias[f.cat] || {};
     const ahorro = c.mezclaAplicada && c.factorMezcla ? c.inversion / c.factorMezcla - c.inversion : null;
-    return `<tr><td data-valor="${escapeHtml(f.cat)}">${escapeHtml(f.cat)}</td><td class="num">${fmtNum(f.nacional.U0)}</td><td class="num">${fmtClp(f.nacional.costo)}</td><td class="num">${fmtPct(f.nacional.margenPct)}</td>
+    const abierta = abiertasOrigen.has(f.cat);
+    return `<tr data-id="c:${escapeHtml(f.cat)}"><td data-valor="${escapeHtml(f.cat)}"><button type="button" class="py-abrir" data-cat="${escapeHtml(f.cat)}" onclick="alternarOrigen(this)" title="Ver los modelos (SKU) y su costo en cada origen">${abierta ? '▾' : '▸'}</button>${escapeHtml(f.cat)}</td><td class="num">${fmtNum(f.nacional.U0)}</td><td class="num">${fmtClp(f.nacional.costo)}</td><td class="num">${fmtPct(f.nacional.margenPct)}</td>
       <td class="num">${fmtNum(f.importado.U0)}</td><td class="num">${fmtClp(f.importado.costo)}</td><td class="num">${fmtPct(f.importado.margenPct)}</td>
       <td class="num ${f.difCostoPct == null ? '' : f.difCostoPct < 0 ? 'mejor' : 'peor'}">${fmtPct(f.difCostoPct, true)}</td><td class="num ${clase(f.difMargenPts)}">${f.difMargenPts == null ? '—' : fmtDec(f.difMargenPts, 1).replace(/^(\d)/, '+$1') + ' pts'}</td>
       <td class="num">${fmtDec(f.pctImportado, 0)} %</td>
       <td class="num">${inputNum('cat', 'mixImportado', f.cat, cc.mixImportado, fmtDec(f.pctImportado, 0))}</td>
       <td class="num">${inputNum('cat', 'costoNac', f.cat, cc.costoNac, f.nacional.costo ? fmtNum(f.nacional.costo) : '—', 'ancho')}</td>
       <td class="num">${inputNum('cat', 'costoImp', f.cat, cc.costoImp, f.importado.costo ? fmtNum(f.importado.costo) : '—', 'ancho')}</td>
-      <td class="num ${ahorro == null ? '' : ahorro > 0 ? 'mejor' : 'peor'}">${ahorro == null ? '—' : fmtClp(ahorro)}</td></tr>`;
+      <td class="num ${ahorro == null ? '' : ahorro > 0 ? 'mejor' : 'peor'}">${ahorro == null ? '—' : fmtClp(ahorro)}</td></tr>${abierta ? hijosOrigen(f.cat) : ''}`;
   }).join('');
   const filasMp = mp.slice(0, 80).map(x => `<tr><td>${escapeHtml(x.sku)}</td><td class="nombre" title="${escapeHtml(x.nombre)}">${escapeHtml(x.nombre)}</td><td>${escapeHtml(x.cat)}</td><td class="num">${fmtNum(x.U0)}</td><td class="num">${fmtClp(x.precio)}</td>
       <td class="num">${fmtClp(x.costoNac)}<div class="sub" style="margin:0;font-size:10.5px;">${escapeHtml(x.provNac)} · ${x.fechaNac.split('-').reverse().join('-')}</div></td><td class="num">${fmtClp(x.costoImp)}<div class="sub" style="margin:0;font-size:10.5px;">${escapeHtml(x.provImp)} · ${x.fechaImp.split('-').reverse().join('-')}</div></td>
       <td class="num ${x.difPct < 0 ? 'mejor' : 'peor'}">${fmtPct(x.difPct, true)}</td><td class="num">${fmtPct(x.margenNacPct)}</td><td class="num">${fmtPct(x.margenImpPct)}</td></tr>`).join('');
   $('vista-origen').innerHTML = `${resumen}
-    <section class="ads-bloque"><div class="ads-cab"><div><h2>Costo, precio y margen según el origen</h2><div class="sub">Cada producto es <b>nacional</b> o <b>importado</b> según el proveedor de su última compra en Bsale (los proveedores que cuentan como importados se definen abajo; una recepción sin referencia o con guía MTJ cuenta como «Importación directa» en pantallas de notebook/all-in-one, cargadores originales salvo Asus y baterías originales HP/Dell), si está en Productos en tránsito, o si lo marcaste a mano en la pestaña de productos. La comparación pondera por unidades vendidas en ${anio}. "Costo dif." negativo = lo importado sale más barato. En <b>% importado ${obj}</b> puedes simular cuánto cambia la inversión si importas más (o menos) de esa categoría; si una categoría solo tiene un origen, escribe el costo del otro (puesto en bodega) para poder simular.</div></div></div>
+    <section class="ads-bloque"><div class="ads-cab"><div><h2>Costo, precio y margen según el origen</h2><div class="sub"><b>Solo se comparan las líneas que se importan:</b> pantallas de notebook, pantallas all-in-one, cargadores originales, baterías originales, cargadores Daxis y baterías Daxis. Todo lo demás queda fuera de esta comparativa. Con ▸ abres cada categoría y ves cada modelo con su último costo comprado en cada origen. Cada producto es <b>nacional</b> o <b>importado</b> según el proveedor de su última compra en Bsale de los últimos 24 meses (los proveedores que cuentan como importados se definen abajo; una recepción sin referencia o con guía MTJ cuenta como «Importación directa» en pantallas de notebook/all-in-one, cargadores originales salvo Asus y baterías originales HP/Dell), si está en Productos en tránsito, o si lo marcaste a mano en la pestaña de productos. La comparación pondera por unidades vendidas en ${anio}. "Costo dif." negativo = lo importado sale más barato. En <b>% importado ${obj}</b> puedes simular cuánto cambia la inversión si importas más (o menos) de esa categoría; si una categoría solo tiene un origen, escribe el costo del otro (puesto en bodega) para poder simular.</div></div></div>
       <div class="py-filtros"><div class="py-campo" style="min-width:300px;"><label for="pyProv">Proveedores que cuentan como importados</label><input type="text" id="pyProv" data-k="prov" value="${escapeHtml((config.proveedoresImportados || []).join(', '))}" placeholder="Daxis, otro proveedor…"></div>
         <button class="btn-ghost btn-compact" onclick="leerCompras(true)" title="Vuelve a leer todas las recepciones de Bsale">Releer compras de Bsale</button>
         <span class="sub" style="margin:0;">${datos.origen.registros ? `${fmtNum(datos.origen.registros)} compras leídas${datos.origen.leidoEn ? ' el ' + new Date(datos.origen.leidoEn).toLocaleDateString('es-CL', { timeZone: 'America/Santiago' }) : ''}.` : 'Aún no se leen las compras.'}</span></div>
+      ${cmp.filas.length ? '' : '<div class="py-aviso info">Ningún producto con venta cae en las líneas que se comparan (pantallas de notebook y all-in-one, cargadores y baterías originales, cargadores y baterías Daxis). Revisa que los tipos de producto de Bsale las nombren así.</div>'}
       ${hayAmbos ? '' : '<div class="py-aviso info">Ninguna categoría tiene hoy productos de los dos orígenes. Marca a mano el origen de algunos productos (pestaña Productos) o escribe el costo del otro origen para poder compararlos.</div>'}
       <div class="tabla-wrap"><table class="py-tabla"><thead><tr><th>Categoría</th><th class="num">Uds nacional</th><th class="num">Costo nacional</th><th class="num">Margen nac.</th><th class="num">Uds importado</th><th class="num">Costo importado</th><th class="num">Margen imp.</th><th class="num">Costo dif.</th><th class="num">Margen dif.</th><th class="num">% importado hoy</th><th class="num">% importado ${obj}</th><th class="num">Costo nac. manual</th><th class="num">Costo imp. manual</th><th class="num">Efecto en inversión</th></tr></thead><tbody>${filas}</tbody></table></div>
-      <p class="ads-pie">Costo = último costo de compra de Bsale (neto) de cada producto, más el recargo de importación de arriba para lo importado. "Efecto en inversión" = cuánto cambia la inversión de compras ${obj} de esa categoría si cambia la mezcla (negativo = ahorro). Los costos manuales reemplazan al medio calculado solo para esta simulación.</p></section>
-    <section class="ads-bloque"><div class="ads-cab"><div><h2>Mismo producto, comprado en los dos orígenes</h2><div class="sub">Productos que se compraron tanto a un proveedor nacional como a uno importado (última compra de cada uno). Es la comparación más limpia: mismo artículo, distinto origen, al precio de venta de hoy.</div></div></div>
+      <p class="ads-pie">Costo = costo de la última compra (últimos 24 meses, neto) que hizo ese producto en su propio origen —un modelo importado usa su última compra importada, no la nacional—, más el recargo de importación de arriba para lo importado. "Efecto en inversión" = cuánto cambia la inversión de compras ${obj} de esa categoría si cambia la mezcla (negativo = ahorro). Los costos manuales reemplazan al medio calculado solo para esta simulación.</p></section>
+    <section class="ads-bloque"><div class="ads-cab"><div><h2>Mismo producto, comprado en los dos orígenes</h2><div class="sub">Productos de esas 6 líneas que se compraron tanto a un proveedor nacional como a uno importado en los últimos 24 meses (última compra de cada uno). Es la comparación más limpia: mismo artículo, distinto origen, al precio de venta de hoy.</div></div></div>
       ${mp.length ? `<div class="tabla-wrap"><table class="py-tabla"><thead><tr><th>SKU</th><th>Producto</th><th>Categoría</th><th class="num">Uds ${anio}</th><th class="num">Precio venta</th><th class="num">Costo nacional</th><th class="num">Costo importado</th><th class="num">Costo dif.</th><th class="num">Margen nac.</th><th class="num">Margen imp.</th></tr></thead><tbody>${filasMp}</tbody></table></div>` : '<div class="empty-note">Todavía no hay productos con compras en los dos orígenes (o aún no se leen las compras de Bsale).</div>'}</section>`;
 }
 
@@ -680,7 +742,7 @@ function pintarComo(){
     <h3>1. La base: ${anio}</h3><p>Ventas netas (sin IVA) de Bsale por producto y mes, las mismas de Comercial &gt; Detalle de ventas: las notas de crédito restan, no cuentan cotizaciones, notas de venta ni pedidos, y se dejan fuera los servicios. La categoría es el "tipo de producto" de Bsale. Como ${etiquetaMes(datos.hoy.slice(0, 7))} no ha terminado, se completa multiplicando lo vendido hasta hoy por un factor de cierre (si hay datos, el que tuvo ese mismo mes el año anterior; si no, un ritmo parejo de días). Se puede desactivar arriba.</p>
     <h3>2. La meta ${obj}</h3><p>Unidades meta = unidades ${anio} × (1 + crecimiento). El crecimiento general se puede cambiar por categoría. Venta meta = unidades meta × precio medio ${anio} × (1 + cambio de precio). Cada mes sigue la estacionalidad de su categoría en ${anio} (si la categoría vende muy poco, la de toda la empresa).</p>
     <h3>3. El presupuesto de compras</h3><p>Producto por producto se simula mes a mes: se compra lo necesario para atender la venta del mes y para que el stock al cierre cubra los meses de venta siguientes que pediste (cobertura). Parte del stock de hoy, más lo que viene en camino (Productos en tránsito), menos lo que se espera vender del mes en curso. Inversión = unidades a comprar × costo unitario de reposición (último costo de compra de Bsale; si falta, el promedio de su categoría). No considera descuentos por volumen, productos nuevos ni quiebres de stock del proveedor.</p>
-    <h3>4. Nacional vs importado</h3><p>El origen de cada producto sale del proveedor de su última compra en Bsale (recepciones de mercadería): los proveedores que cuentan como importados se definen en esa pestaña (hoy Daxis); además es <b>compra internacional directa</b> una recepción que entró a Bsale sin número de referencia («Sin Documento Nº …») o con guía MTJ (código del proveedor), pero solo en pantallas de notebook y all-in-one, cargadores originales (no Asus, que no se puede importar) y baterías originales HP y Dell; además se considera importado lo que está en Productos en tránsito o lleva "Daxis" en su nombre, y puedes fijarlo a mano. Lo que no se sabe se supone nacional y se marca con "?". El costo importado puede llevar un recargo (flete, aduana) y una alza esperada (dólar) distintas a las del costo nacional. La simulación de mezcla mueve el % de unidades importadas de una categoría y recalcula su costo con el costo medio de cada origen.</p>
+    <h3>4. Nacional vs importado</h3><p>El origen de cada producto sale del proveedor de su última compra en Bsale (recepciones de mercadería): los proveedores que cuentan como importados se definen en esa pestaña (hoy Daxis); además es <b>compra internacional directa</b> una recepción que entró a Bsale sin número de referencia («Sin Documento Nº …») o con guía MTJ (código del proveedor), pero solo en pantallas de notebook y all-in-one, cargadores originales (no Asus, que no se puede importar) y baterías originales HP y Dell; además se considera importado lo que está en Productos en tránsito o lleva "Daxis" en su nombre, y puedes fijarlo a mano. Solo se comparan las líneas que se traen importadas: pantallas de notebook, pantallas all-in-one, cargadores originales, baterías originales, cargadores Daxis y baterías Daxis; lo demás no entra a la comparativa. Las compras se miran 24 meses hacia atrás, y el costo de cada producto es el de su última compra en su propio origen (si no hay, el último costo de Bsale o el promedio de su categoría y origen). Lo que no se sabe se supone nacional y se marca con "?". El costo importado puede llevar un recargo (flete, aduana) y una alza esperada (dólar) distintas a las del costo nacional. La simulación de mezcla mueve el % de unidades importadas de una categoría y recalcula su costo con el costo medio de cada origen.</p>
     <h3>5. Lo que esto NO es todavía</h3><ul><li>No es un forecast: la meta es un objetivo (cuánto hay que vender para crecer X %), no una predicción de cuánto se va a vender. El forecast con tendencia, estacionalidad y escenarios viene después, sobre esta misma base.</li><li>No incluye gastos (arriendo, sueldos, publicidad) ni el flujo de caja de los pagos a proveedores: la inversión es solo la compra de mercadería, en neto.</li><li>El margen es "venta menos costo de reposición actual", no el margen contable.</li><li>Con el IVA, la inversión es ${fmtNum(19)} % mayor en caja (el IVA de las compras se recupera contra el de las ventas).</li></ul>
     <h3>Privacidad</h3><p>Esta página y su API solo responden a un correo (el tuyo); no se puede dar acceso desde Usuarios. Los supuestos que cambies se guardan automáticamente y se ven igual la próxima vez.</p></section>`;
 }

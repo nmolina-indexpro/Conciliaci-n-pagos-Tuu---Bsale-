@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import PROY from '../../public/proyeccion-calculo.js';
 import { esDuenoProyeccion, duenosDePagina, normalizarCorreo } from '../../lib/acceso-privado.js';
-import { calcularFactorCierre, extraerCompras, anioBaseDefecto } from '../../lib/proyeccion.js';
+import { calcularFactorCierre, extraerCompras, anioBaseDefecto, desdeCompras } from '../../lib/proyeccion.js';
 
 const cerca = (a, b, tol = 0.01) => assert.ok(Math.abs(a - b) <= tol, `${a} no está cerca de ${b}`);
 
@@ -109,8 +109,8 @@ test('origen: manual manda, luego el proveedor de la última compra, el tránsit
 
 function datosDosOrigenes() {
   const skus = [
-    { sku: 'NAC', nombre: 'Pantalla nacional', cat: 'Pantalla', costo: 40000, stock: 0, camino: 0, prov: ['Coimco', '2026-10-01', 40000], compras: [['Coimco', '2026-10-01', 40000], ['Daxis', '2026-08-01', 30000]] },
-    { sku: 'IMP', nombre: 'Pantalla importada', cat: 'Pantalla', costo: 30000, stock: 0, camino: 0, prov: ['Daxis', '2026-09-01', 30000], compras: [['Daxis', '2026-09-01', 30000]] },
+    { sku: 'NAC', nombre: 'Pantalla nacional', cat: 'Pantalla Notebook', costo: 40000, stock: 0, camino: 0, prov: ['Coimco', '2026-10-01', 40000], compras: [['Coimco', '2026-10-01', 40000], ['Daxis', '2026-08-01', 30000]] },
+    { sku: 'IMP', nombre: 'Pantalla importada', cat: 'Pantalla Notebook', costo: 30000, stock: 0, camino: 0, prov: ['Daxis', '2026-09-01', 30000], compras: [['Daxis', '2026-09-01', 30000]] },
   ];
   const ventas = [];
   for (let m = 1; m <= 12; m++) { ventas.push([0, `2026-${String(m).padStart(2, '0')}`, 50, 50 * 70000]); ventas.push([1, `2026-${String(m).padStart(2, '0')}`, 50, 50 * 60000]); }
@@ -139,11 +139,11 @@ test('el recargo de importación sube el costo importado en todo el plan', () =>
 
 test('simular mezcla: importar más baja el costo del presupuesto si lo importado es más barato', () => {
   const base0 = PROY.planificar(PROY.construirBase(datosDosOrigenes(), { crecimiento: 0, coberturaMeses: 0 })).total;
-  const mix80 = PROY.planificar(PROY.construirBase(datosDosOrigenes(), { crecimiento: 0, coberturaMeses: 0, categorias: { Pantalla: { mixImportado: 80 } } })).total;
-  const mix0 = PROY.planificar(PROY.construirBase(datosDosOrigenes(), { crecimiento: 0, coberturaMeses: 0, categorias: { Pantalla: { mixImportado: 0 } } })).total;
+  const mix80 = PROY.planificar(PROY.construirBase(datosDosOrigenes(), { crecimiento: 0, coberturaMeses: 0, categorias: { 'Pantalla Notebook': { mixImportado: 80 } } })).total;
+  const mix0 = PROY.planificar(PROY.construirBase(datosDosOrigenes(), { crecimiento: 0, coberturaMeses: 0, categorias: { 'Pantalla Notebook': { mixImportado: 0 } } })).total;
   assert.ok(mix80.inversion < base0.inversion && base0.inversion < mix0.inversion);
   // con el mismo % de hoy (50 %) no cambia nada
-  const mix50 = PROY.planificar(PROY.construirBase(datosDosOrigenes(), { crecimiento: 0, coberturaMeses: 0, categorias: { Pantalla: { mixImportado: 50 } } })).total;
+  const mix50 = PROY.planificar(PROY.construirBase(datosDosOrigenes(), { crecimiento: 0, coberturaMeses: 0, categorias: { 'Pantalla Notebook': { mixImportado: 50 } } })).total;
   cerca(mix50.inversion, base0.inversion, 1);
 });
 
@@ -228,7 +228,7 @@ test('importación directa: reglas por tipo de producto (pantallas, cargadores o
   assert.equal(ok({ cat: 'Pantalla Celular', nombre: 'Pantalla iPhone' }), false);
   assert.equal(ok({ cat: 'Cargador Original', nombre: 'Cargador original HP 65W', marca: 'HP' }), true);
   assert.equal(ok({ cat: 'Cargador Original', nombre: 'Cargador original Asus 65W', marca: 'Asus' }), false);
-  assert.equal(ok({ cat: 'Cargador Daxis', nombre: 'Cargador genérico 65W', marca: 'Daxis' }), false);
+  assert.equal(ok({ cat: 'Cargador Daxis', nombre: 'Cargador genérico 65W', marca: 'Daxis' }), true); // línea Daxis: importado igual
   assert.equal(ok({ cat: 'Batería Original', nombre: 'Batería original Dell', marca: 'Dell' }), true);
   assert.equal(ok({ cat: 'Batería Original', nombre: 'Batería original HP', marca: 'HP' }), true);
   assert.equal(ok({ cat: 'Batería Original', nombre: 'Batería original Lenovo', marca: 'Lenovo' }), false);
@@ -238,4 +238,52 @@ test('importación directa: reglas por tipo de producto (pantallas, cargadores o
   assert.deepEqual(PROY.clasificarOrigen({ sku: 'P', cat: 'Pantalla Notebook', prov: dir, compras: [dir] }, PROY.CONFIG_DEFECTO), { origen: 'importado', fuente: 'recepcion' });
   assert.deepEqual(PROY.clasificarOrigen({ sku: 'S', cat: 'Disco SSD', prov: dir, compras: [dir] }, PROY.CONFIG_DEFECTO), { origen: 'nacional', fuente: 'supuesto' });
   assert.deepEqual(PROY.clasificarOrigen({ sku: 'A', cat: 'Cargador Original', nombre: 'Cargador original Asus', marca: 'Asus', prov: dir, compras: [dir] }, PROY.CONFIG_DEFECTO), { origen: 'nacional', fuente: 'supuesto' });
+});
+
+test('comparativa: solo las 6 líneas que se importan; el resto queda fuera', () => {
+  const g = PROY.grupoProducto;
+  assert.equal(g({ cat: 'Pantalla Notebook' }), 'Pantallas notebook');
+  assert.equal(g({ cat: 'Pantalla All In One' }), 'Pantallas all-in-one');
+  assert.equal(g({ cat: 'Cargador Original', nombre: 'Cargador original Asus' }), 'Cargadores originales');
+  assert.equal(g({ cat: 'Batería Original', nombre: 'Batería original HP' }), 'Baterías originales');
+  assert.equal(g({ cat: 'Cargador Daxis' }), 'Cargadores Daxis');
+  assert.equal(g({ cat: 'Batería Daxis' }), 'Baterías Daxis');
+  for (const cat of ['Disco SSD', 'Teclado Notebook', 'Pantalla Celular', 'Cargador Genérico', 'Batería Notebook']) assert.equal(g({ cat }), null, cat);
+  assert.equal(PROY.GRUPOS_COMPARABLES.length, 6);
+  const datos = { anioBase: 2026, parcial: null, ventas: [], skus: [
+    { sku: 'PN', nombre: 'Pantalla 15.6', cat: 'Pantalla Notebook', costo: 40000, prov: ['Coimco', '2026-10-01', 40000], compras: [['Coimco', '2026-10-01', 40000]] },
+    { sku: 'SSD', nombre: 'SSD 480', cat: 'Disco SSD', costo: 20000, prov: ['Daxis', '2026-10-01', 20000], compras: [['Daxis', '2026-10-01', 20000], ['Intcomex', '2026-09-01', 22000]] }] };
+  for (let m = 1; m <= 12; m++) { const p = `2026-${String(m).padStart(2, '0')}`; datos.ventas.push([0, p, 10, 700000], [1, p, 10, 400000]); }
+  const cmp = PROY.comparativaOrigen(PROY.construirBase(datos, {}));
+  assert.deepEqual(cmp.filas.map((f) => f.cat), ['Pantalla Notebook']);
+  assert.equal(cmp.total.importado.U0, 0); // el SSD (importado por Daxis) no entra
+  assert.equal(PROY.mismoProducto(PROY.construirBase(datos, {})).length, 0); // tampoco en «mismo producto»
+});
+
+test('costo por origen: un modelo importado usa su última compra importada, no el último costo de cualquier origen', () => {
+  const datos = { anioBase: 2026, parcial: null, ventas: [], skus: [
+    // el último costo de Bsale (45.000) es de una compra nacional reciente; la importación directa más barata (34.630) es su origen actual
+    { sku: 'PN', nombre: 'Pantalla 15.6', cat: 'Pantalla Notebook', costo: 45000, prov: ['Coimco', '2026-12-01', 45000],
+      compras: [['Coimco', '2026-12-01', 45000], ['Importación directa', '2026-11-23', 34630]] },
+    { sku: 'PN2', nombre: 'Pantalla 14', cat: 'Pantalla Notebook', costo: 30000, prov: ['Coimco', '2026-10-01', 30000], compras: [['Coimco', '2026-10-01', 30000]] },
+    { sku: 'PN3', nombre: 'Pantalla 13', cat: 'Pantalla Notebook', costo: null, prov: null, compras: [] }] };
+  for (let m = 1; m <= 12; m++) { const p = `2026-${String(m).padStart(2, '0')}`; datos.ventas.push([0, p, 10, 700000], [1, p, 10, 700000], [2, p, 10, 600000]); }
+  const base = PROY.construirBase(datos, {});
+  const [pn, pn2, pn3] = base.skus;
+  // PN: la última compra de Bsale es nacional, pero su origen (por esa última compra) es nacional → costo 45.000; sin embargo con origen manual importado usa 34.630
+  assert.equal(pn.origen, 'nacional'); assert.equal(pn.costoBase, 45000);
+  const manual = PROY.construirBase(datos, { skus: { PN: { origen: 'importado' } } }).skus[0];
+  assert.equal(manual.origen, 'importado'); assert.equal(manual.costoBase, 34630); assert.equal(manual.costoFuente, 'compra');
+  assert.equal(pn2.costoBase, 30000);
+  assert.ok(pn3.costoEstimado && pn3.costoFuente === 'promedio'); // sin costo: promedio de su categoría y origen (nacional)
+});
+
+test('ventana de compras de 24 meses', () => {
+  assert.equal(desdeCompras('2026-12-20'), '2024-12-20');
+  assert.equal(desdeCompras('2026-02-28'), '2024-02-28');
+  assert.equal(desdeCompras('2028-02-29'), '2026-02-28');
+  const variantes = new Map([[1, 'SKU1']]);
+  const rec = (id, fecha, nota) => ({ id, rawAdmissionDate: fecha, note: nota, document: 'Factura', documentNumber: String(id), details: { items: [{ variant: { id: 1 }, cost: 100, quantity: 1 }] } });
+  const m = extraerCompras([rec(1, '2024-11-01', 'intcomex'), rec(2, '2025-03-01', 'coimco')], variantes, { desde: desdeCompras('2026-12-20') });
+  assert.equal(m.size, 1); assert.ok(m.get('SKU1|COIMCO'));
 });
