@@ -31,7 +31,7 @@ test('iniciar sin nombre es válido; con un nombre sospechoso se descarta', () =
 });
 
 test('el saludo sin nombre no deja un hueco', () => {
-  assert.match(mensajeInicial(null).texto, /^¡Hola! 👋 Soy el asistente de IndexStore/);
+  assert.match(mensajeInicial(null).texto, /^¡Hola! Somos del equipo de IndexStore/);
   assert.match(mensajeInicial('Ana Pérez').texto, /^¡Hola Ana! /);
 });
 

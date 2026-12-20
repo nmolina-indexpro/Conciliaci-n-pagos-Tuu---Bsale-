@@ -530,6 +530,7 @@ const WA_ICONO = {
   filtro: '<svg viewBox="0 0 24 24"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></svg>',
   tabla: '<svg viewBox="0 0 24 24"><path d="M10 10.02h5V21h-5zM17 21h3c1.1 0 2-.9 2-2v-9h-5v11zm3-18H5c-1.1 0-2 .9-2 2v3h19V5c0-1.1-.9-2-2-2zM3 19c0 1.1.9 2 2 2h3V10H3v9z"/></svg>',
   bot: '<svg viewBox="0 0 24 24"><path d="M20 9V7c0-1.1-.9-2-2-2h-3c0-1.66-1.34-3-3-3S9 3.34 9 5H6c-1.1 0-2 .9-2 2v2c-1.66 0-3 1.34-3 3s1.34 3 3 3v4c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4c1.66 0 3-1.34 3-3s-1.34-3-3-3zM7.5 11.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5S9.83 13 9 13s-1.5-.67-1.5-1.5zM16 17H8v-2h8v2zm-1-4c-.83 0-1.5-.67-1.5-1.5S14.17 10 15 10s1.5.67 1.5 1.5S15.83 13 15 13z"/></svg>',
+  pendientes: '<svg viewBox="0 0 24 24"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm-2 14-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>',
   info: '<svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>',
   resolver: '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>',
   cerrar: '<svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
@@ -1329,6 +1330,7 @@ function initConversaciones(){
             <span class="wa-titulo" id="waTituloLista">Chat WhatsApp</span>
           </div>
           <div class="wa-acciones" id="accionesListaWa">
+            <button class="wa-icono wa-icono-beta" id="btnPendientesWa" onclick="abrirPendientes()" title="Pendientes (beta): conversaciones que necesitan a una persona, con sugerencias del asistente" aria-label="Pendientes (beta)">${WA_ICONO.pendientes}<span class="wa-beta-n" id="pendientesN" style="display:none;"></span></button>
             <button class="wa-icono" id="btnFiltrosWa" onclick="toggleFiltrosConv()" title="Filtros" aria-label="Filtros">${WA_ICONO.filtro}</button>
             <button class="wa-icono" id="btnBotWa" onclick="abrirPanelBot()" title="Bot nocturno: redacta respuestas fuera del horario de atención (modo sombra: tú revisas y envías)" aria-label="Bot nocturno">${WA_ICONO.bot}</button>
             <button class="wa-icono" id="btnTablaWa" onclick="cambiarVistaConv('tabla')" title="Ver como tabla (supervisión)" aria-label="Ver como tabla">${WA_ICONO.tabla}</button>
@@ -1610,6 +1612,7 @@ function cerrarArchivadas(){ convState.archivadas = false; convState.page = 1; c
 function actualizarListaBandeja(data){
   renderListaIndicadores(data.contadores);
   refrescarConteoRecordatorios(false); // cuántos recordatorios hay hoy (se consulta como mucho cada 3 minutos)
+  refrescarConteoPendientes();         // número del icono «Pendientes (beta)» (misma frecuencia)
   renderListaTabs(data.contadores);
   actualizarCabeceraLista();
   const lista = data.conversaciones || [];
@@ -2048,6 +2051,182 @@ async function descartarRecordatorio(id){
   catch(e){ if (err) err.textContent = e.message; }
 }
 function abrirChatDesdeRecordatorio(id){ cerrarRecordatorios(); seleccionarConversacionBandeja(id); }
+
+// ---------------- Pendientes (beta) ----------------
+// Checklist de conversaciones que necesitan a una persona (lib/whatsapp-pendientes.js): el cliente escribió y espera, el asistente pidió que intervengas, o el
+// asistente preguntó y el cliente no contestó. Cada una trae mensajes sugeridos (editables). Nada se envía solo: se revisa y se envía de a uno.
+const pendientes = { datos: null, filtro: 'todas', ts: 0, cargando: false, ia: {} };
+async function pedirPendientes(){
+  const res = await fetch('/api/negocio?recurso=whatsapp-pendientes');
+  const d = await res.json().catch(() => ({ error: 'No se pudo leer la respuesta del servidor.' }));
+  if (!res.ok || d.error) throw new Error(d.error || 'No se pudieron cargar los pendientes.');
+  pendientes.datos = d; pendientes.ts = Date.now();
+  pintarContadorPendientes();
+  return d;
+}
+function pintarContadorPendientes(){
+  const n = pendientes.datos ? pendientes.datos.resumen.total : 0, el = $('pendientesN');
+  if (!el) return;
+  el.style.display = n ? '' : 'none';
+  el.textContent = n > 99 ? '99+' : String(n);
+}
+function refrescarConteoPendientes(){
+  if (pendientes.cargando || Date.now() - pendientes.ts < 180000) return;
+  pendientes.cargando = true;
+  pedirPendientes().catch(() => { /* sin conteo: el icono se muestra igual */ }).finally(() => { pendientes.cargando = false; });
+}
+const ETQ_PEND = { cliente_espera: 'Esperan respuesta', escalada: 'Pidió persona', sin_contestar: 'Sin contestar' };
+function tarjetaPendienteHtml(c){
+  const id = c.conversacionId;
+  const nombre = c.nombre || fmtTelefonoLista(c.telefono) || 'Sin nombre';
+  const v = c.ventana || {};
+  const ventana = v.abierta ? `<span class="pd-chip ${v.minutosRestantes <= 180 ? 'pd-chip-alerta' : ''}">Ventana de 24 h: cierra en ${duracionCorta(v.minutosRestantes)}</span>` : '<span class="pd-chip pd-chip-gris" title="WhatsApp ya no permite escribirle texto libre desde el ERP">Ventana de 24 h cerrada</span>';
+  const de = { cliente: 'Cliente', asistente: 'Asistente', equipo: 'Equipo' }[c.ultimoMensaje.de] || '';
+  const sugerencias = (c.sugerencias || []).map(s => sugerenciaPendienteHtml(c, s)).join('');
+  return `<div class="pd-tarjeta pd-${c.categoria}" id="pdTarjeta${id}">
+    <div class="pd-cab">
+      <b>${escapeHtml(nombre)}</b><span class="pd-sub">${escapeHtml(c.nombre ? fmtTelefonoLista(c.telefono) : '')}${c.producto ? ' · ' + escapeHtml(c.producto) : ''}</span>
+      <button class="btn-ghost btn-compact pd-hecho" onclick="marcarPendienteUI(${id}, 'hecho')" title="Ya lo resolví (por teléfono, en tienda…): sale de la lista hasta que haya un mensaje nuevo">✓ Hecho</button>
+    </div>
+    <div class="pd-chips">
+      <span class="pd-chip pd-chip-${c.categoria}">${escapeHtml(c.categoriaEtiqueta)}</span>
+      ${c.escribioFueraDeHorario ? `<span class="pd-chip pd-chip-noche" title="Escribió con la tienda cerrada">${escapeHtml(c.momento)} · tienda cerrada</span>` : `<span class="pd-chip pd-chip-gris">${escapeHtml(c.momento)}</span>`}
+      ${ventana}
+      ${c.etapa ? `<span class="pd-chip pd-chip-gris">${escapeHtml(c.etapa)}</span>` : ''}
+    </div>
+    <div class="pd-ultimo"><span>${escapeHtml(de)}, hace ${duracionCorta(c.minutosSinNovedad)}:</span> ${escapeHtml(c.ultimoMensaje.texto)}</div>
+    ${c.motivoEscalamiento ? `<div class="pd-nota"><b>Motivo:</b> ${escapeHtml(c.motivoEscalamiento)}</div>` : ''}
+    ${c.resumen ? `<div class="pd-nota"><b>Resumen del asistente:</b> ${escapeHtml(c.resumen)}</div>` : ''}
+    ${c.datosFaltantes && c.datosFaltantes.length ? `<div class="pd-nota"><b>Falta saber:</b> ${escapeHtml(c.datosFaltantes.join(' · '))}</div>` : ''}
+    <div class="pd-sugerencias" id="pdSug${id}">${sugerencias}</div>
+    <div class="pd-pie">
+      <button class="btn-ghost btn-compact" onclick="abrirChatDesdePendiente(${id})">Abrir chat</button>
+      <button class="btn-ghost btn-compact" onclick="marcarPendienteUI(${id}, 'descartar')" title="No requiere acción: sale de la lista hasta que haya un mensaje nuevo">Descartar</button>
+      <span class="rec-error" id="pdError${id}"></span>
+    </div>
+  </div>`;
+}
+function sugerenciaPendienteHtml(c, s){
+  const id = c.conversacionId, k = `${id}_${s.clave}`;
+  let acciones = '';
+  if (s.accion === 'enviar') acciones = `<button class="btn-primary btn-compact" id="pdEnviar${k}" onclick="enviarSugerenciaPendiente(${id}, '${s.clave}')">Enviar</button>`;
+  else if (s.accion === 'copiar') acciones = `<button class="btn-primary btn-compact" onclick="copiarSugerenciaPendiente(${id}, '${s.clave}')" title="WhatsApp no permite texto libre fuera de las 24 h: cópialo y envíalo desde el celular de la tienda">Copiar</button>`;
+  else if (s.accion === 'abrir') acciones = `<button class="btn-primary btn-compact" onclick="abrirChatDesdePendiente(${id})">Abrir chat</button>`;
+  else if (s.accion === 'borrador') acciones = `<button class="btn-primary btn-compact" id="pdBorrador${id}" onclick="prepararBorradorPendiente(${id})">Redactar con el asistente</button>`;
+  else if (s.accion === 'ia') acciones = `<button class="btn-primary btn-compact" id="pdIA${id}" onclick="sugerirConIAPendiente(${id})">Proponer mensajes</button>`;
+  return `<div class="pd-sug" id="pdS${k}">
+    <div class="pd-sug-tit">${escapeHtml(s.titulo)}</div>
+    <div class="pd-sug-exp">${escapeHtml(s.explicacion || '')}</div>
+    ${s.mensaje ? `<textarea id="pdTxt${k}" rows="3" aria-label="${escapeHtml(s.titulo)}">${escapeHtml(s.mensaje)}</textarea>` : ''}
+    <div class="rec-acciones">${acciones}</div>
+  </div>`;
+}
+function pintarPendientes(){
+  const d = pendientes.datos, lista = $('pdLista'), resumen = $('pdResumen'), chips = $('pdFiltros');
+  if (!d || !lista || !resumen) return;
+  const r = d.resumen || {}, pc = r.porCategoria || {};
+  resumen.textContent = r.total
+    ? `Tienes ${fmtNum(r.total)} conversación${r.total === 1 ? '' : 'es'} pendiente${r.total === 1 ? '' : 's'}: ${fmtNum(pc.cliente_espera)} esperan respuesta, ${fmtNum(pc.escalada)} pidió persona, ${fmtNum(pc.sin_contestar)} sin contestar. ${fmtNum(r.fueraDeHorario)} ${r.fueraDeHorario === 1 ? 'escribió' : 'escribieron'} con la tienda cerrada${r.ventanaPorCerrar ? ` · ${fmtNum(r.ventanaPorCerrar)} con la ventana de 24 h por cerrarse (3 h o menos)` : ''}${r.ventanaCerrada ? ` · ${fmtNum(r.ventanaCerrada)} con la ventana cerrada` : ''}.`
+    : 'No hay conversaciones pendientes por ahora.';
+  chips.innerHTML = [['todas', 'Todas', r.total], ['cliente_espera', ETQ_PEND.cliente_espera, pc.cliente_espera], ['escalada', ETQ_PEND.escalada, pc.escalada], ['sin_contestar', ETQ_PEND.sin_contestar, pc.sin_contestar]]
+    .map(([k, l, n]) => `<button class="wa-chip ${pendientes.filtro === k ? 'activo' : ''}" onclick="filtrarPendientes('${k}')">${l} <span class="n">${fmtNum(n)}</span></button>`).join('');
+  const visibles = d.items.filter(c => pendientes.filtro === 'todas' || c.categoria === pendientes.filtro);
+  lista.innerHTML = visibles.length ? visibles.map(tarjetaPendienteHtml).join('') : '<div class="rec-vacio">Nada pendiente en esta categoría.</div>';
+}
+function filtrarPendientes(k){ pendientes.filtro = k; pintarPendientes(); }
+async function abrirPendientes(){
+  cerrarPendientes();
+  const el = document.createElement('div');
+  el.id = 'modalPendientes';
+  el.innerHTML = `<div class="caja" role="dialog" aria-label="Pendientes (beta)">
+    <div class="cab"><span>Pendientes <span class="pd-beta">BETA</span></span><button class="pd-recargar" onclick="recargarPendientes()" title="Volver a buscar" aria-label="Actualizar">↻</button><button onclick="cerrarPendientes()" aria-label="Cerrar">×</button></div>
+    <div class="rec-intro">Conversaciones en las que tiene que intervenir una persona (sobre todo las de noches y fines de semana). Revisa cada una, elige o edita un mensaje y envíalo. Nada se envía solo. Marca «Hecho» a medida que avances.</div>
+    <div class="rec-resumen" id="pdResumen">Buscando…</div>
+    <div class="pd-filtros" id="pdFiltros"></div>
+    <div class="rec-lista" id="pdLista"></div>
+  </div>`;
+  el.addEventListener('mousedown', e => { if (e.target === el) cerrarPendientes(); });
+  document.body.appendChild(el);
+  await recargarPendientes();
+}
+async function recargarPendientes(){
+  try{ await pedirPendientes(); pintarPendientes(); }
+  catch(err){ if ($('pdLista')) { $('pdResumen').textContent = ''; $('pdLista').innerHTML = `<div class="rec-vacio">${escapeHtml(err.message)}</div>`; } }
+}
+function cerrarPendientes(){ const el = document.getElementById('modalPendientes'); if (el) el.remove(); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarPendientes(); });
+function quitarTarjetaPendiente(id){
+  if (pendientes.datos) {
+    pendientes.datos.items = pendientes.datos.items.filter(c => c.conversacionId !== id);
+    const r = pendientes.datos.resumen; // se recalcula con lo que queda para que el resumen no quede desfasado
+    const pc = { cliente_espera: 0, escalada: 0, sin_contestar: 0 }; let fuera = 0, cerrada = 0, porCerrar = 0;
+    for (const c of pendientes.datos.items) { pc[c.categoria]++; if (c.escribioFueraDeHorario) fuera++; if (!c.ventana.abierta) cerrada++; else if (c.ventana.minutosRestantes <= 180) porCerrar++; }
+    Object.assign(r, { total: pendientes.datos.items.length, porCategoria: pc, fueraDeHorario: fuera, ventanaCerrada: cerrada, ventanaPorCerrar: porCerrar });
+  }
+  pintarContadorPendientes(); pintarPendientes();
+}
+async function postPendientes(cuerpo){
+  const res = await fetch('/api/negocio?recurso=whatsapp-pendientes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const d = await res.json().catch(() => ({ error: 'No se pudo leer la respuesta del servidor.' }));
+  if (!res.ok || d.error) throw new Error(d.error || 'No se pudo completar la acción.');
+  return d;
+}
+async function marcarPendienteUI(id, accion){
+  const err = $('pdError' + id);
+  try{ await postPendientes({ accion, conversacionId: id }); quitarTarjetaPendiente(id); }
+  catch(e){ if (err) err.textContent = e.message; }
+}
+function abrirChatDesdePendiente(id){ cerrarPendientes(); seleccionarConversacionBandeja(id); }
+function buscarSugerenciaPendiente(id, clave){
+  const c = pendientes.datos && pendientes.datos.items.find(x => x.conversacionId === id);
+  return { c, s: c && c.sugerencias.find(x => x.clave === clave) };
+}
+async function enviarSugerenciaPendiente(id, clave){
+  const ta = $(`pdTxt${id}_${clave}`), btn = $(`pdEnviar${id}_${clave}`), err = $('pdError' + id);
+  if (!ta || !btn) return;
+  const texto = ta.value.trim();
+  if (!texto) { err.textContent = 'Escribe el mensaje.'; return; }
+  if (!confirm('¿Enviar este mensaje por WhatsApp?\n\n' + texto)) return;
+  err.textContent = ''; btn.disabled = true; btn.textContent = 'Enviando…';
+  try{
+    await fetch('/api/negocio?recurso=whatsapp-enviar-mensaje', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversacionId: id, texto }) })
+      .then(async res => { const d = await res.json().catch(() => ({ error: 'No se pudo leer la respuesta del servidor.' })); if (!res.ok || d.error) throw new Error(d.error || 'No se pudo enviar el mensaje.'); });
+    quitarTarjetaPendiente(id); // ahora el último mensaje es nuestro: ya no está pendiente
+    cargarConversaciones();
+    if (id === conversacionSeleccionadaId) cargarDetalleBandeja(id, { forzarScroll: true });
+  }catch(e){ err.textContent = e.message; btn.disabled = false; btn.textContent = 'Enviar'; }
+}
+async function copiarSugerenciaPendiente(id, clave){
+  const ta = $(`pdTxt${id}_${clave}`), err = $('pdError' + id);
+  if (!ta) return;
+  try{ await navigator.clipboard.writeText(ta.value); err.textContent = 'Copiado: pégalo en el chat de WhatsApp del celular.'; }
+  catch(e){ ta.select(); err.textContent = 'Selecciona el texto y cópialo (Ctrl+C).'; }
+}
+async function prepararBorradorPendiente(id){
+  const btn = $('pdBorrador' + id), err = $('pdError' + id);
+  if (btn) { btn.disabled = true; btn.textContent = 'Redactando…'; }
+  try{
+    const res = await fetch('/api/negocio?recurso=whatsapp-bot-generar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversacionId: id, forzar: true }) });
+    const d = await res.json().catch(() => ({ error: 'No se pudo leer la respuesta del servidor.' }));
+    if (!res.ok || d.error) throw new Error(d.error || 'No se pudo preparar la respuesta.');
+    abrirChatDesdePendiente(id); // el borrador aparece en el chat para revisarlo, editarlo y enviarlo
+  }catch(e){ if (err) err.textContent = e.message; if (btn) { btn.disabled = false; btn.textContent = 'Redactar con el asistente'; } }
+}
+async function sugerirConIAPendiente(id){
+  const btn = $('pdIA' + id), err = $('pdError' + id), cont = $('pdSug' + id);
+  if (btn) { btn.disabled = true; btn.textContent = 'Pensando…'; }
+  try{
+    const d = await postPendientes({ accion: 'sugerir_ia', conversacionId: id });
+    const { c } = buscarSugerenciaPendiente(id, 'sugerir_ia');
+    if (!c) return;
+    const nuevas = d.opciones.map(o => ({ ...o, accion: d.ventanaAbierta ? 'enviar' : 'copiar', clave: o.clave }));
+    c.sugerencias = c.sugerencias.filter(s => !/^ia_/.test(s.clave)).concat(nuevas);
+    const previas = c.sugerencias.filter(s => s.clave !== 'sugerir_ia');
+    c.sugerencias = [...previas, ...c.sugerencias.filter(s => s.clave === 'sugerir_ia')];
+    if (cont) cont.innerHTML = c.sugerencias.map(s => sugerenciaPendienteHtml(c, s)).join('');
+    const nuevo = $(`pdTxt${id}_${nuevas[0].clave}`); if (nuevo) nuevo.focus();
+  }catch(e){ if (err) err.textContent = e.message; if (btn) { btn.disabled = false; btn.textContent = 'Proponer mensajes'; } }
+}
 async function guardarCampoConvBandeja(id, campo, valor){
   try{
     const body = { id }; body[campo] = valor;

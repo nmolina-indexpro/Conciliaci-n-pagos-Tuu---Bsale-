@@ -53,18 +53,22 @@ test('el saludo solo se pide en el primer mensaje del bot', () => {
   assert.ok(!siguiente.includes('saludo de bienvenida'));
   assert.match(siguiente, /sin volver a presentarte/);
   const sinSaludo = construirSystemBot({ ...base, primeraRespuestaBot: true });
-  assert.match(sinSaludo, /saluda y preséntate como «el asistente de IndexStore»/);
+  assert.match(sinSaludo, /abre con «Hola, somos del equipo de IndexStore»/);
 });
 
-test('el bot se presenta como "el asistente de IndexStore", nunca como "asistente virtual"', () => {
+test('el bot NO se presenta como asistente: «somos del equipo de IndexStore» y directo a la pregunta (pedido del 20-dic-2026)', () => {
   for (const args of [{ primeraRespuestaBot: true }, { primeraRespuestaBot: true, saludo: SALUDO_DEFECTO }, { primeraRespuestaBot: false }]) {
     const s = construirSystemBot({ ...base, ...args });
-    assert.match(s, /Eres el asistente de IndexStore/);
-    // la única mención permitida de "asistente virtual" es la prohibición explícita de decirlo
-    for (const linea of s.split('\n').filter(l => /asistente virtual/i.test(l))) assert.match(linea, /nunca digas «asistente virtual»/);
+    assert.match(s, /IDENTIDAD Y LARGO DEL MENSAJE/);
+    assert.match(s, /NO te presentes como «asistente»/);
+    assert.match(s, /30 a 40 % menos de palabras/);
   }
-  assert.ok(!SALUDO_DEFECTO.includes('virtual'));
-  assert.match(SALUDO_DEFECTO, /asistente de IndexStore/);
+  assert.ok(!/asistente|virtual|bot\b/i.test(SALUDO_DEFECTO));
+  assert.match(SALUDO_DEFECTO, /^Hola, somos del equipo de IndexStore\./);
+  // un saludo guardado que diga «asistente» se le pide cambiarlo
+  assert.match(construirSystemBot({ ...base, primeraRespuestaBot: true, saludo: 'Soy el asistente de IndexStore' }), /cámbialo por «somos del equipo de IndexStore»/);
+  // el ejemplo de formato no muestra al bot presentándose como asistente
+  assert.ok(!/Soy el asistente de IndexStore 👋/.test(construirSystemBot({ ...base })));
   // si el cliente pregunta si es una persona, responde con honestidad
   assert.match(construirSystemBot({ ...base }), /responde con honestidad que eres el asistente automático/);
 });

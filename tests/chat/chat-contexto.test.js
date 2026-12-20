@@ -56,7 +56,7 @@ test('sin contexto o con uno inválido, el saludo es el general', async () => {
   const sql = await crearBase();
   for (const extra of [{}, { ctx_tipo: 'producto' }, { ctx_tipo: 'zzz' }]) {
     const r = await publico(sql, null, 'iniciar', { t: 5000, ...extra });
-    assert.match(r.o.mensajes[0].texto, /^¡Hola! 👋 Soy el asistente de IndexStore\. Atendemos a empresas y personas/);
+    assert.match(r.o.mensajes[0].texto, /^¡Hola! Somos del equipo de IndexStore\. ¿Qué necesitas cotizar o resolver\?/);
     assert.equal(r.o.paso, 'tipo');
   }
 });

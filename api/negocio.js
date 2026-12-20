@@ -15,6 +15,7 @@ import {
 } from '../lib/whatsapp-bandeja.js';
 import { construirConsultasCatalogo, describirNodoCatalogo } from '../lib/whatsapp-catalogo.js';
 import { asegurarTablaEntrenador, procesarMensajeEntrenador, listarMensajes as listarMensajesEntrenador, obtenerImagen as obtenerImagenEntrenador, resumenEntrenador } from '../lib/whatsapp-entrenador.js';
+import { asegurarTablaPendientes, consultarPendientes, marcarPendiente, armarPromptSugerencias, validarSugerenciasIA, HERRAMIENTA_SUGERENCIAS } from '../lib/whatsapp-pendientes.js';
 import { asegurarTablaRecordatorios, evaluarRecordatorio, armarMensajeRecordatorio, descripcionProducto, inicioDiaChile, ESPERA_MINUTOS_DEFECTO, UN_RECORDATORIO_CADA_HORAS, VENTANA_HORAS, TEXTO_MAX as RECORDATORIO_TEXTO_MAX } from '../lib/whatsapp-recordatorios.js';
 import { cotizarEnvioParaBot } from '../lib/whatsapp-envio.js';
 import { sanitizarMensajesProbador, armarPartesProbador } from '../lib/whatsapp-probador.js';
@@ -528,6 +529,7 @@ export default async function handler(req, res) {
   if (recurso === 'whatsapp-mensaje-accion') return manejarWhatsappMensajeAccion(req, res, sesion);
   if (recurso === 'whatsapp-enviar-imagen') return manejarWhatsappEnviarImagen(req, res, sesion);
   if (recurso === 'whatsapp-recordatorios') return manejarWhatsappRecordatorios(req, res, sesion);
+  if (recurso === 'whatsapp-pendientes') return manejarWhatsappPendientes(req, res, sesion);
   if (recurso === 'whatsapp-sugerir-respuesta') return manejarWhatsappSugerirRespuesta(req, res, sesion);
   if (recurso === 'whatsapp-bot-config') return manejarWhatsappBotConfig(req, res, sesion);
   if (recurso === 'whatsapp-bot-resumen') return manejarWhatsappBotResumen(req, res, sesion);
@@ -12134,6 +12136,60 @@ async function manejarWhatsappRecordatorios(req, res, sesion) {
     return res.status(200).json({ ok: true });
   } catch (err) {
     return res.status(500).json({ error: 'No se pudo completar la acción de recordatorios', detail: String(err.message || err).slice(0, 300) });
+  }
+}
+
+// ---- Pendientes (beta): checklist de conversaciones que necesitan a una persona, con sugerencias (reglas y mensajes: lib/whatsapp-pendientes.js) ----
+// GET: la lista ordenada por urgencia. POST { accion: 'hecho' | 'descartar', conversacionId, nota } la marca como revisada (vuelve sola si hay un mensaje más nuevo);
+// POST { accion: 'sugerir_ia', conversacionId } pide a Gemini hasta 3 mensajes a medida. Nada se envía desde acá: el envío usa whatsapp-enviar-mensaje.
+async function manejarWhatsappPendientes(req, res, sesion) {
+  try {
+    const sql = await getSql();
+    await asegurarTablaWhatsapp(sql);
+    await asegurarTablaWhatsappBot(sql);
+    await asegurarTablaPendientes(sql);
+    if (req.method === 'GET') {
+      const cfg = await leerConfigBot(sql);
+      return res.status(200).json({ ok: true, ...(await consultarPendientes(sql, { numerosPrueba: cfg.numerosPrueba })) });
+    }
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    const accion = String(req.body?.accion || '');
+    const conversacionId = Number(req.body?.conversacionId) || 0;
+    if (!['hecho', 'descartar', 'sugerir_ia'].includes(accion) || !conversacionId) return res.status(400).json({ error: 'Falta la acción o la conversación.' });
+    const quien = sesion.nombre || sesion.email || null;
+
+    if (accion !== 'sugerir_ia') {
+      const r = await marcarPendiente(sql, conversacionId, accion === 'hecho' ? 'hecho' : 'descartado', { nota: req.body?.nota, usuario: quien });
+      return r.ok ? res.status(200).json({ ok: true }) : res.status(r.estado || 400).json({ error: r.error });
+    }
+
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) return res.status(200).json({ error: 'Falta la GEMINI_API_KEY en el servidor.' });
+    const cfg = await leerConfigBot(sql);
+    const { items } = await consultarPendientes(sql, { numerosPrueba: cfg.numerosPrueba, soloConversacionId: conversacionId });
+    const item = items[0];
+    if (!item) return res.status(409).json({ error: 'Esta conversación ya no está pendiente: alguien respondió o se marcó como revisada.' });
+    const { rows: msgsDesc } = await sql`SELECT direccion, origen, tipo, contenido_texto, marca_tiempo FROM whatsapp_mensajes WHERE conversacion_id = ${conversacionId} ORDER BY marca_tiempo DESC, id DESC LIMIT 14;`;
+    const mensajes = [...msgsDesc].reverse().map(m => ({ direccion: m.direccion, origen: m.origen, texto: m.contenido_texto || `[${m.tipo || 'mensaje'}]` }));
+    const { sistema, usuario } = armarPromptSugerencias({ mensajes, producto: item.producto, datosFaltantes: item.datosFaltantes, resumen: item.resumen, categoria: item.categoria });
+    const r = await fetchConTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${modeloBot()}:generateContent`, {
+      method: 'POST', headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: sistema }] },
+        contents: [{ role: 'user', parts: [{ text: usuario }] }],
+        tools: [{ function_declarations: HERRAMIENTA_SUGERENCIAS }],
+        tool_config: { function_calling_config: { mode: 'ANY' } },
+        generationConfig: { maxOutputTokens: 2048 },
+      }),
+    }, 25000);
+    if (!r.ok) throw errorGemini(r.status, await r.text().catch(() => ''));
+    const d = await r.json();
+    const llamada = (d.candidates?.[0]?.content?.parts || []).find(p => p.functionCall?.name === 'proponer_mensajes');
+    const opciones = validarSugerenciasIA(llamada?.functionCall?.args);
+    if (!opciones.length) return res.status(200).json({ error: 'El asistente no pudo proponer mensajes seguros para esta conversación. Abre el chat y escribe tú.' });
+    return res.status(200).json({ ok: true, opciones, ventanaAbierta: item.ventana.abierta });
+  } catch (err) {
+    return res.status(500).json({ error: 'No se pudo completar la acción de pendientes', detail: String(err.message || err).slice(0, 300) });
   }
 }
 

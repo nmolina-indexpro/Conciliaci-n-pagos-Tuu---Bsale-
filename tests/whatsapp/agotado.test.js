@@ -67,7 +67,7 @@ test('la regla «ATENCIÓN COMPLETA» (sin hablar de horario salvo que pidan un 
   for (const s of [wa, chat]) {
     assert.match(s, /ATENCIÓN COMPLETA DESDE EL PRIMER MENSAJE/);
     assert.match(s, /NO menciones el horario de atención/);
-    assert.match(s, /¿en qué te puedo ayudar\? ¿qué repuesto o servicio estás buscando\?/);
+    assert.match(s, /Hola, somos del equipo de IndexStore\. ¿Qué repuesto o servicio estás buscando\?/); // saludo sin presentarse como asistente (20-dic-2026)
     assert.match(s, /dejas la conversación pendiente/);
   }
   assert.doesNotMatch(wa, /atiendes por WhatsApp FUERA del horario/);
