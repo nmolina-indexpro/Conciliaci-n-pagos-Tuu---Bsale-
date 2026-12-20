@@ -113,10 +113,16 @@
     };
   }
   function totales(lineas) { const t = vacio(); for (const l of lineas) sumar(t, l); return cerrar(t); }
+  // 'sku' es el nivel más fino: cada código de producto (variante) por separado; sirve para abrir un tipo, una marca o un producto y ver qué SKU se vendieron.
   const CLAVES = {
-    producto: (l) => l.sku.producto || l.sku.nombre, vendedor: (l) => l.vend, sucursal: (l) => l.suc, marca: (l) => l.sku.marca, tipo: (l) => l.sku.tipo,
+    producto: (l) => l.sku.producto || l.sku.nombre, vendedor: (l) => l.vend, sucursal: (l) => l.suc, marca: (l) => l.sku.marca, tipo: (l) => l.sku.tipo, sku: (l) => l.sku.sku,
   };
-  const NOMBRES = { producto: (l) => l.sku.producto || l.sku.nombre, vendedor: (l) => l.vend, sucursal: (l) => l.suc, marca: (l) => l.sku.marca, tipo: (l) => l.sku.tipo };
+  const NOMBRES = { producto: (l) => l.sku.producto || l.sku.nombre, vendedor: (l) => l.vend, sucursal: (l) => l.suc, marca: (l) => l.sku.marca, tipo: (l) => l.sku.tipo, sku: (l) => l.sku.nombre || l.sku.sku };
+  // Las líneas que cumplen una ruta de abrir-y-ver-dentro: [{ dim: 'tipo', clave: 'Pantalla Notebook' }, { dim: 'producto', clave: 'PANTALLA THIN BEZEL' }] (todas las condiciones a la vez).
+  function lineasDe(lineas, ruta) {
+    const pasos = (ruta || []).filter((p) => CLAVES[p.dim]);
+    return lineas.filter((l) => pasos.every((p) => CLAVES[p.dim](l) === p.clave));
+  }
   function agrupar(lineas, dimension) {
     const clave = CLAVES[dimension], nombre = NOMBRES[dimension], m = new Map();
     for (const l of lineas) {
@@ -344,7 +350,7 @@
   }
 
   return {
-    IVA, PRESETS, desglosePorTipoDoc, ventaPorDia, pronosticoMes, pruebaMeses, pronostico, NOMBRES_DIA, presetRango, rangoComparacion, etiquetaRango, prepararLineas, conCostoDe, enRango, filtrar, totales, agrupar, conComparacion, variacion, topN, casillas, granularidadSugerida, serie,
+    IVA, PRESETS, desglosePorTipoDoc, ventaPorDia, pronosticoMes, pruebaMeses, pronostico, NOMBRES_DIA, presetRango, rangoComparacion, etiquetaRango, prepararLineas, conCostoDe, enRango, filtrar, totales, agrupar, lineasDe, conComparacion, variacion, topN, casillas, granularidadSugerida, serie,
     matrizMensual, mesesDeLineas, ultimosMeses, aCsv, sumarDias, diasEntre, sumarMeses, primeroDelMes, ultimoDelMes, lunesDe, fechaCorta, mesNombre, mesCorto,
   };
 });

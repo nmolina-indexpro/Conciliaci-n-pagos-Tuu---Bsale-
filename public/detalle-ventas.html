@@ -129,6 +129,11 @@
   .dv-buscar{display:flex;align-items:center;gap:8px;background:var(--surface-2);border-radius:10px;padding:2px 12px;max-width:380px;margin-bottom:12px;}
   .dv-buscar input{border:none;background:transparent;flex:1;padding:9px 0;outline:none;}
   .dv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:16px;}
+  /* abrir una fila para ver lo que hay dentro (tipo/marca -> producto -> SKU) */
+  .dv-chev{background:none;border:0;cursor:pointer;color:var(--primary);font-size:13px;width:20px;padding:0;margin-right:2px;line-height:1;} .dv-chev-vacio{display:inline-block;width:20px;margin-right:2px;}
+  #tablaDetalle tr[data-abrible]{cursor:pointer;} #tablaDetalle tr[data-abrible]:hover td{background:var(--surface-2);}
+  #tablaDetalle tr.dv-hijo td{background:var(--surface-2);font-size:12.5px;} #tablaDetalle tr.dv-nivel2 td{background:var(--surface);} #tablaDetalle tr.dv-hijo td:first-child{border-left:3px solid var(--primary);}
+  .dv-celda-nombre{display:flex;align-items:flex-start;gap:2px;} .dv-celda-nombre > div{min-width:0;} .dv-celda-nombre .dv-chev{flex:none;margin-top:1px;}
   .dv-kpi .dv-costo-base{font-size:11px;color:var(--muted);} .dv-kpi .dv-costo-base a{color:var(--primary);cursor:pointer;font-weight:600;text-decoration:underline;}
   @media (max-width:1100px){.dv-kpis{grid-template-columns:repeat(2,1fr);}}
   .dv-kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;box-shadow:var(--shadow);}
@@ -389,6 +394,7 @@ const NOMBRE_DIM = { producto: 'Producto o servicio', vendedor: 'Vendedor', sucu
 const TITULO_TOP = { producto: 'productos y servicios', vendedor: 'vendedores', sucursal: 'sucursales', marca: 'marcas', tipo: 'tipos de productos' };
 const E = {
   tab: 'producto', preset: 'hoy', rango: null, comparar: 'mes', gran: 'auto', modoGrafico: 'valor', // la página abre siempre en "Hoy", con lo de hoy ya leído de Bsale (ver ponerAlDia)
+  expandido: new Set(), // filas abiertas de la tabla (ver alternarFila)
   alDia: null, ultimaAlDia: 0, costoBase: 'ultima', // criterio de costo del margen: 'ultima' (última compra hasta la venta) o 'promedio' (costo promedio de Bsale)
   filtros: { q: '', tipoVenta: '', ml: false, sucursales: [], vendedores: [], marcas: [], tipos: [] }, verPerdidas: false, incluirHoy: false, pron: null, ia: null, iaCargando: false,
   datos: null, lineas: [], cargado: null, hoy: null, esAdmin: false, filasTabla: [], cargando: false, trayendo: null,
@@ -763,7 +769,7 @@ function pintarTop(d){
   $('dvSubTop').textContent = total > 0 ? fmtNum(cubierto, 1) + '% de las ventas totales' : '';
   if(!top.length){ $('dvTop').innerHTML = '<p class="empty-note">No hay ventas con estos filtros.</p>'; return; }
   const max = top[0].venta;
-  $('dvTop').innerHTML = top.map(f => `<div class="dv-fila-top"><span class="dv-nombre-top" title="${escapeHtml(f.nombre)}">${escapeHtml(f.nombre)}</span><span class="dv-pista"><i style="width:${Math.max(0.5, f.venta / max * 100)}%"></i></span><span class="dv-valor-top">${E.modoGrafico === 'pct' ? fmtPct(f.participacion, 1) : fmtMoneda(f.venta)}</span></div>`).join('') +
+  $('dvTop').innerHTML = top.map(f => `<div class="dv-fila-top" data-clave="${escapeHtml(f.clave)}"${HIJO[dim] ? ' title="Doble clic: ver lo que hay dentro, en la tabla de abajo"' : ''}><span class="dv-nombre-top" title="${escapeHtml(f.nombre)}">${escapeHtml(f.nombre)}</span><span class="dv-pista"><i style="width:${Math.max(0.5, f.venta / max * 100)}%"></i></span><span class="dv-valor-top">${E.modoGrafico === 'pct' ? fmtPct(f.participacion, 1) : fmtMoneda(f.venta)}</span></div>`).join('') +
     (otros ? `<div class="dv-fila-top dv-otros"><span class="dv-nombre-top">${escapeHtml(otros.nombre)}</span><span class="dv-pista"></span><span class="dv-valor-top">${E.modoGrafico === 'pct' ? fmtPct(total > 0 ? otros.venta / total * 100 : 0, 1) : fmtMoneda(otros.venta)}</span></div>` : '');
 }
 
@@ -771,7 +777,7 @@ function pintarTop(d){
 function columnasTabla(){
   const dim = E.tab, hayComp = !!comparacion(), adm = E.esAdmin;
   const cols = [
-    { titulo: NOMBRE_DIM[dim], valor: f => f.nombre, html: (f, i) => `<td data-valor="${escapeHtml(f.nombre)}"><button class="dv-enlace" data-fila="${i}" title="Filtrar por este elemento">${escapeHtml(f.nombre)}</button>${dim === 'producto' ? '<br><span class="sub" style="margin:0;">' + (f.productos > 1 ? fmtNum(f.productos) + ' variantes' : escapeHtml(f.sku)) + '</span>' : ''}</td>` },
+    { titulo: NOMBRE_DIM[dim], valor: f => f.nombre, html: (f, i, o) => `<td data-valor="${escapeHtml(f.nombre)}"><div class="dv-celda-nombre">${o && o.abrible ? chevronHtml(o.abierta, o.k) : HIJO[dim] ? '<span class="dv-chev-vacio"></span>' : ''}<div><button class="dv-enlace" data-fila="${i}" title="Un clic: filtrar por este elemento${o && o.abrible ? ' · Doble clic: ver lo que hay dentro' : ''}">${escapeHtml(f.nombre)}</button>${dim === 'producto' ? '<br><span class="sub" style="margin:0;">' + (f.productos > 1 ? fmtNum(f.productos) + ' SKU' : escapeHtml(f.sku)) + '</span>' : ''}</div></div></td>` },
     { titulo: 'Cantidad', valor: f => f.cant, html: f => `<td class="amount" data-valor="${f.cant}">${fmtNum(f.cant)}</td>` },
   ];
   if(dim !== 'producto') cols.push({ titulo: 'N° de ventas', valor: f => f.ventas, html: f => `<td class="amount" data-valor="${f.ventas}">${fmtNum(f.ventas)}</td>` });
@@ -809,10 +815,89 @@ function pintarTabla(d){
   $('dvResumenTabla').textContent = `${fmtNum(filas.length)} ${filas.length === 1 ? 'elemento' : 'elementos'} · ${fmtNum(t.cant)} unidades · ${fmtMoneda(t.venta)} en ventas`;
   if(!filas.length){ $('dvTabla').innerHTML = '<p class="empty-note">No hay ventas en este período con los filtros elegidos.</p>'; return; }
   const cols = columnasTabla();
-  $('dvTabla').innerHTML = '<table id="tablaDetalle"><thead><tr>' + cols.map((c, i) => `<th${i ? ' class="amount"' : ''}>${c.titulo}</th>`).join('') + '</tr></thead><tbody>' +
-    filas.map((f, i) => '<tr' + (f.soloComparacion ? ' class="dv-sin-ventas"' : '') + '>' + cols.map(c => c.html(f, i)).join('') + '</tr>').join('') + '</tbody></table>';
+  $('dvTabla').innerHTML = '<table id="tablaDetalle"><thead><tr>' + cols.map((c, i) => `<th${i ? ' class="amount"' : ''}>${c.titulo}</th>`).join('') + '</tr></thead><tbody>' + htmlFilas(filas, cols, d) + '</tbody></table>' +
+    (HIJO[dim] ? `<div class="sub" style="margin:8px 0 0;">Haz <b>doble clic</b> en una fila (o pulsa la flecha ▸) para ver lo que hay dentro: ${dim === 'producto' ? 'los SKU de ese producto' : 'sus productos y, abriendo cada uno, sus SKU'}. Un clic en el nombre filtra la página por ese elemento. En las filas de adentro la participación es dentro de su grupo.</div>` : '');
 }
-$('dvTabla').addEventListener('click', ev => { const b = ev.target.closest('[data-fila]'); if(b) filtrarPorFila(Number(b.dataset.fila)); });
+
+// ---------- abrir una fila para ver lo que hay dentro: tipo o marca -> producto -> SKU (y producto -> SKU) ----------
+const HIJO = { tipo: 'producto', marca: 'producto', producto: 'sku' }; // qué se ve al abrir una fila de cada tipo
+const RUTAS = new Map(); // clave de fila abierta -> su ruta [{ dim, clave }] (se rearma al dibujar la tabla)
+const claveRuta = ruta => ruta.map(p => p.dim + ':' + p.clave).join('>');
+const chevronHtml = (abierta, k) => `<button type="button" class="dv-chev" data-abrir="${escapeHtml(k)}" aria-expanded="${abierta ? 'true' : 'false'}" title="${abierta ? 'Cerrar' : 'Ver lo que hay dentro (también con doble clic)'}">${abierta ? '▾' : '▸'}</button>`;
+function htmlFilas(filas, cols, d){
+  const dim = E.tab; RUTAS.clear(); let h = '';
+  filas.forEach((f, i) => {
+    const ruta = [{ dim, clave: f.clave }], k = claveRuta(ruta), abrible = !!HIJO[dim] && !f.soloComparacion, abierta = abrible && E.expandido.has(k);
+    RUTAS.set(k, ruta);
+    h += `<tr data-k="${escapeHtml(k)}"${abrible ? ' data-abrible="1"' : ''}${f.soloComparacion ? ' class="dv-sin-ventas"' : ''}>` + cols.map(c => c.html(f, i, { abrible, abierta, k })).join('') + '</tr>';
+    if(abierta) h += htmlHijos(dim, ruta, cols, d, 1, k);
+  });
+  return h;
+}
+function htmlHijos(dimPadre, rutaPadre, cols, d, nivel, kPadre){
+  const dimHijo = HIJO[dimPadre]; if(!dimHijo) return '';
+  let filas = DV.agrupar(DV.lineasDe(d.actual, rutaPadre), dimHijo);
+  if(d.previa) filas = DV.conComparacion(filas, DV.agrupar(DV.lineasDe(d.previa, rutaPadre), dimHijo));
+  let h = '';
+  filas.forEach(f => {
+    const ruta = [...rutaPadre, { dim: dimHijo, clave: f.clave }], k = claveRuta(ruta), abrible = !!HIJO[dimHijo], abierta = abrible && E.expandido.has(k);
+    RUTAS.set(k, ruta);
+    const sub = dimHijo === 'sku'
+      ? `<b>${escapeHtml(f.clave)}</b>${f.nombre && f.nombre !== f.clave ? '<br><span class="sub" style="margin:0;">' + escapeHtml(f.nombre) + '</span>' : ''}`
+      : `${escapeHtml(f.nombre)}<br><span class="sub" style="margin:0;">${f.productos > 1 ? fmtNum(f.productos) + ' SKU' : escapeHtml(f.sku)}</span>`;
+    const nombre = `<td data-valor="${escapeHtml(dimHijo === 'sku' ? f.clave : f.nombre)}" style="padding-left:${14 + nivel * 22}px;"><div class="dv-celda-nombre">${abrible ? chevronHtml(abierta, k) : '<span class="dv-chev-vacio"></span>'}<div>${sub}</div></div></td>`;
+    h += `<tr class="dv-hijo dv-nivel${nivel}" data-nivel="${nivel}" data-padre="${escapeHtml(kPadre)}" data-k="${escapeHtml(k)}"${abrible ? ' data-abrible="1"' : ''}>` + nombre + cols.slice(1).map(c => c.html(f, -1)).join('') + '</tr>';
+    if(abierta) h += htmlHijos(dimHijo, ruta, cols, d, nivel + 1, k);
+  });
+  return h;
+}
+function filaPorClave(k){ const t = $('tablaDetalle'); return t ? [...t.tBodies[0].rows].find(r => r.dataset.k === k) : null; }
+// Abre o cierra una fila sin volver a dibujar toda la tabla (así no se pierde el orden elegido en las columnas).
+function alternarFila(k){
+  const tr = filaPorClave(k), ruta = RUTAS.get(k); if(!tr || !ruta) return;
+  const abre = !E.expandido.has(k), cuerpo = tr.parentNode;
+  if(abre){
+    E.expandido.add(k);
+    tr.insertAdjacentHTML('afterend', htmlHijos(ruta[ruta.length - 1].dim, ruta, columnasTabla(), datosActuales(), ruta.length, k));
+  }else{
+    [...E.expandido].forEach(x => { if(x === k || x.startsWith(k + '>')) E.expandido.delete(x); });
+    const quitar = padre => [...cuerpo.rows].filter(r => r.dataset.padre === padre).forEach(r => { quitar(r.dataset.k); r.remove(); });
+    quitar(k);
+  }
+  const b = tr.querySelector('[data-abrir]');
+  if(b){ b.textContent = abre ? '▾' : '▸'; b.setAttribute('aria-expanded', abre ? 'true' : 'false'); b.title = abre ? 'Cerrar' : 'Ver lo que hay dentro (también con doble clic)'; }
+}
+// Después de ordenar una columna, cada fila de adentro vuelve a quedar debajo de la fila que la contiene.
+function reagruparHijos(){
+  const t = $('tablaDetalle'); if(!t) return;
+  const cuerpo = t.tBodies[0], filas = [...cuerpo.rows];
+  if(!filas.some(r => r.dataset.padre)) return;
+  const hijosDe = new Map(), raices = [];
+  filas.forEach(r => { const p = r.dataset.padre; if(p){ if(!hijosDe.has(p)) hijosDe.set(p, []); hijosDe.get(p).push(r); } else raices.push(r); });
+  const poner = r => { cuerpo.appendChild(r); (hijosDe.get(r.dataset.k) || []).forEach(poner); };
+  raices.forEach(poner);
+}
+let pendienteFiltro = null;
+$('dvTabla').addEventListener('click', ev => {
+  const ch = ev.target.closest('[data-abrir]'); if(ch){ alternarFila(ch.dataset.abrir); return; }
+  const b = ev.target.closest('[data-fila]');
+  // el filtro espera un instante: si lo que viene es un doble clic, la fila se abre en vez de filtrar
+  if(b){ const i = Number(b.dataset.fila), abrible = !!HIJO[E.tab]; clearTimeout(pendienteFiltro); if(abrible) pendienteFiltro = setTimeout(() => filtrarPorFila(i), 260); else filtrarPorFila(i); }
+});
+$('dvTabla').addEventListener('dblclick', ev => {
+  if(ev.target.closest('[data-abrir]')) return;
+  const tr = ev.target.closest('tr[data-abrible]'); if(!tr) return;
+  clearTimeout(pendienteFiltro); alternarFila(tr.dataset.k);
+});
+$('dvTabla').addEventListener('mousedown', ev => { if(ev.detail > 1 && ev.target.closest('tr[data-abrible]')) ev.preventDefault(); }); // el doble clic no selecciona texto
+$('dvTabla').addEventListener('tabla-ordenada', reagruparHijos);
+// Doble clic en una barra del gráfico "Top 10": abre esa fila en la tabla de abajo y lleva hasta ella.
+$('dvTop').addEventListener('dblclick', ev => {
+  const el = ev.target.closest('[data-clave]'); if(!el || !HIJO[E.tab]) return;
+  const k = claveRuta([{ dim: E.tab, clave: el.dataset.clave }]), tr = filaPorClave(k); if(!tr) return;
+  if(!E.expandido.has(k)) alternarFila(k);
+  tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
 
 function exportarCsv(){
   if(!E.datos) return;
