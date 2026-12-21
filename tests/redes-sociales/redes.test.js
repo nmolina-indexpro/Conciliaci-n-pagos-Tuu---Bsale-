@@ -28,7 +28,12 @@ function llamar(handler, { metodo = 'POST', cuerpo = null, q = {}, headers = {} 
   const req = { method: metodo, query: q, headers, body: cuerpo };
   return new Promise((resolve) => {
     const h = {};
-    const res = { status(c) { this.c = c; return this; }, json(o) { resolve({ c: this.c, o, h }); }, setHeader(k, v) { h[k] = v; }, end(b) { resolve({ c: this.c, h, b }); } };
+    const partes = [];
+    const res = {
+      status(c) { this.c = c; return this; }, json(o) { resolve({ c: this.c, o, h }); }, setHeader(k, v) { h[k] = v; },
+      write(b) { partes.push(Buffer.from(b)); return true; },
+      end(b) { resolve({ c: this.c, h, b: partes.length ? Buffer.concat(b ? [...partes, Buffer.from(b)] : partes) : b }); },
+    };
     handler(req, res);
   });
 }
@@ -100,7 +105,9 @@ test('faltasPublicacion: qué impide aprobar', () => {
   assert.match(f, /al menos 2 imágenes/);
   assert.match(f, /el texto/);
   const r = R.faltasPublicacion({ ...base, tipo: 'reel', imagenes: [], copy: 'ok [COMPLETAR: enlace]' }, []).join('|');
-  assert.match(r, /enlace al video/);
+  assert.match(r, /video del reel/);
+  const sinVideo = R.faltasPublicacion({ ...base, tipo: 'reel', imagenes: [], copy: 'ok', video_id: 5 }, [], null).join('|');
+  assert.match(sinVideo, /video subido ya no existe/);
   assert.match(r, /entre corchetes/);
   const ancha = R.faltasPublicacion({ ...base, tipo: 'estatico', copy: 'hola' }, [{ id: 1, mime: 'image/jpeg', ancho: 3000, alto: 500, nombre: 'ancha' }]).join('|');
   assert.match(ancha, /proporción/);
@@ -415,5 +422,170 @@ test('eliminar borra la publicación y sus imágenes huérfanas', async () => {
   const r = await api(ctx, USUARIO, { accion: 'eliminar', id });
   assert.equal(r.o.ok, true);
   assert.equal((await ctx.sql.query(`SELECT count(*)::int n FROM rs_imagenes`)).rows[0].n, 0);
+  await ctx.db.close();
+});
+
+// ── Video subido al ERP (por trozos) ─────────────────────────────────
+function videoPrueba(bytes) {
+  const b = Buffer.alloc(bytes);
+  for (let i = 0; i < bytes; i++) b[i] = (i * 7 + 13) & 255;
+  b.write('ftypmp42', 4, 'latin1');
+  return b;
+}
+async function subirVideo(ctx, buf, { sesion = USUARIO, mime = 'video/mp4' } = {}) {
+  const ini = await api(ctx, sesion, { accion: 'video-iniciar', nombre: 'reel.mp4', bytes: buf.length, mime });
+  if (!ini.o.ok) return { ini };
+  for (let n = 0; n < ini.o.partes; n++) {
+    const r = await api(ctx, sesion, { accion: 'video-parte', id: ini.o.id, n, datos: buf.subarray(n * ini.o.parte, (n + 1) * ini.o.parte).toString('base64') });
+    assert.equal(r.o.ok, true, JSON.stringify(r.o));
+  }
+  return { ini, fin: await api(ctx, sesion, { accion: 'video-terminar', id: ini.o.id }) };
+}
+const pedirVideo = (ctx, url, headers = {}, metodo = 'GET') => {
+  const u = new URL(url, 'https://x');
+  return llamar((req, res) => R.manejarRedesMedia(req, res, { getSql: ctx.getSql }), { metodo, q: Object.fromEntries(u.searchParams), headers });
+};
+// Meta falso + el propio ERP respondiendo en su dirección pública (para que el modo sombra pueda descargar el video).
+function metaConVideo(ctx, { cortar = false } = {}) {
+  const meta = metaFalso();
+  const fetchFn = async (url, op = {}) => {
+    if (String(url).startsWith(ENV.RS_PUBLIC_BASE_URL + '/api/negocio?recurso=redes-media')) {
+      const r = await pedirVideo(ctx, url, {}, op.method || 'GET');
+      const buf = r.b || Buffer.alloc(0);
+      return { ok: r.c < 400, status: r.c, headers: { get: (k) => r.h[Object.keys(r.h).find(x => x.toLowerCase() === k.toLowerCase())] },
+        arrayBuffer: async () => { const b = cortar ? buf.subarray(0, buf.length - 10) : buf; return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } };
+    }
+    return meta.fetchFn(url, op);
+  };
+  return { fetchFn, llamadas: meta.llamadas };
+}
+
+test('video: se sube por trozos y se entrega completo, por rangos y solo con su token', async () => {
+  const ctx = await crearBase();
+  const buf = videoPrueba(2 * R.PARTE_VIDEO + 12345);
+  const { ini, fin } = await subirVideo(ctx, buf);
+  assert.equal(ini.o.partes, 3);
+  assert.equal(fin.o.ok, true, JSON.stringify(fin.o));
+  const url = fin.o.video.url;
+  const todo = await pedirVideo(ctx, url);
+  assert.equal(todo.c, 200);
+  assert.equal(todo.h['Content-Type'], 'video/mp4');
+  assert.equal(todo.h['Accept-Ranges'], 'bytes');
+  assert.equal(todo.h['Content-Length'], String(buf.length));
+  assert.ok(todo.b.equals(buf), 'el video completo llega idéntico');
+  const r1 = await pedirVideo(ctx, url, { range: 'bytes=5-9' });
+  assert.equal(r1.c, 206);
+  assert.equal(r1.h['Content-Range'], `bytes 5-9/${buf.length}`);
+  assert.ok(r1.b.equals(buf.subarray(5, 10)));
+  const a = R.PARTE_VIDEO - 10, z = R.PARTE_VIDEO + 10; // cruza el límite entre dos trozos
+  const r2 = await pedirVideo(ctx, url, { range: `bytes=${a}-${z}` });
+  assert.equal(r2.c, 206);
+  assert.ok(r2.b.equals(buf.subarray(a, z + 1)));
+  const r3 = await pedirVideo(ctx, url, { range: 'bytes=-100' });
+  assert.ok(r3.b.equals(buf.subarray(buf.length - 100)));
+  const r4 = await pedirVideo(ctx, url, { range: `bytes=${buf.length - 5}-` });
+  assert.ok(r4.b.equals(buf.subarray(buf.length - 5)));
+  assert.equal((await pedirVideo(ctx, url, { range: 'bytes=999999999-' })).c, 416);
+  const cab = await pedirVideo(ctx, url, {}, 'HEAD');
+  assert.equal(cab.c, 200);
+  assert.equal(cab.h['Content-Length'], String(buf.length));
+  assert.equal(cab.b, undefined);
+  assert.equal((await pedirVideo(ctx, url.replace(/t=\w+/, 't=' + '0'.repeat(32)))).c, 404);
+  // una subida que no terminó no se entrega
+  const sinTerminar = await api(ctx, USUARIO, { accion: 'video-iniciar', nombre: 'x.mp4', bytes: 1000, mime: 'video/mp4' });
+  const tok = (await ctx.sql.query(`SELECT token FROM rs_videos WHERE id=$1`, [sinTerminar.o.id])).rows[0].token;
+  assert.equal((await pedirVideo(ctx, `/api/negocio?recurso=redes-media&v=${sinTerminar.o.id}&t=${tok}`)).c, 404);
+  await ctx.db.close();
+});
+
+test('video: rechaza lo que no sirve (formato, peso, trozos incompletos, archivos que no son MP4)', async () => {
+  const ctx = await crearBase();
+  assert.match((await api(ctx, USUARIO, { accion: 'video-iniciar', nombre: 'a.avi', bytes: 1000, mime: 'video/x-msvideo' })).o.error, /MP4/);
+  assert.match((await api(ctx, USUARIO, { accion: 'video-iniciar', nombre: 'a.mp4', bytes: 101 * 1024 * 1024, mime: 'video/mp4' })).o.error, /100 MB/);
+  assert.match((await api(ctx, USUARIO, { accion: 'video-iniciar', nombre: 'a.mp4', bytes: 0, mime: 'video/mp4' })).o.error, /vacío/);
+  const buf = videoPrueba(R.PARTE_VIDEO + 500);
+  const ini = (await api(ctx, USUARIO, { accion: 'video-iniciar', nombre: 'a.mp4', bytes: buf.length, mime: 'video/mp4' })).o;
+  const corto = await api(ctx, USUARIO, { accion: 'video-parte', id: ini.id, n: 0, datos: buf.subarray(0, 1000).toString('base64') });
+  assert.match(corto.o.error, /incompleto/);
+  assert.match((await api(ctx, USUARIO, { accion: 'video-parte', id: ini.id, n: 5, datos: 'AAAA' })).o.error, /fuera de rango/);
+  const sinFtyp = Buffer.from(buf); sinFtyp.write('XXXXXXXX', 4, 'latin1');
+  assert.match((await api(ctx, USUARIO, { accion: 'video-parte', id: ini.id, n: 0, datos: sinFtyp.subarray(0, R.PARTE_VIDEO).toString('base64') })).o.error, /no parece un video/);
+  // terminar sin todos los trozos
+  await api(ctx, USUARIO, { accion: 'video-parte', id: ini.id, n: 0, datos: buf.subarray(0, R.PARTE_VIDEO).toString('base64') });
+  assert.match((await api(ctx, USUARIO, { accion: 'video-terminar', id: ini.id })).o.error, /Faltan trozos/);
+  // reintentar el mismo trozo no duplica, y al completar termina bien
+  await api(ctx, USUARIO, { accion: 'video-parte', id: ini.id, n: 0, datos: buf.subarray(0, R.PARTE_VIDEO).toString('base64') });
+  await api(ctx, USUARIO, { accion: 'video-parte', id: ini.id, n: 1, datos: buf.subarray(R.PARTE_VIDEO).toString('base64') });
+  assert.equal((await api(ctx, USUARIO, { accion: 'video-terminar', id: ini.id })).o.ok, true);
+  assert.equal((await api(ctx, USUARIO, { accion: 'video-parte', id: ini.id, n: 1, datos: 'AAAA' })).o.ok, false, 'ya terminada: no se acepta más');
+  // tope de videos guardados
+  for (let i = 0; i < R.MAX_VIDEOS_TOTAL; i++) await ctx.sql.query(`INSERT INTO rs_videos (token, nombre, bytes, partes, completo) VALUES ('t', 'v', 10, 1, true)`);
+  assert.match((await api(ctx, USUARIO, { accion: 'video-iniciar', nombre: 'a.mp4', bytes: 10, mime: 'video/mp4' })).o.error, /videos guardados/);
+  await ctx.db.close();
+});
+
+test('reel con video subido: se aprueba, la simulación descarga el video y en modo real Meta recibe su dirección pública', async () => {
+  const ctx = await crearBase();
+  const { fin } = await subirVideo(ctx, videoPrueba(R.PARTE_VIDEO + 777));
+  const vid = fin.o.video;
+  const id = await crearLista(ctx, { tipo: 'reel', imagenes: 1, extra: { video_id: vid.id } });
+  const lis = await lista(ctx, USUARIO, '2026-12');
+  const pub = lis.o.publicaciones.find(x => x.id === id);
+  assert.equal(pub.video.id, vid.id);
+  assert.deepEqual(pub.faltas, []);
+  const ahora = new Date('2026-12-21T22:05:00Z');
+  // sombra: descarga el video completo por la dirección pública y avisa si llega cortado
+  const bien = metaConVideo(ctx);
+  await R.procesarPendientes(ctx.sql, { ahora, fetchFn: bien.fetchFn, env: ENV });
+  assert.deepEqual((await leer(ctx, id)).resultado.sombra.avisos, []);
+  await ctx.sql.query(`UPDATE rs_publicaciones SET simulada_en = NULL WHERE id = $1`, [id]);
+  const roto = metaConVideo(ctx, { cortar: true });
+  await R.procesarPendientes(ctx.sql, { ahora, fetchFn: roto.fetchFn, env: ENV });
+  assert.match((await leer(ctx, id)).resultado.sombra.avisos.join('|'), /incompleto/);
+  // real
+  await R.guardarConfig(ctx.sql, { modo: 'real' });
+  await ctx.sql.query(`UPDATE rs_publicaciones SET simulada_en = NULL WHERE id = $1`, [id]);
+  const real = metaConVideo(ctx);
+  await R.procesarPendientes(ctx.sql, { ahora, fetchFn: real.fetchFn, env: ENV, dormir: async () => {} });
+  assert.equal((await leer(ctx, id)).estado, 'publicada');
+  const esperado = ENV.RS_PUBLIC_BASE_URL + vid.url;
+  assert.equal(real.llamadas.find(c => c.ruta === 'IG1/media').cuerpo.video_url, esperado);
+  assert.equal(real.llamadas.find(c => c.ruta === 'PAG1/videos').cuerpo.file_url, esperado);
+  await ctx.db.close();
+});
+
+test('video: se borra al eliminar la publicación, al reemplazarlo y con la limpieza de videos viejos o abandonados', async () => {
+  const ctx = await crearBase();
+  const cuantos = async () => (await ctx.sql.query(`SELECT (SELECT count(*)::int FROM rs_videos) AS v, (SELECT count(*)::int FROM rs_video_partes) AS p`)).rows[0];
+  const v1 = (await subirVideo(ctx, videoPrueba(5000))).fin.o.video;
+  const id = await crearLista(ctx, { tipo: 'reel', imagenes: 0, aprobar: false, extra: { video_id: v1.id } });
+  assert.deepEqual(await cuantos(), { v: 1, p: 1 });
+  // reemplazar el video borra el anterior
+  const v2 = (await subirVideo(ctx, videoPrueba(6000))).fin.o.video;
+  const g = await api(ctx, USUARIO, { accion: 'guardar', id, video_id: v2.id });
+  assert.equal(g.o.ok, true, JSON.stringify(g.o));
+  assert.deepEqual(await cuantos(), { v: 1, p: 1 });
+  assert.equal((await leer(ctx, id)).video_id, v2.id);
+  // cambiar a otro tipo suelta el video
+  const g2 = await api(ctx, USUARIO, { accion: 'guardar', id, tipo: 'estatico' });
+  assert.equal(g2.o.ok, true);
+  assert.equal((await leer(ctx, id)).video_id, null);
+  assert.deepEqual(await cuantos(), { v: 0, p: 0 });
+  // un video que no existe no se puede asociar
+  assert.match((await api(ctx, USUARIO, { accion: 'guardar', id, tipo: 'reel', video_id: 9999 })).o.error, /ya no existe/);
+  // eliminar la publicación borra su video
+  const v3 = (await subirVideo(ctx, videoPrueba(5000))).fin.o.video;
+  await api(ctx, USUARIO, { accion: 'guardar', id, tipo: 'reel', video_id: v3.id });
+  await api(ctx, USUARIO, { accion: 'eliminar', id });
+  assert.deepEqual(await cuantos(), { v: 0, p: 0 });
+  // limpieza: subida abandonada de hace 2 días y video de una publicación que salió hace 20 días
+  const ab = await api(ctx, USUARIO, { accion: 'video-iniciar', nombre: 'a.mp4', bytes: 10, mime: 'video/mp4' });
+  await ctx.sql.query(`UPDATE rs_videos SET creado_en = now() - interval '2 days' WHERE id = $1`, [ab.o.id]);
+  const v4 = (await subirVideo(ctx, videoPrueba(5000))).fin.o.video;
+  const id4 = await crearLista(ctx, { tipo: 'reel', imagenes: 0, aprobar: false, extra: { video_id: v4.id } });
+  await ctx.sql.query(`UPDATE rs_publicaciones SET estado='publicada', publicada_en = now() - interval '20 days' WHERE id = $1`, [id4]);
+  await R.limpiarVideos(ctx.sql);
+  assert.deepEqual(await cuantos(), { v: 0, p: 0 });
+  assert.equal((await leer(ctx, id4)).video_id, null);
   await ctx.db.close();
 });
