@@ -955,7 +955,7 @@ async function importarPlan(){
       await api('crear', { fecha: p.fecha, hora: p.hora, tipo: p.tipo, titulo: p.titulo, copy: p.copy, fuente: p.fuente, guion: p.guion, imagenes: ids, plataformas: p.tipo === 'story' ? ['instagram'] : ['instagram', 'facebook'], origen: 'plan' });
       hecho++; barra();
     }
-    msgConfig(`Listo: se cargaron ${nuevas.length} publicaciones como «Por aprobar». Revísalas y apruébalas una por una. El reel necesita que se agregue el enlace de su video.`, 'ok');
+    msgConfig(`Listo: se cargaron ${nuevas.length} publicaciones como «Por aprobar». Revísalas y apruébalas una por una. Al reel hay que subirle su video (el archivo está indicado en su guion).`, 'ok');
     S.mes = mesDe(nuevas[0].fecha); await cargar();
   }catch(err){ msgConfig('No se pudo cargar el plan: ' + esc(err.message), 'error'); }
   boton.disabled = false;
