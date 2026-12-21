@@ -108,7 +108,7 @@ test('cada persona solo recibe y puede usar las herramientas de las páginas de 
     // El catálogo público de la tienda (producto_buscar) lo puede usar cualquiera con sesión; el resto exige página.
     assert.deepEqual(herramientasDisponibles(['tickets.html']).map((h) => h.nombre), ['producto_buscar', 'tickets_resumen', 'tickets_buscar', 'ticket_detalle']);
     assert.deepEqual(herramientasDisponibles([]).map((h) => h.nombre), ['producto_buscar']);
-    assert.equal(herramientasDisponibles(null).length, 20);
+    assert.equal(herramientasDisponibles(null).length, 21);
 
     // Ana (solo Tickets): a Gemini no se le ofrece ventas_resumen...
     const g = geminiFalso([

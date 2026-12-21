@@ -561,7 +561,7 @@ function ponerPie(d, texto, herramientas){
   b.addEventListener('click', async () => { try{ await navigator.clipboard.writeText(texto); b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1400); }catch(e){} });
   pie.appendChild(b);
 }
-const ETIQ = { ventas_resumen: 'ventas', stock_buscar: 'stock', stock_historico: 'stock histórico', bsale_stock_vivo: 'Bsale en vivo', producto_buscar: 'catálogo', tickets_resumen: 'tickets', tickets_buscar: 'tickets', ticket_detalle: 'tickets', precios_proponer: 'precios' };
+const ETIQ = { ventas_resumen: 'ventas', stock_buscar: 'stock', stock_historico: 'stock histórico', bsale_stock_vivo: 'Bsale en vivo', producto_buscar: 'catálogo', tickets_resumen: 'tickets', tickets_buscar: 'tickets', ticket_detalle: 'tickets', precios_proponer: 'precios', cotizaciones_vinculo: 'cotizaciones' };
 const etiquetaHerramienta = n => ETIQ[n] || n;
 
 function limpiarVacio(){ const v = $('msgsIn').querySelector('.vacio'); if(v) $('msgsIn').innerHTML = ''; }
