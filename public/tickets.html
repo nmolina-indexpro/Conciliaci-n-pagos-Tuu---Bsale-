@@ -1335,14 +1335,29 @@ function mensajeWa(d){
   return rellenarVariables(pl[clave], d);
 }
 // "Aplicar macro": respuestas guardadas (se administran en Configuración). Al elegir una se abre el editor con el texto ya relleno.
-function alternarMacros(ev){ if(ev) ev.stopPropagation(); const m = $('listaMacros'); if(m) m.style.display = m.style.display === 'block' ? 'none' : 'block'; }
+function alternarMenu(id, ev){ if(ev) ev.stopPropagation(); const m = $(id); if(!m) return; const abrir = m.style.display !== 'block'; cerrarMenusRespuesta(); m.style.display = abrir ? 'block' : 'none'; }
+function cerrarMenusRespuesta(){ ['listaMacros', 'listaRapidas'].forEach(id => { const m = $(id); if(m) m.style.display = 'none'; }); }
+function alternarMacros(ev){ alternarMenu('listaMacros', ev); }
+function alternarRapidas(ev){ alternarMenu('listaRapidas', ev); }
+// "Respuesta rápida": textos para el cliente; primero las de la tiquetera del ticket y después las que sirven para todas.
+function respuestasRapidasDe(d){
+  const l = E.cfg.respuestasRapidas || [];
+  return [...l.filter(m => m.tipo === d.tipo), ...l.filter(m => !m.tipo)];
+}
+// Deja el texto en el editor para revisarlo (no envía nada). Nunca en una nota privada: es una respuesta para el cliente.
+function aplicarRapida(i){
+  const m = respuestasRapidasDe(E.d)[i]; if(!m) return;
+  const previo = ($('txtRespuesta') || {}).value || E.borrador || '';
+  E.borrador = (previo ? previo + '\n\n' : '') + rellenarVariables(m.texto, E.d);
+  abrirComposer(E.compOpen && E.modo !== 'privada' ? E.modo : (E.d.cliente && E.d.cliente.email ? 'correo' : 'contacto'));
+}
 function aplicarMacro(i){
   const m = (E.cfg.macros || [])[i]; if(!m) return;
   const previo = ($('txtRespuesta') || {}).value || E.borrador || '';
   E.borrador = (previo ? previo + '\n\n' : '') + rellenarVariables(m.texto, E.d);
   abrirComposer(E.compOpen ? E.modo : (E.d.cliente && E.d.cliente.email ? 'correo' : 'contacto'));
 }
-document.addEventListener('click', () => { const m = $('listaMacros'); if(m) m.style.display = 'none'; });
+document.addEventListener('click', cerrarMenusRespuesta);
 
 // ---------- Orden de servicio impresa ----------
 function imprimirOrden(){
@@ -1469,6 +1484,10 @@ function vistaConversacion(d, conv){
           <div class="lista" id="listaMacros" style="display:none">${(E.cfg.macros || []).length
             ? E.cfg.macros.map((m, i) => `<button onclick="aplicarMacro(${i})" title="${esc(m.texto)}">${esc(m.nombre)}</button>`).join('')
             : '<div class="vacio">Aún no hay macros. Un administrador las crea en Configuración.</div>'}</div></span>
+        <span class="menu-macros"><button class="btn-link" onclick="alternarRapidas(event)" title="Textos listos para contestarle al cliente">💬 Respuesta rápida</button>
+          <div class="lista" id="listaRapidas" style="display:none">${respuestasRapidasDe(d).length
+            ? respuestasRapidasDe(d).map((m, i) => `<button onclick="aplicarRapida(${i})" title="${esc(m.texto)}">${esc(m.nombre)}</button>`).join('')
+            : '<div class="vacio">No hay respuestas rápidas para esta tiquetera. Un administrador las crea en Configuración.</div>'}</div></span>
       </div>
       <div>${accionCierre}</div>
     </div>`;
@@ -2148,6 +2167,9 @@ function renderConfig(){
     <div class="seccion"><h3>Macros (respuestas guardadas)</h3><div class="sub">Aparecen en "Aplicar macro" dentro del ticket y rellenan el editor. Puedes usar <b>{nombre}</b>, <b>{producto}</b>, <b>{pedido}</b> y <b>{orden}</b>.</div>
       <div id="listaMacrosCfg">${(E.cfg.macros || []).map(m => filaMacro(m, dis)).join('')}</div>
       ${admin ? '<button class="btn-ghost btn-compact" onclick="agregarMacro()">+ Agregar macro</button> <button class="btn-primary btn-compact" onclick="guardarMacrosConfig()">Guardar macros</button>' : ''}</div>
+    <div class="seccion"><h3>Respuestas rápidas</h3><div class="sub">Aparecen en "Respuesta rápida" dentro del ticket y dejan el texto listo en la respuesta al cliente (no se envía solo). Elige en qué tiquetera se ofrece cada una. Puedes usar <b>{nombre}</b>, <b>{producto}</b>, <b>{pedido}</b> y <b>{orden}</b>.</div>
+      <div id="listaRapidasCfg">${(E.cfg.respuestasRapidas || []).map(m => filaRapida(m, dis)).join('')}</div>
+      ${admin ? '<button class="btn-ghost btn-compact" onclick="agregarRapida()">+ Agregar respuesta rápida</button> <button class="btn-primary btn-compact" onclick="guardarRapidasConfig()">Guardar respuestas rápidas</button>' : ''}</div>
     ${admin ? '<div class="seccion"><h3>Correos recibidos</h3><div class="sub">Los últimos correos que llegaron desde los buzones soporteti@ y soporteapp@ y qué hizo el ERP con cada uno. Si una respuesta de un cliente no aparece aquí, el correo no llegó al ERP (revisa el script del buzón); si aparece como "sin ticket", el ERP no supo a qué ticket pertenece.</div><div id="cfgCorreos"><div class="sub">Cargando…</div></div></div>' : ''}
     ${admin ? '<div id="cfgMigracion"><div class="seccion"><h3>Migración desde Zoho Desk</h3><div class="sub">Cargando…</div></div></div>' : ''}`;
   if(admin){ cargarMigracion(); cargarCorreosRecibidos(); }
@@ -2401,6 +2423,22 @@ function filaMacro(m, dis){
     ${dis ? '' : '<button class="btn-ghost btn-compact" style="margin-top:6px" onclick="this.closest(\'.fila-macro\').remove()">Quitar</button>'}</div>`;
 }
 function agregarMacro(){ $('listaMacrosCfg').insertAdjacentHTML('beforeend', filaMacro({}, '')); }
+function filaRapida(m, dis){
+  const opciones = [['', 'Todas las tiqueteras'], ['lead', 'Lead de venta'], ['postventa', 'Postventa'], ['servicio_tecnico', 'Servicio técnico'], ['soporte_ti', 'Soporte TI']];
+  return `<div class="fila-rapida" data-id="${esc((m && m.id) || '')}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--surface-2)">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+      <input type="text" class="rNom" value="${esc((m && m.nombre) || '')}" maxlength="80" placeholder="Nombre (ej. Devolución realizada)"${dis || ''} style="flex:1;min-width:200px">
+      <select class="rTipo" aria-label="Tiquetera donde se ofrece"${dis || ''} style="width:auto">${opciones.map(([v, t]) => `<option value="${v}"${((m && m.tipo) || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
+    </div>
+    <textarea class="rTxt" rows="8" maxlength="2000" placeholder="Texto de la respuesta…"${dis || ''}>${esc((m && m.texto) || '')}</textarea>
+    ${dis ? '' : '<button class="btn-ghost btn-compact" style="margin-top:6px" onclick="this.closest(\'.fila-rapida\').remove()">Quitar</button>'}</div>`;
+}
+function agregarRapida(){ $('listaRapidasCfg').insertAdjacentHTML('beforeend', filaRapida({}, '')); }
+async function guardarRapidasConfig(){
+  const respuestas = [...document.querySelectorAll('#listaRapidasCfg .fila-rapida')].map(f => ({ id: f.dataset.id, nombre: f.querySelector('.rNom').value, tipo: f.querySelector('.rTipo').value, texto: f.querySelector('.rTxt').value }));
+  try{ const j = await post({ accion:'respuestas_rapidas_guardar', respuestas }); E.cfg.respuestasRapidas = j.respuestasRapidas; renderConfig(); toast('Respuestas rápidas guardadas'); }
+  catch(err){ toast(err.message, true); }
+}
 async function guardarMacrosConfig(){
   const macros = [...document.querySelectorAll('#listaMacrosCfg .fila-macro')].map(f => ({ id: f.dataset.id, nombre: f.querySelector('.mNom').value, texto: f.querySelector('.mTxt').value }));
   try{ const j = await post({ accion:'macros_guardar', macros }); E.cfg.macros = j.macros; renderConfig(); toast('Macros guardadas'); }
