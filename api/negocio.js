@@ -6409,7 +6409,19 @@ async function manejarServicioTecnicoResumenSemanal(req, res) {
     const ultimaSincronizacion = sincronizadoHoy ? sincronizacion.sincronizadoEn : (estadoRows[0]?.ultima_pasada_completa_en || null);
     const avisoBsale = sincronizadoHoy ? null : (errorSincronizacion ? `No se pudo actualizar desde Bsale (${errorSincronizacion})` : sincronizacion ? 'La lectura de Bsale no alcanzó a terminar' : null);
 
-    const { asunto, html } = armarCorreoServicioTecnico({ semana, semanaPrevia, inicio: fmtFecha(inicioSemana), fin: fmtFecha(finSemana), zoho, zohoError, ultimaSincronizacion, avisoBsale, urlBase: URL_BASE_APP });
+    // Los enlaces de los tickets deben abrir el ticket del ERP (no el Zoho Desk antiguo): se traduce el id de Zoho al id del ERP.
+    const idsErp = {};
+    if (zoho) {
+      const idsZoho = [...new Set([...(zoho.backlog?.porRetirar?.lista || zoho.backlog?.porRetirar?.masAntiguos || []), ...(zoho.esperandoRespuesta?.lista || [])].map(t => String(t.id)).filter(Boolean))];
+      if (idsZoho.length) {
+        try {
+          const { rows } = await sql.query('SELECT id, zoho_ticket_id FROM tickets WHERE zoho_ticket_id = ANY($1::text[])', [idsZoho]);
+          for (const r of rows) idsErp[String(r.zoho_ticket_id)] = r.id;
+        } catch (e) { /* sin la tabla de tickets del ERP el correo sale igual, solo que sin enlaces */ }
+      }
+    }
+
+    const { asunto, html } = armarCorreoServicioTecnico({ semana, semanaPrevia, inicio: fmtFecha(inicioSemana), fin: fmtFecha(finSemana), zoho, zohoError, ultimaSincronizacion, avisoBsale, idsErp, urlBase: URL_BASE_APP });
     if (req.query.solo_ver === '1') return res.status(200).json({ ok: true, enviado: false, asunto, html });
 
     const destinatarios = destinatariosDePrueba(req) || await obtenerSuscriptoresEmail(sql, 'servicio-tecnico-resumen-semanal');
