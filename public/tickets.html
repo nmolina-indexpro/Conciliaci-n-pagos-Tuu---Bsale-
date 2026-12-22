@@ -2200,7 +2200,9 @@ function htmlInformePostventa(i){
     <div class="seccion"><h3>Devoluciones por tipo de producto</h3>
       ${tabla('<th>Producto</th><th>Causa principal</th>' + cabCola, i.porTipo.map(f => `<tr><td>${esc(tipo(f.tipo))}</td><td>${principal(f)}</td>${cola(f)}</tr>`).join(''), 'Sin tickets en el período.')}</div>
     <div class="seccion"><h3>Productos con más casos</h3><div class="sub">Por SKU, los 25 primeros. El SKU se completa solo cuando el pedido tiene un producto; si no, se escribe en el ticket.</div>
-      ${tabla('<th>SKU</th><th>Causa principal</th>' + cabCola, i.porSku.map(f => `<tr><td>${esc(f.sku)}</td><td>${principal(f)}</td>${cola(f)}</tr>`).join(''), 'Todavía no hay tickets con SKU.')}</div>`;
+      ${tabla('<th>SKU</th><th>Causa principal</th>' + cabCola, i.porSku.map(f => `<tr><td>${esc(f.sku)}</td><td>${principal(f)}</td>${cola(f)}</tr>`).join(''), 'Todavía no hay tickets con SKU.')}</div>
+    <div class="seccion"><h3>Solicitudes sin terminar</h3><div class="sub">Clientes que entraron a «Mi devolución» y no enviaron la solicitud. Sirve para escribirles.</div>
+      ${tabla('<th>Pedido o boleta</th><th>Contacto</th><th>Llegó hasta</th><th>Motivo</th><th>Fecha</th>', (i.sinTerminar || []).map(f => `<tr><td>${esc(f.pedido)}${f.verificado ? '' : ' (sin verificar)'}</td><td>${esc(f.email || f.telefono || '')}</td><td data-valor="${f.paso}">${esc(({1:'Identificó su compra',2:'Eligió el motivo',3:'Eligió una opción',4:'Envío incompleto'})[f.paso] || '')}</td><td>${esc(({modelo:'No es compatible',falla:'Dañado o falla',arrepentimiento:'Se arrepintió'})[f.motivo] || '—')}</td><td data-valor="${new Date(f.actualizado_en).getTime()}">${new Date(f.actualizado_en).toLocaleDateString('es-CL')}</td></tr>`).join(''), 'No hay solicitudes sin terminar en el período.')}</div>`;
 }
 
 // ---------- Cliente 360 ----------

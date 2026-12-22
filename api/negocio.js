@@ -28,6 +28,7 @@ import { sesionVigente, controlarAcceso, controlarPublicoPorIp, respuestaLimite,
 import { normalizarConfig as normalizarConfigDW, analizarProducto as analizarProductoDW, permisosShopify as permisosShopifyDW, listarProductos as listarProductosDW, aplicarEtiquetas as aplicarEtiquetasDW, estadoWebhook as estadoWebhookDW, registrarWebhook as registrarWebhookDW, costosBsale as costosBsaleDW, resultadosPedidos as resultadosPedidosDW, rangoResultados as rangoResultadosDW, claveAviso as claveAvisoDW, tieneCambios as tieneCambiosDW, estadoDescuentos as estadoDescuentosDW, crearDescuentoFuncion as crearDescuentoFuncionDW, productosAlCarro as productosAlCarroDW } from '../lib/descuentos-web.js';
 import { enviarCorreo, enviarCorreoIndexpro, enviarCorreoIndexscale } from '../lib/mailer.js';
 import { manejarOrdenServicioPublico } from '../lib/orden-servicio-ficha.js';
+import { manejarDevolucionPublica } from '../lib/devolucion-publica.js';
 import { listarDescontinuados as listarDescontinuadosCD, marcarDescontinuado as marcarDescontinuadoCD, enCaminoPorSku as enCaminoPorSkuCD } from '../lib/compras-daxis.js';
 import { correoSemanalNasBackup, correoRevisionNasBackup } from '../lib/nas-backup-correo.js';
 import { parsearRegistroFonoip } from '../lib/llamadas-fonoip.js';
@@ -322,6 +323,8 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'formularios-publico') return manejarFormulariosPublico(req, res, { getSql, enviarCorreo, gql: descuentosWebGql });
   // Orden de servicio con ficha de ingreso (página pública orden-servicio.html, reemplazo del formulario de Zoho): definición y envío, sin sesión. Ver lib/orden-servicio-ficha.js.
   if (req.query.recurso === 'orden-servicio-publico') return manejarOrdenServicioPublico(req, res, { getSql, enviarCorreo });
+  // Logística inversa: página pública «Mi devolución» (sin sesión). Ver lib/devolucion-publica.js.
+  if (req.query.recurso === 'devolucion-publico') return manejarDevolucionPublica(req, res, { getSql, gql: descuentosWebGql });
   if (req.query.recurso === 'tickets-carritos-cron') return manejarTicketsCarritosCron(req, res);
   if (req.query.recurso === 'tickets-zoho-sync-cron') return manejarTicketsZohoSyncCron(req, res);
   // Correos que llegan a soporteti@indexpro.cl (los envía un Google Apps Script del buzón, con la clave TICKETS_CORREO_KEY en x-api-key). Ver lib/tickets-correo.js.

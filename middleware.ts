@@ -27,6 +27,7 @@ const RUTAS_PUBLICAS = new Set([
   '/erp-formularios.js', // script de Formularios (Soporte > Formularios) que carga indexstore.cl
   '/wa-widget.js', // widget flotante de WhatsApp (Análisis > Widget WhatsApp) que carga indexstore.cl
   '/formulario.html', // página pública de un formulario del ERP (enlace para compartir)
+  '/mi-devolucion.html', // página pública «Mi devolución» (lib/devolucion-publica.js)
   '/orden-servicio.html', // formulario público de la orden de servicio técnico (ficha de ingreso), también incrustado en indexstore.cl
 ]);
 
@@ -57,6 +58,9 @@ function esTicketsZohoSyncCronPublico(pathname, searchParams) {
 // Orden de servicio técnico (ficha de ingreso): la página pública pide la definición y envía la orden (seguridad en el handler: origen, campo trampa, tiempo mínimo, tope por IP).
 function esOrdenServicioPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'orden-servicio-publico';
+}
+function esDevolucionPublica(pathname, searchParams) {
+  return pathname === '/api/negocio' && searchParams.get('recurso') === 'devolucion-publico';
 }
 function esFormulariosPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'formularios-publico';
@@ -280,6 +284,7 @@ export default async function middleware(req) {
 
   if (
     RUTAS_PUBLICAS.has(pathname) ||
+    esDevolucionPublica(pathname, url.searchParams) ||
     esWebhookWhatsappPublico(pathname, url.searchParams) ||
     esMailingPublico(pathname, url.searchParams) ||
     esAlertasSitioWebNotificarPublico(pathname, url.searchParams) ||
