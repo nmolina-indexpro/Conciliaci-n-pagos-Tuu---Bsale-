@@ -83,4 +83,10 @@ test('venta en tienda: la boleta de Bsale vale solo si el contacto coincide; con
   assert.ok((await D.enviarSolicitud(sql, { ...envio, productos: ['Cargador 65W', 'Cable', 'inventado'] })).ok);
   const t = (await db.query('SELECT t.descripcion, p.numero_documento, p.sku FROM tickets t JOIN tk_postventa p ON p.ticket_id = t.id')).rows[0];
   assert.match(t.descripcion, /Cargador 65W · Cable/); assert.equal(t.numero_documento, '4321'); assert.equal(t.sku, null);
+  // Eligiendo boleta no se busca por número de pedido web, y una factura con ese número no calza.
+  const consultas = [];
+  const gql = async (_q, v) => { consultas.push(v.q); return { data: { orders: { nodes: [] } } }; };
+  assert.equal((await D.buscarCompra(sql, { tipo: 'factura', pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet, gql })).verificado, false);
+  assert.deepEqual(consultas, ['tag:FA-4321']);
+  assert.equal((await D.buscarCompra(sql, { tipo: 'boleta', pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet, gql })).verificado, true);
 });

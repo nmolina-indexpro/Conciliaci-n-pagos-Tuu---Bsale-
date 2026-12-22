@@ -30,6 +30,8 @@
   button.pri{background:var(--verde);border-color:var(--verde);color:#fff;margin-left:auto;}
   button.pri:hover{background:var(--verde-osc);} button:disabled{opacity:.6;cursor:default;}
   .error{color:var(--rojo);font-weight:600;font-size:13.5px;margin:12px 0 0;min-height:1em;}
+  .aviso.ok{background:var(--verde-claro);border-color:var(--verde);color:var(--texto);}
+  .frases:empty{display:none;}
   .frases{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 16px;}
   .frases button{font-size:13px;font-weight:500;padding:7px 12px;text-align:left;}
   .fotos{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px;}
@@ -61,7 +63,7 @@
 <script>
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-const E = { paso: 1, pedido: '', contacto: '', datos: null, motivo: '', opcion: '', producto: '', productos: [], nombre: '', mensaje: '', entrega: '', fotos: [], numero: null };
+const E = { paso: 1, tipo: 'web', pedido: '', contacto: '', datos: null, motivo: '', opcion: '', producto: '', productos: [], nombre: '', mensaje: '', entrega: '', fotos: [], numero: null };
 
 async function api(cuerpo) {
   const r = await fetch('/api/negocio?recurso=devolucion-publico', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...cuerpo, web: $('web').value }) });
@@ -69,21 +71,25 @@ async function api(cuerpo) {
   if (!r.ok || j.error) throw new Error(j.error || 'No pudimos conectar. Intenta de nuevo.');
   return j;
 }
-// Frases para completar, según el motivo y el tipo de producto.
+// Frases para completar: SOLO cargadores, baterías y pantallas; con otros productos no se sugiere nada.
+const ARREPENTIMIENTO = ['Ya no lo necesito', 'Compré uno repetido', 'La falla era de otra parte del equipo'];
 const FRASES = {
-  modelo: { cargador: ['La punta es más ancha que la de mi cargador', 'La punta es más delgada y queda suelta', 'La punta es de otra forma y no entra', 'El equipo dice que el cargador no es compatible'],
+  modelo: { cargador: ['La punta es más pequeña', 'La punta es más grande', 'La punta es de otra forma y no entra', 'El equipo dice que el cargador no es compatible'],
     bateria: ['La batería no encaja en mi equipo', 'El conector es distinto', 'La forma es distinta a la original'],
-    pantalla: ['El conector es distinto', 'El tamaño no calza', 'Los soportes están en otro lugar', 'La mía es táctil y esta no'],
-    otro: ['No es compatible con mi equipo', 'No es el modelo que necesitaba'] },
+    pantalla: ['El tamaño no calza', 'La mía es táctil y esta no', 'Los soportes están en otro lugar', 'El conector es distinto'] },
   falla: { cargador: ['Llegó y no carga', 'Carga a ratos o se desconecta', 'Se calienta demasiado', 'La luz no enciende'],
-    bateria: ['No carga', 'Dura muy poco', 'El equipo no la reconoce', 'Llegó hinchada o golpeada'],
-    pantalla: ['Llegó quebrada', 'Tiene líneas o manchas', 'No enciende', 'Tiene píxeles muertos'],
-    otro: ['Llegó dañado', 'Dejó de funcionar'] },
-  arrepentimiento: { otro: ['Ya no lo necesito', 'Compré uno repetido', 'Prefiero otro producto', 'La falla era de otra parte del equipo'] },
+    bateria: ['No carga totalmente', 'Llega a un porcentaje y ya no carga', 'Dura muy poco', 'El equipo no la reconoce', 'Llegó hinchada o golpeada'],
+    pantalla: ['Llegó quebrada', 'Tiene líneas o manchas', 'No enciende', 'Tiene píxeles muertos'] },
+  arrepentimiento: { cargador: ARREPENTIMIENTO, bateria: ARREPENTIMIENTO, pantalla: ARREPENTIMIENTO },
 };
+// El tipo se reconoce por cómo EMPIEZA el nombre: «Cinta ... para pantallas» no es una pantalla.
+const TIPOS_PRODUCTO = [['cargador', /^\s*(cargador|adaptador)/i], ['bateria', /^\s*bater/i], ['pantalla', /^\s*(pantalla|display)/i]];
+const TIPOS = { web: { nombre: 'Compré por la web', campo: 'Número de pedido', ayuda: 'Está en el correo de confirmación, por ejemplo #10405.' },
+  boleta: { nombre: 'Tengo boleta', campo: 'Número de boleta', ayuda: 'Es el número impreso en la boleta.' },
+  factura: { nombre: 'Tengo factura', campo: 'Número de factura', ayuda: 'Es el folio impreso en la factura.' } };
 // Qué contar y qué fotografiar según la opción elegida.
 const CONSEJOS = {
-  cambio_modelo: ['Indica la marca y el modelo de tu equipo.', 'Foto de la etiqueta de tu equipo y del conector o la punta, junto al original.'],
+  cambio_modelo: ['Indica la marca y el modelo de tu equipo.', 'Foto de la etiqueta de tu equipo y del producto junto al original.'],
   tecnico: ['Indica la marca y el modelo de tu equipo y qué intentaste.', 'Foto de la etiqueta de tu equipo.'],
   dinero: ['Cuéntanos si lo usaste o instalaste.', 'Foto del producto y su embalaje.'],
   cambio: ['Cuéntanos qué falla y desde cuándo.', 'Foto donde se vea el problema.'],
@@ -91,12 +97,12 @@ const CONSEJOS = {
   cambio_otro: ['Dinos por qué producto quieres cambiarlo.', 'Foto del producto y su embalaje.'],
   saldo: ['Cuéntanos si lo usaste o instalaste.', 'Foto del producto y su embalaje.'],
 };
-const elegidos = () => (E.datos.productos.length === 1 ? E.datos.productos : E.datos.productos.length ? E.productos : [E.producto]).join(' ');
+const elegidos = () => (E.datos.productos.length === 1 ? E.datos.productos : E.datos.productos.length ? E.productos : [$('producto')?.value ?? E.producto]);
 function frases() {
-  const t = elegidos().toLowerCase();
-  const tipo = /cargador|adaptador/.test(t) ? 'cargador' : /bater/.test(t) ? 'bateria' : /pantalla|display/.test(t) ? 'pantalla' : 'otro';
-  const m = FRASES[E.motivo];
-  return (m[tipo] || m.otro).map((f) => `<button type="button" data-frase="${esc(f)}">+ ${esc(f)}</button>`).join('');
+  const nombres = elegidos();
+  const tipos = TIPOS_PRODUCTO.filter(([, re]) => nombres.some((n) => re.test(n))).map(([t]) => t);
+  const lista = [...new Set(tipos.flatMap((t) => FRASES[E.motivo][t] || []))];
+  return lista.map((f) => `<button type="button" data-frase="${esc(f)}">+ ${esc(f)}</button>`).join('');
 }
 function fotosHtml() {
   const mini = E.fotos.map((f, i) => `<span class="mini"><img src="${f.datos}" alt="Foto ${i + 1}"><button type="button" data-quitar="${i}" aria-label="Quitar foto ${i + 1}">×</button></span>`).join('');
@@ -116,9 +122,10 @@ function pintar() {
   $('seguir').hidden = p === 5 || p === 'caso';
   $('seguir').textContent = { 1: 'Buscar mi compra', 2: 'Ver opciones', 3: 'Continuar', 4: 'Enviar solicitud' }[p] || '';
   let h = '';
-  if (p === 1) h = `<label class="campo">Número de pedido o boleta<input type="text" id="pedido" value="${esc(E.pedido)}" autocomplete="off"></label>
-    <label class="campo">Correo o teléfono de la compra<input type="text" id="contacto" value="${esc(E.contacto)}" autocomplete="email"></label>`;
-  if (p === 2) h = (d.verificado ? '' : '<p class="aviso">No encontramos una compra con ese número y ese correo o teléfono. Revísalos con «Volver». Si están bien, sigue y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
+  if (p === 1) h = `<p class="campo"><strong>1. ¿Cómo compraste?</strong></p>${Object.entries(TIPOS).map(([k, t]) => radio('tipo', k, t.nombre, '', k === E.tipo)).join('')}
+    <label class="campo" style="margin:14px 0 4px">2. <span id="rotulo">${TIPOS[E.tipo].campo}</span><input type="text" id="pedido" value="${esc(E.pedido)}" autocomplete="off"></label><p class="paso" id="ayuda" style="margin-bottom:14px">${TIPOS[E.tipo].ayuda}</p>
+    <label class="campo" style="margin-bottom:4px">3. Correo o teléfono de la compra<input type="text" id="contacto" value="${esc(E.contacto)}" autocomplete="email"></label><p class="paso">El mismo que diste al comprar. Con él comprobamos que la compra es tuya.</p>`;
+  if (p === 2) h = (d.verificado ? `<p class="aviso ok"><strong>✓ Encontramos tu compra</strong><br>${d.productos.map(esc).join('<br>')}</p>` : '<p class="aviso">No encontramos una compra con ese número y ese correo o teléfono. Revísalos con «Volver». Si están bien, sigue y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
   if (p === 3) h = (E.motivo === 'arrepentimiento' && d.retractoVencido ? '<p class="aviso">El plazo de retracto de esta compra ya venció, pero puedes pedir un cambio.</p>' : '')
     + motivoActual().opciones.map((o) => radio('opcion', o.clave, o.titulo, o.detalle, o.clave === E.opcion)).join('');
   if (p === 4) h = `<label class="campo">Tu nombre<input type="text" id="nombre" value="${esc(E.nombre)}" autocomplete="name"></label>`
@@ -164,6 +171,8 @@ $('cuerpo').onclick = (ev) => {
   else if (b?.dataset.quitar !== undefined) { guardarCampos(); E.fotos.splice(Number(b.dataset.quitar), 1); repintar(); }
 };
 $('cuerpo').onchange = async (ev) => {
+  if (ev.target.name === 'tipo') { E.tipo = ev.target.value; const t = TIPOS[E.tipo]; $('rotulo').textContent = t.campo; $('ayuda').textContent = t.ayuda; return; }
+  if (ev.target.id === 'producto') { $('frases').innerHTML = frases(); return; }
   if (ev.target.name === 'prod') { guardarCampos(); $('frases').innerHTML = frases(); return; }
   if (!ev.target.matches('[data-foto]')) return;
   const archivos = [...ev.target.files];
@@ -184,7 +193,7 @@ $('form').onsubmit = async (ev) => {
   if (p === 4 && (!E.entrega || !$('acepta').checked)) return fallo('Elige cómo entregarás el producto y marca la casilla.');
   $('seguir').disabled = true;
   try {
-    if (p === 1) { E.datos = await api({ accion: 'buscar', pedido: E.pedido, contacto: E.contacto }); E.motivo = E.opcion = E.producto = ''; E.productos = []; E.fotos = []; E.nombre = E.datos.nombre || E.nombre;E.paso = E.datos.caso ? 'caso' : 2; }
+    if (p === 1) { E.datos = await api({ accion: 'buscar', tipo: E.tipo,pedido: E.pedido, contacto: E.contacto }); E.motivo = E.opcion = E.producto = ''; E.productos = []; E.fotos = []; E.nombre = E.datos.nombre || E.nombre;E.paso = E.datos.caso ? 'caso' : 2; }
     else if (p === 2) { const m = elegido('motivo'); if (m !== E.motivo) E.opcion = ''; E.motivo = m; await api({ accion: 'avance', id: E.datos.id, motivo: m }); E.paso = 3; }
     else if (p === 3) { E.opcion = elegido('opcion'); await api({ accion: 'avance', id: E.datos.id, motivo: E.motivo, opcion: E.opcion }); E.paso = 4; }
     else { E.numero = (await api({ accion: 'enviar', id: E.datos.id, motivo: E.motivo, opcion: E.opcion, producto: E.producto, productos: E.productos, nombre: E.nombre, mensaje: E.mensaje, entrega: E.entrega, acepta: true, fotos: E.fotos })).numero; E.paso = 5; }
