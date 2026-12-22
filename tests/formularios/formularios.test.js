@@ -520,3 +520,40 @@ test('avisos de error: se registran por campo y motivo, se ignoran los formatos 
   // La lista general también trae el total de errores.
   assert.equal((await F.listarFormularios(sql, {})).formularios.find((x) => x.clave === f.clave).errores, 4);
 });
+
+test('postventa: el cliente recibe el acuse con lo que envió, sin enlaces y con tope diario; el ticket lleva el tipo de producto', async () => {
+  const { sql } = await crearBase();
+  const c = (await F.crearFormulario(sql, { nombre: 'Solicitud de postventa' }, 'Admin')).formulario;
+  const campos = [
+    { id: 'nombre', etiqueta: 'Nombre y apellido', tipo: 'texto', requerido: true, mapa: 'nombre' },
+    { id: 'pedido', etiqueta: 'N° Pedido / Boleta / Factura', tipo: 'texto', requerido: true, mapa: 'pedido' },
+    { id: 'email', etiqueta: 'Correo', tipo: 'email', requerido: true, mapa: 'email' },
+    { id: 'producto', etiqueta: 'Producto', tipo: 'seleccion', requerido: true, mapa: 'producto', opciones: ['Cargador', 'Otro producto'] },
+    { id: 'desc', etiqueta: 'Descripción del problema', tipo: 'parrafo', requerido: true, mapa: 'mensaje' },
+  ];
+  assert.ok((await F.guardarFormulario(sql, { id: c.id, campos, config: { destino: 'postventa' } })).ok);
+  await F.cambiarEstado(sql, c.id, 'activo');
+  const correos = [];
+  const enviarCorreo = async (x) => { correos.push(x); return { enviado: true }; };
+  const base = { nombre: 'Ana <b>Lagos</b>', pedido: '54821', email: 'ana@ejemplo.cl', producto: 'Cargador', desc: 'No carga. Mira https://publicidad.example/x' };
+  const r = await F.procesarEnvio(sql, envio(c.clave, base), { enviarCorreo });
+  assert.ok(r.ok);
+  const x = (await F.listarRespuestas(sql, { clave: c.clave })).respuestas[0];
+  assert.equal(correos.length, 1);
+  assert.equal(correos[0].para, 'ana@ejemplo.cl');
+  assert.equal(correos[0].responderA, 'soporteapp@indexstore.cl');
+  assert.equal(correos[0].asunto, `Recibimos tu solicitud de postventa [#${x.ticket_numero}]`);
+  assert.match(correos[0].texto, /54821/); assert.match(correos[0].texto, /Producto: Cargador/); assert.match(correos[0].texto, /No carga/);
+  assert.doesNotMatch(correos[0].html, /publicidad\.example|<b>Lagos/);
+  assert.equal((await sql.query('SELECT tipo_producto FROM tk_postventa WHERE ticket_id = $1', [x.ticket_id])).rows[0].tipo_producto, 'cargador');
+  const eventos = async (id) => (await sql.query(`SELECT contenido FROM tk_eventos WHERE ticket_id = $1 ORDER BY id`, [id])).rows.map((e) => e.contenido).join('\n');
+  assert.match(await eventos(x.ticket_id), /Correo de confirmación enviado al cliente/);
+  // Tope: la cuarta solicitud del día desde la misma dirección crea el ticket pero no envía correo.
+  for (const pedido of ['2', '3', '4']) assert.ok((await F.procesarEnvio(sql, envio(c.clave, { ...base, pedido }), { enviarCorreo })).ok);
+  assert.equal(correos.length, 3);
+  // Si el correo falla, la solicitud igual queda registrada y se anota.
+  const caido = async () => { throw new Error('servidor caído'); };
+  assert.ok((await F.procesarEnvio(sql, envio(c.clave, { ...base, pedido: '5', email: 'otra@ejemplo.cl' }), { enviarCorreo: caido })).ok);
+  const y = (await F.listarRespuestas(sql, { clave: c.clave, q: 'otra@ejemplo.cl' })).respuestas[0];
+  assert.match(await eventos(y.ticket_id), /No se pudo enviar el correo de confirmación/);
+});
