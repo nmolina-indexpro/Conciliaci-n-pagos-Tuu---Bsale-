@@ -149,6 +149,20 @@ function agregarEnlaceProyeccion(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceProyeccion); else agregarEnlaceProyeccion();
 
+// Enlace "Plazos de compra" en el desplegable Compras, justo después de Stock histórico: se agrega aquí para no repetirlo en el menú de cada página. Se crea apenas carga este script
+// (va al final del body), así las restricciones por perfil que cada página aplica sobre el menú también lo alcanzan.
+function agregarEnlacePlazos(){
+  document.querySelectorAll('.page-nav a[href="stock-historico.html"]').forEach(ref => {
+    if(ref.parentElement.querySelector('a[href="plazos-compra.html"]')) return;
+    const a = document.createElement('a');
+    a.href = 'plazos-compra.html';
+    a.textContent = 'Plazos de compra';
+    if(/plazos-compra\.html$/.test(location.pathname)){ ref.parentElement.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
+    ref.insertAdjacentElement('afterend', a);
+  });
+}
+agregarEnlacePlazos();
+
 // "Actualizaciones ERP" (resumen de hoy y cambios) es solo para administradores,
 // igual que el acceso a Usuarios: cada página muestra #navUsuarios cuando la
 // sesión es admin, y este enlace lo acompaña sin tocar el código de cada página.

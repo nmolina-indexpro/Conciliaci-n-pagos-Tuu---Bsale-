@@ -111,6 +111,8 @@ import { analizarFrecuencia, evidenciaBajasPrecio, reposicionDeSku } from '../li
 import { CATEGORIAS_EXCLUIDAS as CATEGORIAS_EXCLUIDAS_COMPARATIVO, categoriaExcluida as categoriaExcluidaComparativo, MARCAS_PRINCIPALES as MARCAS_PRINCIPALES_COMPARATIVO, armarComparativo as armarComparativoVentas, costoEnFecha, parsearMes as parsearMesComparativo, mesAnterior12 as mesAnterior12Comparativo, diasDelMes as diasDelMesComparativo, rangoEpochMes as rangoEpochMesComparativo } from '../lib/comparativo-ventas.js';
 import { asegurarTablaComparativoVentas, asegurarTablaStockHistorico } from '../lib/db.js';
 import * as StockHist from '../lib/stock-historico.js';
+import * as Plazos from '../lib/plazos-compra.js';
+import PLAZOS_CALC from '../public/plazos-compra-calculo.js';
 import { asegurarTablaComprasProveedorAsignado, asegurarTablaCompatPropuestas, asegurarTablaIndexscalePlan, asegurarTablaIndiceModelosMeta } from '../lib/db.js';
 import { encontrarDefinicion, textoPlanoMetacampo, tipoDeProducto, mejorProductoPorMetacampo, buscarModelosEnItems, lineasModelosDescripcion } from '../lib/modelos-metacampo.js';
 import { esRegionMetropolitana as esRegionMetropolitanaIndexscale, telefonoChileno as telefonoChilenoIndexscale, primerNombre as primerNombreIndexscale, personalizarTexto as personalizarTextoIndexscale, puntuarCandidato as puntuarCandidatoIndexscale, validarSeleccionIA as validarSeleccionIAIndexscale, guiaRespaldo as guiaRespaldoIndexscale, SISTEMA_PLAN_IA, HERRAMIENTA_PLAN_IA, rubroTecnologico as rubroTecnologicoIndexscale, perfilRepuestos as perfilRepuestosIndexscale, enlacesSitio as enlacesSitioIndexscale, RESULTADOS_PLAN as RESULTADOS_PLAN_INDEXSCALE, ESTADO_POR_RESULTADO as ESTADO_POR_RESULTADO_INDEXSCALE } from '../lib/indexscale-plan.js';
@@ -301,6 +303,8 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'orden-colecciones-cron') return manejarOrdenColeccionesCron(req, res);
   // Stock histórico (Compras): cron diario (CRON_SECRET, sin sesión) que trae lo nuevo de Bsale y deja la foto real del stock del día.
   if (req.query.recurso === 'stock-historico-cron') return manejarStockHistoricoCron(req, res);
+  // Aviso diario de plazos de compra (Compras > Plazos de compra): CRON_SECRET, sin sesión.
+  if (req.query.recurso === 'plazos-compra-cron') return manejarPlazosCompraCron(req, res);
   // Lectura diaria del buzón de avisos del NAS (Soporte > IndexPro): cron con CRON_SECRET, sin sesión. La versión con sesión es nas-backup-sincronizar.
   if (req.query.recurso === 'nas-backup-correos-sync') return manejarNasBackupCorreosSync(req, res);
   // Lunes 15:00 (Chile): arma el informe semanal del cliente y manda la copia de revisión al equipo (CRON_SECRET, sin sesión).
@@ -497,6 +501,7 @@ export default async function handler(req, res) {
   if (recurso === 'comparativo-ventas') return manejarComparativoVentas(req, res, sesion);
   if (recurso === 'comparativo-ventas-sync') return manejarComparativoVentasSync(req, res, sesion);
   if (recurso === 'stock-historico' || recurso === 'stock-historico-sync') return manejarStockHistorico(req, res, sesion);
+  if (recurso === 'plazos-compra') return manejarPlazosCompra(req, res, sesion);
   if (recurso === 'ventas-detalle') return manejarVentasDetalle(req, res, sesion);
   if (recurso === 'ventas-detalle-sync') return manejarVentasDetalleSync(req, res, sesion);
   if (recurso === 'ventas-detalle-hoy') return manejarVentasDetalleHoy(req, res, sesion);
@@ -3037,6 +3042,61 @@ async function manejarStockHistorico(req, res, sesion) {
     });
   } catch (err) {
     return res.status(200).json({ error: 'No se pudo armar el stock histórico', detail: String(err.message || err).slice(0, 300) });
+  }
+}
+
+// ---------- Compras > Plazos de compra (lib/plazos-compra.js) ----------
+// GET  ?recurso=plazos-compra  -> productos con su ritmo de venta, stock, lo que viene en camino y la configuración (las fechas las calcula la página).
+// POST ?recurso=plazos-compra  -> { accion: 'excluir'|'incluir'|'pedido'|'quitar-pedido', sku, cantidad, llega } o { accion: 'config', config } (solo administradores).
+async function manejarPlazosCompra(req, res, sesion) {
+  try {
+    const sql = await getSql();
+    await asegurarTablaComparativoVentas(sql);
+    await asegurarTablaStockHistorico(sql);
+    if (req.method === 'POST') {
+      const b = req.body || {};
+      if (b.accion === 'config') {
+        if (sesion.rol !== 'admin') return res.status(403).json({ error: 'Solo un administrador puede cambiar la configuración' });
+        return res.status(200).json({ ok: true, config: await Plazos.guardarConfig(sql, b.config) });
+      }
+      const error = await Plazos.guardarSku(sql, b.accion, b, sesion.nombre || sesion.email);
+      return error ? res.status(400).json({ error }) : res.status(200).json({ ok: true });
+    }
+    if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+    return res.status(200).json({ ...(await Plazos.leerDatos(sql, fechaHoyChile())), esAdmin: sesion.rol === 'admin' });
+  } catch (err) {
+    return res.status(200).json({ error: 'No se pudieron calcular los plazos de compra', detail: String(err.message || err).slice(0, 300) });
+  }
+}
+
+// Cron diario: avisa por correo cuando un plazo de compra está por vencer (producto nuevo en la lista, o recordatorio semanal). ?solo_ver=1 arma sin enviar; ?probar=1&para= envía de prueba.
+async function manejarPlazosCompraCron(req, res) {
+  const secreto = process.env.CRON_SECRET;
+  if (!secreto || (req.headers.authorization || '') !== `Bearer ${secreto}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const sql = await getSql();
+    await asegurarTablaNotificaciones(sql);
+    await asegurarTablaComparativoVentas(sql);
+    await asegurarTablaStockHistorico(sql);
+    const soloVer = req.query.solo_ver === '1', probar = esPruebaNotif(req);
+    if (!soloVer && !probar && !(await notificacionDebeEnviarse(sql, 'plazos-compra'))) return res.status(200).json({ ok: true, enviado: false, motivo: 'notificación inactiva o no corresponde hoy según su frecuencia' });
+    const datos = await Plazos.leerDatos(sql, fechaHoyChile());
+    const plan = PLAZOS_CALC.planificar(datos, datos.config);
+    const { rows } = await sql`SELECT aviso_firma, aviso_en FROM plazos_compra_config WHERE id = 1;`;
+    const aviso = Plazos.decidirAviso({ plan, firmaAnterior: rows[0]?.aviso_firma, avisoEn: rows[0]?.aviso_en });
+    const { asunto, html } = Plazos.armarCorreoPlazos(plan, { urlBase: URL_BASE_APP });
+    if (soloVer) return res.status(200).json({ ok: true, enviado: false, asunto, html });
+    if (!probar && !aviso.enviar) return res.status(200).json({ ok: true, enviado: false, motivo: aviso.motivo });
+    const destinatarios = destinatariosDePrueba(req) || await obtenerSuscriptoresEmail(sql, 'plazos-compra');
+    const envios = [];
+    for (const para of destinatarios) envios.push({ para, ...(await enviarCorreo({ para, asunto: asuntoDePrueba(req, asunto), html })) });
+    if (!probar && envios.some((e) => e.enviado !== false)) {
+      await marcarNotificacionEnviada(sql, 'plazos-compra', { asunto, html });
+      await sql.query(`INSERT INTO plazos_compra_config (id, datos, aviso_firma, aviso_en) VALUES (1, $1::jsonb, $2, now()) ON CONFLICT (id) DO UPDATE SET aviso_firma = EXCLUDED.aviso_firma, aviso_en = now();`, [JSON.stringify(datos.config), aviso.firma]);
+    }
+    return res.status(200).json({ ok: true, enviado: envios.length > 0, envios });
+  } catch (err) {
+    return res.status(500).json({ error: 'Error armando o enviando el aviso de plazos de compra', detail: String(err.message || err).slice(0, 300) });
   }
 }
 
@@ -6257,11 +6317,12 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'nas-informe-revision': manejarNasBackupInformeCron,
       'electronica-leccion': manejarElectronicaEnviar,
       'gemini-saldo-bajo': manejarGeminiAlertaPrueba,
+      'plazos-compra': manejarPlazosCompraCron,
     };
     // Reenvío a TODOS los destinatarios configurados (solo para los tipos que lo permiten): ?todos=1. Es un envío real: queda registrado como último correo.
     // ?vista=1: arma el correo con los datos de ahora y lo DEVUELVE sin enviar nada (para revisarlo antes de que salga). Solo los tipos cuyo handler admite ?solo_ver=1.
     if (req.query.vista === '1') {
-      if (!['servicio-tecnico-resumen-semanal', 'whatsapp-ejecutivos-diario', 'modelos-compatibles-pendientes', 'traspaso-stock-modelos', 'google-ads-resumen-semanal', 'formularios-resumen-semanal'].includes(tipo)) return res.status(400).json({ error: 'Esta notificación no tiene vista previa con datos de ahora' });
+      if (!['servicio-tecnico-resumen-semanal', 'whatsapp-ejecutivos-diario', 'modelos-compatibles-pendientes', 'traspaso-stock-modelos', 'google-ads-resumen-semanal', 'formularios-resumen-semanal', 'plazos-compra'].includes(tipo)) return res.status(400).json({ error: 'Esta notificación no tiene vista previa con datos de ahora' });
       const cap = { status: 200, cuerpo: null };
       const resFalsa = { status(c) { cap.status = c; return this; }, json(o) { cap.cuerpo = o; return this; }, setHeader() { return this; }, end() { return this; } };
       await crons[tipo]({ method: 'GET', headers: { authorization: `Bearer ${process.env.CRON_SECRET || ''}` }, query: { solo_ver: '1' } }, resFalsa);

@@ -14,6 +14,7 @@
     "api/negocio.js": { "maxDuration": 60 }
   },
   "crons": [
+    { "path": "/api/negocio?recurso=plazos-compra-cron", "schedule": "25 11 * * *" },
     {
       "path": "/api/negocio?recurso=tickets-zoho-sync-cron",
       "schedule": "10 12 * * *"

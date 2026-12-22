@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Plazos de compra — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;padding:24px 32px 50px 32px;}
+  .wrap{max-width:none;margin:0;}
+  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px;gap:16px;}
+  .logo{height:42px;display:block;justify-self:start;}
+  .header-left{display:flex;align-items:center;gap:12px;position:relative;}
+  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
+  .page-nav::-webkit-scrollbar{display:none;}
+  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;white-space:nowrap;flex-shrink:0;}
+  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
+  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
+  .user-box b{color:var(--text);}
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:23px;margin:0 0 6px;}
+  h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 3px;}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px;max-width:100ch;}
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:10px 18px;cursor:pointer;}
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);}
+  .btn-ghost:hover{border-color:var(--primary);color:var(--primary);}
+  .btn-compact{font-size:12px;padding:6px 11px;}
+  .proximo{background:var(--primary-dim);border:1.5px solid var(--primary);border-radius:14px;padding:18px 22px;margin-bottom:18px;}
+  .proximo.urgente{background:var(--red-bg);border-color:var(--red);}
+  .proximo .frase{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;line-height:1.35;}
+  .proximo .nota{font-size:13px;margin-top:6px;line-height:1.5;}
+  .filtros{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+  .campo{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);}
+  select,input[type=date],input[type=search],input[type=number]{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:7px 10px;border-radius:9px;font-size:13px;}
+  input[type=number]{width:90px;}
+  .bloque{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:0 0 18px;box-shadow:var(--shadow);}
+  .tabla-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{text-align:left;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;font-size:10px;padding:9px;border-bottom:2px solid var(--line);background:var(--surface-2);white-space:nowrap;}
+  td{padding:9px;border-bottom:1px solid var(--line);vertical-align:middle;}
+  th.amount, td.amount{text-align:right;}
+  td.amount{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;}
+  td small{display:block;color:var(--muted);font-size:11px;}
+  tr.en-pedido td{background:#F5FBFA;}
+  .chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;}
+  .chip.rojo{background:var(--red-bg);color:var(--red);} .chip.ambar{background:var(--amber-dim);color:#92400E;} .chip.verde{background:var(--green-bg);color:var(--green);} .chip.azul{background:var(--blue-bg);color:var(--blue);}
+  .acciones{white-space:nowrap;}
+  .empty-note{color:var(--muted);font-size:12.5px;padding:10px 0;}
+  .error{margin:8px 0;padding:10px 14px;border-radius:10px;background:var(--red-bg);color:var(--red);font-size:12.5px;}
+  dialog{border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:min(560px,94vw);color:var(--text);background:var(--surface);}
+  dialog .filtros{margin:12px 0 0;}
+</style>
+<meta name="theme-color" content="#0F766E">
+<link rel="stylesheet" href="responsive.css">
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="header-left">
+      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
+      <div class="menu-herramientas" id="menuHerramientas">
+        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
+        <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
+        <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
+        <a href="reportar-error.html">🆘 Ayuda</a>
+        <a href="guia-uso.html">📘 Guía de uso</a>
+        <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
+      </div>
+      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
+    </div>
+    <nav class="page-nav">
+      <a href="home.html">Home</a>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navFinanzas')">Finanzas ▾</button>
+        <div class="nav-dropdown-menu" id="navFinanzas">
+          <a href="index.html">Flujo de Caja</a>
+          <a href="conciliacion.html">Conciliación</a>
+          <a href="contabilidad.html">Contabilidad</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn active" onclick="toggleNavDropdown(event,'navCompras')">Compras ▾</button>
+        <div class="nav-dropdown-menu" id="navCompras">
+          <a href="compras.html#resumen">Resumen</a>
+          <a href="compras.html#catalogo" data-requiere="compras.html#catalogo">Catálogo completo</a>
+          <a href="compras.html#recomendacion" data-requiere="compras.html#recomendacion">Recomendación con presupuesto</a>
+          <a href="compras.html#daxis" data-requiere="compras.html#daxis">Importación Daxis</a>
+          <a href="compras.html#dm" data-requiere="compras.html#dm">Compras DM</a>
+          <a href="compras.html#intcomex" data-requiere="compras.html#intcomex">Compras Intcomex</a>
+          <a href="compras.html#insumos" data-requiere="insumos-servicio-tecnico.html">Insumos servicio técnico</a>
+          <a href="compras.html#comparador" data-requiere="compras.html#comparador">Comparativa de cotizaciones</a>
+          <a href="alertas-stock.html">Alertas de Stock</a>
+          <a href="stock-historico.html">Stock histórico</a>
+          <a href="productos-en-transito.html">Productos en tránsito</a>
+          <a href="pedidos-pantallas.html">Productos a pedido</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navComercial')">Comercial ▾</button>
+        <div class="nav-dropdown-menu" id="navComercial">
+          <a href="oportunidades-comerciales.html">Ventas</a>
+          <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="cotizaciones-clientes.html">Cotizaciones</a>
+          <a href="compra-agil.html">Compra Ágil</a>
+          <a href="metas-de-venta.html">Metas de venta</a>
+          <a href="clientes-whatsapp.html">WhatsApp</a>
+          <a href="llamadas.html">Llamadas</a>
+          <a href="indexscale.html">IndexScale</a>
+          <a href="modelos-compatibles.html">Modelos compatibles</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <div class="nav-dropdown-menu" id="navSoporte">
+          <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
+          <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
+          <a href="formularios.html">Formularios (ex Zoho Forms)</a>
+          <a href="mailing.html">Mailing (ex Zoho Campaigns)</a>
+          <a href="soporte-indexpro.html">IndexPro</a>
+          <a href="reportar-error.html">Reportar error</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navServicioTecnico')">Servicio Técnico ▾</button>
+        <div class="nav-dropdown-menu" id="navServicioTecnico">
+          <a href="servicio-tecnico.html">Servicio Técnico</a>
+          <a href="identificacion-modelos.html">Identificación de Modelos</a>
+          <a href="electronica.html">Electrónica</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSitioWeb')">Sitio Web ▾</button>
+        <div class="nav-dropdown-menu" id="navSitioWeb">
+          <a href="sitio-web.html#resumen">Resumen</a>
+          <a href="sitio-web.html#stock">Stock oculto</a>
+          <a href="sitio-web.html#precios">Precios</a>
+          <a href="sitio-web.html#skus">SKU de referencia</a>
+          <a href="sitio-web.html#envio">Cotizador de envío</a>
+          <a href="sitio-web.html#filtros">Filtros por marca</a>
+          <a href="sitio-web.html#compat">Compatibilidad</a>
+          <a href="sitio-web.html#modelos">Modelos detectados</a>
+          <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
+          <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navAnalisis')">Análisis ▾</button>
+        <div class="nav-dropdown-menu" id="navAnalisis">
+          <a href="analisis.html">Análisis</a>
+          <a href="productos-estancados.html">Productos estancados</a>
+          <a href="frecuencia-precio.html">Frecuencia y precio</a>
+          <a href="google-analytics.html">Google Analytics</a>
+          <a href="google-ads.html">Google Ads</a>
+          <a href="search-console.html">Search Console</a>
+          <a href="instagram.html">Instagram</a>
+          <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="ventas-vs-ads.html">Ventas vs Google Ads</a>
+          <a href="widget-whatsapp.html">Widget WhatsApp</a>
+          <a href="productos-nuevos.html">Productos Nuevos</a>
+          <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
+        </div>
+      </div>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+  </header>
+
+  <h1>Plazos de compra</h1>
+  <div class="sub">Hasta qué día hay que <b>pagar</b> cada producto para no quedar sin stock, y cuántas unidades pedir. Usa las ventas de los últimos 6 meses, el stock de Bsale leído anoche, los envíos de Productos en tránsito y los pedidos que marques aquí.</div>
+  <div id="estado" class="empty-note">Cargando…</div>
+
+  <div id="contenido" style="display:none;">
+    <div class="proximo" id="proximo"></div>
+    <section class="bloque">
+      <div class="filtros">
+        <label class="campo">Si pago el <input type="date" id="fPago"></label>
+        <button class="btn-ghost btn-compact" id="btnPlazo" style="display:none;">Volver al plazo propuesto</button>
+        <select id="fCategoria" aria-label="Línea"></select>
+        <select id="fVer" aria-label="Qué mostrar">
+          <option value="pedido">Solo el pedido propuesto</option>
+          <option value="todos">Todos los productos</option>
+          <option value="urgentes">Plazo vencido o por vencer</option>
+        </select>
+        <input type="search" id="fBusca" placeholder="Buscar SKU o producto…" aria-label="Buscar">
+        <button class="btn-ghost btn-compact btn-exportar" id="btnCsv">Descargar pedido (CSV)</button>
+        <button class="btn-ghost btn-compact" id="btnConfig" style="display:none;">Configurar plazos</button>
+        <span class="empty-note" id="cuenta"></span>
+      </div>
+      <div class="tabla-wrap" id="tabla"></div>
+    </section>
+    <div id="excluidos" class="empty-note"></div>
+  </div>
+</div>
+
+<dialog id="dlgPedido">
+  <h2>Marcar como pedido</h2>
+  <div class="sub" id="dlgPedidoSku"></div>
+  <div class="filtros">
+    <label class="campo">Unidades <input type="number" id="pCantidad" min="1"></label>
+    <label class="campo">Llega cerca del <input type="date" id="pLlega"></label>
+  </div>
+  <div class="filtros"><button id="pGuardar" style="background:var(--primary);color:#fff;">Guardar</button><button class="btn-ghost" onclick="$('dlgPedido').close()">Cancelar</button></div>
+</dialog>
+
+<dialog id="dlgConfig">
+  <h2>Plazos por línea</h2>
+  <div class="sub">Días que demora en llegar desde que pagas, meses que quieres cubrir desde que llega y días de colchón por si se atrasa.</div>
+  <div class="tabla-wrap" id="cfgLineas"></div>
+  <div class="filtros"><select id="cfgNueva" aria-label="Agregar línea"></select></div>
+  <div class="filtros">
+    <label class="campo">Agrupar en un pedido lo que vence en <input type="number" id="cfgAgrupar" min="0"> días</label>
+    <label class="campo">Avisar por correo <input type="number" id="cfgAviso" min="0"> días antes</label>
+    <label class="campo">Mínimo vendido en 6 meses <input type="number" id="cfgMinimo" min="1"></label>
+  </div>
+  <div class="filtros"><button id="cfgGuardar" style="background:var(--primary);color:#fff;">Guardar</button><button class="btn-ghost" onclick="$('dlgConfig').close()">Cancelar</button></div>
+</dialog>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script src="menu-herramientas.js"></script>
+<script src="plazos-compra-calculo.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const num = n => new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 }).format(n);
+const fecha = f => f ? new Date(f + 'T00:00:00Z').toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
+let datos = null, plan = null;
+
+async function cargarSesionUsuario(){
+  try{
+    const res = await fetch('/api/auth-session');
+    if(!res.ok) return;
+    const u = await res.json();
+    $('userBox').innerHTML = `<span>Hola, <b>${esc(u.nombre || u.email)}</b></span>`;
+    aplicarRestriccionesUsuario(u.rol);
+    aplicarRestriccionPaginas(u.paginas);
+    if(u.rol === 'admin') ['navUsuarios', 'navActualizaciones', 'navMercadoLibre'].forEach(id => { const n = $(id); if(n) n.style.display = ''; });
+  }catch(err){ /* silencioso */ }
+}
+async function cerrarSesion(){
+  await fetch('/api/auth-session', { method: 'DELETE' });
+  location.href = '/login.html';
+}
+
+async function cargar(){
+  try{
+    const d = await (await fetch('/api/negocio?recurso=plazos-compra')).json();
+    if(d.error) throw new Error(d.error + (d.detail ? ' — ' + d.detail : ''));
+    datos = d;
+    $('estado').style.display = 'none';
+    $('contenido').style.display = '';
+    $('btnConfig').style.display = d.esAdmin ? '' : 'none';
+    const actual = $('fCategoria').value;
+    $('fCategoria').innerHTML = '<option value="">Todas las líneas</option>' + Object.keys(d.config.lineas).map(c => `<option>${esc(c)}</option>`).join('');
+    $('fCategoria').value = actual;
+    pintar();
+  }catch(err){
+    $('estado').style.display = ''; $('estado').className = 'error'; $('estado').textContent = err.message || 'No se pudo cargar';
+  }
+}
+
+async function enviar(cuerpo){
+  try{
+    const res = await fetch('/api/negocio?recurso=plazos-compra', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    const d = await res.json();
+    if(!res.ok || d.error){ alert(d.error || 'No se pudo guardar'); return false; }
+    await cargar();
+    return true;
+  }catch(err){ alert('No se pudo guardar. Revisa la conexión.'); return false; }
+}
+
+function visibles(){
+  const cat = $('fCategoria').value, ver = $('fVer').value, q = $('fBusca').value.trim().toLowerCase();
+  return plan.filas.filter(f => (!cat || f.categoria === cat)
+    && (ver === 'todos' || (ver === 'pedido' ? f.enPedido : f.cantidad > 0 && f.limite <= plan.config.aviso))
+    && (!q || (f.sku + ' ' + f.nombre).toLowerCase().includes(q)));
+}
+
+function pintar(){
+  plan = PLAZOS.planificar(datos, datos.config, $('fPago').value || null);
+  $('btnPlazo').style.display = $('fPago').value ? '' : 'none';
+  const p = plan.proximo, caja = $('proximo'), elegido = !!$('fPago').value;
+  const leido = datos.stockLeidoEn ? new Date(datos.stockLeidoEn).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+  const antiguo = !datos.stockLeidoEn || Date.now() - Date.parse(datos.stockLeidoEn) > 40 * 3600000;
+  const notaStock = antiguo ? `<div class="nota"><b>Ojo:</b> el stock ${leido ? 'se leyó por última vez el ' + leido : 'todavía no se ha leído'}. Un administrador puede actualizarlo en Stock histórico.</div>` : `<div class="nota">Stock leído el ${leido}</div>`;
+  if(!p){
+    caja.className = 'proximo';
+    caja.innerHTML = `<div class="frase">No hay compras pendientes${elegido ? ' para esa fecha' : ''}.</div>${notaStock}`;
+  }else{
+    caja.className = 'proximo' + (p.dias <= plan.config.aviso ? ' urgente' : '');
+    const cuando = elegido ? `Si pagas el ${fecha(p.fecha)}` : p.dias === 0 ? 'Paga hoy' : `Paga a más tardar el ${fecha(p.fecha)} (en ${p.dias} días)`;
+    caja.innerHTML = `<div class="frase">${cuando}: pide ${num(p.unidades)} unidades de ${p.productos} ${p.productos === 1 ? 'producto' : 'productos'}.</div>
+      <div class="nota">${p.conQuiebre ? `<b>${p.conQuiebre}</b> ${p.conQuiebre === 1 ? 'se agota' : 'se agotan'} antes de que llegue esta compra, aunque pagues ese día.${p.conQuiebre < p.productos ? ' El resto no quedará sin stock si la compra llega a tiempo.' : ''}` : 'Con esa fecha ninguno de estos productos queda sin stock, si la compra llega en el plazo configurado.'}</div>${notaStock}`;
+  }
+  const filas = visibles();
+  $('cuenta').textContent = `${filas.length} de ${plan.filas.length} productos`;
+  $('tabla').innerHTML = !filas.length ? '<div class="empty-note">No hay productos con ese filtro.</div>' : `<table><thead><tr>
+      <th>Producto</th><th class="amount">Stock</th><th class="amount">En camino</th><th class="amount">Vende al mes</th><th>Se agota</th><th>Pagar antes del</th><th class="amount">Pedir</th><th>Llegaría</th><th data-sin-orden></th></tr></thead><tbody>` +
+    filas.map(f => {
+      const marcado = (f.enCamino || []).find(e => e.origen === 'pedido');
+      const camino = (f.enCamino || []).map(e => `${e.referencia}: ${e.cantidad} (${fecha(e.llega)}${e.atrasado ? ', fecha vencida' : ''})`).join(' · ');
+      const tono = f.atrasado ? 'rojo' : f.limite <= plan.config.aviso ? 'ambar' : 'verde';
+      return `<tr class="${f.enPedido ? 'en-pedido' : ''}">
+        <td><b>${esc(f.sku)}</b><small>${esc(f.nombre)}</small></td>
+        <td class="amount">${num(f.stock)}</td>
+        <td class="amount" title="${esc(camino)}">${f.enCaminoTotal ? num(f.enCaminoTotal) : '—'}</td>
+        <td class="amount" data-valor="${f.ritmo.mes}">${num(f.ritmo.mes)}${f.ritmo.corregido ? `<small title="Ajustado porque estuvo sin stock ${f.diasSin} días. Promedio simple: ${num(f.ritmo.baseMes)}">corregido</small>` : f.dudoso ? '<small title="El historial calcula stock negativo: no se corrige por días sin stock">dato dudoso</small>' : ''}</td>
+        <td data-valor="${f.agota}">${fecha(f.fechaAgota)}${f.diasSinStockSiPaga ? `<small style="color:var(--red)">${f.diasSinStockSiPaga} días sin stock</small>` : ''}${f.huecoAntesDeLlegar ? `<small style="color:var(--red)">se corta el ${fecha(f.huecoAntesDeLlegar)}, antes de que llegue lo pedido</small>` : ''}</td>
+        <td data-valor="${f.limite}"><span class="chip ${tono}">${f.atrasado ? 'Vencido' : fecha(f.fechaLimite)}</span></td>
+        <td class="amount"><b>${num(f.cantidad)}</b></td>
+        <td data-valor="${f.diaPago}">${f.cantidad ? fecha(f.fechaLlegada) : '—'}</td>
+        <td class="acciones">${marcado
+          ? `<button class="btn-ghost btn-compact" data-accion="quitar-pedido" data-sku="${esc(f.sku)}" title="Pedidas ${marcado.cantidad}, llegan cerca del ${fecha(marcado.llega)}">Quitar pedido</button>`
+          : `<button class="btn-ghost btn-compact" data-accion="pedido" data-sku="${esc(f.sku)}">Ya lo pedí</button>`}
+          <button class="btn-ghost btn-compact" data-accion="excluir" data-sku="${esc(f.sku)}" title="Deja de avisar por este producto">No reponer</button></td></tr>`;
+    }).join('') + '</tbody></table>';
+  $('excluidos').innerHTML = plan.excluidos.length ? 'Marcados como «No reponer»: ' + plan.excluidos.map(x => `${esc(x.sku)} <button class="btn-ghost btn-compact" data-accion="incluir" data-sku="${esc(x.sku)}">Volver a incluir</button>`).join(' ') : '';
+}
+
+let skuPedido = null;
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-accion]');
+  if(!b) return;
+  const { accion, sku } = b.dataset;
+  if(accion !== 'pedido') return enviar({ accion, sku });
+  const f = plan.filas.find(x => x.sku === sku);
+  skuPedido = sku;
+  $('dlgPedidoSku').textContent = `${sku} · ${f.nombre}`;
+  $('pCantidad').value = f.cantidad || 1;
+  $('pLlega').value = PLAZOS.sumarDias(datos.hoy, f.linea.dias);
+  $('dlgPedido').showModal();
+});
+$('pGuardar').onclick = async () => { if(await enviar({ accion: 'pedido', sku: skuPedido, cantidad: $('pCantidad').value, llega: $('pLlega').value })) $('dlgPedido').close(); };
+
+function filaConfig(cat, l){
+  return `<tr data-cat="${esc(cat)}"><td>${esc(cat)}</td><td><input type="number" data-k="dias" min="0" value="${l.dias}"></td><td><input type="number" data-k="meses" min="0.5" step="0.5" value="${l.meses}"></td><td><input type="number" data-k="colchon" min="0" value="${l.colchon}"></td><td><button class="btn-ghost btn-compact" onclick="this.closest('tr').remove()">Quitar</button></td></tr>`;
+}
+$('btnConfig').onclick = () => {
+  const c = datos.config;
+  $('cfgLineas').innerHTML = `<table data-sin-orden><thead><tr><th>Línea</th><th>Días en llegar</th><th>Meses a cubrir</th><th>Colchón (días)</th><th></th></tr></thead><tbody id="cfgCuerpo">${Object.entries(c.lineas).map(([k, l]) => filaConfig(k, l)).join('')}</tbody></table>`;
+  $('cfgNueva').innerHTML = '<option value="">Agregar una línea…</option>' + datos.categorias.filter(x => !c.lineas[x]).map(x => `<option>${esc(x)}</option>`).join('');
+  $('cfgAgrupar').value = c.agrupar; $('cfgAviso').value = c.aviso; $('cfgMinimo').value = c.minimo;
+  $('dlgConfig').showModal();
+};
+$('cfgNueva').onchange = e => {
+  const cat = e.target.value;
+  if(!cat || [...$('cfgCuerpo').rows].some(r => r.dataset.cat === cat)) return;
+  $('cfgCuerpo').insertAdjacentHTML('beforeend', filaConfig(cat, { dias: 60, meses: 3, colchon: 14 }));
+  e.target.value = '';
+};
+$('cfgGuardar').onclick = async () => {
+  const lineas = {};
+  for(const r of $('cfgCuerpo').rows) lineas[r.dataset.cat] = Object.fromEntries([...r.querySelectorAll('input')].map(i => [i.dataset.k, i.value]));
+  if(await enviar({ accion: 'config', config: { lineas, agrupar: $('cfgAgrupar').value, aviso: $('cfgAviso').value, minimo: $('cfgMinimo').value } })) $('dlgConfig').close();
+};
+
+$('btnCsv').onclick = () => {
+  const limpio = v => { let s = String(v ?? ''); if(/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const filas = [['SKU', 'Producto', 'Línea', 'Pedir', 'Stock', 'Vende al mes', 'Se agota', 'Pagar antes del'], ...plan.filas.filter(f => f.enPedido).map(f => [f.sku, f.nombre, f.categoria, f.cantidad, f.stock, num(f.ritmo.mes), f.fechaAgota, f.fechaLimite])];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + filas.map(f => f.map(limpio).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'pedido-propuesto-' + datos.hoy + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+['fPago', 'fCategoria', 'fVer', 'fBusca'].forEach(id => $(id).addEventListener(id === 'fBusca' ? 'input' : 'change', () => datos && pintar()));
+$('btnPlazo').onclick = () => { $('fPago').value = ''; pintar(); };
+
+cargarSesionUsuario();
+cargar();
+</script>
+<script src="tablas-ordenables.js"></script>
+</body>
+</html>
