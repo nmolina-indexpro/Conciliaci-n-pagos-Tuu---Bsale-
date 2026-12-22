@@ -74,7 +74,7 @@ test('al pasar a Por transferir se avisa al instante; antes del día 7 no hay re
   assert.match(enviados[0].html, /Vencido hace 2 días/);
 
   // pagado y cerrado: deja de aparecer
-  await T.cambiarEstado(sql, id, 'cerrado', yo);
+  assert.ok((await T.cambiarEstado(sql, id, 'cerrado', yo, { causa: 'falla_garantia' })).ok);
   enviados.length = 0;
   r = await P.enviarRecordatorioPorTransferir(sql, { enviar, ahora: dias(12) });
   assert.equal(r.enviado, false);

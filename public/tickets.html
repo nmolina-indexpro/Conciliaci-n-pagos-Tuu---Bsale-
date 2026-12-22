@@ -612,6 +612,15 @@
   </div>
 </div>
 
+<div class="modal-fondo" id="modalCausa" onclick="if(event.target===this)cerrarCausa()">
+  <div class="modal" style="width:420px">
+    <h2>Cerrar el ticket de postventa</h2>
+    <div class="campo"><label for="selCausa">Causa</label><select id="selCausa"></select></div>
+    <div class="campo"><label for="selSolucion">Solución</label><select id="selSolucion"></select></div>
+    <div class="pie"><button class="btn-ghost" onclick="cerrarCausa()">Cancelar</button><button class="btn-primary" onclick="confirmarCausa()">Cerrar ticket</button></div>
+  </div>
+</div>
+
 <!-- Modal: nueva orden de servicio (mesón) -->
 <div class="modal-fondo" id="modalOS" onclick="if(event.target===this)cerrarOS()">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloOS" style="width:640px">
@@ -1072,6 +1081,7 @@ async function cambiarEstadoDesdeLista(id, clave){
   const t = (E.tickets || []).find(x => x.id === id); if(!t || t.estado === clave) return;
   // Cerrar un lead como "contactado" pide el canal: se abre el ticket y sigue el flujo normal.
   if(t.tipo === 'lead' && clave === 'cerrado_contactado'){ await abrirTicket(id); cambiarEstado(clave); return; }
+  if(t.tipo === 'postventa' && clave === 'cerrado'){ await abrirTicket(id); cambiarEstado(clave); return; }
   try{
     await post({ id, accion:'estado', estado: clave });
     toast('Estado actualizado: ' + estadoInfo(t.tipo, clave).etiqueta);
@@ -1238,6 +1248,28 @@ function panelInfoTicket(d){
     ${d.tipo === 'soporte_ti' ? '' : '<button class="btn-ghost btn-compact" onclick="guardarDetalle()">Guardar datos</button>'}</div></details>`;
 }
 
+// ---- Postventa: devolución (etapa, revisión en tienda, causa y solución) ----
+function panelDevolucion(d){
+  if(d.tipo !== 'postventa') return '';
+  const p = d.postventa || {}, L = E.cfg.logistica;
+  const campo = (etiqueta, control) => `<div class="prop"><label>${etiqueta}</label>${control}</div>`;
+  return `<details class="panel" open><summary>Devolución</summary><div class="cuerpo">
+    ${campo('Etapa', selectLista('dEtapa', L.etapas, p.etapa, true))}
+    ${campo('SKU del producto', `<input id="dSku" value="${esc(p.sku || '')}" maxlength="60">`)}
+    ${campo('Sello IndexStore', selectLista('dSello', L.sellos, p.revision_sello, true))}
+    ${campo('Estado del producto', selectLista('dEstadoProd', L.estadosProducto, p.revision_estado, true))}
+    ${campo('Embalaje', selectLista('dEmbalaje', L.embalajes, p.revision_embalaje, true))}
+    ${campo('Notas de la revisión', `<textarea id="dNotas" rows="3" maxlength="2000">${esc(p.revision_notas || '')}</textarea>`)}
+    ${p.revision_en ? `<div class="sub">Revisado${p.revision_por ? ' por ' + esc(p.revision_por) : ''} el ${esc(fmtFechaLarga(p.revision_en))}</div>` : ''}
+    ${campo('Causa (obligatoria para cerrar)', selectLista('dCausa', L.causas, p.causa, true))}
+    ${campo('Solución', selectLista('dSolucion', L.soluciones, p.solucion, true))}
+    <button class="btn-ghost btn-compact" onclick="guardarDevolucion()">Guardar devolución</button></div></details>`;
+}
+function guardarDevolucion(){
+  const g = id => $(id).value;
+  aplicar({ accion:'detalle', etapa: g('dEtapa'), sku: g('dSku'), revision_sello: g('dSello'), revision_estado: g('dEstadoProd'), revision_embalaje: g('dEmbalaje'), revision_notas: g('dNotas'), causa: g('dCausa'), solucion: g('dSolucion') }, 'Devolución guardada');
+}
+
 // ---- Postventa: pedido de Shopify, documentos de Bsale y nota de crédito ----
 E.fichas = {};
 function panelPedido(d){
@@ -1296,7 +1328,7 @@ function panelOtros(d){
 }
 function renderProps(){
   const d = E.d; if(!d){ return; }
-  $('propsScroll').innerHTML = panelContacto(d) + panelClave(d) + panelInfoTicket(d) + panelPedido(d) + panelOtros(d);
+  $('propsScroll').innerHTML = panelContacto(d) + panelClave(d) + panelInfoTicket(d) + panelDevolucion(d) + panelPedido(d) + panelOtros(d);
   if(d.tipo === 'postventa') cargarFichaPostventa(d.id);
 }
 async function seleccionarOtro(id){
@@ -1677,7 +1709,23 @@ function valorVence(iso){
 }
 function cambiarVencimiento(v){ aplicar({ accion:'vencimiento', vencimiento: v }, v ? 'Fecha de vencimiento actualizada' : 'Fecha de vencimiento quitada'); }
 function cambiarPrioridad(v){ aplicar({ accion:'prioridad', prioridad: v }, 'Prioridad actualizada'); }
+// Postventa: el servidor no cierra sin causa. Si el ticket aún no la tiene, se pregunta antes.
+const tieneCausa = d => !!(d.postventa && (d.postventa.causa || /^(falla|incompatibilidad|el problema es del computador|anulaci|consulta de uso|retraso|producto no recibido|cambio documento|error financiero|spam)/i.test(d.postventa.resumen_resolucion || '')));
+function pedirCausa(){
+  $('selCausa').innerHTML = '<option value="">Elige una causa…</option>' + E.cfg.logistica.causas.map(o => `<option value="${o.clave}">${esc(o.etiqueta)}</option>`).join('');
+  $('selSolucion').innerHTML = '<option value="">—</option>' + E.cfg.logistica.soluciones.map(o => `<option value="${o.clave}"${o.clave === (E.d.postventa && E.d.postventa.solucion) ? ' selected' : ''}>${esc(o.etiqueta)}</option>`).join('');
+  $('modalCausa').classList.add('abierto'); renderProps();
+}
+function cerrarCausa(){ $('modalCausa').classList.remove('abierto'); }
+async function confirmarCausa(){
+  const causa = $('selCausa').value, solucion = $('selSolucion').value;
+  if(!causa){ toast('Elige la causa', true); return; }
+  cerrarCausa();
+  if(solucion && !await aplicar({ accion:'detalle', solucion }, null)) return;
+  await aplicar({ accion:'estado', estado:'cerrado', causa }, 'Ticket cerrado');
+}
 function cambiarEstado(v){
+  if(E.d.tipo === 'postventa' && v === 'cerrado' && !tieneCausa(E.d)){ pedirCausa(); return; }
   if(E.d.tipo === 'lead' && v === 'cerrado_contactado'){ E.canalPendiente = v; $('selCanal').value = (E.d.lead && E.d.lead.canal_contacto) || 'whatsapp'; $('modalCanal').classList.add('abierto'); renderProps(); return; }
   aplicar({ accion:'estado', estado: v }, 'Estado actualizado');
 }
@@ -1701,7 +1749,7 @@ function guardarDetalle(){
 const CAMPOS_TIPO = {
   lead: [['producto_interes', 'Producto de interés', 'text', 200], ['canal_contacto', 'Canal de contacto', 'canal']],
   postventa: [['motivo', 'Motivo', 'lista:motivosPostventa'], ['tipo_producto', 'Tipo de producto', 'lista:tiposProducto'], ['numero_pedido', 'N° de pedido', 'text', 40],
-    ['numero_documento', 'N° de boleta o factura', 'text', 40], ['resumen_resolucion', 'Resumen de resolución', 'area', 2000]],
+    ['numero_documento', 'N° de boleta o factura', 'text', 40], ['causa', 'Causa de la resolución', 'lista:causasPostventa'], ['resumen_resolucion', 'Resumen de resolución', 'area', 2000]],
   servicio_tecnico: [['equipo_tipo', 'Equipo (tipo)', 'equipo', 40], ['marca', 'Marca del equipo', 'text', 60], ['modelo', 'Modelo', 'text', 100], ['numero_serie', 'N° de serie', 'text', 80],
     ['accesorios_recibidos', 'Accesorios recibidos', 'area', 500], ['motivo_ingreso', 'Motivo de ingreso', 'area', 2000], ['servicio_codigo', 'Servicio del catálogo', 'servicio'],
     ['diagnostico', 'Diagnóstico', 'area', 2000], ['presupuesto_clp', 'Presupuesto ($)', 'num'], ['aprobado_cliente', 'Aprobado por el cliente', 'aprobado'],
@@ -1796,6 +1844,7 @@ function leerEdicion(){
     if(clase === 'chk'){ if(el.checked !== !!valorOrigTipo(d, tipo, k)) out[k] = el.checked; }
     else cmp(k, el.value, valorOrigTipo(d, tipo, k));
   }
+  if(out.estado === 'cerrado' && tipo === 'postventa' && $('ed_causa') && $('ed_causa').value) out.causa = $('ed_causa').value;
   // Al cerrar un lead como "Contactado" el servidor exige el canal: se manda el que esté elegido.
   if(out.estado && tipo === 'lead' && $('ed_canal_contacto') && $('ed_canal_contacto').value) out.canal_contacto = $('ed_canal_contacto').value;
   return out;
@@ -2110,6 +2159,8 @@ function pintarMetricas(m, conv){
     <div class="seccion"><h3>Carga por agente</h3><div class="sub">Lo abierto hoy y lo cerrado dentro del período.</div><div class="tabla-wrap"><table class="t"><thead><tr><th>Agente</th><th class="num">Abiertos hoy</th><th class="num">Sin movimiento +24 h</th><th class="num">Cerrados</th></tr></thead><tbody>
     ${m.cargaPorAgente.length ? m.cargaPorAgente.map(a => `<tr><td>${esc(a.nombre)}</td><td class="num">${fmtN(a.abiertos)}</td><td class="num">${fmtN(a.sin_movimiento)}</td><td class="num">${fmtN(a.cerrados)}</td></tr>`).join('') : '<tr><td colspan="4" class="empty-note">Sin datos.</td></tr>'}
     </tbody></table></div></div></div>`;
+  if(verPostventa) h += '<div id="mPostventa"></div>';
+  setTimeout(() => cargarInformePostventa(m.desde, m.hasta), 0);
   if(!verLead){ $('mContenido').innerHTML = h; return; }   // la conversión a pedido solo existe para los leads
   h += `<div class="seccion"><h3>Conversión de lead a pedido</h3><div class="sub">Un lead cuenta como convertido si el mismo correo o teléfono hizo un pedido en Shopify dentro de los ${(c && c.dias) || 7} días siguientes. Es una pista, no una prueba de que el contacto causó la venta.</div>`;
   if(conv === 'cargando') h += '<div class="empty-note">Calculando…</div>';
@@ -2122,6 +2173,34 @@ function pintarMetricas(m, conv){
   }
   h += '</div>';
   $('mContenido').innerHTML = h;
+}
+
+// ---------- Informe de devoluciones (postventa) ----------
+async function cargarInformePostventa(desde, hasta){
+  if(!$('mPostventa')) return;
+  const clave = desde + hasta;
+  try{
+    if(!E.informePv || E.informePv.clave !== clave || Date.now() - E.informePv.t > 60000){
+      E.informePv = { clave, t: Date.now(), p: api(`/api/negocio?recurso=tickets-postventa&informe=1&desde=${desde}&hasta=${hasta}`) };
+    }
+    const i = (await E.informePv.p).informe, el = $('mPostventa');
+    if(!el || i.desde !== desde || i.hasta !== hasta) return;
+    el.innerHTML = htmlInformePostventa(i);
+  }catch(err){ E.informePv = null; const el = $('mPostventa'); if(el) el.innerHTML = `<div class="nota-box err">No se pudo calcular el informe de devoluciones: ${esc(err.message)}</div>`; }
+}
+function htmlInformePostventa(i){
+  const tipo = k => (E.cfg.tiposProducto.find(t => t.clave === k) || {}).etiqueta || 'Sin tipo';
+  const dd = n => n == null ? '—' : String(n).replace('.', ',');
+  const tabla = (cabeza, filas, vacio) => `<div class="tabla-wrap"><table class="t"><thead><tr>${cabeza}</tr></thead><tbody>${filas || `<tr><td colspan="5" class="empty-note">${vacio}</td></tr>`}</tbody></table></div>`;
+  const cola = f => `<td class="num">${fmtN(f.casos)}</td><td class="num">${fmtN(f.conNotaCredito)}</td><td class="num" data-valor="${f.diasCierre ?? ''}">${dd(f.diasCierre)}</td>`;
+  const cabCola = '<th class="num">Casos</th><th class="num">Con nota de crédito</th><th class="num">Días para cerrar</th>';
+  const principal = f => f.causaPrincipal ? `${esc(f.causaPrincipal)} (${f.casosCausa})` : '—';
+  return `<div class="seccion"><h3>Devoluciones por causa</h3><div class="sub">Tickets de postventa creados en el período: ${fmtN(i.total)}, de ellos ${fmtN(i.sinClasificar)} aún sin causa. El spam no se cuenta. Días para cerrar: mediana.</div>
+      ${tabla('<th>Causa</th>' + cabCola, i.porCausa.map(f => `<tr><td>${esc(f.etiqueta)}</td>${cola(f)}</tr>`).join(''), 'Sin tickets clasificados en el período.')}</div>
+    <div class="seccion"><h3>Devoluciones por tipo de producto</h3>
+      ${tabla('<th>Producto</th><th>Causa principal</th>' + cabCola, i.porTipo.map(f => `<tr><td>${esc(tipo(f.tipo))}</td><td>${principal(f)}</td>${cola(f)}</tr>`).join(''), 'Sin tickets en el período.')}</div>
+    <div class="seccion"><h3>Productos con más casos</h3><div class="sub">Por SKU, los 25 primeros. El SKU se completa solo cuando el pedido tiene un producto; si no, se escribe en el ticket.</div>
+      ${tabla('<th>SKU</th><th>Causa principal</th>' + cabCola, i.porSku.map(f => `<tr><td>${esc(f.sku)}</td><td>${principal(f)}</td>${cola(f)}</tr>`).join(''), 'Todavía no hay tickets con SKU.')}</div>`;
 }
 
 // ---------- Cliente 360 ----------
