@@ -324,7 +324,8 @@ export default async function handler(req, res) {
   // Orden de servicio con ficha de ingreso (página pública orden-servicio.html, reemplazo del formulario de Zoho): definición y envío, sin sesión. Ver lib/orden-servicio-ficha.js.
   if (req.query.recurso === 'orden-servicio-publico') return manejarOrdenServicioPublico(req, res, { getSql, enviarCorreo });
   // Logística inversa: página pública «Mi devolución» (sin sesión). Ver lib/devolucion-publica.js.
-  if (req.query.recurso === 'devolucion-publico') return manejarDevolucionPublica(req, res, { getSql, gql: descuentosWebGql });
+  // descuentosWebGql() ENTREGA la función de consulta (no es la consulta): se pide solo cuando hace falta.
+  if (req.query.recurso === 'devolucion-publico') return manejarDevolucionPublica(req, res, { getSql, gql: async (q, v) => (await descuentosWebGql())(q, v) });
   if (req.query.recurso === 'tickets-carritos-cron') return manejarTicketsCarritosCron(req, res);
   if (req.query.recurso === 'tickets-zoho-sync-cron') return manejarTicketsZohoSyncCron(req, res);
   // Correos que llegan a soporteti@indexpro.cl (los envía un Google Apps Script del buzón, con la clave TICKETS_CORREO_KEY en x-api-key). Ver lib/tickets-correo.js.
