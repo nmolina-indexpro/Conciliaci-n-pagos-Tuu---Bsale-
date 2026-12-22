@@ -25,21 +25,21 @@ const ayer = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
 
 test('los eventos se guardan una vez por visitante, día y tipo, y se ignoran los inválidos', async () => {
   const sql = await crearBase();
-  await C.accionEvento(sql, { evento: 'visita', visitante: vid(1), variante: 'A', tipo_pagina: 'bateria', pagina: '/collections/baterias' });
-  await C.accionEvento(sql, { evento: 'visita', visitante: vid(1), variante: 'A', tipo_pagina: 'bateria' }); // repetido
-  await C.accionEvento(sql, { evento: 'visita', visitante: 'no-es-hex', variante: 'A', tipo_pagina: 'bateria' });
-  await C.accionEvento(sql, { evento: 'visita', visitante: vid(2), variante: 'C', tipo_pagina: 'bateria' });
-  await C.accionEvento(sql, { evento: 'compra', visitante: vid(3), variante: 'A', tipo_pagina: 'bateria' });
-  await C.accionEvento(sql, { evento: 'visita', visitante: vid(4), variante: 'A', tipo_pagina: 'cargador' });
+  await C.accionEvento(sql, { humano: '1', evento: 'visita', visitante: vid(1), variante: 'A', tipo_pagina: 'bateria', pagina: '/collections/baterias' });
+  await C.accionEvento(sql, { humano: '1', evento: 'visita', visitante: vid(1), variante: 'A', tipo_pagina: 'bateria' }); // repetido
+  await C.accionEvento(sql, { humano: '1', evento: 'visita', visitante: 'no-es-hex', variante: 'A', tipo_pagina: 'bateria' });
+  await C.accionEvento(sql, { humano: '1', evento: 'visita', visitante: vid(2), variante: 'C', tipo_pagina: 'bateria' });
+  await C.accionEvento(sql, { humano: '1', evento: 'compra', visitante: vid(3), variante: 'A', tipo_pagina: 'bateria' });
+  await C.accionEvento(sql, { humano: '1', evento: 'visita', visitante: vid(4), variante: 'A', tipo_pagina: 'cargador' });
   const { rows } = await sql.query('SELECT count(*)::int AS n FROM ch_disparador_eventos');
   assert.equal(rows[0].n, 1);
 });
 
 test('la variante viaja en la conversación y los resultados cuentan visitantes, avisos, clics y chats por variante', async () => {
   const sql = await crearBase();
-  for (let i = 1; i <= 10; i++) await C.accionEvento(sql, { evento: 'visita', visitante: vid(i), variante: i <= 5 ? 'A' : 'B', tipo_pagina: 'bateria' });
-  for (const i of [1, 2, 6, 7, 8]) await C.accionEvento(sql, { evento: 'visto', visitante: vid(i), variante: i <= 5 ? 'A' : 'B', tipo_pagina: 'bateria' });
-  for (const i of [6, 7]) await C.accionEvento(sql, { evento: 'clic', visitante: vid(i), variante: 'B', tipo_pagina: 'bateria' });
+  for (let i = 1; i <= 10; i++) await C.accionEvento(sql, { humano: '1', evento: 'visita', visitante: vid(i), variante: i <= 5 ? 'A' : 'B', tipo_pagina: 'bateria' });
+  for (const i of [1, 2, 6, 7, 8]) await C.accionEvento(sql, { humano: '1', evento: 'visto', visitante: vid(i), variante: i <= 5 ? 'A' : 'B', tipo_pagina: 'bateria' });
+  for (const i of [6, 7]) await C.accionEvento(sql, { humano: '1', evento: 'clic', visitante: vid(i), variante: 'B', tipo_pagina: 'bateria' });
   // dos conversaciones de B (una con mensaje escrito y contacto) y una de A sin mensaje
   const v = C.validarInicio({ t: 5000, ab_variante: 'B', ab_tipo: 'bateria' });
   assert.equal(v.datos.atribucion.ab_variante, 'B');

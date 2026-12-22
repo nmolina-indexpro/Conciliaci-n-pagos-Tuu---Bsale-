@@ -497,10 +497,24 @@
   }
   function enPrueba(tipo) { return CFG.ab && tipo === 'bateria'; }
   // Se cuenta en todas las páginas con aviso (visita / aviso visto / clic); en baterías además lleva la variante A o B, en el resto «-».
+  // Los robots que recorren el sitio ejecutan el chat y contaban como visitantes. Solo se mide a quien interactúa como persona (mueve el puntero, toca, escribe o usa la rueda);
+  // lo que pase antes queda en espera y se envía con esa primera señal. El aviso se muestra igual a todos: esto solo afecta a las cifras.
+  var SENALES = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
+  var ROBOT = !!navigator.webdriver || /bot\b|crawl|spider|headless|lighthouse|pagespeed|slurp/i.test(navigator.userAgent || '');
+  var humano = false, enEspera = [];
+  function senalHumana(ev) {
+    if (humano || ROBOT || !ev.isTrusted) return; // los eventos inventados por un programa no cuentan
+    humano = true;
+    SENALES.forEach(function (n) { window.removeEventListener(n, senalHumana, true); });
+    enEspera.splice(0).forEach(function (p) { eventoAB(p[0], p[1]); });
+  }
+  if (!ROBOT) SENALES.forEach(function (n) { window.addEventListener(n, senalHumana, { capture: true, passive: true }); });
   function eventoAB(evento, tipo) {
-    if (!tipo || SS.get('erp_chat_ev_' + evento + '_' + tipo)) return;
+    if (!tipo || ROBOT) return;
+    if (!humano) { enEspera.push([evento, tipo]); return; }
+    if (SS.get('erp_chat_ev_' + evento + '_' + tipo)) return;
     SS.set('erp_chat_ev_' + evento + '_' + tipo, '1'); // una vez por visita al sitio y tipo de página; el servidor además deduplica por visitante y día
-    try { llamar('evento', { evento: evento, visitante: idVisitante(), variante: enPrueba(tipo) ? varianteAB() : '-', tipo_pagina: tipo, pagina: location.pathname.slice(0, 300) }, 8000).catch(function () {}); } catch (e) { /* sin red: no importa */ }
+    try { llamar('evento', { evento: evento, humano: '1', visitante: idVisitante(), variante: enPrueba(tipo) ? varianteAB() : '-', tipo_pagina: tipo, pagina: location.pathname.slice(0, 300) }, 8000).catch(function () {}); } catch (e) { /* sin red: no importa */ }
   }
   function verGlobo(si) { el.globo.hidden = !si; el.burbuja.classList.toggle('llama', !!si); }
   function descartarGlobo() { verGlobo(false); var ed = estadoDisparador(); ed.cerrado = true; SS.set('erp_chat_disp', JSON.stringify(ed)); }
