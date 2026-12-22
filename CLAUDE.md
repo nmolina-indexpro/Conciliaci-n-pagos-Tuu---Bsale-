@@ -153,6 +153,11 @@ diario de WhatsApp y en la analítica, más indicadores propios (`consultarIndic
 ejecutivo, enlaces, ventas, noche, borradores). Clientes reales y pruebas internas (números de la lista de prueba) se cuentan por separado. Todo cambio de cálculo de
 ejecutivos de WhatsApp debe tratar `origen = 'bot'` como del asistente.
 
+## Presupuesto de Gemini (aviso de saldo bajo)
+`lib/gemini-presupuesto.js`: todas las llamadas a Gemini se miden en un solo punto (se envuelve `fetch` desde `api/negocio.js`), así que una función nueva con IA queda medida sola.
+Google no informa el saldo por API: un admin lo anota en Usuarios > Notificaciones > «Gemini…» > Configurar presupuesto (`?recurso=gemini-presupuesto`) y el ERP estima el gasto con
+`PRECIOS` (actualizar esa tabla si cambian los precios o el modelo). Avisa (notificación `gemini-saldo-bajo`, sin montos) al bajar del umbral, al quedar casi en cero y al recibir HTTP 402 / tope de gasto.
+
 ## Asistente del ERP (chat tipo ChatGPT con Gemini)
 `public/asistente.html` + `?recurso=asistente` (`lib/asistente.js`): asistente INTERNO (no habla con clientes: eso es el bot de WhatsApp, otra cosa). Conversación con Gemini que CONSULTA con herramientas de solo
 lectura (`ventas_resumen`, `stock_buscar`, `stock_historico` = stock en una fecha/evolución/total de la tienda reconstruido desde Bsale como Compras > Stock histórico, `bsale_stock_vivo` = stock de ahora por

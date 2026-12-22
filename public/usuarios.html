@@ -396,6 +396,29 @@
   </div>
 </div>
 
+<!-- Presupuesto de Gemini (notificación "gemini-saldo-bajo") -->
+<div class="modal-fondo" id="modalGemini" onclick="if(event.target===this) cerrarPresupuestoGemini()">
+  <div class="modal" style="width:min(620px,100%);">
+    <h2>Presupuesto de Gemini</h2>
+    <div class="ayuda" style="margin-bottom:10px;">Google no informa el saldo a otros sistemas. Cópialo desde <a href="https://aistudio.google.com/billing" target="_blank" rel="noopener">AI Studio &gt; Billing</a> y anótalo aquí; el ERP descuenta lo que se va usando y avisa por correo. <b>Vuelve a anotarlo después de cada recarga.</b></div>
+    <div id="estadoGemini" style="margin-bottom:12px;font-size:13.5px;line-height:1.5;">Cargando…</div>
+    <div class="form-grid">
+      <label class="ancho">Cómo se paga
+        <select id="geminiTipo" onchange="rotuloMontoGemini()">
+          <option value="prepago">Prepago: saldo que queda hoy</option>
+          <option value="mensual">Pago a fin de mes: presupuesto mensual</option>
+        </select></label>
+      <label><span id="geminiRotuloMonto">Saldo disponible hoy (US$)</span>
+        <input id="geminiMonto" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label>Avisar cuando quede (%)
+        <input id="geminiUmbral" type="number" min="5" max="80" step="1" value="20"></label>
+    </div>
+    <div class="msg-prueba" id="msgGemini"></div>
+    <div id="consumoGemini" style="margin-top:12px;"></div>
+    <div class="pie"><button class="btn-ghost" onclick="cerrarPresupuestoGemini()">Cerrar</button><button class="btn-primary" id="btnGuardarGemini" onclick="guardarPresupuestoGemini()">Guardar</button></div>
+  </div>
+</div>
+
 <!-- Nuevo usuario -->
 <div class="modal-fondo" id="modalUsuario" onclick="if(event.target===this) cerrarModalUsuario()">
   <div class="modal">
@@ -942,7 +965,7 @@ function renderNotificaciones(){
           </div></td>
           <td class="empty-note" title="${n.ultimoEnvioEn ? esc(new Date(n.ultimoEnvioEn).toLocaleString('es-CL')) : ''}">${ultimo || 'Sin envíos'}</td>
           <td>${miniaturaCorreoHtml(n)}</td>
-          <td class="notif-prueba"><button class="btn-prueba" id="btnPrueba_${n.tipo}" onclick="enviarPruebaNotificacion('${n.tipo}')" title="Te manda este correo solo a ti, con [PRUEBA] en el asunto">✉️ Enviar prueba</button>${['servicio-tecnico-resumen-semanal', 'whatsapp-ejecutivos-diario', 'modelos-compatibles-pendientes', 'traspaso-stock-modelos', 'google-ads-resumen-semanal'].includes(n.tipo) ? `<br><button class="btn-prueba" style="margin-top:4px;" id="btnVista_${n.tipo}" onclick="verAntesDeEnviar('${n.tipo}')" title="Arma el correo con los datos de ahora y te lo muestra aquí, sin enviarlo a nadie">👁 Ver antes de enviar</button>` : ''}<br><button class="btn-prueba" style="margin-top:4px;" id="btnReenviar_${n.tipo}" onclick="reenviarATodos('${n.tipo}')" title="Vuelve a mandar a todos sus destinatarios el último correo que se envió de esta notificación">📨 Reenviar a todos</button>${['productos-estancados-flags', 'servicio-tecnico-resumen-semanal'].includes(n.tipo) ? `<br><button class="btn-prueba" style="margin-top:4px;" id="btnRegenerar_${n.tipo}" onclick="reenviarATodos('${n.tipo}', true)" title="Arma el correo de nuevo con los datos de ahora y lo manda a todos sus destinatarios">↻ Enviar con datos de hoy</button>` : ''}<div class="msg-prueba" id="msgPrueba_${n.tipo}"></div></td>
+          <td class="notif-prueba">${n.tipo === 'gemini-saldo-bajo' ? `<button class="btn-prueba" style="margin-bottom:4px;" onclick="abrirPresupuestoGemini()">Configurar presupuesto</button><br>` : ''}<button class="btn-prueba" id="btnPrueba_${n.tipo}" onclick="enviarPruebaNotificacion('${n.tipo}')" title="Te manda este correo solo a ti, con [PRUEBA] en el asunto">✉️ Enviar prueba</button>${['servicio-tecnico-resumen-semanal', 'whatsapp-ejecutivos-diario', 'modelos-compatibles-pendientes', 'traspaso-stock-modelos', 'google-ads-resumen-semanal'].includes(n.tipo) ? `<br><button class="btn-prueba" style="margin-top:4px;" id="btnVista_${n.tipo}" onclick="verAntesDeEnviar('${n.tipo}')" title="Arma el correo con los datos de ahora y te lo muestra aquí, sin enviarlo a nadie">👁 Ver antes de enviar</button>` : ''}<br><button class="btn-prueba" style="margin-top:4px;" id="btnReenviar_${n.tipo}" onclick="reenviarATodos('${n.tipo}')" title="Vuelve a mandar a todos sus destinatarios el último correo que se envió de esta notificación">📨 Reenviar a todos</button>${['productos-estancados-flags', 'servicio-tecnico-resumen-semanal'].includes(n.tipo) ? `<br><button class="btn-prueba" style="margin-top:4px;" id="btnRegenerar_${n.tipo}" onclick="reenviarATodos('${n.tipo}', true)" title="Arma el correo de nuevo con los datos de ahora y lo manda a todos sus destinatarios">↻ Enviar con datos de hoy</button>` : ''}<div class="msg-prueba" id="msgPrueba_${n.tipo}"></div></td>
         </tr>${n.tipo === 'resumen-cambios-diario' ? filaEnlaceResumen() : ''}`;
       })()).join('')}
       </tbody>
@@ -974,6 +997,46 @@ async function enviarPruebaNotificacion(tipo){
     msg.className = 'msg-prueba error'; msg.textContent = 'Error: ' + err.message;
   }
   btn.disabled = false; btn.textContent = textoOriginal;
+}
+// ---------------- Presupuesto de Gemini ----------------
+const usd = v => 'US$ ' + Number(v || 0).toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function rotuloMontoGemini(){ $('geminiRotuloMonto').textContent = $('geminiTipo').value === 'mensual' ? 'Presupuesto del mes (US$)' : 'Saldo disponible hoy (US$)'; }
+function cerrarPresupuestoGemini(){ $('modalGemini').classList.remove('abierto'); }
+async function abrirPresupuestoGemini(){
+  $('modalGemini').classList.add('abierto');
+  $('estadoGemini').textContent = 'Cargando…'; $('consumoGemini').innerHTML = ''; $('msgGemini').textContent = '';
+  try{
+    const res = await fetch('/api/negocio?recurso=gemini-presupuesto');
+    const data = await res.json().catch(() => ({}));
+    if(!data.ok){ $('estadoGemini').textContent = (data.error || 'No se pudo leer') + (data.detail ? ' (' + data.detail + ')' : ''); return; }
+    pintarPresupuestoGemini(data);
+  }catch(err){ $('estadoGemini').textContent = 'Error: ' + err.message; }
+}
+function pintarPresupuestoGemini(d){
+  const e = d.estado;
+  if(e.monto != null){ $('geminiTipo').value = e.tipo; $('geminiMonto').value = e.tipo === 'mensual' ? e.monto : Number(e.restante).toFixed(2); $('geminiUmbral').value = e.umbral; rotuloMontoGemini(); }
+  const color = e.nivel >= 2 ? '#b91c1c' : e.nivel === 1 ? '#c2410c' : '#12713a';
+  let texto;
+  if(e.sinSaldo) texto = `<b style="color:#b91c1c;">Google respondió que no hay saldo</b> (${esc(new Date(d.sinSaldoEn).toLocaleString('es-CL'))}). Recarga en AI Studio y anota el nuevo saldo.`;
+  else if(e.monto == null) texto = 'Todavía no hay un saldo anotado: por ahora solo se avisará si Google rechaza una llamada por falta de saldo.';
+  else texto = `<b style="color:${color};">Queda ${e.pct} %</b> (estimado ${usd(e.restante)} de ${usd(e.monto)})` + (e.dias != null ? `. Al ritmo de los últimos 7 días alcanza para <b>${e.dias} ${e.dias === 1 ? 'día' : 'días'}</b>.` : '.');
+  $('estadoGemini').innerHTML = texto + `<div class="ayuda">Consumo estimado: ${usd(d.gasto7)} en 7 días y ${usd(d.gasto30)} en 30 días. El bot de WhatsApp usa ${esc(d.modeloBot)} y el asistente ${esc(d.modeloAsistente)}.</div>`;
+  $('consumoGemini').innerHTML = d.areas30.length ? `<table><thead><tr><th>Parte del ERP</th><th style="text-align:right;">Llamadas 30 días</th><th style="text-align:right;">US$ 7 días</th><th style="text-align:right;">US$ 30 días</th></tr></thead><tbody>${d.areas30.map(a => {
+      const s = d.areas7.find(x => x.area === a.area);
+      return `<tr><td>${esc(a.area)}</td><td style="text-align:right;">${a.llamadas}</td><td style="text-align:right;">${(s ? s.costo : 0).toFixed(2).replace('.', ',')}</td><td style="text-align:right;">${a.costo.toFixed(2).replace('.', ',')}</td></tr>`;
+    }).join('')}</tbody></table>` : '<div class="ayuda">Aún no hay consumo medido: se empieza a contar desde hoy.</div>';
+}
+async function guardarPresupuestoGemini(){
+  const btn = $('btnGuardarGemini'), msg = $('msgGemini');
+  btn.disabled = true; msg.className = 'msg-prueba'; msg.textContent = '';
+  try{
+    const res = await fetch('/api/negocio?recurso=gemini-presupuesto', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tipo: $('geminiTipo').value, monto: $('geminiMonto').value, umbral: $('geminiUmbral').value }) });
+    const data = await res.json().catch(() => ({}));
+    if(data.ok){ pintarPresupuestoGemini(data); msg.className = 'msg-prueba ok'; msg.textContent = 'Guardado.'; }
+    else{ msg.className = 'msg-prueba error'; msg.textContent = data.error || 'No se pudo guardar'; }
+  }catch(err){ msg.className = 'msg-prueba error'; msg.textContent = 'Error: ' + err.message; }
+  btn.disabled = false;
 }
 // Reenvía el correo (envío real, no de prueba) a TODOS los destinatarios configurados de esa notificación. Pide confirmación mostrando quiénes lo recibirán.
 // Muestra el correo armado con los datos de ahora, SIN enviarlo (puede tardar unos segundos: lee Bsale y otras fuentes).

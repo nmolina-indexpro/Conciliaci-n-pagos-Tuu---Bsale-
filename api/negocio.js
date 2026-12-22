@@ -39,7 +39,7 @@ import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, 
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarEnviosExpress, manejarEnviosExpressCron } from '../lib/envios-express.js';
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
-import { manejarAsistente } from '../lib/asistente.js';
+import { manejarAsistente, MODELO_ASISTENTE } from '../lib/asistente.js';
 import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
 import { desgloseOrigenConversaciones } from '../lib/whatsapp-origen-conversaciones.js';
 import { quitarCodigoReferencia } from '../lib/codigo-referencia.js';
@@ -127,6 +127,7 @@ import * as sc404 from '../lib/search-console-404.js';
 import { armarEntradaFiltrosIA, normalizarAnalisisFiltros, SISTEMA_FILTROS_IA, HERRAMIENTA_FILTROS_IA } from '../lib/filtros-uso-ia.js';
 import { asegurarTablasBsaleSync, asegurarTablasEmisionBsale, recursoBsaleSeguro, planDeSku, datosDeAviso } from '../lib/bsale-sync.js';
 import { obtenerSuscriptoresEmail, notificacionDebeEnviarse, marcarNotificacionEnviada, TIPOS_NOTIFICACION } from '../lib/notificaciones.js';
+import { instalarMedidorGemini, marcarOrigenGemini, resumenPresupuesto, guardarPresupuesto, correoGeminiDePrueba } from '../lib/gemini-presupuesto.js';
 import { faltanVariablesGoogleAds, generarResumenGoogleAds, armarCorreoGoogleAds, obtenerAccessToken as obtenerAccessTokenGoogleAds, consultarGaql as consultarGaqlGoogleAds } from '../lib/google-ads-resumen.js';
 import { armarVentasVsAds, normalizarParametros as normalizarParametrosVVA, rangoDeLectura as rangoLecturaVVA, consultaGastoDiario as consultaGastoDiarioVVA, leerMensajesDiarios as leerMensajesDiariosVVA } from '../lib/ventas-vs-ads.js';
 import { validarClic as validarClicWaAds, guardarClic as guardarClicWaAds, asegurarTablaWaClicsAds, vincularMensajes as vincularMensajesWaAds, subirConversiones as subirConversionesWaAds, detalleWaClics, numeroConectado as numeroConectadoWaAds, asegurarWaClicsAdsUnaVez as asegurarWaClicsAdsUnaVezWaAds, sqlOrigenGoogleAds, atribuirClics as atribuirClicsWaAds, borrarClicsDePrueba as borrarClicsDePruebaWaAds, faltanVariablesConversion as faltanVariablesConversionWaAds, RETENCION_DIAS as RETENCION_WA_ADS } from '../lib/whatsapp-ads-conversiones.js';
@@ -188,6 +189,10 @@ export default async function handler(req, res) {
   } catch {
     req.body = {};
   }
+
+  // Cada llamada a Gemini (bot de WhatsApp, asistente y demás) se mide para avisar cuando quede poco presupuesto (lib/gemini-presupuesto.js).
+  instalarMedidorGemini({ enviar: enviarCorreo, urlBase: URL_BASE_APP });
+  marcarOrigenGemini(req.query.recurso);
 
   // Tope por IP en los recursos públicos que no llevan clave de servicio (recuperar contraseña, cotización web, píxel): ver lib/seguridad.js.
   const excesoPublico = controlarPublicoPorIp(req, req.query.recurso);
@@ -340,6 +345,7 @@ export default async function handler(req, res) {
   // Módulo de Mailing con sesión (importar contactos, lanzar campañas; solo administradores). Ver lib/mailing/manejar.js.
   if (esRecursoMailing(recurso)) return manejarMailingAdmin(req, res, sesion, { getSql });
   if (recurso === 'notificacion-probar') return manejarNotificacionProbar(req, res, sesion);
+  if (recurso === 'gemini-presupuesto') return manejarGeminiPresupuesto(req, res, sesion);
   if (recurso === 'cambios-propuesta') return manejarCambiosPropuesta(req, res, sesion);
   if (recurso === 'criticos') return manejarCriticos(req, res, sesion);
   if (recurso === 'alertas-stock-shopify') return manejarAlertasStockShopify(req, res, sesion);
@@ -6250,6 +6256,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'insumos-stock-critico': manejarInsumoCriticoPrueba,
       'nas-informe-revision': manejarNasBackupInformeCron,
       'electronica-leccion': manejarElectronicaEnviar,
+      'gemini-saldo-bajo': manejarGeminiAlertaPrueba,
     };
     // Reenvío a TODOS los destinatarios configurados (solo para los tipos que lo permiten): ?todos=1. Es un envío real: queda registrado como último correo.
     // ?vista=1: arma el correo con los datos de ahora y lo DEVUELVE sin enviar nada (para revisarlo antes de que salga). Solo los tipos cuyo handler admite ?solo_ver=1.
@@ -20657,6 +20664,33 @@ async function manejarPedidosPantalla(req, res, sesion) {
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (err) {
     return res.status(200).json({ error: 'Error en Productos a pedido', detail: String(err.message || err).slice(0, 200) });
+  }
+}
+
+// Presupuesto de Gemini (Usuarios > Notificaciones > Configurar presupuesto): GET estado y consumo estimado; POST anota el saldo o presupuesto. Solo administradores.
+async function manejarGeminiPresupuesto(req, res, sesion) {
+  if (sesion.rol !== 'admin') return res.status(403).json({ error: 'Solo un administrador puede ver el presupuesto de la IA' });
+  try {
+    const sql = await getSql();
+    if (req.method === 'POST') {
+      const r = await guardarPresupuesto(sql, req.body || {}, sesion.email);
+      if (r.error) return res.status(400).json(r);
+    }
+    return res.status(200).json({ ok: true, ...(await resumenPresupuesto(sql)), modeloBot: modeloBot(), modeloAsistente: MODELO_ASISTENTE() });
+  } catch (e) {
+    return res.status(200).json({ error: 'No se pudo leer el presupuesto de la IA', detail: String(e.message || e).slice(0, 200) });
+  }
+}
+async function manejarGeminiAlertaPrueba(req, res) {
+  const secretoEsperado = process.env.CRON_SECRET;
+  if (!secretoEsperado || (req.headers.authorization || '') !== `Bearer ${secretoEsperado}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const { asunto, html } = await correoGeminiDePrueba(await getSql(), URL_BASE_APP);
+    const para = String(req.query.para || '');
+    const r = await enviarCorreo({ para, asunto: `[PRUEBA] ${asunto}`, html });
+    return res.status(200).json({ ok: true, enviado: !!(r && r.enviado), envios: [{ para, ...r }] });
+  } catch (e) {
+    return res.status(200).json({ error: 'No se pudo armar el correo de prueba', detail: String(e.message || e).slice(0, 200) });
   }
 }
 
