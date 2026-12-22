@@ -31,6 +31,9 @@
   button.pri:hover{background:var(--verde-osc);} button:disabled{opacity:.6;cursor:default;}
   .error{color:var(--rojo);font-weight:600;font-size:13.5px;margin:12px 0 0;min-height:1em;}
   .aviso.ok{background:var(--verde-claro);border-color:var(--verde);color:var(--texto);}
+  .aviso.ok p{margin:8px 0 0;} .aviso.ok small{display:block;color:var(--suave);}
+  .compromiso{margin-top:22px;padding:14px;border:2px solid var(--verde);border-radius:10px;background:var(--verde-claro);}
+  .compromiso>strong{display:block;margin:0 0 10px;} .compromiso .opcion{background:#fff;margin:0;} .compromiso input{width:20px;height:20px;margin-top:2px;}
   .frases:empty{display:none;}
   .frases{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 16px;}
   .frases button{font-size:13px;font-weight:500;padding:7px 12px;text-align:left;}
@@ -104,6 +107,13 @@ function frases() {
   const lista = [...new Set(tipos.flatMap((t) => FRASES[E.motivo][t] || []))];
   return lista.map((f) => `<button type="button" data-frase="${esc(f)}">+ ${esc(f)}</button>`).join('');
 }
+// Lo que sabemos de la compra verificada: saludo, fecha, productos con su garantía y envío.
+function tarjetaCompra(c) {
+  const garantia = (g) => !g.hasta ? `Garantía de ${g.meses} meses` : g.vigente ? `En garantía (${g.meses} meses) hasta el ${g.hasta}` : `La garantía de ${g.meses} meses venció el ${g.hasta}. Puedes enviar tu solicitud igual y la revisamos.`;
+  return `<div class="aviso ok"><strong>Hola${c.saludo ? ` ${esc(c.saludo)}` : ''}, encontramos tu compra${c.fecha ? ` del ${esc(c.fecha)}` : ''}</strong>
+    ${c.garantias.map((g) => `<p>${esc(g.titulo)}<small>${esc(garantia(g))}</small></p>`).join('')}
+    ${c.envio ? `<p>Envío por ${esc(c.envio)}${c.seguimiento ? `<small>Seguimiento ${esc(c.seguimiento)}</small>` : ''}</p>` : ''}</div>`;
+}
 function fotosHtml() {
   const mini = E.fotos.map((f, i) => `<span class="mini"><img src="${f.datos}" alt="Foto ${i + 1}"><button type="button" data-quitar="${i}" aria-label="Quitar foto ${i + 1}">×</button></span>`).join('');
   const botones = E.fotos.length < 3 ? '<label class="archivo">Tomar foto<input type="file" data-foto accept="image/*" capture="environment"></label><label class="archivo">Elegir de la galería<input type="file" data-foto accept="image/*" multiple></label>' : '';
@@ -125,7 +135,8 @@ function pintar() {
   if (p === 1) h = `<p class="campo"><strong>1. ¿Cómo compraste?</strong></p>${Object.entries(TIPOS).map(([k, t]) => radio('tipo', k, t.nombre, '', k === E.tipo)).join('')}
     <label class="campo" style="margin:14px 0 4px">2. <span id="rotulo">${TIPOS[E.tipo].campo}</span><input type="text" id="pedido" value="${esc(E.pedido)}" autocomplete="off"></label><p class="paso" id="ayuda" style="margin-bottom:14px">${TIPOS[E.tipo].ayuda}</p>
     <label class="campo" style="margin-bottom:4px">3. Correo o teléfono de la compra<input type="text" id="contacto" value="${esc(E.contacto)}" autocomplete="email"></label><p class="paso">El mismo que diste al comprar. Con él comprobamos que la compra es tuya.</p>`;
-  if (p === 2) h = (d.verificado ? `<p class="aviso ok"><strong>✓ Encontramos tu compra</strong><br>${d.productos.map(esc).join('<br>')}</p>` : '<p class="aviso">No encontramos una compra con ese número y ese correo o teléfono. Revísalos con «Volver». Si están bien, sigue y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
+  if (p === 2) h = (d.verificado ? tarjetaCompra(d.compra) : '<p class="aviso">No encontramos una compra con ese número y ese correo o teléfono. Revísalos con «Volver». Si están bien, sigue y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
+  if (p === 2 && d.soloServicios) { h = `<p class="aviso">Hola, encontramos tu compra, pero solo tiene servicios o envío, y esos no se cambian ni se devuelven. Si tuviste un problema, <a href="https://wa.me/56993155114" target="_blank" rel="noopener">escríbenos por WhatsApp</a>.</p>`; $('seguir').hidden = true; }
   if (p === 3) h = (E.motivo === 'arrepentimiento' && d.retractoVencido ? '<p class="aviso">El plazo de retracto de esta compra ya venció, pero puedes pedir un cambio.</p>' : '')
     + motivoActual().opciones.map((o) => radio('opcion', o.clave, o.titulo, o.detalle, o.clave === E.opcion)).join('');
   if (p === 4) h = `<label class="campo">Tu nombre<input type="text" id="nombre" value="${esc(E.nombre)}" autocomplete="name"></label>`
@@ -136,7 +147,7 @@ function pintar() {
     <p class="campo" style="margin-bottom:4px"><strong>Fotos (opcional, hasta 3)</strong></p><p class="paso">${esc(CONSEJOS[E.opcion]?.[1] || '')}</p>${fotosHtml()}
     <p class="campo"><strong>¿Cómo entregarás el producto?</strong></p>
     ${radio('entrega', 'tienda', 'Lo llevo a la tienda', '', E.entrega === 'tienda')}${radio('entrega', 'envio', 'Lo envío por mi cuenta', 'Quién paga el envío se confirma al aprobar tu solicitud', E.entrega === 'envio')}
-    <label class="opcion"><input type="checkbox" id="acepta"><span>Entregaré el producto cuando aprueben mi solicitud<small>Todavía no lo envíes: primero te confirmamos.</small></span></label>`;
+    <div class="compromiso"><strong>Para enviar tu solicitud, confirma (obligatorio)</strong><label class="opcion"><input type="checkbox" id="acepta"><span>Entregaré el producto cuando aprueben mi solicitud<small>Todavía no lo envíes: primero te confirmamos.</small></span></label></div>`;
   if (p === 5) h = `<p>Tu número de caso es <strong>#${esc(E.numero)}</strong>. Lo revisaremos y te escribiremos con los siguientes pasos. No envíes el producto todavía.</p><p>Para ver en qué va, vuelve a esta página con tu pedido y tu correo o teléfono.</p>`;
   if (p === 'caso') h = `<p>Ya tienes un caso abierto para esta compra: <strong>#${esc(d.caso.numero)}</strong>.</p><p><strong>Estado:</strong> ${esc(d.caso.etapaEtiqueta.replace(' (con instrucciones)', ''))}</p><p>Si quieres agregar algo, responde al correo o mensaje que te enviamos.</p>`;
   $('cuerpo').innerHTML = h;

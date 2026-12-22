@@ -89,4 +89,11 @@ test('venta en tienda: la boleta de Bsale vale solo si el contacto coincide; con
   assert.equal((await D.buscarCompra(sql, { tipo: 'factura', pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet, gql })).verificado, false);
   assert.deepEqual(consultas, ['tag:FA-4321']);
   assert.equal((await D.buscarCompra(sql, { tipo: 'boleta', pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet, gql })).verificado, true);
+  // Envíos y servicios no son devolvibles.
+  assert.deepEqual(['Bluexpress - Express', 'Limpieza Notebook', 'Reparación de placa', 'Cargador 65W', 'Kit de limpieza'].map(D.noSeDevuelve), [true, true, true, false, false]);
+  // Garantía por producto y courier fuera de la lista de productos.
+  const r = D.resumenCompra({ bsale_document_id: '5', nombre: 'ANA ROJAS', comprado_en: '2026-01-10T00:00:00.000Z', envio: 'Bluexpress',
+    productos: [{ titulo: 'Pantalla 15.6' }, { titulo: 'Cargador 65W' }, { titulo: 'Batería', marca: 'Daxis' }] }, Date.parse('2026-12-01'));
+  assert.equal(r.saludo, 'Ana'); assert.equal(r.fecha, '10-01-2026');
+  assert.deepEqual(r.garantias.map((g) => [g.meses, g.vigente]), [[12, true], [6, false], [12, true]]);
 });
