@@ -30,6 +30,15 @@
   button.pri{background:var(--verde);border-color:var(--verde);color:#fff;margin-left:auto;}
   button.pri:hover{background:var(--verde-osc);} button:disabled{opacity:.6;cursor:default;}
   .error{color:var(--rojo);font-weight:600;font-size:13.5px;margin:12px 0 0;min-height:1em;}
+  .frases{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 16px;}
+  .frases button{font-size:13px;font-weight:500;padding:7px 12px;text-align:left;}
+  .fotos{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px;}
+  .archivo{display:inline-block;border:1px solid #C9CFC3;border-radius:999px;padding:10px 18px;font-weight:600;cursor:pointer;}
+  .archivo:focus-within{outline:2px solid var(--verde);}
+  .archivo input{position:absolute;opacity:0;width:1px;height:1px;}
+  .mini{position:relative;width:84px;height:84px;}
+  .mini img{width:100%;height:100%;object-fit:cover;border-radius:8px;border:1px solid var(--linea);}
+  .mini button{position:absolute;top:-6px;right:-6px;width:26px;height:26px;padding:0;line-height:1;}
   .trampa{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;}
   .pie{font-size:12.5px;color:var(--suave);text-align:center;margin:14px 0 0;}
 </style>
@@ -52,7 +61,7 @@
 <script>
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-const E = { paso: 1, pedido: '', contacto: '', datos: null, motivo: '', opcion: '', producto: '', nombre: '', mensaje: '', entrega: '', fotos: [], numero: null };
+const E = { paso: 1, pedido: '', contacto: '', datos: null, motivo: '', opcion: '', producto: '', productos: [], nombre: '', mensaje: '', entrega: '', fotos: [], numero: null };
 
 async function api(cuerpo) {
   const r = await fetch('/api/negocio?recurso=devolucion-publico', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...cuerpo, web: $('web').value }) });
@@ -60,7 +69,41 @@ async function api(cuerpo) {
   if (!r.ok || j.error) throw new Error(j.error || 'No pudimos conectar. Intenta de nuevo.');
   return j;
 }
-const radio = (nombre, valor, titulo, detalle, marcado) => `<label class="opcion"><input type="radio" name="${nombre}" value="${esc(valor)}"${marcado ? ' checked' : ''}><span>${esc(titulo)}${detalle ? `<small>${esc(detalle)}</small>` : ''}</span></label>`;
+// Frases para completar, según el motivo y el tipo de producto.
+const FRASES = {
+  modelo: { cargador: ['La punta es más ancha que la de mi cargador', 'La punta es más delgada y queda suelta', 'La punta es de otra forma y no entra', 'El equipo dice que el cargador no es compatible'],
+    bateria: ['La batería no encaja en mi equipo', 'El conector es distinto', 'La forma es distinta a la original'],
+    pantalla: ['El conector es distinto', 'El tamaño no calza', 'Los soportes están en otro lugar', 'La mía es táctil y esta no'],
+    otro: ['No es compatible con mi equipo', 'No es el modelo que necesitaba'] },
+  falla: { cargador: ['Llegó y no carga', 'Carga a ratos o se desconecta', 'Se calienta demasiado', 'La luz no enciende'],
+    bateria: ['No carga', 'Dura muy poco', 'El equipo no la reconoce', 'Llegó hinchada o golpeada'],
+    pantalla: ['Llegó quebrada', 'Tiene líneas o manchas', 'No enciende', 'Tiene píxeles muertos'],
+    otro: ['Llegó dañado', 'Dejó de funcionar'] },
+  arrepentimiento: { otro: ['Ya no lo necesito', 'Compré uno repetido', 'Prefiero otro producto', 'La falla era de otra parte del equipo'] },
+};
+// Qué contar y qué fotografiar según la opción elegida.
+const CONSEJOS = {
+  cambio_modelo: ['Indica la marca y el modelo de tu equipo.', 'Foto de la etiqueta de tu equipo y del conector o la punta, junto al original.'],
+  tecnico: ['Indica la marca y el modelo de tu equipo y qué intentaste.', 'Foto de la etiqueta de tu equipo.'],
+  dinero: ['Cuéntanos si lo usaste o instalaste.', 'Foto del producto y su embalaje.'],
+  cambio: ['Cuéntanos qué falla y desde cuándo.', 'Foto donde se vea el problema.'],
+  revision: ['Cuéntanos qué falla, cuándo pasa y en qué equipo.', 'Foto del producto y de tu equipo.'],
+  cambio_otro: ['Dinos por qué producto quieres cambiarlo.', 'Foto del producto y su embalaje.'],
+  saldo: ['Cuéntanos si lo usaste o instalaste.', 'Foto del producto y su embalaje.'],
+};
+const elegidos = () => (E.datos.productos.length === 1 ? E.datos.productos : E.datos.productos.length ? E.productos : [E.producto]).join(' ');
+function frases() {
+  const t = elegidos().toLowerCase();
+  const tipo = /cargador|adaptador/.test(t) ? 'cargador' : /bater/.test(t) ? 'bateria' : /pantalla|display/.test(t) ? 'pantalla' : 'otro';
+  const m = FRASES[E.motivo];
+  return (m[tipo] || m.otro).map((f) => `<button type="button" data-frase="${esc(f)}">+ ${esc(f)}</button>`).join('');
+}
+function fotosHtml() {
+  const mini = E.fotos.map((f, i) => `<span class="mini"><img src="${f.datos}" alt="Foto ${i + 1}"><button type="button" data-quitar="${i}" aria-label="Quitar foto ${i + 1}">×</button></span>`).join('');
+  const botones = E.fotos.length < 3 ? '<label class="archivo">Tomar foto<input type="file" data-foto accept="image/*" capture="environment"></label><label class="archivo">Elegir de la galería<input type="file" data-foto accept="image/*" multiple></label>' : '';
+  return `${mini ? `<div class="fotos">${mini}</div>` : ''}<div class="fotos">${botones}</div>`;
+}
+const radio =(nombre, valor, titulo, detalle, marcado) => `<label class="opcion"><input type="radio" name="${nombre}" value="${esc(valor)}"${marcado ? ' checked' : ''}><span>${esc(titulo)}${detalle ? `<small>${esc(detalle)}</small>` : ''}</span></label>`;
 const elegido = (nombre) => document.querySelector(`input[name="${nombre}"]:checked`)?.value || '';
 const motivoActual = () => E.datos.motivos.find((m) => m.clave === E.motivo);
 
@@ -75,25 +118,21 @@ function pintar() {
   let h = '';
   if (p === 1) h = `<label class="campo">Número de pedido o boleta<input type="text" id="pedido" value="${esc(E.pedido)}" autocomplete="off"></label>
     <label class="campo">Correo o teléfono de la compra<input type="text" id="contacto" value="${esc(E.contacto)}" autocomplete="email"></label>`;
-  if (p === 2) h = (d.verificado ? '' : '<p class="aviso">No pudimos verificar la compra en línea. Puedes seguir y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
+  if (p === 2) h = (d.verificado ? '' : '<p class="aviso">No encontramos una compra con ese número y ese correo o teléfono. Revísalos con «Volver». Si están bien, sigue y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
   if (p === 3) h = (E.motivo === 'arrepentimiento' && d.retractoVencido ? '<p class="aviso">El plazo de retracto de esta compra ya venció, pero puedes pedir un cambio.</p>' : '')
     + motivoActual().opciones.map((o) => radio('opcion', o.clave, o.titulo, o.detalle, o.clave === E.opcion)).join('');
   if (p === 4) h = `<label class="campo">Tu nombre<input type="text" id="nombre" value="${esc(E.nombre)}" autocomplete="name"></label>`
-    + (d.productos.length > 1 ? `<label class="campo">Producto<select id="producto"><option value="">Elige el producto</option>${d.productos.map((t) => `<option${t === E.producto ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`
+    + (d.productos.length > 1 ? `<p class="campo"><strong>¿Con qué producto tienes el problema?</strong></p>${d.productos.map((t) => `<label class="opcion"><input type="checkbox" name="prod" value="${esc(t)}"${E.productos.includes(t) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}`
       : d.productos.length === 1 ? `<p><strong>Producto:</strong> ${esc(d.productos[0])}</p>` : `<label class="campo">Producto<input type="text" id="producto" value="${esc(E.producto)}"></label>`)
-    + `<label class="campo">Cuéntanos qué pasó<textarea id="mensaje" maxlength="1500">${esc(E.mensaje)}</textarea></label>
-    <label class="campo">Fotos (opcional, hasta 3)<input type="file" id="fotos" accept="image/*" multiple></label>${E.fotos.length ? `<p class="paso">${E.fotos.length} foto(s) lista(s)</p>` : ''}
+    + `<label class="campo" style="margin-bottom:6px">Cuéntanos qué pasó<textarea id="mensaje" maxlength="1500" placeholder="Toca una frase de abajo o escríbelo con tus palabras">${esc(E.mensaje)}</textarea></label>
+    <p class="paso">${esc(CONSEJOS[E.opcion]?.[0] || '')}</p><div class="frases" id="frases">${frases()}</div>
+    <p class="campo" style="margin-bottom:4px"><strong>Fotos (opcional, hasta 3)</strong></p><p class="paso">${esc(CONSEJOS[E.opcion]?.[1] || '')}</p>${fotosHtml()}
     <p class="campo"><strong>¿Cómo entregarás el producto?</strong></p>
     ${radio('entrega', 'tienda', 'Lo llevo a la tienda', '', E.entrega === 'tienda')}${radio('entrega', 'envio', 'Lo envío por mi cuenta', 'Quién paga el envío se confirma al aprobar tu solicitud', E.entrega === 'envio')}
     <label class="opcion"><input type="checkbox" id="acepta"><span>Entregaré el producto cuando aprueben mi solicitud<small>Todavía no lo envíes: primero te confirmamos.</small></span></label>`;
   if (p === 5) h = `<p>Tu número de caso es <strong>#${esc(E.numero)}</strong>. Lo revisaremos y te escribiremos con los siguientes pasos. No envíes el producto todavía.</p><p>Para ver en qué va, vuelve a esta página con tu pedido y tu correo o teléfono.</p>`;
   if (p === 'caso') h = `<p>Ya tienes un caso abierto para esta compra: <strong>#${esc(d.caso.numero)}</strong>.</p><p><strong>Estado:</strong> ${esc(d.caso.etapaEtiqueta.replace(' (con instrucciones)', ''))}</p><p>Si quieres agregar algo, responde al correo o mensaje que te enviamos.</p>`;
   $('cuerpo').innerHTML = h;
-  if ($('fotos')) $('fotos').onchange = async (ev) => {
-    guardarCampos();
-    try { E.fotos = await Promise.all([...ev.target.files].slice(0, 3).map(achicar)); pintar(); }
-    catch { $('error').textContent = 'No pudimos leer una de las fotos. Prueba con otra.'; }
-  };
 }
 // Reduce la foto a 1.400 px en JPG para que el envío no sea pesado.
 async function achicar(archivo) {
@@ -105,9 +144,32 @@ async function achicar(archivo) {
 }
 function guardarCampos() {
   for (const k of ['pedido', 'contacto', 'nombre', 'mensaje', 'producto']) if ($(k)) E[k] = $(k).value.trim();
-  if (E.paso === 4) E.entrega = elegido('entrega');
+  if (E.paso === 4 && $('nombre')) {
+    E.entrega = elegido('entrega');
+    E.productos = [...document.querySelectorAll('input[name="prod"]:checked')].map((x) => x.value);
+  }
 }
 const fallo = (t) => { $('error').textContent = t; };
+// Redibuja el paso 4 (al agregar o quitar fotos) sin perder la casilla de compromiso ni la posición.
+function repintar() {
+  const marcado = $('acepta')?.checked, y = window.scrollY;
+  pintar();
+  if ($('acepta')) $('acepta').checked = marcado;
+  window.scrollTo(0, y);
+}
+// Frases sugeridas, fotos y productos: un solo escuchador para todo lo que se vuelve a dibujar.
+$('cuerpo').onclick = (ev) => {
+  const b = ev.target.closest('button');
+  if (b?.dataset.frase) { const t = $('mensaje'); t.value = (t.value.trim() ? t.value.trim().replace(/\.$/, '') + '. ' : '') + b.dataset.frase; }
+  else if (b?.dataset.quitar !== undefined) { guardarCampos(); E.fotos.splice(Number(b.dataset.quitar), 1); repintar(); }
+};
+$('cuerpo').onchange = async (ev) => {
+  if (ev.target.name === 'prod') { guardarCampos(); $('frases').innerHTML = frases(); return; }
+  if (!ev.target.matches('[data-foto]')) return;
+  const archivos = [...ev.target.files];
+  try { const nuevas = await Promise.all(archivos.slice(0, 3 - E.fotos.length).map(achicar)); guardarCampos(); E.fotos = E.fotos.concat(nuevas).slice(0, 3); repintar(); }
+  catch { fallo('No pudimos leer una de las fotos. Prueba con otra.'); }
+};
 
 $('form').onsubmit = async (ev) => {
   ev.preventDefault();
@@ -117,14 +179,15 @@ $('form').onsubmit = async (ev) => {
   if (p === 2 && !elegido('motivo')) return fallo('Elige una opción para continuar.');
   if (p === 3 && !elegido('opcion')) return fallo('Elige una opción para continuar.');
   if (p === 4 && !E.nombre) return fallo('Escribe tu nombre.');
+  if (p === 4 && E.datos.productos.length > 1 && !E.productos.length) return fallo('Marca el o los productos.');
   if (p === 4 && !E.mensaje) return fallo('Cuéntanos qué pasó.');
   if (p === 4 && (!E.entrega || !$('acepta').checked)) return fallo('Elige cómo entregarás el producto y marca la casilla.');
   $('seguir').disabled = true;
   try {
-    if (p === 1) { E.datos = await api({ accion: 'buscar', pedido: E.pedido, contacto: E.contacto }); E.motivo = E.opcion = E.producto = ''; E.paso = E.datos.caso ? 'caso' : 2; }
+    if (p === 1) { E.datos = await api({ accion: 'buscar', pedido: E.pedido, contacto: E.contacto }); E.motivo = E.opcion = E.producto = ''; E.productos = []; E.fotos = []; E.nombre = E.datos.nombre || E.nombre;E.paso = E.datos.caso ? 'caso' : 2; }
     else if (p === 2) { const m = elegido('motivo'); if (m !== E.motivo) E.opcion = ''; E.motivo = m; await api({ accion: 'avance', id: E.datos.id, motivo: m }); E.paso = 3; }
     else if (p === 3) { E.opcion = elegido('opcion'); await api({ accion: 'avance', id: E.datos.id, motivo: E.motivo, opcion: E.opcion }); E.paso = 4; }
-    else { E.numero = (await api({ accion: 'enviar', id: E.datos.id, motivo: E.motivo, opcion: E.opcion, producto: E.producto, nombre: E.nombre, mensaje: E.mensaje, entrega: E.entrega, acepta: true, fotos: E.fotos })).numero; E.paso = 5; }
+    else { E.numero = (await api({ accion: 'enviar', id: E.datos.id, motivo: E.motivo, opcion: E.opcion, producto: E.producto, productos: E.productos, nombre: E.nombre, mensaje: E.mensaje, entrega: E.entrega, acepta: true, fotos: E.fotos })).numero; E.paso = 5; }
     pintar();
   } catch (e) { fallo(e.message); }
   $('seguir').disabled = false;

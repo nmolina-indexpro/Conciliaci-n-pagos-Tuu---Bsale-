@@ -69,3 +69,18 @@ test('quien no termina queda en el informe; al enviar se crea el ticket y puede 
   assert.equal((await D.buscarCompra(sql, { pedido: '10234', contacto: 'intruso@correo.cl' }, { gql })).caso, null);
   assert.ok((await D.guardarAvance(sql, { id: 'x', motivo: 'falla' })).error);
 });
+
+test('venta en tienda: la boleta de Bsale vale solo si el contacto coincide; con varios productos hay que marcar', async () => {
+  const { db, sql } = await crearBase();
+  const bsaleGet = async (ruta) => ruta.startsWith('/documents.json')
+    ? { items: [{ id: 5, number: 4321, state: 0, document_type: { name: 'BOLETA ELECTRÓNICA' }, client: { firstName: 'Ana', lastName: 'Rojas', email: 'ana@correo.cl' } }] }
+    : ruta.includes('details') ? { items: [{ variant: { code: 'A', description: '65W', product: { id: 1 } } }, { variant: { code: 'B', description: 'Cable' } }] } : { name: 'Cargador' };
+  assert.equal((await D.buscarCompra(sql, { pedido: '4321', contacto: 'otra@correo.cl' }, { bsaleGet })).verificado, false);
+  const b = await D.buscarCompra(sql, { pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet });
+  assert.equal(b.nombre, 'Ana Rojas'); assert.deepEqual(b.productos, ['Cargador 65W', 'Cable']);
+  const envio = { id: b.id, motivo: 'falla', opcion: 'cambio', nombre: 'Ana', mensaje: 'No carga', entrega: 'tienda', acepta: true };
+  assert.match((await D.enviarSolicitud(sql, envio)).error, /producto/);
+  assert.ok((await D.enviarSolicitud(sql, { ...envio, productos: ['Cargador 65W', 'Cable', 'inventado'] })).ok);
+  const t = (await db.query('SELECT t.descripcion, p.numero_documento, p.sku FROM tickets t JOIN tk_postventa p ON p.ticket_id = t.id')).rows[0];
+  assert.match(t.descripcion, /Cargador 65W · Cable/); assert.equal(t.numero_documento, '4321'); assert.equal(t.sku, null);
+});
