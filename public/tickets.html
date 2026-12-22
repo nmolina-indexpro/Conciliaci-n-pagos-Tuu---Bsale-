@@ -60,6 +60,8 @@
   .lista-head select, .lista-head input{width:100%;}
   .lista-head .fila{display:flex;gap:8px;}
   .lista-head .fila > *{flex:1;min-width:0;}
+  .lista-head .fila.fila-tq{flex-wrap:wrap;} /* en la columna angosta, Propietario va en su propia línea */
+  .lista-head .fila-tq .campo-prop{flex-basis:100%;}
   .lista-meta{font-size:11.5px;color:var(--muted);padding:7px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;}
   .lista-scroll{overflow-y:auto;flex:1;min-height:0;background:var(--surface-2);padding:8px;}
   .tk-card{background:var(--surface);border:1px solid var(--line);border-left:4px solid transparent;border-radius:10px;padding:11px 12px;margin-bottom:8px;cursor:pointer;transition:box-shadow .15s,border-color .15s;}
@@ -296,7 +298,7 @@
     .tk-app.modo-tabla .lista-titulo{font-size:19px;flex:1 1 260px;align-self:center;}
     .tk-app.modo-tabla .lista-head .campo-lista{width:210px;}
     .tk-app.modo-tabla .lista-head .fila{flex:none;width:180px;}
-    .tk-app.modo-tabla .lista-head .fila.fila-tq{width:330px;}
+    .tk-app.modo-tabla .lista-head .fila.fila-tq{width:520px;flex-wrap:nowrap;}
     .tk-app.modo-tabla .lista-head .fila-tq .campo-lista{flex:1;width:auto;min-width:0;}
     .tk-app.modo-tabla #selOrden{display:none;}
     .tk-app.modo-tabla #inpBuscar{width:300px;}
@@ -508,6 +510,11 @@
         <button type="button" class="btn-tabla" onclick="volverATabla()">‹ Volver a la tabla de tickets</button>
         <div class="lista-titulo" id="listaTitulo">Tickets</div>
         <div class="fila fila-tq">
+          <div class="campo-lista campo-prop"><label for="selAgente">Propietario</label>
+            <select id="selAgente" onchange="cambiarPropietarioFiltro()" aria-label="Propietario del ticket">
+              <option value="">Todos</option>
+              <option value="sin">Sin asignar</option>
+            </select></div>
           <div class="campo-lista"><label for="selTipo">Tiquetera</label>
             <select id="selTipo" onchange="cambiarTiquetera()" aria-label="Tiquetera">
               <option value="">Todas</option>
@@ -798,6 +805,7 @@ function paramsLista(){
   else if(v === 'cerrados') qs.set('estado', 'cerrados');
   else qs.set('estado', 'todos');
   if($('selTipo').value) qs.set('tipo', $('selTipo').value);
+  if($('selAgente').value) qs.set('agente', $('selAgente').value);
   const q = $('inpBuscar').value.trim();
   if(q) qs.set('q', q);
   if(window.innerWidth > 1100) qs.set('limite', '1000'); // la tabla muestra todos, no solo los 300 más recientes
@@ -805,7 +813,21 @@ function paramsLista(){
 }
 let _bt = null;
 function buscarConRetraso(){ clearTimeout(_bt); _bt = setTimeout(() => cargarLista(), 350); }
-function cambiarFiltro(){ cargarLista(); }
+// "Mis tickets" y "Sin asignar" ya filtran por propietario: no pueden convivir con otro propietario elegido
+const VISTAS_POR_PROPIETARIO = ['mios', 'sin_asignar'];
+function cambiarFiltro(){ if(VISTAS_POR_PROPIETARIO.includes($('selVista').value)) $('selAgente').value = ''; cargarLista(); }
+function cambiarPropietarioFiltro(){
+  if($('selAgente').value && VISTAS_POR_PROPIETARIO.includes($('selVista').value)) $('selVista').value = 'abiertos';
+  cargarLista();
+}
+// Opciones del filtro: quienes atienden tickets hoy, más cualquiera que todavía tenga tickets abiertos
+function actualizarSelAgente(){
+  const sel = $('selAgente'), actual = sel.value;
+  const conAbiertos = (E.contadores && E.contadores.propietarios) || [];
+  const lista = (E.agentes || []).filter(a => !AGENTES_FUERA_DEL_MENU.includes(a.id) || conAbiertos.includes(a.id) || String(a.id) === actual);
+  const html = '<option value="">Todos</option><option value="sin">Sin asignar</option>' + lista.map(a => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('');
+  if(sel.dataset.html !== html){ sel.innerHTML = html; sel.dataset.html = html; sel.value = actual; }
+}
 // ---------- Filtro por estado (depende de la tiquetera elegida) ----------
 // El valor de cada opción es la etiqueta del estado: con "Todas" las tiqueteras se juntan las etiquetas iguales (p. ej. "Abierto")
 function etiquetasEstado(){
@@ -835,7 +857,7 @@ function cambiarEstadoFiltro(){
 }
 
 async function cargarLista(manual){
-  if(E.cargando) return;
+  if(E.cargando){ E.recargarLista = true; return; } // un filtro cambiado mientras se cargaba se aplica al terminar
   E.cargando = true;
   if(manual) $('status').textContent = 'Actualizando…';
   try{
@@ -864,7 +886,10 @@ async function cargarLista(manual){
   }catch(err){
     $('status').textContent = 'Error: ' + err.message; $('status').className = 'err';
     $('listaScroll').innerHTML = `<div class="empty-note">No se pudo cargar: ${esc(err.message)}</div>`;
-  }finally{ E.cargando = false; }
+  }finally{
+    E.cargando = false;
+    if(E.recargarLista){ E.recargarLista = false; cargarLista(); }
+  }
 }
 
 function ordenar(lista){
@@ -878,6 +903,7 @@ function ordenar(lista){
   return [...lista].sort(f);
 }
 function renderLista(){
+  actualizarSelAgente();
   actualizarSelEstado();
   let lista = E.tickets;
   const etSel = $('selEstado').value;
@@ -965,7 +991,7 @@ function avisarRespuestas(n, silencioso){
 function verRespuestasSinLeer(){
   if('Notification' in window && Notification.permission === 'default'){ try{ Notification.requestPermission(); }catch{ /* opcional */ } }
   cambiarVista('bandeja');
-  $('selVista').value = 'resp'; $('selTipo').value = ''; $('selEstado').value = '';
+  $('selVista').value = 'resp'; $('selTipo').value = ''; $('selEstado').value = ''; $('selAgente').value = '';
   cargarLista(true);
 }
 // ---------- Actualización automática (liviana) ----------
