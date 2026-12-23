@@ -36,6 +36,7 @@ import { asignacionesPorVendedor, primerNombreCoincide } from '../lib/vendedores
 import { armarComunicacionZoho, filasCorreosDesdeZoho, guardarFilasZoho, ticketEnVentana, CASILLA_ZOHO } from '../lib/zoho-cotizaciones.js';
 import { calcularMetricasTickets } from '../lib/zoho-metricas.js';
 import { manejarTickets } from '../lib/tickets.js';
+import { manejarTicketsCotizacion } from '../lib/tickets-cotizacion.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarEnviosExpress, manejarEnviosExpressCron } from '../lib/envios-express.js';
@@ -382,6 +383,15 @@ export default async function handler(req, res) {
   // Módulo de Tickets del ERP (reemplazo de Zoho Desk, fase 1): bandeja, detalle y cambios. Ver lib/tickets.js.
   if (recurso === 'tickets') return manejarTickets(req, res, sesion, getSql);
   if (recurso === 'tickets-carritos') return manejarTicketsCarritos(req, res, sesion);
+  // Cotización de Bsale creada desde un ticket (vista previa en la pantalla, al confirmar se emite y su PDF queda adjunto). Ver lib/tickets-cotizacion.js.
+  if (recurso === 'tickets-cotizacion') {
+    const token = (process.env.BSALE_ACCESS_TOKEN || '').trim();
+    if (!token) return res.status(200).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
+    return manejarTicketsCotizacion(req, res, sesion, {
+      getSql, buscarProductos: buscarProductosBot,
+      bsale: (ruta, init = {}) => fetchConTimeout(BSALE_BASE + ruta, { ...init, headers: { access_token: token, ...(init.headers || {}) } }, 25000),
+    });
+  }
   // Migración desde Zoho Desk y operación en paralelo (solo administradores). Ver lib/tickets-zoho.js.
   if (recurso === 'tickets-migracion') return manejarTicketsMigracion(req, res, sesion, { getSql, zohoGet: crearZohoGetTickets() });
   // Métricas de Tickets (incluye la conversión de lead a pedido, que consulta Shopify) y Cliente 360 (tickets + pedidos de Shopify + documentos de Bsale).

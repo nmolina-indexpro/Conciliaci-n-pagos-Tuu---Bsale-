@@ -122,6 +122,24 @@
   .adj-correo{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:12.5px;}
   .adj-va{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 10px;background:var(--surface);}
   .adj-va button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:13px;padding:0 4px;}
+  /* Cotización desde el ticket */
+  .cot-linea{display:grid;grid-template-columns:minmax(0,1fr) 64px 110px 92px 28px;gap:6px;align-items:center;margin-bottom:6px;}
+  .cot-linea input{width:100%;min-width:0;}
+  .cot-linea .sub-t{text-align:right;font-family:'IBM Plex Mono',monospace;font-size:12.5px;}
+  .cot-linea.cab{font-size:11px;color:var(--muted);font-weight:700;margin-bottom:4px;}
+  .cot-quitar{border:0;background:none;cursor:pointer;color:var(--muted);font-size:14px;}
+  .cot-res{border:1px solid var(--line);border-radius:8px;max-height:190px;overflow-y:auto;margin-top:4px;}
+  .cot-res button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:var(--surface);cursor:pointer;padding:7px 10px;text-align:left;font-size:12.5px;color:inherit;}
+  .cot-res button:hover{background:var(--primary-dim);}
+  .cot-hoja{border:1px solid var(--line);border-radius:10px;padding:18px;background:#fff;color:#1F2937;font-size:13px;}
+  .cot-hoja h3{margin:0 0 2px;font-size:16px;}
+  .cot-hoja table{width:100%;border-collapse:collapse;margin:12px 0;}
+  .cot-hoja th,.cot-hoja td{border-bottom:1px solid #E5E7EB;padding:6px 4px;text-align:left;vertical-align:top;}
+  .cot-hoja .num{text-align:right;white-space:nowrap;}
+  .cot-hoja .tot{display:flex;justify-content:flex-end;gap:18px;padding:2px 4px;}
+  .cot-previas{margin-bottom:12px;font-size:12.5px;}
+  .cot-previas div{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line);}
+  @media (max-width:700px){ .cot-linea{grid-template-columns:1fr 56px 96px 28px;} .cot-linea .sub-t,.cot-linea.cab{display:none;} .cot-linea input:first-child{grid-column:1 / -1;} }
   .chip-tiempo{font-family:'IBM Plex Mono',monospace;font-size:12px;border:1px solid var(--line);border-radius:7px;padding:2px 8px;background:var(--surface);}
   .cinta{position:absolute;top:0;right:0;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;letter-spacing:.6px;text-transform:uppercase;padding:6px 14px 6px 18px;clip-path:polygon(12px 0,100% 0,100% 100%,12px 100%,0 50%);}
   .tabs{display:flex;gap:22px;margin-top:14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;}
@@ -673,6 +691,16 @@
     <textarea id="catCondiciones" rows="5"></textarea>
     <div class="err-msg" id="catError"></div>
     <div class="pie"><button class="btn-ghost" onclick="cerrarCatalogo()">Cerrar</button><button class="btn-primary" onclick="guardarCondiciones()">Guardar condiciones</button></div>
+  </div>
+</div>
+
+<!-- Modal: cotización de Bsale desde el ticket (formulario, vista previa y resultado) -->
+<div class="modal-fondo" id="modalCotizar">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloCot" style="width:720px">
+    <h2 id="tituloCot">Cotización</h2>
+    <div id="cotCuerpo"></div>
+    <div class="err-msg" id="cotError"></div>
+    <div class="pie" id="cotPie"></div>
   </div>
 </div>
 
@@ -1467,13 +1495,15 @@ function renderMain(){
   const btnWa = (tel && !d.cerrado) ? `<button class="btn-wa btn-compact" onclick="contactarWa()">💬 Contactar por WhatsApp</button>` : '';
   const btnEditar = `<button class="btn-ghost btn-compact" onclick="abrirEditar()" title="Editar el ticket y todo su contenido">✎ Editar ticket</button>`;
   const btnImprimir = d.tipo === 'servicio_tecnico' && d.orden ?`<button class="btn-ghost btn-compact" onclick="imprimirOrden()">🖨 Imprimir orden</button>` : '';
+  // Soporte TI es de Index Pro: ahí no se emiten cotizaciones de la tienda.
+  const btnCotizar = d.tipo === 'soporte_ti' ? '' : `<button class="btn-ghost btn-compact" onclick="abrirCotizar()" title="Crear una cotización en Bsale con vista previa">Cotizar</button>`;
   const btnResponder = `<button class="btn-resp" onclick="abrirComposer('${d.cliente && d.cliente.email ? 'correo' : 'contacto'}')" title="${d.cliente && d.cliente.email ? 'Responder al cliente por correo (sale desde ' + (d.tipo === 'soporte_ti' ? 'soporteti@indexpro.cl' : 'soporteapp@indexstore.cl') + ')' : 'Registrar la respuesta o el contacto con el cliente (no envía ningún mensaje)'}">↩ Responder</button>`;
   $('colMain').innerHTML = `
     <div class="main-head">
       <button class="btn-ghost btn-compact btn-volver" onclick="volverALista()">← Volver a la lista</button>
       <span class="cinta" style="${cintaEstilo}">${esc(e.etiqueta)}</span>
       <div class="main-titulo"><h2>${esc(d.asunto || '(sin asunto)')}</h2>
-        <div class="main-acciones">${btnEditar}${btnImprimir}${btnWa}${btnResponder}</div></div>
+        <div class="main-acciones">${btnEditar}${btnImprimir}${btnCotizar}${btnWa}${btnResponder}</div></div>
       <div class="main-meta">${d.origen === 'correo' ? '<span class="ico-correo" title="Ticket creado por correo">✉</span>' : ''}${pillTiquetera(d.tipo)}<span class="num">#${d.numero}</span>${d.zoho_ticket_id ? `<a href="https://desk.zoho.com/support/indexpro/ShowHomePage.do#Cases/dv/${encodeURIComponent(d.zoho_ticket_id)}" target="_blank" rel="noopener" style="font-size:12px;color:var(--primary);text-decoration:none" title="Abre el ticket original en Zoho Desk (conversación e historial completos)">Zoho${d.zoho_numero ? ' #' + d.zoho_numero : ''} ↗</a>` : ''}<span>${esc(d.cliente_nombre || 'Sin nombre')}</span><span>🕑 ${fmtFechaLarga(d.creado_en)}</span>
         <span class="chip-tiempo" title="Tiempo desde que se creó">${d.cerrado ? 'Duración' : 'Abierto'}: ${esc(fmtDur((d.cerrado ? new Date(d.cerrado_en) : Date.now()) - new Date(d.creado_en)))}</span>
         ${d.sin_asignar ? '<span class="badge rojo">Sin asignar</span>' : ''}${d.sin_movimiento ? '<span class="badge ambar">Sin movimiento +24 h</span>' : ''}</div>
@@ -2565,7 +2595,192 @@ async function guardarPlantillasConfig(){
 }
 
 // ---------- Inicio ----------
-document.addEventListener('keydown', e => { if(e.key === 'Escape'){ cerrarNuevo(); cerrarCanal(); cerrarOS(); cerrarCatalogo(); } });
+// ---------- Cotización de Bsale desde el ticket (formulario -> vista previa -> creada) ----------
+const COT_API = '/api/negocio?recurso=tickets-cotizacion';
+const clp = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
+const cotTotal = () => E.cot.lineas.reduce((s, l) => s + (Number(l.precio) || 0) * (Number(l.cantidad) || 0), 0);
+const cotVence = () => new Date(Date.now() + E.cot.dias * 86400000).toLocaleDateString('es-CL');
+const cotPdf = c => c.adjunto_id ? `<a class="btn-ghost btn-compact" href="${API}&adjunto=${c.adjunto_id}" download="Cotización N°${esc(c.numero)}.pdf">Descargar PDF</a>`
+  : c.url_pdf ? `<a class="btn-ghost btn-compact" href="${esc(c.url_pdf)}" target="_blank" rel="noopener">Descargar PDF</a>` : '';
+
+async function abrirCotizar(){
+  const d = E.d; if(!d) return;
+  // Lo ya escrito para este ticket se conserva si se cierra la ventana sin crear.
+  const borrador = E.cot && E.cot.ticket === d.id && !E.cot.creada ? E.cot : null;
+  E.cot = borrador || { ticket: d.id, numero: d.numero, clave: crypto.randomUUID(), paso: 'form', dias: 7, nota: '', lineas: [], cliente: null, previas: [], servicios: [] };
+  if(borrador){ E.cot.paso = 'form'; }
+  $('cotError').textContent = ''; $('cotCuerpo').innerHTML = '<div class="sub">Cargando…</div>'; $('cotPie').innerHTML = '';
+  $('tituloCot').textContent = 'Cotización · ticket #' + d.numero;
+  $('modalCotizar').classList.add('abierto');
+  try{
+    const j = await api(COT_API + '&id=' + d.id);
+    if(E.cot.ticket !== d.id) return;
+    E.cot.previas = j.cotizaciones; E.cot.servicios = j.servicios;
+    if(!E.cot.cliente){ E.cot.cliente = j.cliente; E.cot.lineas = j.lineas.length ? j.lineas : [{ sku:'', descripcion:'', cantidad:1, precio:'' }]; }
+    pintarCotizar();
+    if(E.cot.cliente.rut) cotRevisarRut();
+  }catch(err){ $('cotCuerpo').innerHTML = ''; $('cotError').textContent = err.message; $('cotPie').innerHTML = '<button class="btn-ghost" onclick="cerrarCotizar()">Cerrar</button>'; }
+}
+function cerrarCotizar(){ if(E.cot && E.cot.creando) return; $('modalCotizar').classList.remove('abierto'); }
+
+function pintarCotizar(){
+  const c = E.cot;
+  $('cotError').textContent = '';
+  if(c.paso === 'form'){
+    const previas = !c.previas.length ? '' : `<div class="cot-previas"><b>Ya creadas en este ticket</b>${c.previas.map((p, i) => `<div><span>N° ${esc(p.numero)} · ${clp(p.total)} · ${esc(fmtFechaLarga(p.creado_en))} · ${esc(p.creado_por || '')}</span>${cotPdf(p)}<button class="btn-ghost btn-compact" onclick="cotEnviar(E.cot.previas[${i}])">Enviar por correo</button></div>`).join('')}</div>`;
+    const campo = (k, t, extra) => `<div class="campo"><label for="cot_${k}">${t}</label><input id="cot_${k}" value="${esc(c.cliente[k] || '')}" oninput="E.cot.cliente.${k}=this.value" ${extra || ''} autocomplete="off"></div>`;
+    $('cotCuerpo').innerHTML = `${previas}
+      <div class="dos">${campo('rut', 'RUT', 'placeholder="12.345.678-5" onchange="cotRevisarRut()"')}${campo('nombre', 'Nombre o razón social', 'maxlength="120"')}</div>
+      <div class="sub" id="cotRutInfo" style="margin:-6px 0 10px"></div>
+      <div class="dos">${campo('email', 'Correo', 'type="email"')}${campo('telefono', 'Teléfono', 'inputmode="tel"')}</div>
+      <div class="ed-sec">Productos y servicios (precios con IVA)</div>
+      <div id="cotLineas"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px">
+        <button type="button" class="btn-ghost btn-compact" onclick="cotAgregar({descripcion:'',cantidad:1,precio:''})">+ Línea en blanco</button>
+        ${c.servicios.length ? `<select id="cotServicio" onchange="cotServicio(this)" style="max-width:320px"><option value="">+ Servicio del catálogo…</option>${c.servicios.map((s, i) => `<option value="${i}">${esc(s.nombre)} · ${clp(s.precio)}</option>`).join('')}</select>` : ''}
+      </div>
+      <div class="campo"><label for="cotBuscar">Buscar producto en la tienda</label><input id="cotBuscar" oninput="cotBuscar()" placeholder="Ej.: batería lenovo l19" autocomplete="off"><div id="cotResultados"></div></div>
+      <div class="dos">
+        <div class="campo"><label for="cotDias">Vigencia</label><select id="cotDias" onchange="E.cot.dias=Number(this.value)">${[3,7,15,30].map(n => `<option value="${n}"${n === c.dias ? ' selected' : ''}>${n} días</option>`).join('')}</select></div>
+        <div class="campo"><label for="cotNota">Observación (opcional)</label><input id="cotNota" maxlength="150" value="${esc(c.nota)}" oninput="E.cot.nota=this.value"></div>
+      </div>`;
+    cotPintarLineas();
+    $('cotPie').innerHTML = `<span id="cotTotalForm" style="margin-right:auto;font-weight:700">Total ${clp(cotTotal())}</span><button class="btn-ghost" onclick="cerrarCotizar()">Cancelar</button><button class="btn-primary" onclick="cotPrevisualizar()">Ver vista previa</button>`;
+  } else if(c.paso === 'previa'){
+    const total = cotTotal(), neto = Math.round(total / 1.19), cl = c.cliente;
+    $('cotCuerpo').innerHTML = `<div class="sub" style="margin-bottom:8px">Así va a quedar. El número y el PDF oficial los genera Bsale al confirmar.</div>
+      <div class="cot-hoja">
+        <h3>Cotización · IndexStore</h3>
+        <div>Fecha ${new Date().toLocaleDateString('es-CL')} · válida hasta el ${cotVence()} · Ticket #${c.numero}</div>
+        <div style="margin-top:10px"><b>${esc(cl.nombre)}</b><br>RUT ${esc(cl.rut)}${cl.email ? '<br>' + esc(cl.email) : ''}${cl.telefono ? '<br>' + esc(cl.telefono) : ''}</div>
+        <table><thead><tr><th>Detalle</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead>
+          <tbody>${c.lineas.map(l => `<tr><td>${esc(l.descripcion)}${l.sku ? `<br><span style="color:#6B7280;font-size:11px">${esc(l.sku)}</span>` : ''}</td><td class="num">${esc(l.cantidad)}</td><td class="num">${clp(l.precio)}</td><td class="num">${clp(l.precio * l.cantidad)}</td></tr>`).join('')}</tbody></table>
+        <div class="tot"><span>Neto</span><span>${clp(neto)}</span></div>
+        <div class="tot"><span>IVA 19%</span><span>${clp(total - neto)}</span></div>
+        <div class="tot" style="font-weight:700;font-size:15px"><span>Total</span><span>${clp(total)}</span></div>
+        ${c.nota ? `<div style="margin-top:10px;color:#4B5563">${esc(c.nota)}</div>` : ''}
+      </div>`;
+    $('cotPie').innerHTML = `<button class="btn-ghost" onclick="E.cot.paso='form';pintarCotizar();cotRevisarRut()">Volver a editar</button><button class="btn-primary" id="btnCotCrear" onclick="cotCrear()">Confirmar y crear cotización</button>`;
+  } else {
+    const q = c.creada;
+    $('cotCuerpo').innerHTML = `<p style="margin:0 0 6px;font-size:15px"><b>Cotización N° ${esc(q.numero)}</b> creada en Bsale por ${clp(q.total)}.</p>
+      <p class="sub" style="margin:0">${q.adjunto_id ? 'El PDF quedó adjunto en el ticket.' : esc(c.aviso || 'El PDF todavía no se adjunta al ticket.')}</p>`;
+    $('cotPie').innerHTML = `<button class="btn-ghost" onclick="cerrarCotizar()">Cerrar</button>${cotPdf(q)}${q.adjunto_id ? '<button class="btn-primary" onclick="cotEnviar(E.cot.creada)">Enviar por correo</button>' : '<button class="btn-primary" onclick="cotAdjuntar()">Adjuntar PDF al ticket</button>'}`;
+  }
+}
+function cotPintarLineas(){
+  $('cotLineas').innerHTML = `<div class="cot-linea cab"><span>Descripción</span><span>Cant.</span><span>Precio c/u</span><span style="text-align:right">Total</span><span></span></div>` + E.cot.lineas.map((l, i) => `
+    <div class="cot-linea">
+      <input aria-label="Descripción" maxlength="200" value="${esc(l.descripcion)}" oninput="E.cot.lineas[${i}].descripcion=this.value" placeholder="Producto o servicio">
+      <input aria-label="Cantidad" type="number" min="1" step="1" value="${esc(l.cantidad)}" oninput="cotCambiar(${i},'cantidad',this)">
+      <input aria-label="Precio con IVA" type="number" min="1" step="1" value="${esc(l.precio)}" oninput="cotCambiar(${i},'precio',this)" placeholder="con IVA">
+      <span class="sub-t">${clp((l.precio || 0) * (l.cantidad || 0))}</span>
+      <button type="button" class="cot-quitar" title="Quitar línea" aria-label="Quitar línea" onclick="E.cot.lineas.splice(${i},1);cotPintarLineas();cotPintarTotal()">✕</button>
+    </div>`).join('');
+}
+function cotPintarTotal(){ const t = $('cotTotalForm'); if(t) t.textContent = 'Total ' + clp(cotTotal()); }
+function cotCambiar(i, k, input){
+  const l = E.cot.lineas[i]; l[k] = input.value;
+  input.parentElement.querySelector('.sub-t').textContent = clp((l.precio || 0) * (l.cantidad || 0));
+  cotPintarTotal();
+}
+function cotAgregar(l){
+  const vacia = E.cot.lineas.findIndex(x => !x.descripcion && !x.precio);
+  if(l.descripcion && vacia >= 0) E.cot.lineas.splice(vacia, 1);
+  E.cot.lineas.push({ sku:'', ...l }); cotPintarLineas(); cotPintarTotal();
+}
+function cotServicio(sel){
+  const s = E.cot.servicios[Number(sel.value)]; sel.value = '';
+  if(s) cotAgregar({ sku: s.codigo, descripcion: s.nombre, cantidad: 1, precio: s.precio });
+}
+function cotBuscar(){
+  clearTimeout(E.cotEspera);
+  const q = $('cotBuscar').value.trim();
+  if(q.length < 3){ $('cotResultados').innerHTML = ''; return; }
+  E.cotEspera = setTimeout(async () => {
+    $('cotResultados').innerHTML = '<div class="sub">Buscando…</div>';
+    try{
+      const j = await api(COT_API + '&buscar=' + encodeURIComponent(q));
+      if(!$('cotBuscar') || $('cotBuscar').value.trim() !== q) return;
+      E.cotEncontrados = j.productos;
+      $('cotResultados').innerHTML = j.productos.length
+        ? `<div class="cot-res">${j.productos.map((p, i) => `<button type="button" onclick="cotElegir(${i})"><span>${esc(p.descripcion)}${p.sku ? ` <span class="sub">${esc(p.sku)}</span>` : ''}</span><b>${p.precio ? clp(p.precio) : 'sin precio'}</b></button>`).join('')}</div>`
+        : `<div class="sub">${esc(j.aviso || 'Sin resultados.')}</div>`;
+    }catch(err){ if($('cotResultados')) $('cotResultados').innerHTML = `<div class="sub">${esc(err.message)}</div>`; }
+  }, 450);
+}
+function cotElegir(i){
+  const p = E.cotEncontrados[i]; if(!p) return;
+  cotAgregar({ sku: p.sku, descripcion: p.descripcion, cantidad: 1, precio: p.precio || '' });
+  $('cotResultados').innerHTML = ''; $('cotBuscar').value = '';
+}
+async function cotRevisarRut(){
+  const info = $('cotRutInfo'), rut = (E.cot.cliente.rut || '').trim();
+  if(!info) return;
+  if(!rut){ info.textContent = ''; return; }
+  try{
+    const j = await api(COT_API + '&rut=' + encodeURIComponent(rut));
+    if($('cotRutInfo') !== info || (E.cot.cliente.rut || '').trim() !== rut) return;
+    info.textContent = !j.valido ? 'RUT no válido: revisa el dígito verificador.' : j.existe ? `Ya es cliente en Bsale: ${j.nombre || 'sin nombre'} (sus datos no se modifican).` : 'Cliente nuevo: Bsale lo crea con estos datos.';
+  }catch(err){ info.textContent = ''; }
+}
+function cotPrevisualizar(){
+  const c = E.cot, cl = c.cliente;
+  c.lineas = c.lineas.filter(l => l.descripcion || l.precio);
+  const falta = !(cl.rut || '').trim() ? 'Escribe el RUT del cliente' : !(cl.nombre || '').trim() ? 'Falta el nombre del cliente'
+    : !c.lineas.length ? 'Agrega al menos un producto o servicio'
+    : c.lineas.some(l => !String(l.descripcion).trim() || !(Number(l.precio) >= 1) || !Number.isInteger(Number(l.cantidad)) || Number(l.cantidad) < 1) ? 'Cada línea necesita descripción, cantidad y precio' : '';
+  if(falta){ if(!c.lineas.length) c.lineas = [{ sku:'', descripcion:'', cantidad:1, precio:'' }]; cotPintarLineas(); $('cotError').textContent = falta; return; }
+  c.paso = 'previa'; pintarCotizar();
+}
+async function cotRefrescarTicket(id){
+  if(E.sel !== id) return;
+  const j = await api(API + '&id=' + id);
+  if(E.sel === id){ E.d = j.ticket; renderDetalle(); }
+}
+async function cotCrear(){
+  const c = E.cot, boton = $('btnCotCrear');
+  if(c.creando) return;
+  c.creando = true; boton.disabled = true; boton.textContent = 'Creando en Bsale…'; $('cotError').textContent = '';
+  try{
+    const j = await post({ id: c.ticket, accion:'crear', clave: c.clave, cliente: c.cliente, lineas: c.lineas, dias: c.dias, nota: c.nota }, 'tickets-cotizacion');
+    c.creada = j.cotizacion; c.aviso = j.aviso; c.paso = 'lista';
+    pintarCotizar();
+    cotRefrescarTicket(c.ticket).catch(() => {});
+  }catch(err){
+    $('cotError').textContent = err.message; boton.disabled = false; boton.textContent = 'Confirmar y crear cotización';
+  }finally{ c.creando = false; }
+}
+async function cotAdjuntar(){
+  const c = E.cot;
+  $('cotError').textContent = '';
+  try{
+    const j = await post({ id: c.ticket, accion:'adjuntar', cotizacion_id: c.creada.id }, 'tickets-cotizacion');
+    c.creada.adjunto_id = j.adjunto_id; pintarCotizar(); await cotRefrescarTicket(c.ticket);
+  }catch(err){ $('cotError').textContent = err.message; }
+}
+// Abre la respuesta por correo con la cotización ya adjunta y un texto propuesto; el envío lo confirma la persona.
+async function cotEnviar(q){
+  const c = E.cot;
+  $('cotError').textContent = '';
+  try{
+    let adjunto = q.adjunto_id;
+    if(!adjunto) adjunto = (await post({ id: c.ticket, accion:'adjuntar', cotizacion_id: q.id }, 'tickets-cotizacion')).adjunto_id;
+    await cotRefrescarTicket(c.ticket);
+    if(E.sel !== c.ticket) return;
+    cerrarCotizar();
+    abrirComposer('correo'); // deja listos los adjuntos por defecto (p. ej. la orden de servicio la primera vez)
+    if(!E.adjCorreo.includes(adjunto)) E.adjCorreo.push(adjunto);
+    if(c.cliente && c.cliente.email && !E.correoPara) E.correoPara = c.cliente.email;
+    if(!(E.borrador || '').trim()){
+      const nombre = String((c.cliente && c.cliente.nombre) || '').split(' ')[0];
+      E.borrador = `Hola${nombre ? ' ' + nombre : ''},\n\nTe adjunto la cotización N° ${q.numero}.\n\nQuedamos atentos a tus comentarios.`;
+    }
+    renderMain();
+  }catch(err){ $('cotError').textContent = err.message; }
+}
+
+document.addEventListener('keydown', e => { if(e.key === 'Escape'){ cerrarNuevo(); cerrarCanal(); cerrarOS(); cerrarCatalogo(); cerrarCotizar(); } });
 // Actualización suave cada minuto, solo con la pestaña visible
 // Cada consulta despierta la base de datos (Neon cobra horas de cómputo): solo con la pestaña a la vista y si alguien usó la página en los últimos 15 minutos.
 sondeoActivo(revisarCambios, { ms: REVISION_MS, inactividadMin: 20 });
