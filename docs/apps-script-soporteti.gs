@@ -85,6 +85,11 @@ function enviarPendientes(url, clave) {
   var r = UrlFetchApp.fetch(url, opcionesHttp({ accion: 'salida_pendientes' }));
   if (r.getResponseCode() !== 200) { Logger.log('Respuestas pendientes: el ERP respondió ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200)); return; }
   var lista = JSON.parse(r.getContentText()).mensajes || [];
+  if (!lista.length) return;
+  // Las respuestas salen SIEMPRE desde soporteti@, sea quien sea la persona que la escribió. Si la cuenta que ejecuta el script no es soporteti@ ni la tiene
+  // como "Enviar como", NO se envía desde otra dirección: queda con error en el ticket.
+  var principal = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  var comoAlias = GmailApp.getAliases().some(function (a) { return String(a).toLowerCase() === DIRECCION; });
   lista.forEach(function (x) {
     var ok = false, error = '';
     try {
@@ -92,12 +97,9 @@ function enviarPendientes(url, clave) {
       // Archivos adjuntos elegidos en el ERP (por ejemplo el PDF de la orden de servicio).
       var blobs = (x.adjuntos || []).map(function (a) { return Utilities.newBlob(Utilities.base64Decode(a.base64), a.tipo || 'application/octet-stream', a.nombre); });
       if (blobs.length) opciones.attachments = blobs;
-      try {
-        GmailApp.sendEmail(x.para, x.asunto, x.cuerpo, { name: opciones.name, replyTo: opciones.replyTo, from: DIRECCION, attachments: opciones.attachments });
-      } catch (e1) {
-        // Si soporteti@ no está configurada como "Enviar como" en esta cuenta, se envía con la dirección principal de la cuenta.
-        GmailApp.sendEmail(x.para, x.asunto, x.cuerpo, opciones);
-      }
+      if (principal !== DIRECCION && !comoAlias) throw new Error('No se envió: la cuenta del script (' + principal + ') no puede enviar como ' + DIRECCION + '. Hay que agregarla en Gmail > Configuración > Cuentas > "Enviar como".');
+      if (comoAlias) opciones.from = DIRECCION;
+      GmailApp.sendEmail(x.para, x.asunto, x.cuerpo, opciones);
       ok = true;
     } catch (e) { error = String((e && e.message) || e); }
     UrlFetchApp.fetch(url, opcionesHttp({ accion: 'salida_resultado', id: x.id, ok: ok, error: error }));

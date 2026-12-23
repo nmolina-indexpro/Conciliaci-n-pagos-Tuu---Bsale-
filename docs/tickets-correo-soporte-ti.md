@@ -59,7 +59,8 @@ La primera vez el script revisa las últimas 24 horas. Para empezar desde otra f
 En un ticket de **Soporte TI**, el botón **✉ Responder por correo** abre el redactor con *Para* y *Asunto* (el correo del cliente y `Re: <asunto> [#N]`; se pueden cambiar). Al enviar:
 
 - El mensaje queda en la conversación como **"Correo enviado a …"** con el estado del envío: *Enviando…* → *Enviado* (o *No se pudo enviar*, con el motivo).
-- El ERP **no envía el correo él mismo**: lo deja en una cola y el script de Apps Script (el mismo que recibe) lo envía **desde soporteti@indexpro.cl** en hasta 1 minuto, dentro del mismo hilo de Gmail. Va con la firma "<tu nombre> · Soporte TI · IndexPro".
+- El ERP **no envía el correo él mismo**: lo deja en una cola y el script de Apps Script (el mismo que recibe) lo envía **desde soporteti@indexpro.cl** en hasta 1 minuto, con `[#N]` en el asunto. Va con la firma "<tu nombre> · Soporte TI · IndexPro".
+- Sale **siempre** desde soporteti@, sea quien sea la persona que responde: si la cuenta del script no puede enviar como esa dirección (no es su dirección ni la tiene en "Enviar como"), no envía desde otra, deja el error en el ticket.
 - El `[#N]` del asunto hace que, cuando el cliente conteste, su respuesta se sume al mismo ticket (y lo reabra si estaba cerrado).
 - Si el envío falla se reintenta 3 veces; después queda en error y deja una nota en el ticket. Lo que quede "enviando" más de 10 minutos vuelve a la cola.
 - La nota **"Contacto con cliente"** del redactor normal **solo deja un registro** (para anotar una llamada o un WhatsApp): no envía nada.
