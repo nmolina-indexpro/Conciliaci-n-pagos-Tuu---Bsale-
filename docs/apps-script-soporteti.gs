@@ -99,6 +99,7 @@ function enviarPendientes(url, clave) {
       if (blobs.length) opciones.attachments = blobs;
       if (principal !== DIRECCION && !comoAlias) throw new Error('No se envió: la cuenta del script (' + principal + ') no puede enviar como ' + DIRECCION + '. Hay que agregarla en Gmail > Configuración > Cuentas > "Enviar como".');
       if (comoAlias) opciones.from = DIRECCION;
+      if (x.cc) opciones.cc = x.cc;
       GmailApp.sendEmail(x.para, x.asunto, x.cuerpo, opciones);
       ok = true;
     } catch (e) { error = String((e && e.message) || e); }
@@ -129,6 +130,7 @@ function armarMensaje(m, hilo) {
 
   return {
     buzon: buzonDelMensaje, id: m.getId(), hilo: hilo.getId(), de: parsearRemitente(m.getFrom()), para: m.getTo(), asunto: m.getSubject(),
+    cc: m.getCc(),
     fecha: m.getDate().toISOString(), texto: String(m.getPlainBody() || '').slice(0, 30000), auto: auto,
     adjuntos: adjuntos, adjuntosOmitidos: omitidos
   };

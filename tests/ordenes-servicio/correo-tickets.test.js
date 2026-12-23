@@ -145,3 +145,41 @@ test('Soporte TI responde por la cola de soporteti@; las demás tiqueteras enví
   assert.equal(m.id, q.salidaId); assert.equal(m.nombre_remitente, 'Soporte TI · IndexPro'); assert.equal(m.adjuntos[0].nombre, 'captura.png'); assert.ok(!('ticket_id' in m));
   assert.equal(T.direccionDeTipo('soporte_ti'), 'soporteti@indexpro.cl'); assert.equal(T.direccionDeTipo('servicio_tecnico'), 'soporteapp@indexstore.cl');
 });
+
+test('Con copia: se propone desde el correo del cliente, viaja al script del buzón y lo que se quita no vuelve', async () => {
+  const { db, sql } = await crearBase();
+  const r = await C.procesarCorreo(sql, correo('cc1', 'Plantilla nueva', {
+    para: '"Soporte TI" <soporteti@indexpro.cl>', cc: '"Mesa, Soporte" <Soporte@empresa.cl>, luis@empresa.cl, soporteapp@indexstore.cl',
+  }));
+  assert.equal(r.accion, 'creado');
+  const { rows: [tk] } = await db.query('SELECT id FROM tickets WHERE numero = $1', [r.numero]);
+  let t = await T.leerTicket(sql, tk.id);
+  assert.equal(t.correo_cc, 'cliente@correo.cl, soporte@empresa.cl, luis@empresa.cl'); // sin los buzones propios
+
+  // un "responder" a secas no borra a los que estaban
+  await C.procesarCorreo(sql, correo('cc2', `Re: Plantilla nueva [#${r.numero}]`));
+  assert.equal((await T.leerTicket(sql, tk.id)).correo_cc, 'cliente@correo.cl, soporte@empresa.cl, luis@empresa.cl');
+
+  const mal = await T.encolarRespuesta(sql, tk.id, { texto: 'Hola', cc: 'luis@empresa.cl, pedro' }, autor);
+  assert.match(mal.error, /«pedro» no es un correo válido/);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM tk_salida')).rows[0].n, 0);
+
+  // el destinatario, los buzones propios y los repetidos no van en copia
+  const ok = await T.encolarRespuesta(sql, tk.id, { texto: 'Listo', cc: 'cliente@correo.cl; Luis <LUIS@empresa.cl>, luis@empresa.cl, soporteti@indexpro.cl' }, autor);
+  assert.ok(ok.ok, JSON.stringify(ok));
+  const { rows: [s] } = await db.query('SELECT para, cc, estado FROM tk_salida WHERE id = $1', [ok.salidaId]);
+  assert.deepEqual([s.para, s.cc, s.estado], ['cliente@correo.cl', 'luis@empresa.cl', 'pendiente']);
+  t = await T.leerTicket(sql, tk.id);
+  assert.ok(t.eventos.some((e) => /Correo enviado a cliente@correo\.cl \(con copia a luis@empresa\.cl\)/.test(e.contenido || '')));
+  assert.equal(t.correo_cc, 'luis@empresa.cl'); // quien se quitó (soporte@) no vuelve a proponerse
+
+  // el script del buzón recibe las copias
+  let cuerpo;
+  const res = { status() { return this; }, json(x) { cuerpo = x; return this; }, setHeader() {} };
+  const clave = process.env.TICKETS_CORREO_KEY;
+  process.env.TICKETS_CORREO_KEY = 'clave-de-prueba';
+  try {
+    await C.manejarTicketsCorreo({ method: 'POST', headers: { 'x-api-key': 'clave-de-prueba' }, body: { accion: 'salida_pendientes' }, query: {} }, res, { getSql: async () => sql });
+  } finally { if (clave === undefined) delete process.env.TICKETS_CORREO_KEY; else process.env.TICKETS_CORREO_KEY = clave; }
+  assert.equal(cuerpo.mensajes[0].cc, 'luis@empresa.cl', JSON.stringify(cuerpo));
+});

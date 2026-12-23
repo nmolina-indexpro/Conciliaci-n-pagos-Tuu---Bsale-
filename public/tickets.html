@@ -959,7 +959,7 @@ function renderLista(){
 
 // ---------- Detalle ----------
 async function abrirTicket(id){
-  E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null;
+  E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null; E.correoPara = E.correoCc = E.correoAsunto = null; // lo escrito para otro ticket no se arrastra
   if(E.modoTabla){ E.modoTabla = false; $('app').classList.remove('modo-tabla'); renderLista(); } // de la tabla al detalle de 3 columnas
   document.querySelectorAll('.tk-card').forEach(el => el.classList.toggle('sel', Number(el.dataset.id) === id));
   $('app').classList.add('movil-detalle');
@@ -1097,14 +1097,14 @@ async function refrescarSeleccionado(silencioso){
     if(E.sel !== id) return; // mientras tanto se abrió otro ticket
     const ae = document.activeElement;
     const tag = ae && ae.tagName;
-    const enRedactor = !!(ae && ['txtRespuesta', 'correoPara', 'correoAsunto'].includes(ae.id));
+    const enRedactor = !!(ae && ['txtRespuesta', 'correoPara', 'correoCc', 'correoAsunto'].includes(ae.id));
     // Escribiendo en otro campo o con un selector abierto: no se pisa (se reintenta en la próxima revisión, la huella queda sin actualizar)
     if(silencioso && !enRedactor && ae && ['TEXTAREA','INPUT','SELECT'].includes(tag)){ return; }
     E.d = j.ticket; E.huellaTicket = j.ticket.huella || null;
     if(silencioso && enRedactor){
       // Se está redactando una respuesta: se guarda lo escrito y el cursor, se dibuja el ticket con las novedades y se devuelve el cursor al mismo lugar
-      const txt = $('txtRespuesta'); const par = $('correoPara'); const asu = $('correoAsunto');
-      if(txt) E.borrador = txt.value; if(par) E.correoPara = par.value; if(asu) E.correoAsunto = asu.value;
+      const txt = $('txtRespuesta'); const par = $('correoPara'); const asu = $('correoAsunto'); const cop = $('correoCc');
+      if(txt) E.borrador = txt.value; if(par) E.correoPara = par.value; if(asu) E.correoAsunto = asu.value; if(cop) E.correoCc = cop.value;
       const idFoco = ae.id, ini = ae.selectionStart, fin = ae.selectionEnd, scroll = ae.scrollTop;
       renderDetalle();
       const nuevo = $(idFoco);
@@ -1128,7 +1128,7 @@ function usarTablaInicial(){
 // Al volver a dibujar el ticket (actualización automática, cambio de estado, etc.) no se pierde lo que se estaba escribiendo sin guardar:
 // se guardan los campos de texto modificados (Resolución, Resumen de resolución, Diagnóstico, etc.) y se devuelven tras el dibujo.
 // Solo vale para el mismo ticket; los campos que guardan al cambiar (fechas, selectores) y el redactor de respuestas tienen su propio manejo.
-const CAMPOS_SIN_BORRADOR = ['txtRespuesta', 'correoPara', 'correoAsunto'];
+const CAMPOS_SIN_BORRADOR = ['txtRespuesta', 'correoPara', 'correoCc', 'correoAsunto'];
 function capturarEdiciones(){
   if(!E.d || E.renderId !== E.d.id) return null;
   const out = {};
@@ -1503,11 +1503,14 @@ function vistaConversacion(d, conv){
   const listaAdjCorreo = !adjCorreo.length ? '' : `<div class="adj-correo" style="margin:0 0 8px;font-size:12.5px"><span style="color:var(--muted);font-weight:600">Adjuntar al correo:</span>
         ${adjCorreo.map(a => `<label style="display:inline-flex;gap:5px;align-items:center;margin:2px 12px 2px 0"><input type="checkbox" style="width:auto" ${E.adjCorreo.includes(a.id) ? 'checked' : ''} onchange="alternarAdjCorreo(${a.id}, this.checked)"> ${esc(a.nombre)} <span class="sub">(${Math.max(1, Math.round(a.bytes / 1024))} KB)</span></label>`).join('')}
         <div class="sub">Entre todos pueden pesar hasta 2,5 MB.</div></div>`;
+  // "Con copia" (solo Soporte TI): propone a quienes ya iban en copia en la conversación, sin quien va en "Para". Se puede editar o borrar.
+  const copiaPropuesta = String(d.correo_cc || '').split(/[,;\s]+/).filter(x => x && x !== emailCliente.toLowerCase()).join(', ');
+  const campoCopia = !esTI ? '' : `<div class="campo-comp" style="margin-bottom:8px"><label for="correoCc">Con copia</label><input id="correoCc" oninput="E.correoCc=this.value" value="${esc(E.correoCc != null ? E.correoCc : copiaPropuesta)}" placeholder="opcional; varios correos separados por coma" autocomplete="off"></div>`;
   const campoCorreo = E.modo !== 'correo' ? '' : `
       <div class="dos" style="margin-bottom:8px">
-        <div class="campo-comp"><label for="correoPara">Para</label><input id="correoPara" type="email" value="${esc(E.correoPara != null ? E.correoPara : emailCliente)}" placeholder="correo del cliente"></div>
-        <div class="campo-comp"><label for="correoAsunto">Asunto</label><input id="correoAsunto" value="${esc(E.correoAsunto != null ? E.correoAsunto : 'Re: ' + (d.asunto || '').replace(/^(re|rv|fw|fwd)\s*:\s*/i, '') + ' [#' + d.numero + ']')}"></div>
-      </div>${listaAdjCorreo}`;
+        <div class="campo-comp"><label for="correoPara">Para</label><input id="correoPara" type="email" oninput="E.correoPara=this.value" value="${esc(E.correoPara != null ? E.correoPara : emailCliente)}" placeholder="correo del cliente"></div>
+        <div class="campo-comp"><label for="correoAsunto">Asunto</label><input id="correoAsunto" oninput="E.correoAsunto=this.value" value="${esc(E.correoAsunto != null ? E.correoAsunto : 'Re: ' + (d.asunto || '').replace(/^(re|rv|fw|fwd)\s*:\s*/i, '') + ' [#' + d.numero + ']')}"></div>
+      </div>${campoCopia}${listaAdjCorreo}`;
   const nota = E.modo === 'privada' ? 'Solo visible para el equipo.'
     : E.modo === 'correo' ? (esTI ? 'Se envía por correo desde soporteti@indexpro.cl en hasta 1 minuto, con tu nombre como firma. Si el cliente responde, su mensaje se suma a este ticket.'
         : 'Se envía ahora mismo desde soporteapp@indexstore.cl, con tu nombre como firma. Si el cliente responde a ese correo, su mensaje se suma a este ticket.')
@@ -1557,7 +1560,7 @@ function abrirComposer(modo){
   E.tab = 'conv'; E.modo = modo || E.modo; E.compOpen = true; renderMain();
   const x = $('txtRespuesta'); if(x){ x.focus(); const sc = $('scrollMain'); if(sc) sc.scrollTop = sc.scrollHeight; }
 }
-function cerrarComposer(){ E.compOpen = false; E.borrador = null; renderMain(); }
+function cerrarComposer(){ E.compOpen = false; E.borrador = null; E.correoPara = E.correoCc = E.correoAsunto = null; renderMain(); }
 // Capturas de pantalla y archivos pegados (Ctrl+V) o arrastrados sobre el editor: se suben como adjuntos del ticket y, al responder por correo, quedan marcados para ir con el mensaje.
 // Pegar texto normal no se toca. El texto ya escrito se conserva.
 async function pegarEnRespuesta(ev){
@@ -1869,13 +1872,14 @@ async function enviarRespuesta(){
   if(E.modo === 'correo'){
     // Respuesta por correo (Soporte TI): queda en cola y sale desde soporteti@ en hasta 1 minuto; el estado ("Enviando…" / "Enviado") se ve en la conversación.
     const para = ($('correoPara') || {}).value || '', asunto = ($('correoAsunto') || {}).value || '';
+    const cc = $('correoCc') ? $('correoCc').value.trim() : undefined;
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para.trim())){ toast('Escribe un correo válido en "Para"', true); return; }
     $('btnEnviar').disabled = true;
-    E.borrador = null; E.compOpen = false; E.correoPara = null; E.correoAsunto = null;
+    E.borrador = null; E.compOpen = false; E.correoPara = null; E.correoCc = null; E.correoAsunto = null;
     const idTicket = E.sel;
     const adjuntos = (E.adjCorreo || []).slice(); E.adjCorreo = null;
-    const ok = await aplicar({ accion:'responder', contenido: texto, para: para.trim(), asunto, adjuntos }, E.d.tipo === 'soporte_ti' ? 'Correo en cola: sale en hasta 1 minuto' : 'Correo enviado al cliente');
-    if(!ok){ E.borrador = texto; E.compOpen = true; E.correoPara = para; E.correoAsunto = asunto; E.adjCorreo = adjuntos; renderMain(); return; }
+    const ok = await aplicar({ accion:'responder', contenido: texto, para: para.trim(), cc, asunto, adjuntos }, E.d.tipo === 'soporte_ti' ? 'Correo en cola: sale en hasta 1 minuto' : 'Correo enviado al cliente');
+    if(!ok){ E.borrador = texto; E.compOpen = true; E.correoPara = para; E.correoCc = cc ?? null; E.correoAsunto = asunto; E.adjCorreo = adjuntos; renderMain(); return; }
     // Se vuelve a mirar el ticket para mostrar si ya se envió
     [45000, 90000, 180000].forEach(ms => setTimeout(() => { if(E.sel === idTicket) refrescarSeleccionado(); }, ms));
     return;
