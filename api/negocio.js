@@ -20998,11 +20998,39 @@ async function manejarVentasDetalleSync(req, res, sesion) {
 // (lo que pasó entre una lectura y otra) y los guarda igual que la lectura completa; al terminar, la lectura del mes queda marcada como de ahora. La página lo llama sola al abrirse y cada
 // pocos minutos (ventas "en línea"). Lo puede llamar cualquier usuario con acceso a la página: solo lee Bsale y guarda las mismas líneas. Se repite hasta listo=true (reanuda donde quedó);
 // si el mes en curso nunca se leyó completo, responde necesitaMes=true (hay que traerlo con ventas-detalle-sync). Un aviso reciente (menos de 40 s) no vuelve a pedir nada a Bsale.
+// Los costos que faltan NO se leen aquí (buscarlos tarda bastante y las ventas deben verse al tiro): la página los pide aparte con &fase=costos, en segundo plano.
 const HOY_ENFRIAMIENTO_MS = 40000;
+const COSTOS_HOY_PRESUPUESTO_MS = 25000;
+// Primero los costos de lo vendido hoy y ayer; después, de a poco, los de ventas anteriores (se usan en las comparaciones y el pronóstico).
+async function manejarVentasDetalleHoyCostos(res, token) {
+  const inicio = Date.now();
+  try {
+    const sql = await getSql();
+    await asegurarTablaVentasDetalle(sql);
+    await asegurarTablaComparativoVentas(sql);
+    let ultima = 0;
+    const ctx = {
+      token, restante: () => COSTOS_HOY_PRESUPUESTO_MS - (Date.now() - inicio),
+      ritmo: async (n) => { const espera = n * PUNTOS_SYNC_INTERVALO_MIN_MS - (Date.now() - ultima); if (espera > 0) await new Promise((r) => setTimeout(r, espera)); ultima = Date.now(); },
+    };
+    const hoy = fechaHoyChile();
+    const hace = (dias) => new Date(Date.parse(hoy + 'T00:00:00Z') - dias * 86400000).toISOString().slice(0, 10);
+    const recientes = await skusSinCostoDV(sql, { donde: 'fecha >= $1::date', params: [hace(1)], reintentoHoras: 1 });
+    const atrasados = await skusSinCostoDV(sql, { donde: 'fecha >= $1::date', params: [hace(400)], reintentoHoras: 24, limite: 60 });
+    const yaEstan = new Set(recientes.map((p) => p.sku));
+    const pend = [...recientes, ...atrasados.filter((p) => !yaEstan.has(p.sku))];
+    const rc = await completarCostosDV(sql, pend, ctx, { leerCostos: comparativoLeerCostos, pedir: pedirBsaleDV(token, ctx) });
+    const conCosto = pend.length ? (await sql.query('SELECT count(*)::int AS n FROM comparativo_costos WHERE sku = ANY($1::text[]) AND NOT sin_costo', [pend.map((p) => p.sku)])).rows[0].n : 0;
+    return res.status(200).json({ ok: true, conCosto, pendientes: rc.pendientes });
+  } catch (err) {
+    return res.status(200).json({ error: 'No se pudieron leer los costos desde Bsale', detail: String(err.message || err).slice(0, 240) });
+  }
+}
 async function manejarVentasDetalleHoy(req, res, sesion) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const token = process.env.BSALE_ACCESS_TOKEN;
   if (!token) return res.status(200).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
+  if (req.query.fase === 'costos') return manejarVentasDetalleHoyCostos(res, token);
   const inicio = Date.now();
   try {
     const sql = await getSql();
@@ -21053,18 +21081,7 @@ async function manejarVentasDetalleHoy(req, res, sesion) {
     const ahoraIso = new Date().toISOString();
     await sql`UPDATE comparativo_estado SET actualizado_en = ${ahoraIso} WHERE clave = ${claveMes} AND completo;`;
     await sql`UPDATE comparativo_estado SET actualizado_en = ${ahoraIso} WHERE clave = 'vdh-ultima';`;
-    // costos que faltan: primero los de lo vendido en esos días; después, de a poco, los de ventas anteriores (se usan en las comparaciones y el pronóstico)
-    let costosListos = true;
-    try {
-      const recientes = await skusSinCostoDV(sql, { donde: 'fecha >= $1::date', params: [desde], reintentoHoras: 1 });
-      const hace400 = new Date(Date.parse(hoy + 'T00:00:00Z') - 400 * 86400000).toISOString().slice(0, 10);
-      const atrasados = await skusSinCostoDV(sql, { donde: 'fecha >= $1::date', params: [hace400], reintentoHoras: 24, limite: 60 });
-      const yaEstan = new Set(recientes.map((p) => p.sku));
-      const pend = [...recientes, ...atrasados.filter((p) => !yaEstan.has(p.sku))];
-      const rc = await completarCostosDV(sql, pend, ctx, { leerCostos: comparativoLeerCostos, pedir: pedirBsaleDV(token, ctx) });
-      costosListos = rc.completo;
-    } catch (e) { console.warn('[ventas-detalle-hoy] costos:', e.message); costosListos = false; }
-    return res.status(200).json({ ok: true, listo: true, porcentaje: 100, desde, hasta: hoy, documentos, costosListos, actualizadoEn: new Date().toISOString() });
+    return res.status(200).json({ ok: true, listo: true, porcentaje: 100, desde, hasta: hoy, documentos, actualizadoEn: ahoraIso });
   } catch (err) {
     return res.status(200).json({ error: 'No se pudo actualizar lo de hoy desde Bsale', detail: String(err.message || err).slice(0, 240) });
   }
