@@ -162,7 +162,7 @@ test('Con copia: se propone desde el correo del cliente, viaja al script del buz
 
   const mal = await T.encolarRespuesta(sql, tk.id, { texto: 'Hola', cc: 'luis@empresa.cl, pedro' }, autor);
   assert.match(mal.error, /«pedro» no es un correo válido/);
-  assert.equal((await db.query('SELECT count(*)::int AS n FROM tk_salida')).rows[0].n, 0);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM tk_salida WHERE NOT acuse')).rows[0].n, 0);
 
   // el destinatario, los buzones propios y los repetidos no van en copia
   const ok = await T.encolarRespuesta(sql, tk.id, { texto: 'Listo', cc: 'cliente@correo.cl; Luis <LUIS@empresa.cl>, luis@empresa.cl, soporteti@indexpro.cl' }, autor);
@@ -181,5 +181,43 @@ test('Con copia: se propone desde el correo del cliente, viaja al script del buz
   try {
     await C.manejarTicketsCorreo({ method: 'POST', headers: { 'x-api-key': 'clave-de-prueba' }, body: { accion: 'salida_pendientes' }, query: {} }, res, { getSql: async () => sql });
   } finally { if (clave === undefined) delete process.env.TICKETS_CORREO_KEY; else process.env.TICKETS_CORREO_KEY = clave; }
-  assert.equal(cuerpo.mensajes[0].cc, 'luis@empresa.cl', JSON.stringify(cuerpo));
+  assert.equal(cuerpo.mensajes.find((m) => m.asunto.startsWith('Re:')).cc, 'luis@empresa.cl', JSON.stringify(cuerpo));
+});
+
+test('Acuse de recibo: solo al abrir un ticket nuevo de Soporte TI, sin bucles ni remitentes automáticos', async () => {
+  const { db, sql } = await crearBase();
+  const acuses = async () => (await db.query('SELECT para, asunto, cuerpo, estado FROM tk_salida WHERE acuse ORDER BY id')).rows;
+
+  const r = await C.procesarCorreo(sql, correo('a1', 'No puedo imprimir'));
+  assert.equal(r.accion, 'creado');
+  let l = await acuses();
+  assert.equal(l.length, 1);
+  assert.equal(l[0].para, 'cliente@correo.cl');
+  assert.equal(l[0].asunto, `Recibimos tu solicitud [#${r.numero}]: No puedo imprimir`);
+  assert.match(l[0].cuerpo, new RegExp(`número #${r.numero}`));
+  assert.equal(l[0].estado, 'pendiente');
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM tk_eventos WHERE tipo = 'contacto_cliente'`)).rows[0].n, 0, 'no cuenta como respuesta del equipo');
+
+  // La respuesta del cliente al acuse vuelve al mismo ticket y no genera otro
+  const resp = await C.procesarCorreo(sql, correo('a2', `Re: ${l[0].asunto}`, { hilo: 'otro' }));
+  assert.equal(resp.numero, r.numero);
+  assert.equal((await acuses()).length, 1);
+
+  // Sin acuse: avisos automáticos, buzones propios, correos viejos y respuestas automáticas
+  for (const [id, extra] of [
+    ['n1', { de: { email: 'google-noreply@google.com' } }],
+    ['n2', { de: { email: 'notificaciones@banco.cl' } }],
+    ['n3', { de: { email: 'soporteti@indexpro.zohodesk.com' } }],
+    ['n4', { fecha: new Date(Date.now() - 3 * 86400000).toISOString() }],
+    ['n5', { auto: true }],
+  ]) await C.procesarCorreo(sql, correo(id, `Aviso ${id}`, extra));
+  assert.equal((await acuses()).length, 1);
+
+  // Tope por dirección en 24 horas
+  for (let i = 0; i < 5; i++) await C.procesarCorreo(sql, correo(`b${i}`, `Consulta ${i}`));
+  assert.equal((await acuses()).length, C.MAX_ACUSES_POR_DIA);
+
+  // El buzón de las demás tiqueteras nunca manda acuse
+  await C.procesarCorreo(sql, correo('s1', 'Hola', { buzon: 'soporteapp', de: { email: 'otra@correo.cl' } }));
+  assert.equal((await acuses()).length, C.MAX_ACUSES_POR_DIA);
 });

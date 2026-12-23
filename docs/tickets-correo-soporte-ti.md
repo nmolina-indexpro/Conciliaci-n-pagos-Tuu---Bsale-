@@ -15,9 +15,16 @@ Correo -> soporteti@indexpro.cl (Gmail) -> Google Apps Script (cada minuto) -> E
 - **No crean tickets:** rebotes (mailer-daemon), respuestas automáticas ("fuera de oficina"), correos con cabecera de envío automático y los que envía el propio buzón soporteti@.
 - Un mismo correo nunca se procesa dos veces (se recuerda por su id), aunque el script lo reenvíe.
 
+## Acuse de recibo
+
+Cuando un correo a soporteti@ **abre un ticket nuevo**, el ERP responde solo: asunto `Recibimos tu solicitud [#N]: …`, firmado "Soporte TI · IndexPro". Sale por la misma cola que las respuestas del equipo (no requiere cambiar el script) y queda en la actividad del ticket; no cuenta como primera respuesta al cliente.
+No se envía en respuestas a un ticket existente, ni a remitentes automáticos (noreply, avisos, rebotes, zohodesk) o buzones propios, ni por correos de más de un día, y cada dirección recibe como máximo 3 en 24 horas.
+
 ## Zoho y el buzón a la vez (no se duplican)
 
-`soporteti@indexpro.cl` hoy también entra a Zoho Desk (departamento INDEXPRO). Mientras Zoho siga recibiéndolo, cada correo llega por **dos caminos**: el buzón (script) y la copia de Zoho (sincronización en paralelo).
+> Desde el 23-12-2026 Zoho Desk **ya no recibe** `soporteti@indexpro.cl`: se apagó el reenvío en Gmail y los avisos al contacto y a las copias del departamento INDEXPRO. Lo que sigue describe cómo funcionaba con ambos y aplica si se reactiva el reenvío.
+
+`soporteti@indexpro.cl` entraba también a Zoho Desk (departamento INDEXPRO). Mientras Zoho lo reciba, cada correo llega por **dos caminos**: el buzón (script) y la copia de Zoho (sincronización en paralelo).
 El ERP los reconoce como el mismo correo (mismo remitente, mismo asunto y mismo día) y los une en **un solo ticket**, sin importar cuál llegue primero. De ahí en adelante:
 
 - Los mensajes **entrantes** del cliente se toman del buzón (llegan en 1 a 2 minutos).
