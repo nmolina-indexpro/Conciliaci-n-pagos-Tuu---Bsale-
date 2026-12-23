@@ -109,7 +109,7 @@ function frases() {
 }
 // Lo que sabemos de la compra verificada: saludo, fecha, productos con su garantía y envío.
 function tarjetaCompra(c) {
-  const garantia = (g) => !g.hasta ? `Garantía de ${g.meses} meses` : g.vigente ? `En garantía (${g.meses} meses) hasta el ${g.hasta}` : `La garantía de ${g.meses} meses venció el ${g.hasta}. Puedes enviar tu solicitud igual y la revisamos.`;
+  const garantia = (g) => !g.hasta ? `Garantía de ${g.meses} meses` : g.vigente ? `En garantía (${g.meses} meses) hasta el ${g.hasta}` : `La garantía de ${g.meses} meses venció el ${g.hasta}. Ya no corresponde cambio ni devolución; puedes pedir revisión técnica.`;
   return `<div class="aviso ok"><strong>Hola${c.saludo ? ` ${esc(c.saludo)}` : ''}, encontramos tu compra${c.fecha ? ` del ${esc(c.fecha)}` : ''}</strong>
     ${c.garantias.map((g) => `<p>${esc(g.titulo)}<small>${esc(garantia(g))}</small></p>`).join('')}
     ${c.envio ? `<p>Envío por ${esc(c.envio)}${c.seguimiento ? `<small>Seguimiento ${esc(c.seguimiento)}</small>` : ''}</p>` : ''}</div>`;
@@ -137,11 +137,12 @@ function pintar() {
     <label class="campo" style="margin-bottom:4px">3. Correo o RUT de la compra<input type="text" id="contacto" value="${esc(E.contacto)}" autocomplete="email"></label><p class="paso">Escribe tu correo, tu RUT o, si compró una empresa, el RUT de la empresa. Con ese dato comprobamos que la compra es tuya.</p>`;
   if (p === 2) h = (d.verificado ? tarjetaCompra(d.compra) : '<p class="aviso">No encontramos una compra con ese número y ese correo o RUT. Revísalos con «Volver». Si están bien, sigue y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
   if (p === 2 && d.soloServicios) { h = `<p class="aviso">Hola, encontramos tu compra, pero solo tiene servicios o envío, y esos no se cambian ni se devuelven. Si tuviste un problema, <a href="https://wa.me/56993155114" target="_blank" rel="noopener">escríbenos por WhatsApp</a>.</p>`; $('seguir').hidden = true; }
-  if (p === 3) h = (E.motivo === 'arrepentimiento' && d.retractoVencido ? '<p class="aviso">El plazo de retracto de esta compra ya venció, pero puedes pedir un cambio.</p>' : '')
+  if (p === 3) h = (d.fueraGarantia ? '<p class="aviso">La garantía de esta compra venció: ya no corresponde cambio ni devolución, pero podemos revisar tu producto.</p>' : '')
+    + (E.motivo === 'arrepentimiento' && d.retractoVencido ? '<p class="aviso">El plazo de retracto de esta compra ya venció, pero puedes pedir un cambio.</p>' : '')
     + motivoActual().opciones.map((o) => radio('opcion', o.clave, o.titulo, o.detalle, o.clave === E.opcion)).join('');
   if (p === 4) h = `<label class="campo">Tu nombre<input type="text" id="nombre" value="${esc(E.nombre)}" autocomplete="name"></label>`
     + (d.pideContacto ? `<label class="campo">Correo o teléfono para responderte<input type="text" id="respuesta" value="${esc(E.respuesta)}" autocomplete="email"></label>` : '')
-    + (d.productos.length > 1 ? `<p class="campo"><strong>¿Con qué producto tienes el problema?</strong></p>${d.productos.map((t) => `<label class="opcion"><input type="checkbox" name="prod" value="${esc(t)}"${E.productos.includes(t) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}`
+    + (d.productos.length > 1 ? `<p class="campo"><strong>¿Con qué producto tienes el problema?</strong></p>${d.productos.map((t) => { const no = !['tecnico', 'revision'].includes(E.opcion) && d.vencidos.includes(t); return `<label class="opcion"><input type="checkbox" name="prod" value="${esc(t)}"${no ? ' disabled' : E.productos.includes(t) ? ' checked' : ''}><span>${esc(t)}${no ? '<small>Fuera de garantía</small>' : ''}</span></label>`; }).join('')}`
       : d.productos.length === 1 ? `<p><strong>Producto:</strong> ${esc(d.productos[0])}</p>` : `<label class="campo">Producto<input type="text" id="producto" value="${esc(E.producto)}"></label>`)
     + `<label class="campo" style="margin-bottom:6px">Cuéntanos qué pasó<textarea id="mensaje" maxlength="1500" placeholder="Toca una frase de abajo o escríbelo con tus palabras">${esc(E.mensaje)}</textarea></label>
     <p class="paso">${esc(CONSEJOS[E.opcion]?.[0] || '')}</p><div class="frases" id="frases">${frases()}</div>

@@ -46,6 +46,16 @@ test('el retracto en dinero se oculta solo cuando el plazo venció', () => {
   assert.ok(!claves(new Date(Date.now() - 30 * 86400000).toISOString()).includes('dinero'));
 });
 
+test('fuera de garantía solo queda la revisión; en boleta el retracto corre desde la fecha del documento', () => {
+  const ahora = Date.parse('2026-12-23T12:00:00Z');
+  const boleta = (comprado_en) => D.reglasDe({ bsale_document_id: '1', comprado_en, productos: [{ titulo: 'Cargador 65W' }] }, ahora);
+  const claves = (m, r) => D.opcionesDe(m, r).map((o) => o.clave);
+  assert.deepEqual(claves('arrepentimiento', boleta('2026-12-20T00:00:00Z')), ['cambio_otro', 'dinero', 'saldo']);
+  assert.deepEqual(claves('arrepentimiento', boleta('2026-11-01T00:00:00Z')), ['cambio_otro', 'saldo']);
+  const vieja = boleta('2026-01-10T00:00:00Z');
+  assert.deepEqual([claves('modelo', vieja), claves('falla', vieja), claves('arrepentimiento', vieja)], [['tecnico'], ['revision'], []]);
+});
+
 test('quien no termina queda en el informe; al enviar se crea el ticket y puede seguirlo', async () => {
   const { db, sql } = await crearBase();
   const b = await D.buscarCompra(sql, { pedido: '10234', contacto: 'ana@correo.cl' }, { gql });
