@@ -347,6 +347,7 @@
   <div class="dv-buscar"><span>🔍</span><input type="text" id="dvBuscar" placeholder="Buscar producto por nombre o SKU…" oninput="buscarProducto(this.value)"></div>
   <div class="dv-kpis" id="dvKpis"></div>
   <details class="dv-panel" id="dvDesglose"><summary><b>🔎 Desglose por tipo de documento</b> <span class="sub" style="margin:0;">— para conciliar con el reporte de Bsale</span></summary><div id="dvDesgloseCuerpo"></div><div id="dvConciliar" style="margin-top:12px;"></div></details>
+  <details class="dv-panel" id="dvSinCosto" style="display:none;"><summary><b id="dvSinCostoTitulo">Productos sin costo</b> <span class="sub" style="margin:0;" id="dvSinCostoSub"></span></summary><div id="dvSinCostoCuerpo"></div></details>
 
   <div id="dvVistaNormal">
     <div class="dv-graficos">
@@ -566,7 +567,7 @@ function pintarTodo(){
   if(!E.datos) return;
   const d = datosActuales();
   pintarEstado(); pintarChips(); pintarTabs(); pintarAviso(); pintarDatos();
-  pintarKpis(d); pintarDesglose(d);
+  pintarKpis(d); pintarDesglose(d); pintarSinCosto(d);
   const mensual = E.tab === 'mensual', pron = E.tab === 'pronostico';
   $('dvVistaNormal').style.display = mensual || pron ? 'none' : '';
   $('dvVistaMensual').style.display = mensual ? '' : 'none';
@@ -576,6 +577,7 @@ function pintarTodo(){
   $('dvCustom').style.display = pron || E.preset !== 'custom' ? 'none' : '';
   $('dvKpis').style.display = pron ? 'none' : '';
   $('dvDesglose').style.display = pron ? 'none' : '';
+  if(pron) $('dvSinCosto').style.display = 'none';
   if(pron) $('dvEstado').innerHTML = '';
   $('dvBuscar').parentElement.style.display = '';
   if(pron) pintarPronostico(); else if(mensual) pintarMensual(d); else { pintarGraficos(d); pintarTabla(d); }
@@ -661,7 +663,7 @@ function pintarKpis(d){
     const selector = `<small class="dv-costo-base" title="El ERP calcula el costo con la última compra hasta la fecha de la venta; Bsale puede usar su costo promedio. Elige el criterio que más se parezca al margen que ves en Bsale.">Costo: <b>${nombreCosto(E.costoBase)}</b> · <a onclick="cambiarCostoBase('${otro}')">usar ${nombreCosto(otro)}${tOtro.margenPct != null ? ' (' + fmtPct(tOtro.margenPct, 2) + ')' : ''}</a></small>`;
     h += `<div class="dv-kpi"><span>Margen</span><b>${fmtPct(t.margenPct, 2)}</b>${b && dif != null ? `<small>${dif >= 0 ? '<span class="dv-sube">▲ ' : '<span class="dv-baja">▼ '}${fmtNum(Math.abs(dif), 1)} pts</span> <span class="sub" style="margin:0;">vs ${fmtPct(b.margenPct, 2)}</span></small>` : '<small>&nbsp;</small>'}${selector}</div>`;
     // margen en pesos: tarjeta propia, del mismo tamaño que Ventas totales
-    h += tarjeta('Margen en pesos', t.margen != null ? fmtMoneda(t.margen) : '—', t.margen || 0, b && b.margen, `costo conocido en ${fmtPct(t.cobertura, 0)} de la venta${tOtro.margen != null ? ' · con ' + nombreCosto(otro) + ': ' + fmtMoneda(tOtro.margen) : ''}`, 'mon');
+    h += tarjeta('Margen en pesos', t.margen != null ? fmtMoneda(t.margen) : '—', t.margen || 0, b && b.margen, `costo conocido en ${fmtPct(t.cobertura, 0)} de la venta${t.cobertura != null && t.cobertura < 99.5 ? ' (el resto cuenta con costo 0, como en Bsale)' : ''}${tOtro.margen != null ? ' · con ' + nombreCosto(otro) + ': ' + fmtMoneda(tOtro.margen) : ''}`, 'mon');
   }
   h += tarjeta('Unidades vendidas', fmtNum(t.cant), t.cant, b && b.cant, '', 'num');
   h += tarjeta('N° de ventas', fmtNum(t.ventas), t.ventas, b && b.ventas, '', 'num');
@@ -727,6 +729,19 @@ function htmlConciliacion(){
     <div class="sub" style="margin:6px 0 0;">"Líneas Bsale" es la suma del neto de cada línea según Bsale; "Cant. × unitario" es lo que calcula el ERP. Si el segundo es mayor que el primero, hay descuentos de línea que el ERP no está descontando. Todo en neto, salvo las columnas "con IVA".</div>`;
 }
 const avisoLista = (titulo, items) => `<div class="dv-aviso" style="margin-top:10px;"><b>${titulo}</b><ul class="dv-lista-ia">${items.map(x => '<li>' + x + '</li>').join('')}</ul></div>`;
+
+// Los productos que no tienen costo conocido cuentan con costo 0 (100% de margen), igual que en Bsale: aquí se ven, para revisar cuáles deberían tener costo (solo administradores).
+function pintarSinCosto(d){
+  const panel = $('dvSinCosto');
+  const lineas = E.esAdmin ? d.actual.filter(l => l.costo == null) : [];
+  if(!lineas.length){ panel.style.display = 'none'; return; }
+  const filas = DV.agrupar(lineas, 'sku'), t = DV.totales(lineas);
+  panel.style.display = '';
+  $('dvSinCostoTitulo').textContent = `${fmtNum(filas.length)} ${filas.length === 1 ? 'producto sin costo' : 'productos sin costo'}`;
+  $('dvSinCostoSub').textContent = `— ${fmtMoneda(t.venta)} de la venta cuentan como 100% de margen`;
+  $('dvSinCostoCuerpo').innerHTML = '<div class="sub" style="margin:8px 0;">Un servicio es normal que no tenga costo. Si aparece un producto, revisa su costo en Bsale: el ERP vuelve a pedirlo solo.</div><div class="tabla-wrap"><table><thead><tr><th>SKU</th><th>Producto</th><th class="amount">Cantidad</th><th class="amount">Venta total</th></tr></thead><tbody>' +
+    filas.map(f => `<tr><td><b>${escapeHtml(f.clave)}</b></td><td>${escapeHtml(f.nombre)}</td><td class="amount" data-valor="${f.cant}">${fmtNum(f.cant)}</td><td class="amount" data-valor="${f.venta}">${fmtMoneda(f.venta)}</td></tr>`).join('') + '</tbody></table></div>';
+}
 
 function pintarDesglose(d){
   pintarConciliarBoton();
@@ -983,12 +998,12 @@ function bloqueMargen(P){
     <div class="dv-pron-grande">
       <span class="dv-pron-etiqueta">Margen proyectado de ${escapeHtml(DV.mesNombre(P.mes))}</span>
       <b class="dv-pron-cifra">${fmtMoneda(A.combinada)}</b>
-      <div class="dv-pron-sub">Rango probable: <b>${fmtMoneda(A.rango.desde)}</b> a <b>${fmtMoneda(A.rango.hasta)}</b>${M.pctProyectado != null ? ' · margen esperado de <b>' + fmtPct(M.pctProyectado, 1) + '</b> sobre lo vendido con costo' : ''}</div>
+      <div class="dv-pron-sub">Rango probable: <b>${fmtMoneda(A.rango.desde)}</b> a <b>${fmtMoneda(A.rango.hasta)}</b>${M.pctProyectado != null ? ' · margen esperado de <b>' + fmtPct(M.pctProyectado, 1) + '</b> sobre lo vendido' : ''}</div>
       <div class="dv-pron-sub">Llevas <b>${fmtMoneda(A.acumulado)}</b> de margen en ${A.c} de ${A.dias} días${M.pctActual != null ? ' (' + fmtPct(M.pctActual, 1) + ' de margen hasta hoy)' : ''}</div>
       <div class="dv-pron-sub">${comp(M.totalMesAnterior, P.mesAnterior)} · ${comp(M.totalMismoMesAnio, P.mesAnio)}</div>
       ${M.pctMesAnterior != null && M.pctProyectado != null ? `<div class="dv-pron-sub">Margen %: ${fmtPct(M.pctProyectado, 1)} proyectado ${pts(M.pctProyectado, M.pctMesAnterior)} <span class="sub" style="margin:0;">vs ${fmtPct(M.pctMesAnterior, 1)} en ${escapeHtml(DV.mesNombre(P.mesAnterior))}</span></div>` : ''}
       ${conf ? `<div class="dv-pron-sub">Confianza: <span class="${conf[1]}">${conf[0]}</span> <span class="sub" style="margin:0;">(en ${pr.filas.length} meses anteriores el error medio fue de ${fmtNum(pr.errorMedioPct, 1)}%)</span></div>` : '<div class="dv-pron-sub"><span class="dv-igual">Estimación gruesa:</span> <span class="sub" style="margin:0;">hay pocos meses leídos para medir qué tan acertado es.</span></div>'}
-      ${M.cobertura != null ? `<div class="dv-pron-sub ${M.cobertura < 80 ? 'dv-baja' : ''}">El costo se conoce en ${fmtPct(M.cobertura, 0)} de la venta del mes${M.cobertura < 80 ? ': el margen real puede ser distinto del proyectado' : ''}.</div>` : ''}
+      ${M.cobertura != null ? `<div class="dv-pron-sub ${M.cobertura < 80 ? 'dv-baja' : ''}">El costo se conoce en ${fmtPct(M.cobertura, 0)} de la venta del mes; el resto cuenta con costo 0, como en Bsale${M.cobertura < 80 ? ', así que el margen real puede ser menor' : ''}.</div>` : ''}
     </div>
     <div class="dv-pron-grid">
       ${tarj('Por el ritmo de los meses anteriores', A.ritmo ? fmtMoneda(A.ritmo.valor) : '—', A.ritmo ? `Los primeros ${A.c} días suelen traer cerca del <b>${fmtNum(A.porcentajeTipico, 0)}%</b> del margen del mes.` : 'Faltan meses anteriores leídos.')}
@@ -1087,7 +1102,7 @@ function pintarPronostico(){
     <div class="dv-tarjeta" style="margin-top:14px;"><div class="dv-tarjeta-cab"><b>Lo que se vende cada día de la semana</b><span class="sub" style="margin:0;">promedio de las últimas 12 semanas, sin contar el día más alto ni el más bajo</span></div>
       <div class="dv-dias">${P.promedioDiaSemana.map(x => `<div><span>${escapeHtml(x.dia)}</span><b>${fmtMoneda(x.promedio)}</b></div>`).join('')}</div></div>
     ${E.esAdmin ? `<div class="dv-tarjeta" style="margin-top:14px;"><div class="dv-tarjeta-cab"><b>🤖 Interpretación con IA (Gemini)</b><button class="btn-primary btn-compact" id="btnIA" onclick="analizarPronosticoIA()">Interpretar el pronóstico</button></div><div class="sub" style="margin:0 0 8px;">La IA no cambia la cifra: la interpreta y señala qué la puede desviar.</div><div id="dvIA">${htmlIA()}</div></div>` : ''}
-    <div class="sub" style="margin-top:12px;line-height:1.5;">Cómo se calcula: la venta es la real (con IVA, descontadas las notas de crédito) y respeta los filtros de arriba. El pronóstico es el promedio de dos métodos: el <b>ritmo</b> (cuánto del mes suele estar vendido a esta altura) y el <b>día de la semana</b> (lo vendido más lo que se espera cada día que falta). No considera feriados ni eventos como Black Friday; por eso conviene mirar el rango y la prueba de arriba.${E.esAdmin ? ' El margen se proyecta con los mismos métodos sobre el margen diario (neto menos costo) de lo que tiene costo conocido; si el costo falta en parte de la venta, el margen real puede diferir.' : ''}</div>`;
+    <div class="sub" style="margin-top:12px;line-height:1.5;">Cómo se calcula: la venta es la real (con IVA, descontadas las notas de crédito) y respeta los filtros de arriba. El pronóstico es el promedio de dos métodos: el <b>ritmo</b> (cuánto del mes suele estar vendido a esta altura) y el <b>día de la semana</b> (lo vendido más lo que se espera cada día que falta). No considera feriados ni eventos como Black Friday; por eso conviene mirar el rango y la prueba de arriba.${E.esAdmin ? ' El margen se proyecta con los mismos métodos sobre el margen diario (neto menos costo); como en Bsale, lo que no tiene costo cuenta con costo 0, así que si faltan costos de productos el margen real puede ser menor.' : ''}</div>`;
 }
 
 // ---------- datos desde Bsale ----------
