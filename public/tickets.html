@@ -1083,8 +1083,8 @@ async function cambiarEstadoDesdeLista(id, clave){
   if(t.tipo === 'lead' && clave === 'cerrado_contactado'){ await abrirTicket(id); cambiarEstado(clave); return; }
   if(t.tipo === 'postventa' && clave === 'cerrado'){ await abrirTicket(id); cambiarEstado(clave); return; }
   try{
-    await post({ id, accion:'estado', estado: clave });
-    toast('Estado actualizado: ' + estadoInfo(t.tipo, clave).etiqueta);
+    const j = await post({ id, accion:'estado', estado: clave });
+    toast('Estado actualizado: ' + estadoInfo(t.tipo, clave).etiqueta + (j.cliente_avisado ? ' · se avisó al cliente por correo' : ''));
     await cargarLista();
     if(E.sel === id) refrescarSeleccionado(true);
   }catch(err){ toast(err.message, true); }
@@ -1498,7 +1498,7 @@ function vistaConversacion(d, conv){
   const emailCliente = (d.cliente && d.cliente.email) || '';
   // Archivos del ticket que se pueden mandar con el correo (la firma no: es parte de la ficha). El PDF de la orden va marcado la primera vez.
   const adjCorreo = (d.adjuntos || []).filter(a => a.nombre !== 'Firma del cliente.png');
-  const yaEscribio = (d.salidas || []).length > 0;
+  const yaEscribio = (d.salidas || []).some(s => d.eventos.some(e => e.id === s.evento_id && e.tipo === 'contacto_cliente'));
   if(!E.adjCorreo || E.adjCorreoTicket !== d.id){ E.adjCorreoTicket = d.id; E.adjCorreo = (d.tipo === 'servicio_tecnico' && !yaEscribio) ? adjCorreo.filter(a => /^Orden de Servicio N°\d+\.pdf$/.test(a.nombre)).map(a => a.id) : []; }
   const listaAdjCorreo = !adjCorreo.length ? '' : `<div class="adj-correo" style="margin:0 0 8px;font-size:12.5px"><span style="color:var(--muted);font-weight:600">Adjuntar al correo:</span>
         ${adjCorreo.map(a => `<label style="display:inline-flex;gap:5px;align-items:center;margin:2px 12px 2px 0"><input type="checkbox" style="width:auto" ${E.adjCorreo.includes(a.id) ? 'checked' : ''} onchange="alternarAdjCorreo(${a.id}, this.checked)"> ${esc(a.nombre)} <span class="sub">(${Math.max(1, Math.round(a.bytes / 1024))} KB)</span></label>`).join('')}
@@ -1700,7 +1700,7 @@ async function aplicar(cuerpo, mensaje){
   try{
     const j = await post({ id: E.sel, ...cuerpo });
     E.d = j.ticket; renderDetalle(); cargarLista();
-    if(mensaje) toast(mensaje);
+    if(mensaje) toast(mensaje + (j.cliente_avisado ? ' · se avisó al cliente por correo' : ''));
     return true;
   }catch(err){ toast(err.message, true); renderDetalle(); return false; }
 }
