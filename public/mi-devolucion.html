@@ -66,7 +66,7 @@
 <script>
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-const E = { paso: 1, tipo: 'web', pedido: '', contacto: '', datos: null, motivo: '', opcion: '', producto: '', productos: [], nombre: '', mensaje: '', entrega: '', fotos: [], numero: null };
+const E = { paso: 1, tipo: 'web', pedido: '', contacto: '', datos: null, motivo: '', opcion: '', producto: '', respuesta: '', productos: [], nombre: '', mensaje: '', entrega: '', fotos: [], numero: null };
 
 async function api(cuerpo) {
   const r = await fetch('/api/negocio?recurso=devolucion-publico', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...cuerpo, web: $('web').value }) });
@@ -134,12 +134,13 @@ function pintar() {
   let h = '';
   if (p === 1) h = `<p class="campo"><strong>1. ¿Cómo compraste?</strong></p>${Object.entries(TIPOS).map(([k, t]) => radio('tipo', k, t.nombre, '', k === E.tipo)).join('')}
     <label class="campo" style="margin:14px 0 4px">2. <span id="rotulo">${TIPOS[E.tipo].campo}</span><input type="text" id="pedido" value="${esc(E.pedido)}" autocomplete="off"></label><p class="paso" id="ayuda" style="margin-bottom:14px">${TIPOS[E.tipo].ayuda}</p>
-    <label class="campo" style="margin-bottom:4px">3. Correo o teléfono de la compra<input type="text" id="contacto" value="${esc(E.contacto)}" autocomplete="email"></label><p class="paso">El mismo que diste al comprar. Con él comprobamos que la compra es tuya.</p>`;
-  if (p === 2) h = (d.verificado ? tarjetaCompra(d.compra) : '<p class="aviso">No encontramos una compra con ese número y ese correo o teléfono. Revísalos con «Volver». Si están bien, sigue y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
+    <label class="campo" style="margin-bottom:4px">3. Correo o RUT de la compra<input type="text" id="contacto" value="${esc(E.contacto)}" autocomplete="email"></label><p class="paso">Escribe tu correo, tu RUT o, si compró una empresa, el RUT de la empresa. Con ese dato comprobamos que la compra es tuya.</p>`;
+  if (p === 2) h = (d.verificado ? tarjetaCompra(d.compra) : '<p class="aviso">No encontramos una compra con ese número y ese correo o RUT. Revísalos con «Volver». Si están bien, sigue y la revisamos.</p>') + d.motivos.map((m) => radio('motivo', m.clave, m.etiqueta, '', m.clave === E.motivo)).join('');
   if (p === 2 && d.soloServicios) { h = `<p class="aviso">Hola, encontramos tu compra, pero solo tiene servicios o envío, y esos no se cambian ni se devuelven. Si tuviste un problema, <a href="https://wa.me/56993155114" target="_blank" rel="noopener">escríbenos por WhatsApp</a>.</p>`; $('seguir').hidden = true; }
   if (p === 3) h = (E.motivo === 'arrepentimiento' && d.retractoVencido ? '<p class="aviso">El plazo de retracto de esta compra ya venció, pero puedes pedir un cambio.</p>' : '')
     + motivoActual().opciones.map((o) => radio('opcion', o.clave, o.titulo, o.detalle, o.clave === E.opcion)).join('');
   if (p === 4) h = `<label class="campo">Tu nombre<input type="text" id="nombre" value="${esc(E.nombre)}" autocomplete="name"></label>`
+    + (d.pideContacto ? `<label class="campo">Correo o teléfono para responderte<input type="text" id="respuesta" value="${esc(E.respuesta)}" autocomplete="email"></label>` : '')
     + (d.productos.length > 1 ? `<p class="campo"><strong>¿Con qué producto tienes el problema?</strong></p>${d.productos.map((t) => `<label class="opcion"><input type="checkbox" name="prod" value="${esc(t)}"${E.productos.includes(t) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}`
       : d.productos.length === 1 ? `<p><strong>Producto:</strong> ${esc(d.productos[0])}</p>` : `<label class="campo">Producto<input type="text" id="producto" value="${esc(E.producto)}"></label>`)
     + `<label class="campo" style="margin-bottom:6px">Cuéntanos qué pasó<textarea id="mensaje" maxlength="1500" placeholder="Toca una frase de abajo o escríbelo con tus palabras">${esc(E.mensaje)}</textarea></label>
@@ -148,7 +149,7 @@ function pintar() {
     <p class="campo"><strong>¿Cómo entregarás el producto?</strong></p>
     ${radio('entrega', 'tienda', 'Lo llevo a la tienda', '', E.entrega === 'tienda')}${radio('entrega', 'envio', 'Lo envío por mi cuenta', 'Quién paga el envío se confirma al aprobar tu solicitud', E.entrega === 'envio')}
     <div class="compromiso"><strong>Para enviar tu solicitud, confirma (obligatorio)</strong><label class="opcion"><input type="checkbox" id="acepta"><span>Entregaré el producto cuando aprueben mi solicitud<small>Todavía no lo envíes: primero te confirmamos.</small></span></label></div>`;
-  if (p === 5) h = `<p>Tu número de caso es <strong>#${esc(E.numero)}</strong>. Lo revisaremos y te escribiremos con los siguientes pasos. No envíes el producto todavía.</p><p>Para ver en qué va, vuelve a esta página con tu pedido y tu correo o teléfono.</p>`;
+  if (p === 5) h = `<p>Tu número de caso es <strong>#${esc(E.numero)}</strong>. Lo revisaremos y te escribiremos con los siguientes pasos. No envíes el producto todavía.</p><p>Para ver en qué va, vuelve a esta página con tu pedido y tu correo o RUT.</p>`;
   if (p === 'caso') h = `<p>Ya tienes un caso abierto para esta compra: <strong>#${esc(d.caso.numero)}</strong>.</p><p><strong>Estado:</strong> ${esc(d.caso.etapaEtiqueta.replace(' (con instrucciones)', ''))}</p><p>Si quieres agregar algo, responde al correo o mensaje que te enviamos.</p>`;
   $('cuerpo').innerHTML = h;
 }
@@ -161,7 +162,7 @@ async function achicar(archivo) {
   return { datos: c.toDataURL('image/jpeg', 0.75) };
 }
 function guardarCampos() {
-  for (const k of ['pedido', 'contacto', 'nombre', 'mensaje', 'producto']) if ($(k)) E[k] = $(k).value.trim();
+  for (const k of ['pedido', 'contacto', 'nombre', 'mensaje', 'producto', 'respuesta']) if ($(k)) E[k] = $(k).value.trim();
   if (E.paso === 4 && $('nombre')) {
     E.entrega = elegido('entrega');
     E.productos = [...document.querySelectorAll('input[name="prod"]:checked')].map((x) => x.value);
@@ -200,6 +201,7 @@ $('form').onsubmit = async (ev) => {
   if (p === 3 && !elegido('opcion')) return fallo('Elige una opción para continuar.');
   if (p === 4 && !E.nombre) return fallo('Escribe tu nombre.');
   if (p === 4 && E.datos.productos.length > 1 && !E.productos.length) return fallo('Marca el o los productos.');
+  if (p === 4 && E.datos.pideContacto && !E.respuesta) return fallo('Escribe un correo o teléfono para responderte.');
   if (p === 4 && !E.mensaje) return fallo('Cuéntanos qué pasó.');
   if (p === 4 && (!E.entrega || !$('acepta').checked)) return fallo('Elige cómo entregarás el producto y marca la casilla.');
   $('seguir').disabled = true;
@@ -207,7 +209,7 @@ $('form').onsubmit = async (ev) => {
     if (p === 1) { E.datos = await api({ accion: 'buscar', tipo: E.tipo,pedido: E.pedido, contacto: E.contacto }); E.motivo = E.opcion = E.producto = ''; E.productos = []; E.fotos = []; E.nombre = E.datos.nombre || E.nombre;E.paso = E.datos.caso ? 'caso' : 2; }
     else if (p === 2) { const m = elegido('motivo'); if (m !== E.motivo) E.opcion = ''; E.motivo = m; await api({ accion: 'avance', id: E.datos.id, motivo: m }); E.paso = 3; }
     else if (p === 3) { E.opcion = elegido('opcion'); await api({ accion: 'avance', id: E.datos.id, motivo: E.motivo, opcion: E.opcion }); E.paso = 4; }
-    else { E.numero = (await api({ accion: 'enviar', id: E.datos.id, motivo: E.motivo, opcion: E.opcion, producto: E.producto, productos: E.productos, nombre: E.nombre, mensaje: E.mensaje, entrega: E.entrega, acepta: true, fotos: E.fotos })).numero; E.paso = 5; }
+    else { E.numero = (await api({ accion: 'enviar', id: E.datos.id, motivo: E.motivo, opcion: E.opcion, producto: E.producto, productos: E.productos, respuesta: E.respuesta, nombre: E.nombre, mensaje: E.mensaje, entrega: E.entrega, acepta: true, fotos: E.fotos })).numero; E.paso = 5; }
     pintar();
   } catch (e) { fallo(e.message); }
   $('seguir').disabled = false;

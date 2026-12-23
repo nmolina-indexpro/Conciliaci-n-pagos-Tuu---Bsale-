@@ -73,7 +73,7 @@ test('quien no termina queda en el informe; al enviar se crea el ticket y puede 
 test('venta en tienda: la boleta de Bsale vale solo si el contacto coincide; con varios productos hay que marcar', async () => {
   const { db, sql } = await crearBase();
   const bsaleGet = async (ruta) => ruta.startsWith('/documents.json')
-    ? { items: [{ id: 5, number: 4321, state: 0, document_type: { name: 'BOLETA ELECTRÓNICA' }, client: { firstName: 'Ana', lastName: 'Rojas', email: 'ana@correo.cl' } }] }
+    ? { items: [{ id: 5, number: 4321, state: 0, document_type: { name: 'BOLETA ELECTRÓNICA' }, client: { firstName: 'Ana', lastName: 'Rojas', code: '11.111.111-1', email: 'ana@correo.cl' } }] }
     : ruta.includes('details') ? { items: [{ variant: { code: 'A', description: '65W', product: { id: 1 } } }, { variant: { code: 'B', description: 'Cable' } }] } : { name: 'Cargador' };
   assert.equal((await D.buscarCompra(sql, { pedido: '4321', contacto: 'otra@correo.cl' }, { bsaleGet })).verificado, false);
   const b = await D.buscarCompra(sql, { pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet });
@@ -89,6 +89,12 @@ test('venta en tienda: la boleta de Bsale vale solo si el contacto coincide; con
   assert.equal((await D.buscarCompra(sql, { tipo: 'factura', pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet, gql })).verificado, false);
   assert.deepEqual(consultas, ['tag:FA-4321']);
   assert.equal((await D.buscarCompra(sql, { tipo: 'boleta', pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet, gql })).verificado, true);
+  // El RUT del documento también valida la compra; otro RUT no.
+  assert.equal(D.normalizarRut('11.111.111-k'), '11111111K');
+  assert.equal((await D.buscarCompra(sql, { tipo: 'boleta', pedido: '4321', contacto: '111111111' }, { bsaleGet })).verificado, true);
+  const ajeno = await D.buscarCompra(sql, { tipo: 'boleta', pedido: '4321', contacto: '22.222.222-K' }, { bsaleGet });
+  assert.equal(ajeno.verificado, false); assert.equal(ajeno.pideContacto, true);
+  assert.match((await D.enviarSolicitud(sql, { id: ajeno.id, motivo: 'falla', opcion: 'cambio', nombre: 'Ana', mensaje: 'x', entrega: 'tienda', acepta: true })).error, /responderte/);
   // Envíos y servicios no son devolvibles.
   assert.deepEqual(['Bluexpress - Express', 'Limpieza Notebook', 'Reparación de placa', 'Cargador 65W', 'Kit de limpieza'].map(D.noSeDevuelve), [true, true, true, false, false]);
   // Garantía por producto y courier fuera de la lista de productos.
