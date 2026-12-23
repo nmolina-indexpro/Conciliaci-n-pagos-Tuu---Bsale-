@@ -2,10 +2,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
+import zlib from 'node:zlib';
+import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { reiniciarUnaVez } from '../../lib/una-vez.js';
 import { asegurarTablaUsuarios } from '../../lib/db.js';
 import * as T from '../../lib/tickets.js';
 import * as C from '../../lib/tickets-cotizacion.js';
+import * as P from '../../lib/tickets-cotizacion-pdf.js';
+
+// Texto dibujado en un PDF de pdf-lib (cadenas en hexadecimal dentro de los flujos comprimidos).
+async function textoPdf(buf) {
+  const doc = await PDFDocument.load(buf);
+  let texto = '';
+  for (const [, o] of doc.context.enumerateIndirectObjects()) {
+    if (!(o instanceof PDFRawStream) || String(o.dict.get(PDFName.of('Subtype'))) === '/Image') continue;
+    const s = zlib.inflateSync(Buffer.from(o.contents)).toString('latin1');
+    for (const m of s.matchAll(/<([0-9A-Fa-f]*)> Tj/g)) texto += Buffer.from(m[1], 'hex').toString('latin1') + '\n';
+  }
+  return texto;
+}
 
 async function crearBase() {
   const db = new PGlite();
@@ -72,6 +87,53 @@ test('crea la cotización en Bsale, la anota en el ticket y adjunta el PDF', asy
   assert.ok(t.adjuntos.some((a) => a.nombre === 'Cotización N°501.pdf'));
   assert.ok(t.eventos.some((e) => /Cotización N° 501 creada/.test(e.contenido || '')));
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM tk_salida')).rows[0].n, 0, 'no se envía nada al cliente');
+  // El adjunto es el PDF del ERP: número de Bsale, RUT con puntos y guion, montos con punto de miles
+  const { rows: [adj] } = await sql.query("SELECT contenido FROM tk_adjuntos WHERE nombre = 'Cotización N°501.pdf'");
+  const texto = await textoPdf(Buffer.from(adj.contenido));
+  for (const esperado of ['COTIZACIÓN N°: 501', '11.111.111-1', 'Ana Pérez', '$ 42.008,40', '$ 61.980', 'Ejecutivo Prueba', 'Incluye instalación']) assert.ok(texto.includes(esperado), esperado);
+  assert.ok(!/\d,\d{3}/.test(texto), 'ningún número con coma de miles');
+});
+
+test('formatos de RUT y montos; el logo se toma del PDF de Bsale', async () => {
+  assert.equal(P.formatearRut('12345678k'), '12.345.678-K');
+  assert.equal(P.formatearRut('5.126.663-3'), '5.126.663-3');
+  assert.equal(P.pesos(1000), '$ 1.000');
+  assert.equal(P.pesos(840.34), '$ 840,34');
+  // PDF "de Bsale" con un logo con transparencia
+  const sharp = (await import('sharp')).default;
+  const png = await sharp({ create: { width: 40, height: 10, channels: 4, background: { r: 10, g: 20, b: 200, alpha: 0.5 } } }).png().toBuffer();
+  const origen = await PDFDocument.create();
+  origen.addPage().drawImage(await origen.embedPng(png), { x: 0, y: 0, width: 40, height: 10 });
+  const logoPdf = Buffer.from(await origen.save());
+  const logo = await P.logoComoImagen(logoPdf);
+  assert.equal(logo.mime, 'image/png');
+  assert.equal((await sharp(logo.datos).metadata()).width, 40);
+  const lineas = Array.from({ length: 30 }, (_, i) => ({ sku: 'SKU-' + i, descripcion: 'Producto con una descripción bastante larga para que ocupe dos líneas en la hoja ' + i, cantidad: 1, precio: 1190 }));
+  const pdf = await P.generarPdfCotizacion({ numero: '9', emision: '2026-12-23', vence: '2026-12-30', cliente: { rut: '11111111-1', nombre: 'Ana' }, lineas, neto: 30000, iva: 5700, total: 35700, logoPdf });
+  const doc = await PDFDocument.load(pdf);
+  assert.ok(doc.getPageCount() > 1, 'muchas líneas pasan a otra hoja');
+  assert.ok((await P.logoComoImagen(pdf)), 'el logo quedó dentro del PDF nuevo');
+  assert.ok((await textoPdf(pdf)).includes('23/12/2026'));
+});
+
+test('el cliente de Bsale se busca con y sin puntos, y sus datos se completan en el PDF', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql);
+  const base = bsaleSimulado();
+  const buscados = [];
+  const bsale = async (ruta, init) => {
+    if (!ruta.startsWith('/clients')) return base.bsale(ruta, init);
+    buscados.push(decodeURIComponent(ruta.split('code=')[1].split('&')[0]));
+    const items = buscados.at(-1).includes('.') ? [{ id: 7, company: 'Comercial Uno', activity: 'Ventas', address: 'Calle 1', municipality: 'Ñuñoa' }] : [];
+    return { ok: true, status: 200, json: async () => ({ items }) };
+  };
+  const r = await C.crearCotizacionTicket(sql, id, pedido(), yo, { bsale, descargar });
+  assert.equal(r.ok, true);
+  assert.ok(buscados.includes('11111111-1') && buscados.includes('11.111.111-1'));
+  assert.equal(base.enviados[0].clientId, 7, 'no se crea un cliente duplicado');
+  const { rows: [adj] } = await sql.query('SELECT contenido FROM tk_adjuntos ORDER BY id DESC LIMIT 1');
+  const texto = await textoPdf(Buffer.from(adj.contenido));
+  for (const esperado of ['Ventas', 'Calle 1', 'Ñuñoa']) assert.ok(texto.includes(esperado), esperado);
 });
 
 test('la misma solicitud repetida no crea otra cotización', async () => {
