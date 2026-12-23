@@ -17607,6 +17607,8 @@ async function manejarBsaleDebugDocumento(req, res, sesion) {
       clienteId: d.client?.id ?? null,
       clienteNombre: nombreClienteDoc(d.client),
       clienteRazonSocial: d.client?.company || null,
+      clienteCodigo: d.client?.code ?? null, // el RUT tal como está guardado en Bsale (con o sin puntos)
+      url: d.urlPublicView || d.urlPdf || null,
       monto: Number(d.totalAmount) || 0,
       fecha: d.emissionDate ? new Date(d.emissionDate * 1000).toISOString().slice(0, 10) : null,
       state: d.state,
