@@ -131,12 +131,44 @@
   .cot-res{border:1px solid var(--line);border-radius:8px;max-height:190px;overflow-y:auto;margin-top:4px;}
   .cot-res button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:var(--surface);cursor:pointer;padding:7px 10px;text-align:left;font-size:12.5px;color:inherit;}
   .cot-res button:hover{background:var(--primary-dim);}
-  .cot-hoja{border:1px solid var(--line);border-radius:10px;padding:18px;background:#fff;color:#1F2937;font-size:13px;}
-  .cot-hoja h3{margin:0 0 2px;font-size:16px;}
-  .cot-hoja table{width:100%;border-collapse:collapse;margin:12px 0;}
-  .cot-hoja th,.cot-hoja td{border-bottom:1px solid #E5E7EB;padding:6px 4px;text-align:left;vertical-align:top;}
-  .cot-hoja .num{text-align:right;white-space:nowrap;}
-  .cot-hoja .tot{display:flex;justify-content:flex-end;gap:18px;padding:2px 4px;}
+  /* Vista previa: la misma hoja del PDF (567 x 709), escalada para verse completa en una pantalla */
+  #modalCotizar .modal{width:720px;}
+  .cot-caja{margin:0 auto;overflow:hidden;border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.08);box-sizing:content-box;}
+  .cot-hoja{width:567px;min-height:709px;display:flex;flex-direction:column;transform-origin:0 0;background:#fff;color:#000;font:9px/1.25 Helvetica,Arial,sans-serif;padding:14px 11px 70px;box-sizing:border-box;}
+  .cot-hoja .cp-cab{display:flex;justify-content:space-between;align-items:flex-start;min-height:40px;padding-left:17px;}
+  .cot-hoja .cp-titulo{font-size:23px;font-weight:700;color:#ED0D0D;padding-top:6px;}
+  .cot-hoja .cp-titulo small{display:block;font-size:9px;font-weight:400;color:#6B7280;}
+  .cot-hoja img.cp-logo{width:170px;height:auto;margin-top:8px;}
+  .cot-hoja .cp-marca{font-size:24px;font-weight:700;color:#2B4061;padding:10px 4px 0 0;}
+  .cot-hoja .cp-empresa{padding:4px 11px 0;}
+  .cot-hoja .cp-razon{font-size:13px;font-weight:700;margin-bottom:7px;}
+  .cot-hoja .cp-dato{display:flex;gap:4px;min-height:12px;align-items:baseline;}
+  .cot-hoja .cp-dato b{flex:0 0 var(--k,52px);}
+  .cot-hoja .cp-dato span{flex:1;min-width:0;overflow-wrap:anywhere;}
+  .cot-hoja .cp-dos{display:grid;grid-template-columns:1fr 1fr;column-gap:8px;}
+  .cot-hoja .cp-cliente{display:grid;grid-template-columns:1fr 184px;column-gap:8px;border:1px solid #ED0D0D;padding:5px 6px;margin-top:8px;--k:61px;}
+  .cot-hoja .cp-cliente .cp-dato{min-height:14px;}
+  .cot-hoja .cp-cliente>div+div{--k:76px;}
+  .cot-hoja table{display:table;overflow:visible;white-space:normal;width:100%;border-collapse:collapse;table-layout:fixed;border-top:1px solid #000;margin-top:8px;}
+  .cot-hoja th,.cot-hoja td{padding:4px 3px;text-align:left;vertical-align:top;overflow-wrap:anywhere;font-size:9px;}
+  .cot-hoja th{background:none;color:#000;text-transform:none;letter-spacing:0;border:0;}
+  .cot-hoja td{border:0;}
+  .cot-hoja .num{text-align:right;}
+  .cot-hoja .cen{text-align:center;}
+  .cot-hoja .cp-pie{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-top:14px;}
+  .cot-hoja .cp-obs{flex:1;min-width:0;padding-left:1px;overflow-wrap:anywhere;}
+  .cot-hoja .cp-tot{width:173px;border:1.5px solid #000;padding:6px;flex:0 0 auto;box-sizing:border-box;}
+  .cot-hoja .cp-tot div{display:flex;justify-content:space-between;padding:2px 0;}
+  #modalCotizar .modal.previa{width:auto;max-height:calc(100vh - 32px);padding:14px;display:grid;grid-template-columns:auto 210px;grid-template-rows:auto auto auto 1fr;column-gap:18px;align-items:start;}
+  .modal.previa h2{grid-column:2;grid-row:1;margin:0 0 8px;}
+  .modal.previa #cotCuerpo{grid-column:1;grid-row:1 / 5;}
+  .modal.previa #cotError{grid-column:2;grid-row:2;}
+  .modal.previa .pie{grid-column:2;grid-row:3;flex-direction:column;align-items:stretch;margin-top:10px;}
+  .modal.previa .pie .sub{font-size:12px;margin-bottom:4px;}
+  .modal.previa .pie button{flex:none;}
+  @media (max-width:820px){
+    #modalCotizar .modal.previa{width:100%;display:block;}
+  }
   .cot-previas{margin-bottom:12px;font-size:12.5px;}
   .cot-previas div{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line);}
   @media (max-width:700px){ .cot-linea{grid-template-columns:1fr 56px 96px 28px;} .cot-linea .sub-t,.cot-linea.cab{display:none;} .cot-linea input:first-child{grid-column:1 / -1;} }
@@ -696,7 +728,7 @@
 
 <!-- Modal: cotización de Bsale desde el ticket (formulario, vista previa y resultado) -->
 <div class="modal-fondo" id="modalCotizar">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloCot" style="width:720px">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloCot">
     <h2 id="tituloCot">Cotización</h2>
     <div id="cotCuerpo"></div>
     <div class="err-msg" id="cotError"></div>
@@ -2610,12 +2642,14 @@ async function abrirCotizar(){
   E.cot = borrador || { ticket: d.id, numero: d.numero, clave: crypto.randomUUID(), paso: 'form', dias: 7, nota: '', lineas: [], cliente: null, previas: [], servicios: [] };
   if(borrador){ E.cot.paso = 'form'; }
   $('cotError').textContent = ''; $('cotCuerpo').innerHTML = '<div class="sub">Cargando…</div>'; $('cotPie').innerHTML = '';
+  $('modalCotizar').querySelector('.modal').classList.remove('previa');
   $('tituloCot').textContent = 'Cotización · ticket #' + d.numero;
   $('modalCotizar').classList.add('abierto');
   try{
     const j = await api(COT_API + '&id=' + d.id);
     if(E.cot.ticket !== d.id) return;
     E.cot.previas = j.cotizaciones; E.cot.servicios = j.servicios;
+    E.cot.empresa = j.empresa; E.cot.vendedor = j.vendedor; E.cot.referencia = j.referencia;
     if(!E.cot.cliente){ E.cot.cliente = j.cliente; E.cot.lineas = j.lineas.length ? j.lineas : [{ sku:'', descripcion:'', cantidad:1, precio:'' }]; }
     pintarCotizar();
     if(E.cot.cliente.rut) cotRevisarRut();
@@ -2623,9 +2657,59 @@ async function abrirCotizar(){
 }
 function cerrarCotizar(){ if(E.cot && E.cot.creando) return; $('modalCotizar').classList.remove('abierto'); }
 
+// Formatos como en el PDF: 12.345.678-5 y $ 1.000 (valor unitario neto: $ 840,34)
+const cotMiles = s => String(s).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const cotRutBonito = r => { const s = String(r || '').replace(/[^0-9kK]/g, '').toUpperCase(); return s.length < 2 ? String(r || '') : cotMiles(s.slice(0, -1)) + '-' + s.slice(-1); };
+const cotPesos = n => { const [e, d] = String(Math.round((Number(n) || 0) * 100) / 100).split('.'); return '$ ' + cotMiles(e) + (d ? ',' + d.padEnd(2, '0') : ''); };
+const cotFecha = ms => new Date(ms).toLocaleDateString('en-GB', { timeZone:'America/Santiago', day:'2-digit', month:'2-digit', year:'numeric' });
+
+// La hoja de la vista previa: mismo diseño que el PDF que se adjunta (lib/tickets-cotizacion-pdf.js).
+function cotHoja(){
+  const c = E.cot, cl = c.cliente, em = c.empresa || {};
+  const dato = (k, v) => `<div class="cp-dato"><b>${k}</b><span>${esc(v || '')}</span></div>`;
+  const total = cotTotal(), neto = Math.round(total / 1.19);
+  const obs = [c.referencia, (c.nota || '').trim()].filter(Boolean).join(' · ');
+  return `<div class="cot-hoja" id="cotHoja">
+    <div class="cp-cab"><div class="cp-titulo">COTIZACIÓN N°: —<small>el número se asigna al confirmar</small></div>
+      <img class="cp-logo" src="${COT_API}&logo=1" alt="IndexPro" onload="cotEscalar()" onerror="this.outerHTML='<div class=cp-marca>IndexPro</div>'"></div>
+    <div class="cp-empresa">
+      <div class="cp-razon">${esc(em.nombre || '')}</div>
+      ${dato('Giro:', em.giro)}${dato('Dirección:', em.direccion)}
+      <div class="cp-dos"><div>${dato('Ciudad:', em.ciudad)}${dato('Comuna:', em.comuna)}</div><div style="--k:58px">${dato('E-mail:', em.email)}${dato('Tel. Oficina:', em.telefono)}</div></div>
+    </div>
+    <div class="cp-cliente">
+      <div>${dato('SEÑOR(ES):', cl.nombre)}${dato('RUT:', cotRutBonito(cl.rut))}${dato('GIRO:', cl.giro)}${dato('DIRECCIÓN:', cl.direccion)}${dato('COMUNA:', cl.comuna)}${dato('CONTACTO:', cl.contacto)}</div>
+      <div>${dato('FECHA EMISIÓN:', cotFecha(Date.now()))}${dato('TELÉFONO:', cl.telefono)}${dato('CORREO:', cl.email)}${dato('FECHA VENC.:', cotFecha(Date.now() + c.dias * 86400000))}${dato('VENDEDOR:', c.vendedor)}</div>
+    </div>
+    <table data-sin-orden>
+      <colgroup><col style="width:84px"><col style="width:48px"><col><col style="width:78px"><col style="width:64px"></colgroup>
+      <thead><tr><th>SKU</th><th class="cen">Cantidad</th><th>Descripción</th><th class="num">Valor Unitario</th><th class="num">Subtotal</th></tr></thead>
+      <tbody>${c.lineas.map(l => { const u = Math.round((Number(l.precio) / 1.19) * 100) / 100; return `<tr><td>${esc(l.sku || '')}</td><td class="cen">${esc(l.cantidad)}</td><td>${esc(l.descripcion)}</td><td class="num">${cotPesos(u)}</td><td class="num">${cotPesos(Math.round(u * l.cantidad))}</td></tr>`; }).join('')}</tbody>
+    </table>
+    <div class="cp-pie">
+      <div class="cp-obs"><b>Observaciones:</b><br>${esc(obs)}</div>
+      <div class="cp-tot"><div><b>NETO($)</b><span>${cotPesos(neto)}</span></div><div><b>I.V.A(19%)</b><span>${cotPesos(total - neto)}</span></div><div><b>TOTAL</b><span>${cotPesos(total)}</span></div></div>
+    </div>
+  </div>`;
+}
+// Ajusta la hoja completa al alto y ancho disponibles de la pantalla.
+function cotEscalar(){
+  const caja = $('cotCaja'), hoja = $('cotHoja');
+  if(!caja || !hoja) return;
+  const angosto = window.innerWidth <= 820;
+  const ancho = angosto ? $('cotCuerpo').clientWidth - 2 : Math.min(window.innerWidth - 32, 1180) - 210 - 18 - 30;
+  const alto = window.innerHeight - 32 - 30;
+  const s = Math.max(0.4, Math.min(ancho / 567, angosto ? 9 : alto / hoja.offsetHeight, 1.5));
+  hoja.style.transform = `scale(${s})`;
+  caja.style.width = Math.floor(567 * s) + 'px';
+  caja.style.height = Math.floor(hoja.offsetHeight * s) + 'px';
+}
+window.addEventListener('resize', cotEscalar);
+
 function pintarCotizar(){
   const c = E.cot;
   $('cotError').textContent = '';
+  $('modalCotizar').querySelector('.modal').classList.toggle('previa', c.paso === 'previa');
   if(c.paso === 'form'){
     const previas = !c.previas.length ? '' : `<div class="cot-previas"><b>Ya creadas en este ticket</b>${c.previas.map((p, i) => `<div><span>N° ${esc(p.numero)} · ${clp(p.total)} · ${esc(fmtFechaLarga(p.creado_en))} · ${esc(p.creado_por || '')}</span>${cotPdf(p)}<button class="btn-ghost btn-compact" onclick="cotEnviar(E.cot.previas[${i}])">Enviar por correo</button></div>`).join('')}</div>`;
     const campo = (k, t, extra) => `<div class="campo"><label for="cot_${k}">${t}</label><input id="cot_${k}" value="${esc(c.cliente[k] || '')}" oninput="E.cot.cliente.${k}=this.value" ${extra || ''} autocomplete="off"></div>`;
@@ -2633,6 +2717,8 @@ function pintarCotizar(){
       <div class="dos">${campo('rut', 'RUT', 'placeholder="12.345.678-5" onchange="cotRevisarRut()"')}${campo('nombre', 'Nombre o razón social', 'maxlength="120"')}</div>
       <div class="sub" id="cotRutInfo" style="margin:-6px 0 10px"></div>
       <div class="dos">${campo('email', 'Correo', 'type="email"')}${campo('telefono', 'Teléfono', 'inputmode="tel"')}</div>
+      <div class="dos">${campo('contacto', 'Contacto (opcional)', 'maxlength="120"')}${campo('giro', 'Giro (opcional, empresas)', 'maxlength="120"')}</div>
+      <div class="dos">${campo('direccion', 'Dirección (opcional)', 'maxlength="150"')}${campo('comuna', 'Comuna (opcional)', 'maxlength="60"')}</div>
       <div class="ed-sec">Productos y servicios (precios con IVA)</div>
       <div id="cotLineas"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px">
@@ -2647,20 +2733,9 @@ function pintarCotizar(){
     cotPintarLineas();
     $('cotPie').innerHTML = `<span id="cotTotalForm" style="margin-right:auto;font-weight:700">Total ${clp(cotTotal())}</span><button class="btn-ghost" onclick="cerrarCotizar()">Cancelar</button><button class="btn-primary" onclick="cotPrevisualizar()">Ver vista previa</button>`;
   } else if(c.paso === 'previa'){
-    const total = cotTotal(), neto = Math.round(total / 1.19), cl = c.cliente;
-    $('cotCuerpo').innerHTML = `<div class="sub" style="margin-bottom:8px">Así va a quedar. El número y el PDF oficial los genera Bsale al confirmar.</div>
-      <div class="cot-hoja">
-        <h3>Cotización · IndexStore</h3>
-        <div>Fecha ${new Date().toLocaleDateString('es-CL')} · válida hasta el ${cotVence()} · Ticket #${c.numero}</div>
-        <div style="margin-top:10px"><b>${esc(cl.nombre)}</b><br>RUT ${esc(cl.rut)}${cl.email ? '<br>' + esc(cl.email) : ''}${cl.telefono ? '<br>' + esc(cl.telefono) : ''}</div>
-        <table><thead><tr><th>Detalle</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead>
-          <tbody>${c.lineas.map(l => `<tr><td>${esc(l.descripcion)}${l.sku ? `<br><span style="color:#6B7280;font-size:11px">${esc(l.sku)}</span>` : ''}</td><td class="num">${esc(l.cantidad)}</td><td class="num">${clp(l.precio)}</td><td class="num">${clp(l.precio * l.cantidad)}</td></tr>`).join('')}</tbody></table>
-        <div class="tot"><span>Neto</span><span>${clp(neto)}</span></div>
-        <div class="tot"><span>IVA 19%</span><span>${clp(total - neto)}</span></div>
-        <div class="tot" style="font-weight:700;font-size:15px"><span>Total</span><span>${clp(total)}</span></div>
-        ${c.nota ? `<div style="margin-top:10px;color:#4B5563">${esc(c.nota)}</div>` : ''}
-      </div>`;
-    $('cotPie').innerHTML = `<button class="btn-ghost" onclick="E.cot.paso='form';pintarCotizar();cotRevisarRut()">Volver a editar</button><button class="btn-primary" id="btnCotCrear" onclick="cotCrear()">Confirmar y crear cotización</button>`;
+    $('cotCuerpo').innerHTML = `<div class="cot-caja" id="cotCaja">${cotHoja()}</div>`;
+    $('cotPie').innerHTML = `<div class="sub">Así va a quedar el PDF. El número lo asigna Bsale al confirmar.</div><button class="btn-primary" id="btnCotCrear" onclick="cotCrear()">Confirmar y crear cotización</button><button class="btn-ghost" onclick="E.cot.paso='form';pintarCotizar();cotRevisarRut()">Volver a editar</button>`;
+    cotEscalar();
   } else {
     const q = c.creada;
     $('cotCuerpo').innerHTML = `<p style="margin:0 0 6px;font-size:15px"><b>Cotización N° ${esc(q.numero)}</b> creada en Bsale por ${clp(q.total)}.</p>
@@ -2719,13 +2794,28 @@ async function cotRevisarRut(){
   if(!info) return;
   if(!rut){ info.textContent = ''; return; }
   try{
-    const j = await api(COT_API + '&rut=' + encodeURIComponent(rut));
-    if($('cotRutInfo') !== info || (E.cot.cliente.rut || '').trim() !== rut) return;
-    info.textContent = !j.valido ? 'RUT no válido: revisa el dígito verificador.' : j.existe ? `Ya es cliente en Bsale: ${j.nombre || 'sin nombre'} (sus datos no se modifican).` : 'Cliente nuevo: Bsale lo crea con estos datos.';
+    const c = E.cot, j = await api(COT_API + '&rut=' + encodeURIComponent(rut));
+    if($('cotRutInfo') !== info || (c.cliente.rut || '').trim() !== rut) return;
+    info.textContent = !j.valido ? 'RUT no válido: revisa el dígito verificador.' : j.existe ? `Ya es cliente en Bsale: ${j.nombre || 'sin nombre'}. Se completan sus datos (en Bsale no se modifican).` : 'Cliente nuevo: Bsale lo crea con estos datos.';
+    if(!j.valido) return;
+    const poner = (k, v) => { c.cliente[k] = v; const i = $('cot_' + k); if(i) i.value = v; };
+    poner('rut', cotRutBonito(rut));
+    if(c.rutCargado === c.cliente.rut) return; // lo que la persona corrija después no se pisa
+    // Al cambiar de RUT se quitan los datos que había puesto el cliente anterior
+    for(const [k, v] of Object.entries(c.deBsale || {})) if(c.cliente[k] === v.puesto) poner(k, v.antes);
+    c.deBsale = {}; c.rutCargado = c.cliente.rut;
+    if(!j.existe) return;
+    for(const k of ['nombre', 'giro', 'direccion', 'comuna', 'email', 'telefono']){
+      // correo y teléfono del ticket son más recientes: solo se completan si están vacíos
+      if(!j[k] || (['email', 'telefono'].includes(k) && c.cliente[k])) continue;
+      c.deBsale[k] = { antes: c.cliente[k] || '', puesto: j[k] }; poner(k, j[k]);
+    }
   }catch(err){ info.textContent = ''; }
 }
-function cotPrevisualizar(){
+async function cotPrevisualizar(){
   const c = E.cot, cl = c.cliente;
+  if((cl.rut || '').trim() && c.rutCargado !== cl.rut) await cotRevisarRut(); // por si no alcanzó a traer los datos de Bsale
+  if(E.cot !== c || c.paso !== 'form') return;
   c.lineas = c.lineas.filter(l => l.descripcion || l.precio);
   const falta = !(cl.rut || '').trim() ? 'Escribe el RUT del cliente' : !(cl.nombre || '').trim() ? 'Falta el nombre del cliente'
     : !c.lineas.length ? 'Agrega al menos un producto o servicio'
