@@ -119,6 +119,9 @@
   .main-acciones{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
   .main-meta{margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);}
   .main-meta .num{font-family:'IBM Plex Mono',monospace;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--text);font-size:12.5px;}
+  .adj-correo{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:12.5px;}
+  .adj-va{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 10px;background:var(--surface);}
+  .adj-va button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:13px;padding:0 4px;}
   .chip-tiempo{font-family:'IBM Plex Mono',monospace;font-size:12px;border:1px solid var(--line);border-radius:7px;padding:2px 8px;background:var(--surface);}
   .cinta{position:absolute;top:0;right:0;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;letter-spacing:.6px;text-transform:uppercase;padding:6px 14px 6px 18px;clip-path:polygon(12px 0,100% 0,100% 100%,12px 100%,0 50%);}
   .tabs{display:flex;gap:22px;margin-top:14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;}
@@ -959,7 +962,7 @@ function renderLista(){
 
 // ---------- Detalle ----------
 async function abrirTicket(id){
-  E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null; E.correoPara = E.correoCc = E.correoAsunto = null; // lo escrito para otro ticket no se arrastra
+  E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = null; // lo escrito para otro ticket no se arrastra
   if(E.modoTabla){ E.modoTabla = false; $('app').classList.remove('modo-tabla'); renderLista(); } // de la tabla al detalle de 3 columnas
   document.querySelectorAll('.tk-card').forEach(el => el.classList.toggle('sel', Number(el.dataset.id) === id));
   $('app').classList.add('movil-detalle');
@@ -1496,13 +1499,11 @@ function vistaConversacion(d, conv){
   const esTI = d.tipo === 'soporte_ti';
   if(esTI && E.modo === 'contacto') E.modo = 'correo';
   const emailCliente = (d.cliente && d.cliente.email) || '';
-  // Archivos del ticket que se pueden mandar con el correo (la firma no: es parte de la ficha). El PDF de la orden va marcado la primera vez.
-  const adjCorreo = (d.adjuntos || []).filter(a => a.nombre !== 'Firma del cliente.png');
+  // Cada correo lleva solo lo que se adjuntó para esa respuesta: lo que ya estaba en el ticket no se repite. La excepción es el PDF de la orden de servicio la primera vez.
   const yaEscribio = (d.salidas || []).some(s => d.eventos.some(e => e.id === s.evento_id && e.tipo === 'contacto_cliente'));
-  if(!E.adjCorreo || E.adjCorreoTicket !== d.id){ E.adjCorreoTicket = d.id; E.adjCorreo = (d.tipo === 'servicio_tecnico' && !yaEscribio) ? adjCorreo.filter(a => /^Orden de Servicio N°\d+\.pdf$/.test(a.nombre)).map(a => a.id) : []; }
-  const listaAdjCorreo = !adjCorreo.length ? '' : `<div class="adj-correo" style="margin:0 0 8px;font-size:12.5px"><span style="color:var(--muted);font-weight:600">Adjuntar al correo:</span>
-        ${adjCorreo.map(a => `<label style="display:inline-flex;gap:5px;align-items:center;margin:2px 12px 2px 0"><input type="checkbox" style="width:auto" ${E.adjCorreo.includes(a.id) ? 'checked' : ''} onchange="alternarAdjCorreo(${a.id}, this.checked)"> ${esc(a.nombre)} <span class="sub">(${Math.max(1, Math.round(a.bytes / 1024))} KB)</span></label>`).join('')}
-        <div class="sub">Entre todos pueden pesar hasta 2,5 MB.</div></div>`;
+  if(!E.adjCorreo || E.adjCorreoTicket !== d.id){ E.adjCorreoTicket = d.id; E.adjCorreo = (d.tipo === 'servicio_tecnico' && !yaEscribio) ? (d.adjuntos || []).filter(a => /^Orden de Servicio N°\d+\.pdf$/.test(a.nombre)).map(a => a.id) : []; }
+  const porEnviar = (d.adjuntos || []).filter(a => E.adjCorreo.includes(a.id));
+  const listaAdjCorreo = !porEnviar.length ? '' : `<div class="adj-correo">${porEnviar.map(a => `<span class="adj-va">📎 ${esc(a.nombre)} <span class="sub">${Math.max(1, Math.round(a.bytes / 1024))} KB</span><button type="button" title="No enviar este archivo" aria-label="Quitar ${esc(a.nombre)} del correo" onclick="quitarAdjCorreo(${a.id}, this)">✕</button></span>`).join('')}</div>`;
   // "Con copia" (solo Soporte TI): propone a quienes ya iban en copia en la conversación, sin quien va en "Para". Se puede editar o borrar.
   const copiaPropuesta = String(d.correo_cc || '').split(/[,;\s]+/).filter(x => x && x !== emailCliente.toLowerCase()).join(', ');
   const campoCopia = !esTI ? '' : `<div class="campo-comp" style="margin-bottom:8px"><label for="correoCc">Con copia</label><input id="correoCc" oninput="E.correoCc=this.value" value="${esc(E.correoCc != null ? E.correoCc : copiaPropuesta)}" placeholder="opcional; varios correos separados por coma" autocomplete="off"></div>`;
@@ -1522,7 +1523,7 @@ function vistaConversacion(d, conv){
         <button class="modo${E.modo === 'correo' ? ' activo' : ''}" onclick="setModo('correo')">✉ Responder por correo</button>
         ${esTI ? '' : `<button class="modo${E.modo === 'contacto' ? ' activo' : ''}" onclick="setModo('contacto')">💬 Contacto con cliente</button>`}
       </div>${campoCorreo}
-      <textarea id="txtRespuesta" rows="10" spellcheck="true" lang="es" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente… (puedes pegar capturas con Ctrl+V o arrastrar archivos aquí)' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}" onpaste="pegarEnRespuesta(event)" ondragover="event.preventDefault()" ondrop="soltarEnRespuesta(event)">${esc(E.borrador || '')}</textarea>
+      <textarea id="txtRespuesta" rows="10" spellcheck="true" lang="es" oninput="E.borrador=this.value" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente… (puedes pegar capturas con Ctrl+V o arrastrar archivos aquí)' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}" onpaste="pegarEnRespuesta(event)" ondragover="event.preventDefault()" ondrop="soltarEnRespuesta(event)">${esc(E.borrador || '')}</textarea>
       <div class="acciones">
         <span class="nota">${nota}</span>
         <span style="display:flex;gap:8px;align-items:center">
@@ -1560,7 +1561,7 @@ function abrirComposer(modo){
   E.tab = 'conv'; E.modo = modo || E.modo; E.compOpen = true; renderMain();
   const x = $('txtRespuesta'); if(x){ x.focus(); const sc = $('scrollMain'); if(sc) sc.scrollTop = sc.scrollHeight; }
 }
-function cerrarComposer(){ E.compOpen = false; E.borrador = null; E.correoPara = E.correoCc = E.correoAsunto = null; renderMain(); }
+function cerrarComposer(){ E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = null; renderMain(); }
 // Capturas de pantalla y archivos pegados (Ctrl+V) o arrastrados sobre el editor: se suben como adjuntos del ticket y, al responder por correo, quedan marcados para ir con el mensaje.
 // Pegar texto normal no se toca. El texto ya escrito se conserva.
 async function pegarEnRespuesta(ev){
@@ -1577,7 +1578,7 @@ async function soltarEnRespuesta(ev){
 }
 async function adjuntarDesdeEditor(archivos){
   const x = $('txtRespuesta'); if(x) E.borrador = x.value;
-  const idTicket = E.sel, antes = new Set(((E.d && E.d.adjuntos) || []).map(a => a.id));
+  const idTicket = E.sel;
   const ahora = new Date(), p = n => String(n).padStart(2, '0');
   const sello = `${ahora.getFullYear()}-${p(ahora.getMonth() + 1)}-${p(ahora.getDate())} ${p(ahora.getHours())}-${p(ahora.getMinutes())}-${p(ahora.getSeconds())}`;
   // El portapapeles entrega todas las capturas como "image.png": se les da un nombre con la hora para distinguirlas.
@@ -1585,14 +1586,10 @@ async function adjuntarDesdeEditor(archivos){
     ? new File([f], 'Captura ' + sello + (archivos.length > 1 ? ' (' + (i + 1) + ')' : '') + '.' + f.name.split('.').pop().toLowerCase(), { type: f.type }) : f);
   await subirArchivos(lista);
   if(E.sel !== idTicket) return;
-  if(E.modo === 'correo'){
-    E.adjCorreo = E.adjCorreo || [];
-    ((E.d && E.d.adjuntos) || []).forEach(a => { if(!antes.has(a.id) && !E.adjCorreo.includes(a.id)) E.adjCorreo.push(a.id); });
-  }
   renderMain();
   const t = $('txtRespuesta'); if(t){ t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
 }
-function alternarAdjCorreo(id, marcado){ E.adjCorreo = (E.adjCorreo || []).filter(x => x !== id); if(marcado) E.adjCorreo.push(id); }
+function quitarAdjCorreo(id, boton){ E.adjCorreo = (E.adjCorreo || []).filter(x => x !== id); boton.parentElement.remove(); }
 // Ficha de ingreso (formulario paso a paso del cliente): se dibuja con el mismo esquema que usa la página pública.
 const CSS_FICHA = '.fi-paso{margin:0 0 14px}.fi-paso h3{font-size:13px;margin:0 0 6px;color:var(--primary,#0F766E)}.fi-fila{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid #E3E7DE;font-size:13px}.fi-fila>span:first-child{flex:0 0 36%;color:#5B6558;font-weight:600}.fi-fila>span:last-child{flex:1;white-space:pre-wrap}.fi-tabla{border-collapse:collapse;font-size:12px;margin:2px 0}.fi-tabla th,.fi-tabla td{border:1px solid #D5DACD;padding:3px 8px;text-align:left}.fi-img{max-width:100%;max-height:90px;border:1px solid #D5DACD;border-radius:6px;background:#fff}.fi-fotos{display:flex;gap:8px;flex-wrap:wrap}.fi-fotos img{max-height:140px;max-width:200px;border:1px solid #D5DACD;border-radius:6px}.fi-mut{color:#8A9385}';
 function fichaHtml(d, impresion){
@@ -1690,7 +1687,7 @@ function cambiarTab(t){
   if(!E.edTab || !E.d || E.edTab.id !== E.d.id) E.edTab = { id: E.d ? E.d.id : null, campos: {} };
   document.querySelectorAll('#colMain textarea[id], #colMain input[id]').forEach(el => { if(!(el.id in (ed || {}))) delete E.edTab.campos[el.id]; });
   Object.assign(E.edTab.campos, ed || {});
-  E.tab = t; E.borrador = null; E.compOpen = false; renderMain();
+  E.tab = t; renderMain(); // la respuesta a medio escribir sigue ahí al volver a la conversación
   if(E.edTab.id === (E.d && E.d.id)) restaurarEdiciones(E.edTab.campos);
 }
 function setModo(m){ E.borrador = ($('txtRespuesta') || {}).value; E.modo = m; renderMain(); const x = $('txtRespuesta'); if(x) x.focus(); }
@@ -1874,6 +1871,7 @@ async function enviarRespuesta(){
     const para = ($('correoPara') || {}).value || '', asunto = ($('correoAsunto') || {}).value || '';
     const cc = $('correoCc') ? $('correoCc').value.trim() : undefined;
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para.trim())){ toast('Escribe un correo válido en "Para"', true); return; }
+    if((E.adjCorreo || []).length > 5){ toast('Máximo 5 archivos por correo: quita alguno', true); return; }
     $('btnEnviar').disabled = true;
     E.borrador = null; E.compOpen = false; E.correoPara = null; E.correoCc = null; E.correoAsunto = null;
     const idTicket = E.sel;
@@ -1881,7 +1879,7 @@ async function enviarRespuesta(){
     const ok = await aplicar({ accion:'responder', contenido: texto, para: para.trim(), cc, asunto, adjuntos }, E.d.tipo === 'soporte_ti' ? 'Correo en cola: sale en hasta 1 minuto' : 'Correo enviado al cliente');
     if(!ok){ E.borrador = texto; E.compOpen = true; E.correoPara = para; E.correoCc = cc ?? null; E.correoAsunto = asunto; E.adjCorreo = adjuntos; renderMain(); return; }
     // Se vuelve a mirar el ticket para mostrar si ya se envió
-    [45000, 90000, 180000].forEach(ms => setTimeout(() => { if(E.sel === idTicket) refrescarSeleccionado(); }, ms));
+    [45000, 90000, 180000].forEach(ms => setTimeout(() => { if(E.sel === idTicket) refrescarSeleccionado(true); }, ms));
     return;
   }
   $('btnEnviar').disabled = true;
@@ -1938,14 +1936,19 @@ async function reducirImagen(file){
 function leerComoDataUrl(blob){ return new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = mal; r.readAsDataURL(blob); }); }
 async function subirArchivos(files){
   if(!files || !files.length) return;
+  // Lo que se adjunta en la conversación va con el próximo correo; no si es desde la pestaña Adjuntos o mientras se escribe una nota o un registro de contacto.
+  const idTicket = E.sel, paraCorreo = E.tab === 'conv' && !(E.compOpen && E.modo !== 'correo');
   let subidos = 0;
   for(const f of files){
     try{
       const { blob, mime } = await reducirImagen(f);
       if(blob.size > 3 * 1024 * 1024){ toast(`"${f.name}" pesa más de 3 MB`, true); continue; }
       const nombre = mime === 'image/jpeg' && !/\.jpe?g$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') + '.jpg' : f.name;
-      const j = await post({ id: E.sel, accion:'adjunto', nombre, mime, datos: await leerComoBase64(blob) });
-      E.d = j.ticket; subidos++;
+      const j = await post({ id: idTicket, accion:'adjunto', nombre, mime, datos: await leerComoBase64(blob) });
+      subidos++;
+      if(E.sel !== idTicket) continue; // mientras subía se abrió otro ticket
+      E.d = j.ticket;
+      if(paraCorreo && j.adjunto_id){ E.adjCorreo = E.adjCorreoTicket === idTicket ? (E.adjCorreo || []) : []; E.adjCorreoTicket = idTicket; E.adjCorreo.push(j.adjunto_id); }
     }catch(err){ toast(`No se pudo subir "${f.name}": ${err.message}`, true); }
   }
   if(subidos){ toast(subidos === 1 ? 'Adjunto agregado' : `${subidos} adjuntos agregados`); renderDetalle(); cargarLista(); }

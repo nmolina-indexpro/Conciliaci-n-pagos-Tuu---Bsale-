@@ -89,7 +89,7 @@ En un ticket de **Soporte TI**, el botón **✉ Responder por correo** abre el r
 
 - El botón **Responder por correo** existe en todas las tiqueteras; el redactor dice desde qué dirección sale. En las que no son Soporte TI, si el envío falla no queda nada registrado y se muestra el error.
 - El **correo de confirmación de la orden** (formulario web) también sale de soporteapp@indexstore.cl, con el **PDF de la orden adjunto**, `[#N]` en el asunto y Reply-To a esa dirección. Si falla, la Historia deja el motivo.
-- **Adjuntos en la respuesta:** el redactor lista los archivos del ticket (menos la firma) para marcarlos; en Servicio técnico el PDF de la orden viene marcado la primera vez. Hasta 2,5 MB en total.
+- **Adjuntos en la respuesta:** cada correo lleva solo lo que se adjunta para esa respuesta (botón Adjuntar, pegar o arrastrar en la conversación); se ve como una etiqueta con ✕ para quitarlo, sin casillas. Los archivos anteriores del ticket no se repiten (para reenviar uno hay que volver a adjuntarlo). No van con el correo los que se suben desde la pestaña Adjuntos ni mientras se escribe una nota privada. En Servicio técnico el PDF de la orden va en la primera respuesta. Hasta 5 archivos y 2,5 MB en total.
 - **Respuestas de los clientes:** se suman al ticket de **cualquier tiquetera**. El ERP reconoce, en este orden: `[#N]` (N° del ERP) → `[## N ##]` (N° de **Zoho**, de correos enviados desde Zoho antes del corte) → `#N` suelto (ERP o Zoho) → hilo de Gmail → `Orden de Servicio N°N`.
   Antes solo se buscaba en Soporte TI y por el N° del ERP: una respuesta a `[## 26995 ##]` no encontraba su ticket (#26714) y creaba uno nuevo (#26768).
 - **Buzón soporteapp@:** un correo que no es respuesta a ningún ticket **no crea nada** (queda "ignorado" en `tk_correos`, resultado `sin_ticket`). Solo en soporteti@ un correo nuevo crea un ticket de Soporte TI.
@@ -111,9 +111,7 @@ Este buzón solo recibe: no envía nada desde el script (las respuestas del equi
 
 ## Lo que no hace (todavía)
 
-- Soporte TI: los adjuntos de la respuesta requieren el script actualizado en soporteti@ (sin él el correo sale sin archivos). No envía archivos que no estén en el ticket (hay que subirlos antes con "Adjuntar").
-- No manda confirmación automática al cliente cuando crea un ticket (salvo la orden de servicio del formulario web).
-- Los tickets que lleguen a Zoho por otro correo (por ejemplo soporte@) siguen entrando a Zoho; durante el paralelo se copian al ERP con la sincronización de Zoho.
+- Soporte TI: los adjuntos de la respuesta requieren el script actualizado en soporteti@ (sin él el correo sale sin archivos). No envía archivos que no estén en el ticket (hay que subirlos antes con "Adjuntar").- Los tickets que lleguen a Zoho por otro correo (por ejemplo soporte@) siguen entrando a Zoho; durante el paralelo se copian al ERP con la sincronización de Zoho.
 
 ## Actualización automática de la bandeja (liviana)
 
