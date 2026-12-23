@@ -68,6 +68,7 @@ import { manejarProyeccion as manejarProyeccionLib, asegurarTablasProyeccion, ex
 import { esDuenoProyeccion } from '../lib/acceso-privado.js';
 import { SISTEMA_PRONOSTICO_IA, HERRAMIENTA_PRONOSTICO_IA, armarEntradaPronostico, textoParaIA as textoParaIAPronostico, normalizarAnalisisPronostico } from '../lib/detalle-ventas-pronostico-ia.js';
 import { conciliarDocumentos } from '../lib/ventas-conciliar.js';
+import { skusSinCosto as skusSinCostoDV, completarCostos as completarCostosDV } from '../lib/detalle-ventas-costos.js';
 import { armarResumenSemanal, mesesParaActualizar as mesesResumenVentas, rangoNecesario as rangoResumenVentas, prepararLineasResumen, TIPOS_RESUMEN as TIPOS_RESUMEN_VENTAS } from '../lib/ventas-resumen-correo.js';
 import { armarCorreoEnvioTransito, debeAvisarseEnvio } from '../lib/correo-transito.js';
 import { armarCorreoCotizacionWebNueva, avisarCotizacionWebNueva } from '../lib/correo-cotizacion-web.js';
@@ -2625,7 +2626,9 @@ async function comparativoProcesarCatalogo(sql, clave, items) {
     const m = new Map();
     const ids = new Map();
     for (const v of items) { const code = String(v.code || '').trim().toUpperCase(); if (code && v.product?.id != null) { m.set(code, v.product.id); ids.set(code, v.id ?? null); } }
-    if (m.size) await sql.query(`INSERT INTO comparativo_catalogo (sku, producto_id, variante_id) SELECT * FROM UNNEST ($1::text[], $2::int[], $3::int[]) ON CONFLICT (sku) DO UPDATE SET producto_id = EXCLUDED.producto_id, variante_id = EXCLUDED.variante_id;`, [[...m.keys()], [...m.values()], [...m.keys()].map((k) => ids.get(k))]);
+    // Las variantes dadas de baja ('-1') solo rellenan códigos que no tenga una variante activa: si pisaran a la activa, el producto quedaría sin costo.
+    const siExiste = clave.endsWith('-1') ? 'DO NOTHING' : 'DO UPDATE SET producto_id = EXCLUDED.producto_id, variante_id = EXCLUDED.variante_id';
+    if (m.size) await sql.query(`INSERT INTO comparativo_catalogo (sku, producto_id, variante_id) SELECT * FROM UNNEST ($1::text[], $2::int[], $3::int[]) ON CONFLICT (sku) ${siExiste};`, [[...m.keys()], [...m.values()], [...m.keys()].map((k) => ids.get(k))]);
   }
 }
 
@@ -20890,6 +20893,14 @@ async function manejarPorTransferirAvisoPrueba(req, res) {
 // GET  ?recurso=ventas-detalle&desde=AAAA-MM-DD&hasta=AAAA-MM-DD  -> líneas del rango (diccionarios + arreglos cortos) y estado de lectura de cada mes.
 // POST ?recurso=ventas-detalle-sync&mes=AAAA-MM[&refrescar=1]      -> lee de Bsale ese mes por tandas (catálogo, documentos, costos); se repite hasta completo (con %).
 const DETALLE_PESO = { catalogo: 10, docs: 60, costos: 30 }; // para el % de avance de la lectura de un mes
+// Una consulta a Bsale para lib/detalle-ventas-costos.js (búsqueda de un producto por su código), respetando el ritmo. null = no existe.
+const pedirBsaleDV = (token, ctx) => async (ruta) => {
+  await ctx.ritmo(1);
+  const r = await fetchConTimeout(`${BSALE_BASE}/${ruta}`, { headers: { access_token: token } }, 12000);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`Bsale HTTP ${r.status}`);
+  return r.json();
+};
 // Qué es cada documento para el Detalle de ventas: 'venta' (boleta, factura...), 'nc' (nota de crédito: RESTA de la venta, es la venta real) o null (cotización: no cuenta).
 // Tampoco cuentan los prepedidos (notas de venta y pedidos como "Pedido ML"): ver clasificarDocumento en lib/detalle-ventas.js.
 const clasificarDocumentoDV = clasificarDocumentoLib;
@@ -20958,12 +20969,9 @@ async function manejarVentasDetalleSync(req, res, sesion) {
     let costos = { total: 0, hecho: 0, completo: false };
     if (docsCompleto) {
       fase = 'costos de los productos';
-      const { rows: pend } = await sql.query(
-        `SELECT s.sku, c.variante_id FROM (SELECT DISTINCT sku FROM ventas_detalle WHERE periodo = $1) s
-           LEFT JOIN comparativo_catalogo c ON c.sku = s.sku LEFT JOIN comparativo_costos k ON k.sku = s.sku
-          WHERE k.sku IS NULL OR k.leido_en < now() - interval '30 days' ORDER BY s.sku`, [mes]);
+      const pend = await skusSinCostoDV(sql, { donde: 'periodo = $1', params: [mes], reintentoHoras: 1 });
       const { rows: tot } = await sql.query('SELECT count(DISTINCT sku)::int AS n FROM ventas_detalle WHERE periodo = $1', [mes]);
-      const rc = await comparativoLeerCostos(sql, pend, ctx);
+      const rc = await completarCostosDV(sql, pend, ctx, { leerCostos: comparativoLeerCostos, pedir: pedirBsaleDV(token, ctx) });
       costos = { total: tot[0].n, hecho: tot[0].n - rc.pendientes, completo: rc.completo };
     }
     const catAvance = COMPARATIVO_JOBS_CATALOGO.reduce((s, j) => s + avance(por[j.clave]), 0) / COMPARATIVO_JOBS_CATALOGO.length;
@@ -21033,14 +21041,16 @@ async function manejarVentasDetalleHoy(req, res, sesion) {
     const ahoraIso = new Date().toISOString();
     await sql`UPDATE comparativo_estado SET actualizado_en = ${ahoraIso} WHERE clave = ${claveMes} AND completo;`;
     await sql`UPDATE comparativo_estado SET actualizado_en = ${ahoraIso} WHERE clave = 'vdh-ultima';`;
-    // costos de los productos que aparecieron en esos días (los que ya se leyeron hace menos de 30 días no se vuelven a pedir)
+    // costos que faltan: primero los de lo vendido en esos días; después, de a poco, los de ventas anteriores (se usan en las comparaciones y el pronóstico)
     let costosListos = true;
     try {
-      const { rows: pend } = await sql.query(
-        `SELECT s.sku, c.variante_id FROM (SELECT DISTINCT sku FROM ventas_detalle WHERE fecha >= $1::date) s
-           LEFT JOIN comparativo_catalogo c ON c.sku = s.sku LEFT JOIN comparativo_costos k ON k.sku = s.sku
-          WHERE k.sku IS NULL OR k.leido_en < now() - interval '30 days' ORDER BY s.sku`, [desde]);
-      if (pend.length) { const rc = await comparativoLeerCostos(sql, pend, ctx); costosListos = rc.completo; }
+      const recientes = await skusSinCostoDV(sql, { donde: 'fecha >= $1::date', params: [desde], reintentoHoras: 1 });
+      const hace400 = new Date(Date.parse(hoy + 'T00:00:00Z') - 400 * 86400000).toISOString().slice(0, 10);
+      const atrasados = await skusSinCostoDV(sql, { donde: 'fecha >= $1::date', params: [hace400], reintentoHoras: 24, limite: 60 });
+      const yaEstan = new Set(recientes.map((p) => p.sku));
+      const pend = [...recientes, ...atrasados.filter((p) => !yaEstan.has(p.sku))];
+      const rc = await completarCostosDV(sql, pend, ctx, { leerCostos: comparativoLeerCostos, pedir: pedirBsaleDV(token, ctx) });
+      costosListos = rc.completo;
     } catch (e) { console.warn('[ventas-detalle-hoy] costos:', e.message); costosListos = false; }
     return res.status(200).json({ ok: true, listo: true, porcentaje: 100, desde, hasta: hoy, documentos, costosListos, actualizadoEn: new Date().toISOString() });
   } catch (err) {

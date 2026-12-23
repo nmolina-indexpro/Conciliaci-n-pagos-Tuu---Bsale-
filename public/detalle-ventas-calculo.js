@@ -97,19 +97,19 @@
   }
 
   // ---------- totales y agrupaciones
-  const vacio = () => ({ cant: 0, neto: 0, docs: new Set(), ncDocs: new Set(), ncNeto: 0, ncCant: 0, netoConCosto: 0, costo: 0 });
+  const vacio = () => ({ n: 0, cant: 0, neto: 0, docs: new Set(), ncDocs: new Set(), ncNeto: 0, ncCant: 0, netoConCosto: 0, costo: 0 });
   function sumar(t, l) {
-    t.cant += l.cant; t.neto += l.neto;
+    t.n++; t.cant += l.cant; t.neto += l.neto;
     if (l.nc) { t.ncDocs.add(l.doc); t.ncNeto += l.neto; t.ncCant += l.cant; } else t.docs.add(l.doc); // una nota de crédito resta venta pero no es una venta
     if (l.costo != null) { t.netoConCosto += l.neto; t.costo += l.costo; }
   }
   function cerrar(t) {
-    const margen = t.netoConCosto - t.costo;
+    // Igual que Bsale: lo que no tiene costo conocido (por ejemplo un servicio) cuenta con costo 0, o sea, 100% de margen. "cobertura" dice qué parte de la venta sí tenía costo.
+    const margen = t.neto - t.costo;
     return {
       cant: t.cant, neto: t.neto, venta: t.neto * IVA, ventas: t.docs.size, ticket: t.docs.size ? (t.neto * IVA) / t.docs.size : null,
       ncVenta: t.ncNeto * IVA, ncCant: t.ncCant, ncDocs: t.ncDocs.size,
-      // Solo cuenta lo que tiene costo conocido; el % es sobre esas mismas ventas y la cobertura dice qué parte de la venta tenía costo.
-      margen: t.netoConCosto > 0 ? margen : null, margenPct: t.netoConCosto > 0 ? (margen / t.netoConCosto) * 100 : null, cobertura: t.neto > 0 ? (t.netoConCosto / t.neto) * 100 : null,
+      margen: t.n ? margen : null, margenPct: t.n && t.neto > 0 ? (margen / t.neto) * 100 : null, cobertura: t.neto > 0 ? (t.netoConCosto / t.neto) * 100 : null,
     };
   }
   function totales(lineas) { const t = vacio(); for (const l of lineas) sumar(t, l); return cerrar(t); }
@@ -185,7 +185,7 @@
   // metrica: 'venta' | 'cant' | 'margen'. Devuelve { meses, filas: [{ clave, nombre, valores: [], total, var }], totales: [] } con los n elementos más vendidos (el resto en "Otros").
   function matrizMensual(lineas, dimension, metrica, meses, n, hoy) {
     const clave = CLAVES[dimension], nombre = NOMBRES[dimension], idx = new Map(meses.map((m, i) => [m, i]));
-    const valor = (l) => (metrica === 'cant' ? l.cant : metrica === 'margen' ? (l.costo != null ? (l.neto - l.costo) : 0) : l.neto * IVA);
+    const valor = (l) => (metrica === 'cant' ? l.cant : metrica === 'margen' ? (l.neto - (l.costo || 0)) :l.neto * IVA);
     // Si el último mes es el mes en curso, está incompleto: se compara con el mes anterior pero solo hasta el mismo día (no contra el mes entero).
     const ult = meses[meses.length - 1], prev = meses[meses.length - 2];
     const parcial = !!(hoy && prev && ult === hoy.slice(0, 7) && hoy !== ultimoDelMes(hoy));
@@ -222,12 +222,13 @@
   const diasDelMes = (mes) => Number(ultimoDelMes(mes + '-01').slice(8, 10));
   const NOMBRES_DIA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const diaSemana = (iso) => (new Date(aMs(iso)).getUTCDay() + 6) % 7; // lunes = 0
-  // tipo: 'venta' (neto x IVA, por defecto) | 'margen' (neto - costo, solo líneas con costo conocido) | 'netoConCosto' (neto de las líneas con costo conocido: base del % de margen)
+  // tipo: 'venta' (neto x IVA, por defecto) | 'margen' (neto - costo; sin costo conocido cuenta como 0, igual que Bsale) | 'neto' (base del % de margen) | 'netoConCosto' (neto de las líneas con costo conocido: para la cobertura)
   function ventaPorDia(lineas, tipo) {
     const m = {};
     for (const l of lineas) {
       let v;
-      if (tipo === 'margen') v = l.costo != null ? l.neto - l.costo : 0;
+      if (tipo === 'margen') v = l.neto - (l.costo || 0);
+      else if (tipo === 'neto') v = l.neto;
       else if (tipo === 'netoConCosto') v = l.costo != null ? l.neto : 0;
       else v = l.neto * IVA;
       if (v) m[l.f] = (m[l.f] || 0) + v;
@@ -315,19 +316,19 @@
       const np = diasDelMes(prev); anterior = [];
       let a = 0; for (let i = 1; i <= Math.min(actual.dias, np); i++) { a += porDia[prev + '-' + pad2(i)] || 0; anterior.push(a); }
     }
-    // Margen (solo si se pide, es decir, para administradores): los mismos dos métodos sobre el margen diario (neto - costo de lo que tiene costo conocido).
-    // El % de margen proyectado = margen proyectado / neto con costo proyectado. Cobertura = parte de la venta del mes que tiene costo conocido.
+    // Margen (solo si se pide, es decir, para administradores): los mismos dos métodos sobre el margen diario (neto - costo; sin costo conocido cuenta como 0, igual que Bsale).
+    // El % de margen proyectado = margen proyectado / neto proyectado. Cobertura = parte de la venta del mes que tiene costo conocido. Sin ningún costo conocido no hay margen que proyectar.
     let margen = null;
-    if (conMargen && actual) {
-      const pm = ventaPorDia(lineas, 'margen'), pn = ventaPorDia(lineas, 'netoConCosto');
+    if (conMargen && actual && lineas.some((l) => l.costo != null)) {
+      const pm = ventaPorDia(lineas, 'margen'), pn = ventaPorDia(lineas, 'neto'), pc = ventaPorDia(lineas, 'netoConCosto');
       const am = pronosticoMes(pm, mes, corte, base), an = pronosticoMes(pn, mes, corte, base);
       if (am) {
         const tm = (m) => (completos.includes(m) ? acumulado(pm, m, 31) : null), tn = (m) => (completos.includes(m) ? acumulado(pn, m, 31) : null);
         const pct = (m, n) => (m != null && n > 0 ? (m / n) * 100 : null);
         margen = {
-          actual: am, netoConCosto: an,
+          actual: am, neto: an,
           pctProyectado: an ? pct(am.combinada, an.combinada) : null, pctActual: pct(am.acumulado, an ? an.acumulado : 0),
-          cobertura: actual.acumulado > 0 && an ? (an.acumulado / (actual.acumulado / IVA)) * 100 : null,
+          cobertura: actual.acumulado > 0 ? (acumulado(pc, mes, actual.c) / (actual.acumulado / IVA)) * 100 : null,
           totalMesAnterior: tm(prev), pctMesAnterior: pct(tm(prev), tn(prev)), totalMismoMesAnio: tm(anio), pctMismoMesAnio: pct(tm(anio), tn(anio)),
           prueba: pruebaMeses(pm, completos, actual.c, 8), ruta: am.ruta,
           rutaAnterior: (() => { const np = diasDelMes(prev), r = []; let a = 0; for (let i = 1; i <= Math.min(actual.dias, np); i++) { a += pm[prev + '-' + pad2(i)] || 0; r.push(a); } return r; })(),
