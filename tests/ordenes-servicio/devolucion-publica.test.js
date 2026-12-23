@@ -76,6 +76,12 @@ test('venta en tienda: la boleta de Bsale vale solo si el contacto coincide; con
     ? { items: [{ id: 5, number: 4321, state: 0, document_type: { name: 'BOLETA ELECTRÓNICA' }, client: { firstName: 'Ana', lastName: 'Rojas', code: '11.111.111-1', email: 'ana@correo.cl' } }] }
     : ruta.includes('details') ? { items: [{ variant: { code: 'A', description: '65W', product: { id: 1 } } }, { variant: { code: 'B', description: 'Cable' } }] } : { name: 'Cargador' };
   assert.equal((await D.buscarCompra(sql, { pedido: '4321', contacto: 'otra@correo.cl' }, { bsaleGet })).verificado, false);
+  // El correo puede estar solo en los atributos adicionales de la ficha de Bsale.
+  const soloAtributo = async (ruta) => ruta.startsWith('/documents.json')
+    ? { items: [{ id: 6, number: 4400, state: 0, document_type: { name: 'BOLETA ELECTRÓNICA T' }, client: { id: 9, firstName: 'Ana', email: '' } }] }
+    : ruta.includes('attributes') ? { items: [{ name: 'Correo electrónico', value: ' Ana@Correo.cl ' }] } : ruta.includes('details') ? { items: [] } : {};
+  assert.equal((await D.buscarCompra(sql, { pedido: '4400', tipo: 'boleta', contacto: 'ana@correo.cl' }, { bsaleGet: soloAtributo })).verificado, true);
+  assert.equal((await D.buscarCompra(sql, { pedido: '4400', tipo: 'boleta', contacto: 'otra@correo.cl' }, { bsaleGet: soloAtributo })).verificado, false);
   const b = await D.buscarCompra(sql, { pedido: '4321', contacto: 'ana@correo.cl' }, { bsaleGet });
   assert.equal(b.nombre, 'Ana Rojas'); assert.deepEqual(b.productos, ['Cargador 65W', 'Cable']);
   const envio = { id: b.id, motivo: 'falla', opcion: 'cambio', nombre: 'Ana', mensaje: 'No carga', entrega: 'tienda', acepta: true };
