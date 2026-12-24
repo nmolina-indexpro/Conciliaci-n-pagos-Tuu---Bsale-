@@ -198,6 +198,12 @@
   .ing-cliente{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);word-break:break-word;}
   .tag-priv{font-size:11px;color:var(--amber);border:1px solid var(--amber-line);border-radius:5px;padding:1px 7px;background:var(--amber-dim);}
   .tag-cont{font-size:11px;color:var(--primary-dark);border:1px solid #B7DDD8;border-radius:5px;padding:1px 7px;background:var(--primary-dim);}
+  .conv-adjuntos{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;padding:0 4px;font-size:12.5px;}
+  .adj-mini{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:34px;padding:3px 11px 3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--primary);font-weight:600;text-decoration:none;}
+  .adj-mini:hover{border-color:var(--primary);}
+  .adj-mini img{width:26px;height:26px;object-fit:cover;border-radius:5px;border:1px solid var(--line);}
+  .adj-mini .nom{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .adj-mini .peso,.conv-adjuntos .cuando{font-size:11.5px;font-weight:400;color:var(--muted);white-space:nowrap;}
   .adj-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;}
   .adj-item:first-child{border-top:none;}
   .adj-item img{width:46px;height:46px;object-fit:cover;border-radius:7px;border:1px solid var(--line);}
@@ -1669,12 +1675,28 @@ function htmlCuerpo(c, d, i){
   return (p.cabecera ? `<div class="conv-para">${esc(p.cabecera)}</div>` : '') + `<div class="conv-cuerpo">${esc(p.visible)}</div>`
     + (p.oculto ? `<details class="conv-firma"${E.firmasAbiertas.has(clave) ? ' open' : ''} ontoggle="recordarFirma('${clave}', this.open)"><summary>Firma y avisos</summary><div class="conv-cuerpo">${esc(p.oculto)}</div></details>` : '');
 }
+// En la conversación los adjuntos van en una sola línea: los que llegaron seguidos comparten la línea (la tarjeta grande queda en la pestaña Adjuntos).
+function htmlAdjuntosLinea(grupo){
+  const conArchivo = grupo.filter(c => c.adjunto);
+  if(!conArchivo.length) return '';
+  const fichas = conArchivo.map(({ adjunto: a }) => {
+    const url = `${API}&adjunto=${a.id}`, peso = Math.max(1, Math.round(a.bytes / 1024)) + ' KB';
+    return `<a class="adj-mini" href="${url}" target="_blank" rel="noopener" title="${esc(a.nombre)} · ${peso}">${/^image\//.test(a.mime) ? `<img src="${url}" alt="" loading="lazy">` : '<span aria-hidden="true">📄</span>'}<span class="nom">${esc(a.nombre)}</span><span class="peso">${peso}</span></a>`;
+  }).join('');
+  const autores = [...new Set(conArchivo.map(c => c.quien || 'Sistema'))].join(', ');
+  const cuando = conArchivo[conArchivo.length - 1].cuando;
+  return `<div class="conv-adjuntos"><span class="tag-cont">${conArchivo.length === 1 ? 'Adjunto' : conArchivo.length + ' adjuntos'}</span>${fichas}<span class="cuando" title="${esc(fmtFechaLarga(cuando))}">${esc(autores)} · ${esc(fmtHace(cuando))}</span></div>`;
+}
 function vistaConversacion(d, conv){
-  const lista = conv.map((c, i) => `
+  let grupo = [], lista = '';
+  conv.forEach((c, i) => {
+    if(c.adjunto){ grupo.push(c); if(!(conv[i + 1] && conv[i + 1].adjunto)){ lista += htmlAdjuntosLinea(grupo); grupo = []; } return; }
+    lista += `
     <div class="conv ${c.clase}">
       <div class="conv-head">${avatar(c.quien, true)}<span class="quien">${esc(c.quien || 'Sistema')}</span>${c.etiqueta || ''}<span class="cuando">${fmtFechaLarga(c.cuando)}<span class="hace">(${esc(fmtHace(c.cuando))})</span></span></div>
-      ${c.adjunto ? htmlAdjunto(c.adjunto) : htmlCuerpo(c, d, i)}
-    </div>`).join('');
+      ${htmlCuerpo(c, d, i)}
+    </div>`;
+  });
   // El editor aparece al pulsar "Responder" o "Nota privada" (como en Zoho); abajo queda siempre la barra de acciones con "Cerrar ticket".
   // En Soporte TI el segundo modo ya no es "Contacto con cliente" (solo un registro): es "Responder por correo", que ENVÍA el mensaje al cliente desde soporteti@indexpro.cl.
   const esTI = d.tipo === 'soporte_ti';
