@@ -133,6 +133,20 @@ function agregarEnlaceAsistente(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceAsistente); else agregarEnlaceAsistente();
 
+// Enlace "Reuniones" (grabar reuniones presenciales y ver resumen y tareas), después de Asistente. Mismo criterio que arriba: los permisos del perfil lo ocultan.
+function agregarEnlaceReuniones(){
+  const nav = document.querySelector('header .page-nav');
+  if(!nav || nav.querySelector('a[href="reuniones.html"]')) return;
+  const ancla = nav.querySelector('a[href="asistente.html"]') || nav.querySelector('a[href="home.html"]');
+  if(!ancla) return;
+  const a = document.createElement('a');
+  a.href = 'reuniones.html';
+  a.textContent = 'Reuniones';
+  if(/reuniones\.html$/.test(location.pathname)){ nav.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
+  ancla.insertAdjacentElement('afterend', a);
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceReuniones); else agregarEnlaceReuniones();
+
 // Enlace "Proyección 2027" (plan de ventas y presupuesto de compras) en el desplegable Análisis: página PRIVADA de una sola persona (lib/acceso-privado.js). El servidor dice
 // en /api/auth-session si esta persona puede verla (`proyeccion: true`); para el resto el enlace nunca existe. La página y su API repiten la regla.
 function agregarEnlaceProyeccion(){

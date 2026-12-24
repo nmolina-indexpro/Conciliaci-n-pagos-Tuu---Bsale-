@@ -52,6 +52,7 @@ import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicke
 import { armarCorreoFormularios } from '../lib/formularios-correo.js';
 import { manejarTicketsPostventa } from '../lib/tickets-postventa.js';
 import { manejarTicketsResumen } from '../lib/tickets-resumen.js';
+import { manejarReuniones } from '../lib/reuniones.js';
 import { manejarTicketsMetricas } from '../lib/tickets-metricas.js';
 import { manejarTicketsCorreo } from '../lib/tickets-correo.js';
 import { notificarTicketTI, armarCorreoTicketTI } from '../lib/tickets-aviso.js';
@@ -430,6 +431,8 @@ export default async function handler(req, res) {
       return { resultados, interes };
     },
   });
+  // Reuniones presenciales: audio por tramos, transcripción y resumen con Gemini (lib/reuniones.js). Cada persona ve solo las suyas.
+  if (recurso === 'reuniones') return manejarReuniones(req, res, sesion, { getSql });
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
   if (recurso === 'tickets-postventa') {

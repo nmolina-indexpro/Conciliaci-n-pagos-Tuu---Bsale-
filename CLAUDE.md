@@ -174,6 +174,11 @@ y la respuesta lleva la marca `[[propuesta-precios:ID]]` que `asistente.html` di
 con IVA en la «LISTA DE PRECIOS BASE» de Bsale (`deps.bsale`, PUT del neto) y el mismo valor en Shopify: variantes con ese SKU (producto madre) y los productos «de referencia» por modelo, que guardan el SKU en un metacampo (`custom.sku_base` cargadores, `sku_base_baterias`, `sku_base_pantallas`) y se buscan EN VIVO en Shopify por esos metacampos (el caché de Modelos detectados se corta en 3.000 productos y solo se usa de respaldo); cada uno se confirma con su `producto_real_bsale`. Reglas: máx. 10 SKU y 150 variantes,
 vigencia 30 min, si el precio cambió desde la propuesta no se toca ese SKU, el precio tachado (compare-at) nunca se modifica, archivados se omiten, todo queda registrado y se puede deshacer. Pendiente a propósito: crear tickets o enviar mensajes — solo con confirmación explícita de la persona.
 
+## Reuniones presenciales
+`public/reuniones.html` + `?recurso=reuniones` (`lib/reuniones.js`): graba (o sube) el audio de una reunión y Gemini (`REUNIONES_MODEL`, por defecto `gemini-3.8-flash`) lo transcribe separando voces y arma resumen
+por persona, tareas mías y de los demás, acuerdos y borradores (nada se envía solo). El audio viaja en tramos de 3 min (archivos completos) partidos en trozos < 4,5 MB, se guarda en Postgres y se borra a los 7 días.
+Cada persona ve solo sus reuniones, también los administradores. Pruebas: `tests/reuniones/`.
+
 ## Logística inversa (devoluciones)
 Panel «Devolución» del ticket de postventa, causa obligatoria al cerrar e informe en Tickets > Métricas (`lib/postventa-logistica.js`, detalle y fases pendientes en `docs/logistica-inversa.md`).
 
