@@ -19,10 +19,11 @@ async function crearBase() {
   await asegurarTablaPerfiles(sql); await asegurarTablaUsuarios(sql);
   return sql;
 }
+const correos = [];
 const llamar = async (sql, sesion, cuerpo, query = {}) => {
   let codigo = 200, json;
   const res = { status(c) { codigo = c; return this; }, json(o) { json = o; return this; } };
-  await manejarReuniones({ method: cuerpo ? 'POST' : 'GET', query, body: cuerpo || {} }, res, sesion, { getSql: async () => sql });
+  await manejarReuniones({ method: cuerpo ? 'POST' : 'GET', query, body: cuerpo || {} }, res, sesion, { getSql: async () => sql, urlBase: 'https://erp.prueba', enviarCorreo: async (m) => { correos.push(m); return { enviado: true }; } });
   return { codigo, ...json };
 };
 // Solo entra el dueño; el segundo es el dueño con otro id de usuario, para comprobar que cada reunión queda ligada a quien la grabó.
@@ -55,7 +56,7 @@ test('graba en partes, transcribe, resume, respeta lo hecho y la privacidad', as
     await llamar(sql, ANA, { accion: 'transcribir', id, n: 1 });
     assert.equal(pedidos[1].contents[0].parts.filter((p) => p.inline_data).length, 2); // referencia de voces + tramo nuevo
 
-    const resumen = { titulo: 'Cotización', resumen: 'Se habló', personas: [], acuerdos: [], abiertos: [], borradores: [],
+    const resumen = { titulo: 'Cotización', gist: 'En una frase', resumen: ['Se habló'], temas: [{ titulo: 'Precios', intro: 'Se vieron', puntos: [{ texto: 'Subir', seg: 185, detalles: ['en enero'] }] }], personas: [], acuerdos: [], abiertos: [], borradores: [],
       tareas: [{ texto: 'Enviar minuta', responsable: 'Ana', mia: true, plazo: '', avance: 'Hola' }, { texto: 'Cotizar', responsable: 'Voz 2', mia: false, plazo: '', avance: 'x' }] };
     cola.push(respuesta(resumen));
     let r = (await llamar(sql, ANA, { accion: 'resumir', id })).reunion;
@@ -66,7 +67,20 @@ test('graba en partes, transcribe, resume, respeta lo hecho y la privacidad', as
     await llamar(sql, ANA, { accion: 'voces', id, nombres: { 'Voz 2': 'Carlos' }, miVoz: 'Voz 1' });
     cola.push(respuesta(resumen));
     r = (await llamar(sql, ANA, { accion: 'resumir', id })).reunion;
-    assert.match(pedidos.at(-1).contents[0].parts[0].text, /Carlos: Mando la cotización/);
+    assert.match(pedidos.at(-1).contents[0].parts[0].text, /\[0\] Carlos: Mando la cotización/);
+    // Un solo correo de revisión, para quien grabó; a los demás solo con aprobación y sin avances privados.
+    assert.equal(correos.length, 1);
+    assert.equal(correos[0].para, ANA.email);
+    assert.match(correos[0].html, /reuniones\.html\?id=\d+&amp;t=185/);
+    const vista = await llamar(sql, ANA, { accion: 'vista', id, mensaje: '<b>Hola</b>' });
+    assert.match(vista.html, /3:05/);
+    assert.match(vista.html, /&lt;b&gt;Hola/);
+    assert.equal((await llamar(sql, ANA, { accion: 'enviar', id, para: 'x@prueba.cl' })).codigo, 400);
+    assert.match((await llamar(sql, ANA, { accion: 'enviar', id, para: 'mal', aprobado: true })).error, /no es válido/);
+    assert.equal(correos.length, 1);
+    assert.equal((await llamar(sql, ANA, { accion: 'enviar', id, para: 'x@prueba.cl, y@prueba.cl', aprobado: true })).enviados, 2);
+    assert.equal(correos.length, 3);
+    assert.doesNotMatch(correos[2].html, />Hola<|reuniones\.html/);
     assert.equal(r.tareas.find((t) => t.texto === 'Enviar minuta').hecha, true);
 
     assert.equal((await llamar(sql, BETO, null, { id: String(id) })).codigo, 404);

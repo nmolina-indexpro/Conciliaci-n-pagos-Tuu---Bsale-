@@ -370,6 +370,50 @@ async function abrir(id) {
     window.scrollTo(0, 0);
   } catch (e) { estado(esc(e.message), 'error'); }
 }
+const hora = (s) => Number.isInteger(s) && s >= 0 ? (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0') : '';
+// Lleva a la línea de la transcripción donde se habló ese punto.
+function irA(seg) {
+  const lineas = [...document.querySelectorAll('.linea[data-seg]')];
+  const l = lineas.filter((x) => +x.dataset.seg <= seg).at(-1) || lineas[0];
+  if (!l) return;
+  l.closest('details').open = true;
+  l.scrollIntoView({ block: 'center' });
+  l.style.background = 'var(--amber-dim)';
+}
+function notasHtml(R) {
+  const puntos = Array.isArray(R.resumen) ? R.resumen : [R.resumen];
+  return `<div class="caja">${R.gist ? `<p style="margin:0 0 10px;font-size:14px"><b>En resumen:</b> ${esc(R.gist)}</p>` : ''}<h2>Resumen</h2><ul>${puntos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${(R.temas || []).map((t) => `<h2 style="margin:18px 0 0">${esc(t.titulo)}</h2><ul>${t.intro ? `<li>${esc(t.intro)}</li>` : ''}${t.puntos.map((p) => `<li>${esc(p.texto)}${hora(p.seg) ? ` <a href="#" onclick="irA(${Number(p.seg)});return false" style="color:var(--primary);font-size:12px">${hora(p.seg)}</a>` : ''}${p.detalles?.length ? `<ul>${p.detalles.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`).join('')}</div>`;
+}
+function envioHtml(r) {
+  return `<div class="caja" id="cajaEnvio"><h2>Enviar el informe</h2>
+    <div class="nota" style="margin:0 0 10px">${r.correo_revision_en ? 'Te llegó una copia a tu correo para revisarla.' : 'La copia a tu correo no se ha enviado.'} A los participantes no les llega nada hasta que lo apruebes. No incluye tus avances ni tus borradores.
+      <button class="btn-ghost mini" onclick="reenviarme(this)">${r.correo_revision_en ? 'Enviármelo de nuevo' : 'Enviármelo'}</button></div>
+    <input type="text" id="envPara" placeholder="Correos de los participantes, separados por coma" style="width:100%;margin-bottom:8px">
+    <input type="text" id="envAsunto" placeholder="Asunto (opcional)" maxlength="200" style="width:100%;margin-bottom:8px">
+    <textarea id="envMensaje" rows="3" maxlength="2000" placeholder="Mensaje al comienzo (opcional)" style="width:100%" oninput="invalidarVista()"></textarea>
+    <div class="fila" style="margin-top:8px"><button class="btn-ghost mini" onclick="verVista()">Ver cómo quedará</button></div>
+    <div id="envVista"></div>
+    ${(r.envios || []).map((e) => `<div class="nota">Enviado el ${fecha(e.fecha)} a ${esc(e.para.join(', '))}</div>`).join('')}</div>`;
+}
+const invalidarVista = () => { $('envVista').innerHTML = ''; };
+const datosEnvio = () => ({ id: actual.id, para: $('envPara').value, asunto: $('envAsunto').value, mensaje: $('envMensaje').value });
+const verVista = () => accion(async () => {
+  const v = await api({ accion:'vista', ...datosEnvio() });
+  $('envVista').innerHTML = `<div class="nota"><b>Asunto:</b> ${esc(v.asunto)}</div><iframe sandbox="" title="Vista previa del correo" style="width:100%;height:420px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:8px 0"></iframe>
+    <button class="btn-primary" onclick="enviarInforme(this)">Aprobar y enviar</button>`;
+  $('envVista').querySelector('iframe').srcdoc = '<meta charset="utf-8"><body style="margin:14px">' + v.html;
+});
+const enviarInforme = (boton) => accion(async () => {
+  if (!$('envPara').value.trim()) return estado('Escribe al menos un destinatario.', 'error'), window.scrollTo(0, 0);
+  if (!confirm('¿Enviar el informe a ' + $('envPara').value.trim() + '?')) return;
+  boton.disabled = true;
+  try { await api({ accion:'enviar', aprobado:true, ...datosEnvio() }); }
+  finally { boton.disabled = false; }
+  await abrir(actual.id);
+  estado('Informe enviado.');
+});
+const reenviarme = (boton) => accion(async () => { boton.disabled = true; await api({ accion:'revision', id:actual.id }); boton.textContent = 'Enviado a tu correo'; });
 const lista = (titulo, items) => items?.length ? `<div class="caja"><h2>${titulo}</h2><ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
 function pintar(r) {
   actual = r; vista('Detalle');
@@ -384,8 +428,8 @@ function pintar(r) {
     </div>
     ${!R && r.tramos.length ? `<div class="alerta">Esta reunión todavía no tiene resumen. <button class="btn-primary mini" onclick="procesar(${r.id})">${sinTranscribir ? 'Transcribir y resumir' : 'Hacer el resumen'}</button></div>` : ''}
     ${!r.tramos.length ? '<div class="alerta">Esta reunión no tiene audio guardado.</div>' : ''}
-    ${R ? `<div class="caja"><h2>Resumen</h2><div style="font-size:14px;line-height:1.6">${esc(R.resumen)}</div></div>` : ''}
     ${R ? tareasHtml('Mis tareas', r.tareas.filter((t) => t.mia), true) + tareasHtml('Tareas de los demás', r.tareas.filter((t) => !t.mia), false) : ''}
+    ${R ? notasHtml(R) + envioHtml(r) : ''}
     ${R && R.personas.length ? `<div class="caja"><h2>Qué planteó cada persona</h2>${R.personas.map((p) => `<div style="margin-top:8px"><b style="font-size:13.5px">${esc(p.nombre)}</b><ul>${p.planteo.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
     ${R ? lista('Acuerdos', R.acuerdos) + lista('Temas sin resolver', R.abiertos) : ''}
     ${R && R.borradores.length ? `<div class="caja"><h2>Mensajes de seguimiento</h2><div class="nota" style="margin:0 0 6px">Son borradores: revísalos antes de enviar. Nada se envía solo.</div>${R.borradores.map((b, i) => `
@@ -395,7 +439,7 @@ function pintar(r) {
     ${voces.length ? `<div class="caja"><h2>Quién es quién</h2>${voces.map((v, i) => `<div class="voz" data-voz="${esc(v)}"><b>${esc(v)}</b><input type="text" value="${esc(r.voces[v])}" placeholder="Nombre" maxlength="60"><label><input type="radio" name="miVoz" value="${esc(v)}" ${r.mi_voz === v ? 'checked' : ''}> Soy yo</label></div>
       <div class="nota" style="margin:-2px 0 10px">«${esc((r.transcripcion.find((l) => l.voz === v)?.texto || '').slice(0, 140))}»</div>`).join('')}
       <button class="btn-primary mini" onclick="guardarVoces()">Guardar nombres y rehacer el resumen</button></div>` : ''}
-    ${r.transcripcion.length ? `<div class="caja"><details><summary>Transcripción completa</summary>${r.transcripcion.map((l) => `<div class="linea"><b>${esc(nombre(l.voz))}:</b> ${esc(l.texto)}</div>`).join('')}</details></div>` : ''}
+    ${r.transcripcion.length ? `<div class="caja"><details><summary>Transcripción completa</summary>${r.transcripcion.map((l) => `<div class="linea" data-seg="${Number(l.seg) || 0}"><span class="sub">${hora(l.seg)}</span> <b>${esc(nombre(l.voz))}:</b> ${esc(l.texto)}</div>`).join('')}</details></div>` : ''}
     <div class="fila" style="margin-top:6px">
       ${r.audio_borrado_en || !r.tramos.length ? '<span class="sub">El audio ya no está guardado.</span>' : '<button class="btn-ghost mini" onclick="borrarAudio()">Borrar el audio</button><span class="sub">Se borra solo a los 7 días.</span>'}
       <button class="btn-ghost mini" style="margin-left:auto;color:var(--red)" onclick="borrarReunion()">Borrar la reunión</button>
@@ -451,7 +495,10 @@ async function cargarSesion() {
 }
 async function cerrarSesion() { await fetch('/api/auth-session', { method:'DELETE' }); location.href = '/login.html'; }
 cargarSesion();
-cargarInicio();
+// El correo de revisión abre directo la reunión (?id=) y, si se tocó una hora, ese momento (&t=).
+const pedido = new URLSearchParams(location.search);
+if (/^\d+$/.test(pedido.get('id') || '')) abrir(Number(pedido.get('id'))).then(() => { if (/^\d+$/.test(pedido.get('t') || '')) irA(Number(pedido.get('t'))); });
+else cargarInicio();
 </script>
 </body>
 </html>

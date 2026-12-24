@@ -176,7 +176,8 @@ vigencia 30 min, si el precio cambió desde la propuesta no se toca ese SKU, el 
 
 ## Reuniones presenciales
 `public/reuniones.html` + `?recurso=reuniones` (`lib/reuniones.js`): graba (o sube) el audio de una reunión y Gemini (`REUNIONES_MODEL`, por defecto `gemini-3.8-flash`) lo transcribe separando voces y arma resumen
-por persona, tareas mías y de los demás, acuerdos y borradores (nada se envía solo). El audio viaja en tramos de 3 min (archivos completos) partidos en trozos < 4,5 MB, se guarda en Postgres y se borra a los 7 días.
+por persona, tareas mías y de los demás, acuerdos y borradores, con notas por tema y la hora de cada punto. El informe (`lib/reuniones-correo.js`) llega primero al correo
+de quien grabó; a los participantes solo sale con aprobación explícita (accion `enviar`), y sin avances ni borradores. El audio viaja en tramos de 3 min (archivos completos) partidos en trozos < 4,5 MB, se guarda en Postgres y se borra a los 7 días.
 Página PRIVADA del dueño (`lib/acceso-privado.js`, como Proyección 2027): no se reparte por perfil; el enlace está en el menú de la tuerca. Pruebas: `tests/reuniones/`.
 
 ## Logística inversa (devoluciones)
