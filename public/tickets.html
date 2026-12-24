@@ -1022,7 +1022,7 @@ function renderLista(){
 
 // ---------- Detalle ----------
 async function abrirTicket(id){
-  E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = null; // lo escrito para otro ticket no se arrastra
+  E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = E.ccAbierto = null; // lo escrito para otro ticket no se arrastra
   if(E.modoTabla){ E.modoTabla = false; $('app').classList.remove('modo-tabla'); renderLista(); } // de la tabla al detalle de 3 columnas
   document.querySelectorAll('.tk-card').forEach(el => el.classList.toggle('sel', Number(el.dataset.id) === id));
   $('app').classList.add('movil-detalle');
@@ -1580,9 +1580,11 @@ function vistaConversacion(d, conv){
   if(!E.adjCorreo || E.adjCorreoTicket !== d.id){ E.adjCorreoTicket = d.id; E.adjCorreo = (d.tipo === 'servicio_tecnico' && !yaEscribio) ? (d.adjuntos || []).filter(a => /^Orden de Servicio N°\d+\.pdf$/.test(a.nombre)).map(a => a.id) : []; }
   const porEnviar = (d.adjuntos || []).filter(a => E.adjCorreo.includes(a.id));
   const listaAdjCorreo = !porEnviar.length ? '' : `<div class="adj-correo">${porEnviar.map(a => `<span class="adj-va">📎 ${esc(a.nombre)} <span class="sub">${Math.max(1, Math.round(a.bytes / 1024))} KB</span><button type="button" title="No enviar este archivo" aria-label="Quitar ${esc(a.nombre)} del correo" onclick="quitarAdjCorreo(${a.id}, this)">✕</button></span>`).join('')}</div>`;
-  // "Con copia" (solo Soporte TI): propone a quienes ya iban en copia en la conversación, sin quien va en "Para". Se puede editar o borrar.
+  // "Con copia": se abre con su botón. Si ya había personas en copia en la conversación aparece abierto con ellas (sin quien va en "Para"); se puede editar o quitar.
   const copiaPropuesta = String(d.correo_cc || '').split(/[,;\s]+/).filter(x => x && x !== emailCliente.toLowerCase()).join(', ');
-  const campoCopia = !esTI ? '' : `<div class="campo-comp" style="margin-bottom:8px"><label for="correoCc">Con copia</label><input id="correoCc" oninput="E.correoCc=this.value" value="${esc(E.correoCc != null ? E.correoCc : copiaPropuesta)}" placeholder="opcional; varios correos separados por coma" autocomplete="off"></div>`;
+  const copia = E.correoCc != null ? E.correoCc : copiaPropuesta;
+  const conCopia = E.modo === 'correo' && (E.ccAbierto != null ? E.ccAbierto : !!copia);
+  const campoCopia = !conCopia ? '' : `<div class="campo-comp" style="margin-bottom:8px"><label for="correoCc">Con copia</label><input id="correoCc" oninput="E.correoCc=this.value" value="${esc(copia)}" placeholder="otros correos, separados por coma" autocomplete="off"></div>`;
   const campoCorreo = E.modo !== 'correo' ? '' : `
       <div class="dos" style="margin-bottom:8px">
         <div class="campo-comp"><label for="correoPara">Para</label><input id="correoPara" type="email" oninput="E.correoPara=this.value" value="${esc(E.correoPara != null ? E.correoPara : emailCliente)}" placeholder="correo del cliente"></div>
@@ -1598,6 +1600,7 @@ function vistaConversacion(d, conv){
         <button class="modo${E.modo === 'privada' ? ' activo' : ''}" onclick="setModo('privada')">🔒 Nota privada</button>
         <button class="modo${E.modo === 'correo' ? ' activo' : ''}" onclick="setModo('correo')">✉ Responder por correo</button>
         ${esTI ? '' : `<button class="modo${E.modo === 'contacto' ? ' activo' : ''}" onclick="setModo('contacto')">💬 Contacto con cliente</button>`}
+        ${E.modo !== 'correo' ? '' : `<button type="button" class="modo${conCopia ? ' activo' : ''}" id="btnCopia" aria-pressed="${conCopia}" title="${conCopia ? 'Quitar las copias de este correo' : 'Agregar otro correo en copia'}" onclick="alternarCopia()">${conCopia ? '✕ Quitar copia' : '＋ Con copia'}</button>`}
       </div>${campoCorreo}
       <textarea id="txtRespuesta" rows="10" spellcheck="true" lang="es" oninput="E.borrador=this.value" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente… (puedes pegar capturas con Ctrl+V o arrastrar archivos aquí)' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}" onpaste="pegarEnRespuesta(event)" ondragover="event.preventDefault()" ondrop="soltarEnRespuesta(event)">${esc(E.borrador || '')}</textarea>
       <div class="acciones">
@@ -1637,7 +1640,7 @@ function abrirComposer(modo){
   E.tab = 'conv'; E.modo = modo || E.modo; E.compOpen = true; renderMain();
   const x = $('txtRespuesta'); if(x){ x.focus(); const sc = $('scrollMain'); if(sc) sc.scrollTop = sc.scrollHeight; }
 }
-function cerrarComposer(){ E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = null; renderMain(); }
+function cerrarComposer(){ E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = E.ccAbierto = null; renderMain(); }
 // Capturas de pantalla y archivos pegados (Ctrl+V) o arrastrados sobre el editor: se suben como adjuntos del ticket y, al responder por correo, quedan marcados para ir con el mensaje.
 // Pegar texto normal no se toca. El texto ya escrito se conserva.
 async function pegarEnRespuesta(ev){
@@ -1664,6 +1667,14 @@ async function adjuntarDesdeEditor(archivos){
   if(E.sel !== idTicket) return;
   renderMain();
   const t = $('txtRespuesta'); if(t){ t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+}
+function alternarCopia(){
+  const abrir = !$('correoCc');
+  E.borrador = ($('txtRespuesta') || {}).value;
+  E.ccAbierto = abrir;
+  E.correoCc = abrir ? (E.correoCc || null) : ''; // al quitarla el correo sale sin copias
+  renderMain();
+  const campo = $(abrir ? 'correoCc' : 'txtRespuesta'); if(campo) campo.focus();
 }
 function quitarAdjCorreo(id, boton){ E.adjCorreo = (E.adjCorreo || []).filter(x => x !== id); boton.parentElement.remove(); }
 // Ficha de ingreso (formulario paso a paso del cliente): se dibuja con el mismo esquema que usa la página pública.
@@ -1945,7 +1956,7 @@ async function enviarRespuesta(){
   if(E.modo === 'correo'){
     // Respuesta por correo (Soporte TI): queda en cola y sale desde soporteti@ en hasta 1 minuto; el estado ("Enviando…" / "Enviado") se ve en la conversación.
     const para = ($('correoPara') || {}).value || '', asunto = ($('correoAsunto') || {}).value || '';
-    const cc = $('correoCc') ? $('correoCc').value.trim() : undefined;
+    const cc = $('correoCc') ? $('correoCc').value.trim() : ''; // sin el campo a la vista no va nadie en copia
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para.trim())){ toast('Escribe un correo válido en "Para"', true); return; }
     if((E.adjCorreo || []).length > 5){ toast('Máximo 5 archivos por correo: quita alguno', true); return; }
     $('btnEnviar').disabled = true;
@@ -1953,7 +1964,8 @@ async function enviarRespuesta(){
     const idTicket = E.sel;
     const adjuntos = (E.adjCorreo || []).slice(); E.adjCorreo = null;
     const ok = await aplicar({ accion:'responder', contenido: texto, para: para.trim(), cc, asunto, adjuntos }, E.d.tipo === 'soporte_ti' ? 'Correo en cola: sale en hasta 1 minuto' : 'Correo enviado al cliente');
-    if(!ok){ E.borrador = texto; E.compOpen = true; E.correoPara = para; E.correoCc = cc ?? null; E.correoAsunto = asunto; E.adjCorreo = adjuntos; renderMain(); return; }
+    if(!ok){ E.borrador = texto; E.compOpen = true; E.correoPara = para; E.correoCc = cc; E.correoAsunto = asunto; E.adjCorreo = adjuntos; renderMain(); return; }
+    E.ccAbierto = null; // la próxima respuesta parte según las copias que quedaron guardadas
     // Se vuelve a mirar el ticket para mostrar si ya se envió
     [45000, 90000, 180000].forEach(ms => setTimeout(() => { if(E.sel === idTicket) refrescarSeleccionado(true); }, ms));
     return;

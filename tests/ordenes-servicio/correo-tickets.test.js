@@ -123,7 +123,16 @@ test('Soporte TI responde por la cola de soporteti@; las demás tiqueteras enví
   assert.equal(t2.salidas[0].estado, 'enviado');
   // un lead también (misma dirección)
   const l = await T.encolarRespuesta(sql, otro.ticket.id, { texto: 'Hola Eva' }, autor, { enviar });
-  assert.ok(l.ok); assert.equal(llamadas[1].responderA, 'soporteapp@indexstore.cl');
+  assert.ok(l.ok); assert.equal(llamadas[1].responderA, 'soporteapp@indexstore.cl'); assert.equal(llamadas[1].cc, undefined);
+
+  // "Con copia" también en estas tiqueteras: va en el envío, queda anotada y se propone la próxima vez
+  const conCopia = await T.encolarRespuesta(sql, otro.ticket.id, { texto: 'Te copio', cc: 'jefa@empresa.cl, eva@correo.cl, soporteapp@indexstore.cl' }, autor, { enviar });
+  assert.ok(conCopia.ok, JSON.stringify(conCopia));
+  assert.deepEqual(llamadas[2].cc, ['jefa@empresa.cl']); // ni quien va en "Para" ni los buzones propios
+  const tl = await T.leerTicket(sql, otro.ticket.id);
+  assert.equal(tl.correo_cc, 'jefa@empresa.cl');
+  assert.ok(tl.eventos.some((e) => /\(con copia a jefa@empresa\.cl\)/.test(e.contenido || '')));
+  llamadas.length = 2;
 
   // si el servidor de correo falla: error claro y no queda registrado como enviado
   const antes = (await db.query('SELECT count(*)::int AS n FROM tk_eventos WHERE ticket_id = $1', [tk.id])).rows[0].n;
