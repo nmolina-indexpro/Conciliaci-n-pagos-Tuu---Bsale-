@@ -65,7 +65,7 @@ import { extraerVentasEfectivo, armarCorreoVentasEfectivo, leerDocumentos as lee
 import { seleccionarRecepciones, armarCorreoRecepciones, leerRecepcionesRecientes, leerInfoVariantes, leerMiniaturas, recepcionesYaAvisadas, marcarRecepcionesAvisadas, ayerChile, sumarDias } from '../lib/recepciones-stock.js';
 import { GRUPOS_TRASPASO, todosLosSkus, evaluarTodos, resumirPendientes, decidirAvisos, armarCorreoTraspasoStock } from '../lib/traspaso-stock.js';
 import { armarCorreoAlertasSitioWeb, armarCorreoProductosEstancados, armarCorreoLeadWeb } from '../lib/correos-notificaciones.js';
-import { asegurarTablaVentasDetalle, clasificarDocumento as clasificarDocumentoLib, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV } from '../lib/detalle-ventas.js';
+import { asegurarTablaVentasDetalle, clasificarDocumento as clasificarDocumentoLib, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV, nombreDeVendedor } from '../lib/detalle-ventas.js';
 import { manejarProyeccion as manejarProyeccionLib, asegurarTablasProyeccion, extraerCompras as extraerComprasProy, guardarCompras as guardarComprasProy, mapaVariantes as mapaVariantesProy, CLAVE_ESTADO_COMPRAS as CLAVE_COMPRAS_PROY, desdeCompras as desdeComprasProy, cargarFacturas as cargarFacturasProy } from '../lib/proyeccion.js';
 import { esDuenoProyeccion } from '../lib/acceso-privado.js';
 import { SISTEMA_PRONOSTICO_IA, HERRAMIENTA_PRONOSTICO_IA, armarEntradaPronostico, textoParaIA as textoParaIAPronostico, normalizarAnalisisPronostico } from '../lib/detalle-ventas-pronostico-ia.js';
@@ -2527,7 +2527,7 @@ async function manejarSyncAnalisis(req, res, sesion) {
           previa.monto += (Number(det.quantity) || 0) * (Number(det.netUnitValue) || 0);
           porSku.set(codigo, previa);
         }
-        const vendedorDoc = doc.user?.id ? (vendedoresSync.get(doc.user.id) || `Usuario #${doc.user.id}`) : 'Venta web'; // sin vendedor asignado = venta web (mismo criterio que Horario extendido)
+        const vendedorDoc = doc.user?.id ? nombreDeVendedor(vendedoresSync.get(doc.user.id) || `Usuario #${doc.user.id}`) : 'Venta web'; // sin vendedor asignado = venta web (mismo criterio que Horario extendido)
         const pagosDoc = Array.isArray(doc.payments?.items) ? doc.payments.items : (Array.isArray(doc.payments) ? doc.payments : []);
         const mediosPagoDoc = pagosDoc.map(p => p?.name || p?.payment_type?.name).filter(Boolean).join(' | ') || '';
         for (const [sku, v] of porSku.entries()) filasSku.push({ documentoId: doc.id, sku, nombre: v.nombre, fecha, cantidad: v.cantidad, monto: v.monto, vendedor: vendedorDoc, mediosPago: mediosPagoDoc });
@@ -4589,7 +4589,7 @@ async function manejarServiciosPorMes(req, res, sesion) {
       [[...SKUS_SERVICIO_EXCLUIDOS], filtro ? desde : null, filtro ? hasta : null]
     );
     const porTecnico = filasTecnico.map(r => ({
-      vendedorId: r.vendedor_id, nombre: r.nombre, cantidad: Number(r.cantidad), monto: Number(r.monto), documentos: r.documentos,
+      vendedorId: r.vendedor_id, nombre: nombreDeVendedor(r.nombre), cantidad: Number(r.cantidad), monto: Number(r.monto), documentos: r.documentos,
     }));
 
     // Clientes recurrentes de Servicio Técnico (pedido del usuario) -- más
