@@ -1369,15 +1369,29 @@ function pintarFicha(id, f){
       ? `<div class="valor" style="font-size:12.5px">${esc(x.tipo)} N° ${esc(x.numero)} <span class="sub">(no encontrada en Bsale)</span></div>`
       : `<div class="valor" style="font-size:12.5px">${x.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.tipo)} N° ${esc(x.numero)} ↗</a>` : esc(x.tipo + ' N° ' + x.numero)}${x.anulado ? ' <span class="badge rojo">Anulado</span>' : ''}${x.sinConfirmar ? ' <span class="badge ambar" title="Coincide solo por el número escrito en el ticket: confirma que es del cliente">Sin confirmar</span>' : ''}${x.total ? ' · $' + Number(x.total).toLocaleString('es-CL') : ''}</div>`).join('') : '<div class="valor sub">Sin documentos asociados</div>'}
     ${f.errores && f.errores.bsale ? `<div class="sub" style="color:var(--amber)">Bsale: ${esc(f.errores.bsale)}</div>` : ''}</div>`;
-  h += `<div class="prop"><label>Nota de crédito</label>${f.nota_credito_numero
-      ? `<div class="valor"><span class="badge verde">NC N° ${esc(f.nota_credito_numero)}</span></div>`
-      : `<div class="sub" style="margin-bottom:6px">Emítela en Bsale y registra aquí su número.</div><button class="btn-ghost btn-compact" onclick="registrarNC()">Registrar nota de crédito</button>`}</div>
+  h += `<div class="prop"><label>Nota de crédito</label>${htmlNotaCredito(f)}</div>
     <button class="btn-ghost btn-compact" onclick="cargarFichaPostventa(${id}, true)">↻ Volver a consultar</button>`;
   el.innerHTML = h;
 }
-async function registrarNC(){
+// La registrada, o las que Bsale tiene para la boleta/factura del caso (se vinculan con un clic). El número a mano queda como respaldo.
+function htmlNotaCredito(f){
+  const enlace = (nc, texto) => nc && nc.url && /^https?:\/\//i.test(nc.url) ? `<a href="${esc(nc.url)}" target="_blank" rel="noopener">${texto} ↗</a>` : texto;
+  const monto = nc => nc && nc.total ? ' · $' + Number(nc.total).toLocaleString('es-CL') : '';
+  if(f.nota_credito_numero){
+    return `<div class="valor" style="font-size:12.5px"><span class="badge verde">${enlace(f.nota_credito, 'NC N° ' + esc(f.nota_credito_numero))}</span>${monto(f.nota_credito)}</div>`;
+  }
+  const lista = f.notas_credito || [];
+  const manual = texto => `<button class="btn-ghost btn-compact" onclick="registrarNC()">${texto}</button>`;
+  if(!lista.length) return `<div class="sub" style="margin-bottom:6px">${f.documentos.some(x => x.id) ? 'Bsale todavía no tiene una nota de crédito para este documento. Emítela en Bsale y pulsa "Volver a consultar".' : 'Emítela en Bsale y registra aquí su número.'}</div>${manual('Registrar nota de crédito')}`;
+  return lista.map(nc => `<div style="margin-bottom:8px"><div class="valor" style="font-size:12.5px">${enlace(nc, 'Nota de crédito N° ' + esc(nc.numero))}${monto(nc)}</div>
+      <div class="sub" style="margin:2px 0 6px">${nc.porCliente ? 'Del mismo cliente: confirma que sea la de este caso' : 'De la ' + esc(nc.documento) + (nc.sinConfirmar ? ' (documento sin confirmar)' : '')}${nc.fecha ? ' · ' + esc(nc.fecha.split('-').reverse().join('-')) : ''}</div>
+      <button class="btn-primary btn-compact" onclick="vincularNC('${esc(nc.numero)}')">Vincular al ticket</button></div>`).join('') + manual('Registrar otro número');
+}
+function registrarNC(){
   const n = prompt('Número de la nota de crédito emitida en Bsale:');
-  if(!n) return;
+  if(n) vincularNC(n);
+}
+async function vincularNC(n){
   try{
     const j = await post({ id: E.sel, accion: 'nc', numero: n }, 'tickets-postventa');
     toast(j.aviso || 'Nota de crédito registrada');
