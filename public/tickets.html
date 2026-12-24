@@ -348,7 +348,8 @@
     .tk-app.modo-tabla .col-lista{border-right:none;flex:1;min-height:0;}
     .tk-app.modo-tabla .btn-tabla{display:none;}
     .tk-app.modo-tabla .lista-head{flex-direction:row;align-items:flex-end;flex-wrap:wrap;gap:10px 12px;padding:14px 18px;}
-    .tk-app.modo-tabla .lista-titulo{font-size:19px;flex:1 1 260px;align-self:center;}
+    .tk-app.modo-tabla .lista-cab{flex:1 1 260px;align-self:center;}
+    .tk-app.modo-tabla .lista-titulo{font-size:19px;}
     .tk-app.modo-tabla .lista-head .campo-lista{width:210px;}
     .tk-app.modo-tabla .lista-head .fila{flex:none;width:180px;}
     .tk-app.modo-tabla .lista-head .fila.fila-tq{width:520px;flex-wrap:nowrap;}
@@ -358,6 +359,35 @@
     .tk-app.modo-tabla .lista-meta{padding:7px 18px;}
     .tk-app.modo-tabla .lista-scroll{padding:0;background:var(--surface);}
   }
+  /* ---- Cortinas: la lista y las propiedades se pliegan a una franja para leer la conversación a lo ancho (solo pantalla ancha, con las 3 columnas) ---- */
+  .btn-cortina{display:none;background:var(--surface);border:1px solid var(--line);border-radius:7px;color:var(--muted);font-size:13px;line-height:1;padding:5px 9px;cursor:pointer;flex:none;}
+  .btn-cortina:hover{color:var(--primary);border-color:var(--primary);}
+  .cortina-franja{display:none;}
+  .lista-cab, .props-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  @media (min-width:1101px){
+    .tk-app:not(.modo-tabla) .btn-cortina{display:inline-block;}
+    .tk-app{--col-lista:310px;--col-props:330px;grid-template-columns:var(--col-lista) var(--col-props) minmax(0,1fr);transition:grid-template-columns .18s ease;}
+    .tk-app.sin-lista{--col-lista:34px;}
+    .tk-app.sin-props{--col-props:34px;}
+    .tk-app:not(.modo-tabla).sin-lista .col-lista > :not(.cortina-franja), .tk-app:not(.modo-tabla).sin-props .col-props > :not(.cortina-franja){display:none;}
+    .tk-app:not(.modo-tabla).sin-lista .col-lista > .cortina-franja, .tk-app:not(.modo-tabla).sin-props .col-props > .cortina-franja{display:flex;flex-direction:column;align-items:center;gap:10px;flex:1;width:100%;padding:10px 0;border:0;border-radius:0;background:var(--surface-2);color:var(--muted);cursor:pointer;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;}
+    .cortina-franja:hover{color:var(--primary);background:var(--primary-dim) !important;}
+    .cortina-franja span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;letter-spacing:.5px;}
+  }
+
+  /* ---- Resumen del ticket hecho con IA (fijo arriba de la conversación) ---- */
+  .res-ia{border-bottom:1px solid var(--line);background:#F5F8FF;padding:8px 24px;font-size:12.5px;line-height:1.45;flex:none;max-height:30vh;overflow-y:auto;}
+  .res-ia .res-cab{display:flex;align-items:baseline;gap:8px;}
+  .res-ia .res-marca{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#2563EB;}
+  .res-ia .res-titulo{flex:1;min-width:0;font-weight:700;font-size:13px;word-break:break-word;}
+  .res-ia button{flex:none;background:none;border:none;box-shadow:none;padding:0 2px;color:var(--muted);font-size:12px;cursor:pointer;}
+  .res-ia button:hover{color:var(--primary);}
+  .res-ia .res-puntos{margin:3px 0 0;color:var(--muted);}
+  .res-ia .res-puntos b{color:var(--text);font-weight:600;}
+  .res-ia .res-falta{margin-top:3px;}
+  .res-ia .res-falta b{color:var(--amber);}
+  @media (max-width:1100px){ .res-ia{padding:8px 14px;max-height:none;} }
+
   table.tk-tabla{width:100%;border-collapse:collapse;font-size:13px;}
   table.tk-tabla th{position:sticky;top:0;z-index:1;text-align:left;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;font-size:10.5px;padding:10px 12px;border-bottom:2px solid var(--line);background:var(--surface-2);white-space:nowrap;}
   table.tk-tabla td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle;}
@@ -561,7 +591,7 @@
     <aside class="col-lista">
       <div class="lista-head">
         <button type="button" class="btn-tabla" onclick="volverATabla()">‹ Volver a la tabla de tickets</button>
-        <div class="lista-titulo" id="listaTitulo">Tickets</div>
+        <div class="lista-cab"><div class="lista-titulo" id="listaTitulo">Tickets</div><button type="button" class="btn-cortina" onclick="cortina('lista', true)" title="Ocultar la lista de tickets" aria-label="Ocultar la lista de tickets">«</button></div>
         <div class="fila fila-tq">
           <div class="campo-lista campo-prop"><label for="selAgente">Propietario</label>
             <select id="selAgente" onchange="cambiarPropietarioFiltro()" aria-label="Propietario del ticket">
@@ -598,13 +628,15 @@
       </div>
       <div class="lista-meta" id="listaMeta"></div>
       <div class="lista-scroll" id="listaScroll"><div class="empty-note">Cargando…</div></div>
+      <button type="button" class="cortina-franja" onclick="cortina('lista', false)" title="Mostrar la lista de tickets" aria-label="Mostrar la lista de tickets">»<span>Tickets</span></button>
     </aside>
 
     <div class="col-detalle">
       <!-- Columna 2: propiedades -->
       <section class="col-props">
-        <div class="props-head">Propiedades del ticket</div>
+        <div class="props-head"><span>Propiedades del ticket</span><button type="button" class="btn-cortina" onclick="cortina('props', true)" title="Ocultar las propiedades" aria-label="Ocultar las propiedades">«</button></div>
         <div class="props-scroll" id="propsScroll"><div class="empty-note">Selecciona un ticket.</div></div>
+        <button type="button" class="cortina-franja" onclick="cortina('props', false)" title="Mostrar las propiedades del ticket" aria-label="Mostrar las propiedades del ticket">»<span>Propiedades</span></button>
       </section>
 
       <!-- Columna 3: conversación -->
@@ -1024,6 +1056,7 @@ function renderLista(){
 async function abrirTicket(id){
   E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = E.ccAbierto = null; // lo escrito para otro ticket no se arrastra
   if(E.modoTabla){ E.modoTabla = false; $('app').classList.remove('modo-tabla'); renderLista(); } // de la tabla al detalle de 3 columnas
+  $('app').classList.remove('sin-lista', 'sin-props'); // cada ticket se abre con las 3 columnas
   document.querySelectorAll('.tk-card').forEach(el => el.classList.toggle('sel', Number(el.dataset.id) === id));
   $('app').classList.add('movil-detalle');
   try{
@@ -1178,6 +1211,7 @@ async function refrescarSeleccionado(silencioso){
   }catch(e){ /* silencioso */ }
 }
 function volverALista(){ $('app').classList.remove('movil-detalle'); }
+function cortina(columna, ocultar){ $('app').classList.toggle('sin-' + columna, ocultar); }
 // Pantalla ancha: vuelve a la tabla de todos los tickets (primera pantalla)
 function volverATabla(){
   E.sel = null; E.d = null;
@@ -1562,7 +1596,46 @@ function renderMain(){
     ${E.tab === 'conv' ? vistaConversacion(d, conv) : E.tab === 'ficha' && d.orden && d.orden.ficha ? vistaFicha(d) : E.tab === 'resolucion' ? vistaResolucion(d) : E.tab === 'adjuntos' ? vistaAdjuntos(d) : E.tab === 'actividad' ? vistaActividad(d) : E.tab === 'historia' ? vistaHistoria(d) : vistaGeneral(d)}`;
   if(E.tab === 'conv'){
     const sc = $('scrollMain'); if(sc && !window.matchMedia('(max-width:1100px)').matches) sc.scrollTop = sc.scrollHeight;
+    cargarResumen(d);
   }
+}
+// ---- Resumen del ticket con IA (todas las tiqueteras menos los leads de venta) ----
+E.resumenes = {};
+const RESUMEN_PLEGADO = 'tk-resumen-plegado';
+const resumenPlegado = () => { try{ return localStorage.getItem(RESUMEN_PLEGADO) === '1'; }catch{ return false; } };
+function plegarResumen(){
+  try{ localStorage.setItem(RESUMEN_PLEGADO, resumenPlegado() ? '0' : '1'); }catch{ /* sin almacenamiento */ }
+  pintarResumen(E.d);
+}
+function htmlResumen(d){
+  const r = E.resumenes[d.id] || {}, datos = r.datos, plegado = resumenPlegado();
+  const marca = '<span class="res-marca">✦ Resumen IA</span>';
+  if(!datos){
+    return `<div class="res-cab">${marca}<span class="res-titulo" style="font-weight:400;color:var(--muted)">${r.error ? esc(r.error) : 'Resumiendo el caso…'}</span>${r.error ? `<button type="button" onclick="cargarResumen(E.d, true)">Reintentar</button>` : ''}</div>`;
+  }
+  const hitos = datos.hitos.map(h => (h.fecha ? `<b>${esc(h.fecha)}</b> ` : '') + esc(h.texto)).join(' · ');
+  return `<div class="res-cab">${marca}<span class="res-titulo">${esc(datos.titulo)}</span><button type="button" onclick="plegarResumen()" aria-expanded="${!plegado}">${plegado ? 'Ver más' : 'Ver menos'}</button></div>`
+    + (plegado ? '' : `${hitos ? `<div class="res-puntos">${hitos}</div>` : ''}${datos.falta ? `<div class="res-falta"><b>Falta:</b> ${esc(datos.falta)}</div>` : ''}`);
+}
+function cajaResumen(d){
+  if(d.tipo === 'lead') return '';
+  return `<div class="res-ia" id="resumenIA">${htmlResumen(d)}</div>`;
+}
+function pintarResumen(d){ const el = $('resumenIA'); if(el && d && E.sel === d.id) el.innerHTML = htmlResumen(d); }
+// Se pide una vez por ticket y de nuevo cuando llega algo (mensaje o cambio de estado). El servidor devuelve el guardado si todavía vale.
+async function cargarResumen(d, forzarReintento){
+  if(!d || d.tipo === 'lead') return;
+  const clave = [(d.eventos || []).length, d.estado, d.postventa && d.postventa.nota_credito_numero].join('|');
+  const previo = E.resumenes[d.id];
+  if(previo && previo.clave === clave && !forzarReintento) return;
+  const estado = E.resumenes[d.id] = { clave, datos: previo ? previo.datos : null, error: null };
+  pintarResumen(d);
+  try{
+    let j = await api('/api/negocio?recurso=tickets-resumen&id=' + d.id);
+    if(j.porGenerar) j = await post({ id: d.id }, 'tickets-resumen');
+    estado.datos = j.resumen || null;
+  }catch(err){ estado.error = 'No se pudo resumir: ' + err.message; estado.datos = null; }
+  if(E.resumenes[d.id] === estado) pintarResumen(d);
 }
 function vistaConversacion(d, conv){
   const lista = conv.map(c => `
@@ -1614,7 +1687,7 @@ function vistaConversacion(d, conv){
   const accionCierre = d.cerrado
     ? `<button class="btn-cerrar" onclick="cambiarEstado('abierto')">Volver a abrir ticket</button>`
     : `<button class="btn-cerrar" onclick="cerrarTicket()" title="Cierra el ticket como ${esc(estadoCierre(d).etiqueta.toLowerCase())}">Cerrar ticket</button>`;
-  return `<div class="main-scroll" id="scrollMain">${bannerWa(d)}${lista}</div>
+  return `${cajaResumen(d)}<div class="main-scroll" id="scrollMain">${bannerWa(d)}${lista}</div>
     ${editor}
     <div class="barra-accion">
       <div class="izq">

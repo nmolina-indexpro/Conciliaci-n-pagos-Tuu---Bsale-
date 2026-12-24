@@ -51,6 +51,7 @@ import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } 
 import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicket, resumenSemanalFormularios } from '../lib/formularios.js';
 import { armarCorreoFormularios } from '../lib/formularios-correo.js';
 import { manejarTicketsPostventa } from '../lib/tickets-postventa.js';
+import { manejarTicketsResumen } from '../lib/tickets-resumen.js';
 import { manejarTicketsMetricas } from '../lib/tickets-metricas.js';
 import { manejarTicketsCorreo } from '../lib/tickets-correo.js';
 import { notificarTicketTI, armarCorreoTicketTI } from '../lib/tickets-aviso.js';
@@ -439,6 +440,10 @@ export default async function handler(req, res) {
       return r.json();
     } : null;
     return manejarTicketsPostventa(req, res, sesion, { getSql, gql: descuentosWebGql, bsaleGet });
+  }
+  // Resumen del ticket con IA: qué pasó y qué falta (lib/tickets-resumen.js). Se guarda y solo se rehace cuando el ticket cambia.
+  if (recurso === 'tickets-resumen') {
+    return manejarTicketsResumen(req, res, sesion, { getSql, generar: (sistema, texto) => llamarGeminiTexto(sistema, texto, { maxTokens: 1024, timeoutMs: 20000 }) });
   }
   if (recurso === 'alerta-conciliacion') return manejarAlertaConciliacion(req, res, sesion);
   if (recurso === 'facturas-compra') return manejarFacturasCompra(req, res, sesion);
