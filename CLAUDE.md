@@ -110,7 +110,7 @@ admin), plus standalone `login.html` and `reportar-error.html`.
   download/export button with class `btn-exportar` so it gets disabled automatically for
   non-admins.
 - **Versión celular (≤900px):** la barra azul y el submenú de escritorio tienen su versión táctil, toda en `public/responsive.css` + `public/menu-herramientas.js` (no en cada página):
-  barra fija de 54px con botón ☰ que abre un cajón lateral con el mismo menú (se arma al abrirlo leyendo el `.page-nav`, así respeta los permisos por perfil), submenú con pestañas
+  barra fija de 54px con botón ☰ que abre un cajón lateral con el mismo menú (se arma al abrirlo leyendo el `.page-nav`, así respeta los permisos por perfil) y la tuerca ⚙ a la derecha con su menú (no ocultarla en celular), submenú con pestañas
   deslizables, campos a 16px (evita el zoom de iOS), objetivos de toque de 44px y ventanas emergentes como hoja inferior. Una página nueva con `<header>` + `.page-nav` y
   `responsive.css` lo recibe sola; no volver a ocultar el nav ni poner `position:sticky` con `top:0` en contenido (queda bajo la barra: usar `top:54px`).
 - **Any resumable sync / long-running action triggered by a button (Sincronizar, Analizar

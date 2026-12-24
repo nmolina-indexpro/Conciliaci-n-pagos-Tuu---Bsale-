@@ -56,7 +56,11 @@ document.addEventListener('keydown', (e) => {
 });
 // Un desplegable position:fixed no sigue al botón si la página se
 // scrollea -- se cierra en vez de quedar flotando desconectado.
-window.addEventListener('scroll', () => cerrarTodosLosDesplegables(), true);
+window.addEventListener('scroll', (e) => {
+  // deslizar dentro del menú de la tuerca (celular apaisado) no debe cerrarlo
+  if(e.target && e.target.closest && e.target.closest('.menu-herramientas')) return;
+  cerrarTodosLosDesplegables();
+}, true);
 
 // En celular el nav se desliza horizontalmente: deja a la vista la sección activa.
 document.addEventListener('DOMContentLoaded', () => {
