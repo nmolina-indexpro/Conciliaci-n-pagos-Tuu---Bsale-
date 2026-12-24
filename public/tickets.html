@@ -187,6 +187,15 @@
   .conv-head .quien{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;}
   .conv-head .cuando{font-size:12px;color:var(--muted);}
   .conv-cuerpo{white-space:pre-wrap;word-break:break-word;font-size:13.5px;line-height:1.5;}
+  .conv-para{font-size:12px;color:var(--muted);margin-bottom:6px;word-break:break-word;}
+  .conv-firma{margin-top:8px;}
+  .conv-firma summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--muted);width:fit-content;}
+  .conv-firma summary:hover{color:var(--primary);}
+  .conv-firma .conv-cuerpo{margin-top:8px;padding-left:12px;border-left:2px solid var(--line);color:var(--muted);font-size:12.5px;}
+  .ing-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 20px;margin:0;}
+  .ing-datos dt{font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);}
+  .ing-datos dd{margin:2px 0 0;font-size:13.5px;font-weight:600;white-space:pre-wrap;word-break:break-word;}
+  .ing-cliente{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);word-break:break-word;}
   .tag-priv{font-size:11px;color:var(--amber);border:1px solid var(--amber-line);border-radius:5px;padding:1px 7px;background:var(--amber-dim);}
   .tag-cont{font-size:11px;color:var(--primary-dark);border:1px solid #B7DDD8;border-radius:5px;padding:1px 7px;background:var(--primary-dim);}
   .adj-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;}
@@ -770,6 +779,7 @@
 
 <div id="toast"></div>
 
+<script src="tickets-lectura.js"></script>
 <script src="restriccion-usuario.js"></script>
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
@@ -1450,7 +1460,7 @@ async function seleccionarOtro(id){
 // ---------- Columna principal ----------
 function conversaciones(d){
   const items = [];
-  items.push({ clase:'', quien: d.cliente_nombre || 'Cliente', cuando: d.creado_en, cuerpo: d.descripcion || (d.orden && d.orden.motivo_ingreso ? 'Motivo de ingreso: ' + d.orden.motivo_ingreso : '') || d.asunto || '', etiqueta:'<span class="tag-cont">' + (d.orden ? 'Ingreso del equipo' : 'Solicitud original') + '</span>', cliente:true });
+  items.push({ clase:'', quien: d.cliente_nombre || 'Cliente', cuando: d.creado_en, cuerpo: d.descripcion || (d.orden && d.orden.motivo_ingreso ? 'Motivo de ingreso: ' + d.orden.motivo_ingreso : '') || d.asunto || '', etiqueta:'<span class="tag-cont">' + (d.orden ? 'Ingreso del equipo' : 'Solicitud original') + '</span>', cliente:true, ingreso: !!d.orden, correo: !d.orden });
   for(const e of d.eventos){
     if(e.tipo === 'comentario_interno') items.push({ clase:'privada', quien: e.autor_nombre, cuando: e.creado_en, cuerpo: e.contenido, etiqueta:'<span class="tag-priv">Privado</span>' });
     else if(e.tipo === 'contacto_cliente'){
@@ -1459,7 +1469,7 @@ function conversaciones(d){
       const est = !sal ? '' : sal.estado === 'enviado' ? ' <span class="badge verde">✓ Enviado</span>'
         : sal.estado === 'error' ? ` <span class="badge rojo" title="${esc(sal.error || '')}">⚠ No se envió</span>`
         : ' <span class="badge ambar" title="Sale en hasta 1 minuto desde soporteti@indexpro.cl">⏳ Enviando…</span>';
-      items.push({ clase:'', quien: e.autor_nombre, cuando: e.creado_en, cuerpo: e.contenido, etiqueta: `<span class="tag-cont">${sal ? 'Correo al cliente' : 'Contacto con cliente'}</span>${est}` });
+      items.push({ clase:'', quien: e.autor_nombre, cuando: e.creado_en, cuerpo: e.contenido, etiqueta: `<span class="tag-cont">${sal ? 'Correo al cliente' : 'Contacto con cliente'}</span>${est}`, correo:true });
     }
     else if(e.tipo === 'adjunto'){
       const a = d.adjuntos.find(x => x.evento_id === e.id);
@@ -1637,11 +1647,33 @@ async function cargarResumen(d, forzarReintento){
   }catch(err){ estado.error = 'No se pudo resumir: ' + err.message; estado.datos = null; }
   if(E.resumenes[d.id] === estado) pintarResumen(d);
 }
+// ---- Lectura limpia: el ingreso del equipo como ficha corta y los correos con la firma plegada (public/tickets-lectura.js) ----
+E.firmasAbiertas = new Set(); // lo que la persona abrió sigue abierto cuando la pantalla se actualiza sola
+function recordarFirma(clave, abierta){ E.firmasAbiertas[abierta ? 'add' : 'delete'](clave); }
+function htmlIngreso(f, d){
+  const o = d.orden || {}, x = f.datos;
+  const dato = (nombre, valor) => valor ? `<div><dt>${nombre}</dt><dd>${esc(valor)}</dd></div>` : '';
+  const cliente = [x['Nombre y apellido'], x['RUT'] && 'RUT ' + x['RUT'], x['Teléfono'], x['Correo'], x['Cómo nos conoció'] && 'Nos conoció por: ' + x['Cómo nos conoció']].filter(Boolean);
+  return `<dl class="ing-datos">${dato('Equipo', [o.equipo_tipo, o.marca, o.modelo].filter(Boolean).join(' '))}${dato('Motivo de ingreso', o.motivo_ingreso)}${dato('Deja', o.accesorios_recibidos)}${dato('Servicio', o.servicio_nombre)}${dato('Entrega estimada', x['Fecha estimada de entrega'])}</dl>
+    <div class="ing-cliente">${cliente.map(esc).join(' · ')}</div>${f.resto ? `<div class="conv-cuerpo">${esc(f.resto)}</div>` : ''}`;
+}
+function htmlCuerpo(c, d, i){
+  let texto = c.cuerpo;
+  if(c.ingreso){
+    const f = LECTURA.leerIngreso(texto);
+    if(f) return htmlIngreso(f, d);
+    texto = LECTURA.sinTerminos(texto);
+  }
+  if(!c.correo && !c.ingreso) return `<div class="conv-cuerpo">${esc(texto)}</div>`;
+  const p = LECTURA.partirCorreo(texto), clave = d.id + ':' + i;
+  return (p.cabecera ? `<div class="conv-para">${esc(p.cabecera)}</div>` : '') + `<div class="conv-cuerpo">${esc(p.visible)}</div>`
+    + (p.oculto ? `<details class="conv-firma"${E.firmasAbiertas.has(clave) ? ' open' : ''} ontoggle="recordarFirma('${clave}', this.open)"><summary>Firma y avisos</summary><div class="conv-cuerpo">${esc(p.oculto)}</div></details>` : '');
+}
 function vistaConversacion(d, conv){
-  const lista = conv.map(c => `
+  const lista = conv.map((c, i) => `
     <div class="conv ${c.clase}">
       <div class="conv-head">${avatar(c.quien, true)}<span class="quien">${esc(c.quien || 'Sistema')}</span>${c.etiqueta || ''}<span class="cuando">${fmtFechaLarga(c.cuando)}<span class="hace">(${esc(fmtHace(c.cuando))})</span></span></div>
-      ${c.adjunto ? htmlAdjunto(c.adjunto) : `<div class="conv-cuerpo">${esc(c.cuerpo)}</div>`}
+      ${c.adjunto ? htmlAdjunto(c.adjunto) : htmlCuerpo(c, d, i)}
     </div>`).join('');
   // El editor aparece al pulsar "Responder" o "Nota privada" (como en Zoho); abajo queda siempre la barra de acciones con "Cerrar ticket".
   // En Soporte TI el segundo modo ya no es "Contacto con cliente" (solo un registro): es "Responder por correo", que ENVÍA el mensaje al cliente desde soporteti@indexpro.cl.
