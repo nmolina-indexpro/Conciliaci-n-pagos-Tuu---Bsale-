@@ -7,6 +7,7 @@ import { citext } from '@electric-sql/pglite/contrib/citext';
 import { reiniciarUnaVez } from '../../lib/una-vez.js';
 import { asegurarTablaPerfiles, asegurarTablaUsuarios } from '../../lib/db.js';
 import { manejarReuniones } from '../../lib/reuniones.js';
+import { DUENOS_PROYECCION, duenosDePagina } from '../../lib/acceso-privado.js';
 
 async function crearBase() {
   const db = new PGlite({ extensions: { citext } });
@@ -24,8 +25,9 @@ const llamar = async (sql, sesion, cuerpo, query = {}) => {
   await manejarReuniones({ method: cuerpo ? 'POST' : 'GET', query, body: cuerpo || {} }, res, sesion, { getSql: async () => sql });
   return { codigo, ...json };
 };
-const ANA = { email: 'ana@prueba.cl', nombre: 'Ana', rol: 'admin' };
-const BETO = { email: 'beto@prueba.cl', nombre: 'Beto', rol: 'admin' };
+// Solo entra el dueño; el segundo es el dueño con otro id de usuario, para comprobar que cada reunión queda ligada a quien la grabó.
+const ANA = { uid: 1, email: DUENOS_PROYECCION[0], nombre: 'Ana', rol: 'admin' };
+const BETO = { uid: 2, email: DUENOS_PROYECCION[0], nombre: 'Beto', rol: 'admin' };
 const respuesta = (objeto) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(objeto) }] } }] }), { status: 200 });
 
 test('graba en partes, transcribe, resume, respeta lo hecho y la privacidad', async () => {
@@ -78,9 +80,8 @@ test('graba en partes, transcribe, resume, respeta lo hecho y la privacidad', as
   } finally { globalThis.fetch = original; }
 });
 
-test('sin la página en el perfil no se entra', async () => {
+test('nadie más que el dueño entra, ni un administrador', async () => {
   const sql = await crearBase();
-  await sql.query(`INSERT INTO perfiles (nombre, paginas) VALUES ('Solo tickets', '["tickets.html"]'::jsonb)`);
-  const { rows: [u] } = await sql.query(`INSERT INTO usuarios (nombre, email, password_hash, rol, activo, perfil_id) SELECT 'Caro', 'caro@prueba.cl', 'x', 'usuario', true, id FROM perfiles WHERE nombre = 'Solo tickets' RETURNING id`);
-  assert.equal((await llamar(sql, { uid: u.id, rol: 'usuario', email: 'caro@prueba.cl' }, null)).codigo, 403);
+  assert.equal((await llamar(sql, { uid: 3, rol: 'admin', email: 'otro@prueba.cl' }, null)).codigo, 403);
+  assert.ok(duenosDePagina('/reuniones.html'));
 });

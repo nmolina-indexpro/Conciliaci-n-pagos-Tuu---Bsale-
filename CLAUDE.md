@@ -177,7 +177,7 @@ vigencia 30 min, si el precio cambió desde la propuesta no se toca ese SKU, el 
 ## Reuniones presenciales
 `public/reuniones.html` + `?recurso=reuniones` (`lib/reuniones.js`): graba (o sube) el audio de una reunión y Gemini (`REUNIONES_MODEL`, por defecto `gemini-3.8-flash`) lo transcribe separando voces y arma resumen
 por persona, tareas mías y de los demás, acuerdos y borradores (nada se envía solo). El audio viaja en tramos de 3 min (archivos completos) partidos en trozos < 4,5 MB, se guarda en Postgres y se borra a los 7 días.
-Cada persona ve solo sus reuniones, también los administradores. Pruebas: `tests/reuniones/`.
+Página PRIVADA del dueño (`lib/acceso-privado.js`, como Proyección 2027): no se reparte por perfil; el enlace está en el menú de la tuerca. Pruebas: `tests/reuniones/`.
 
 ## Logística inversa (devoluciones)
 Panel «Devolución» del ticket de postventa, causa obligatoria al cerrar e informe en Tickets > Métricas (`lib/postventa-logistica.js`, detalle y fases pendientes en `docs/logistica-inversa.md`).

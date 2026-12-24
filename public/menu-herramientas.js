@@ -133,17 +133,19 @@ function agregarEnlaceAsistente(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceAsistente); else agregarEnlaceAsistente();
 
-// Enlace "Reuniones" (grabar reuniones presenciales y ver resumen y tareas), después de Asistente. Mismo criterio que arriba: los permisos del perfil lo ocultan.
+// Enlace "Reuniones" (grabar reuniones presenciales) en el menú de la tuerca (Configuración), que en celular aparece al final del cajón ☰. Página PRIVADA del dueño
+// (lib/acceso-privado.js): mismo aviso `proyeccion` de /api/auth-session que usa Proyección 2027; para el resto el enlace nunca existe.
 function agregarEnlaceReuniones(){
-  const nav = document.querySelector('header .page-nav');
-  if(!nav || nav.querySelector('a[href="reuniones.html"]')) return;
-  const ancla = nav.querySelector('a[href="asistente.html"]') || nav.querySelector('a[href="home.html"]');
-  if(!ancla) return;
-  const a = document.createElement('a');
-  a.href = 'reuniones.html';
-  a.textContent = 'Reuniones';
-  if(/reuniones\.html$/.test(location.pathname)){ nav.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
-  ancla.insertAdjacentElement('afterend', a);
+  const menu = document.getElementById('menuHerramientas');
+  if(!menu || menu.querySelector('a[href="reuniones.html"]')) return;
+  fetch('/api/auth-session').then(r => r.ok ? r.json() : null).then(u => {
+    if(!u || !u.proyeccion || menu.querySelector('a[href="reuniones.html"]')) return;
+    const a = document.createElement('a');
+    a.href = 'reuniones.html';
+    a.textContent = 'Reuniones';
+    const salir = menu.querySelector('a[href="#"]');
+    if(salir) salir.insertAdjacentElement('beforebegin', a); else menu.appendChild(a);
+  }).catch(() => {});
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceReuniones); else agregarEnlaceReuniones();
 
