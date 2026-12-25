@@ -343,6 +343,17 @@
     <label style="font-size:12.5px;display:flex;gap:6px;align-items:center;"><input type="checkbox" id="soloObservaciones" onchange="renderBsaleSombra()"> Ver solo los que tienen observaciones</label>
   </div>
   <div class="card" style="padding:12px 14px;margin:8px 0 12px;">
+    <b>Correo de boletas y facturas (etapa 1: no envía nada)</b>
+    <div class="empty-note" style="margin:4px 0 8px;">Anota cada boleta y factura, y si trae un correo al que se le podría enviar. <b>Todavía no se envía ningún correo a clientes.</b> Los avisos de Bsale se anotan solos; «Revisar documentos recientes» además los lee desde Bsale, para medir de inmediato y ver cuáles no se avisaron.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select id="diasDocCorreo" aria-label="Período" onchange="cargarDocumentosCorreo()"><option value="1">Hoy</option><option value="3">Últimos 3 días</option><option value="7" selected>Últimos 7 días</option></select>
+      <button class="btn-primary" id="btnRevisarDocCorreo" onclick="revisarDocumentosCorreo()">Revisar documentos recientes</button>
+      <button class="btn-ghost" id="btnVerDocCorreo" onclick="cargarDocumentosCorreo()">Ver registro</button>
+    </div>
+    <div id="resumenDocCorreo" class="empty-note" style="margin-top:8px;"></div>
+    <div class="tabla-wrap" id="wrapDocCorreo" style="max-height:420px;overflow:auto;"></div>
+  </div>
+  <div class="card" style="padding:12px 14px;margin:8px 0 12px;">
     <b>Prueba de creación de documentos</b>
     <div class="empty-note" style="margin:4px 0 8px;">Comprueba que el token de Bsale del ERP puede <b>crear</b> documentos. Emite <b>una cotización</b> de prueba (sin efecto tributario, no va al SII) de $119 a nombre de la persona que indiques y le manda el PDF por correo.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
@@ -551,13 +562,49 @@ async function cargarEventosBsale(){
     if(!res.ok || d.error){ $('resumenEventosBsale').innerHTML = '<span style="color:#a11d1d;">' + esc(d.error || 'Error') + '</span>'; return; }
     $('resumenEventosBsale').textContent = d.eventos.length ? 'Últimas 24 horas: ' + (d.ultimas24h.map(x => x.n + ' de ' + x.topic).join(' · ') || 'ninguno') + (d.claveConfigurada ? '' : ' · La dirección aún no exige clave (lo sensible se vuelve a leer siempre desde Bsale).') : 'Todavía no ha llegado ningún aviso de Bsale.';
     const fecha = iso => new Date(iso).toLocaleString('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    $('wrapEventosBsale').innerHTML = d.eventos.length ? '<table><thead><tr><th>Cuándo</th><th>Aviso</th><th>Recurso que manda Bsale</th><th>SKU</th><th>Bsale dice</th><th>En Shopify</th></tr></thead><tbody>' + d.eventos.map(e => {
+    $('wrapEventosBsale').innerHTML = d.eventos.length ? '<table><thead><tr><th>Cuándo</th><th>Aviso</th><th>Recurso que manda Bsale</th><th>SKU</th><th>Bsale dice</th><th>Resultado</th></tr></thead><tbody>' + d.eventos.map(e => {
       const r = e.resultado || {};
       const bsale = r.bsale ? [r.bsale.disponible != null ? 'stock ' + r.bsale.disponible : '', r.bsale.precioBruto != null ? 'precio $' + Number(r.bsale.precioBruto).toLocaleString('es-CL') : ''].filter(Boolean).join(' · ') : '';
       const shop = r.error ? '<span style="color:#a11d1d;">' + esc(r.error) + '</span>' : (r.nota ? '<span class="empty-note">' + esc(r.nota) + '</span>' : (r.excluido ? '<span class="empty-note">Excluido: ' + esc(r.excluido) + '</span>' : r.agotado && !r.igual ? '<span style="color:#a11d1d;font-weight:700;">Agotado en Bsale: pondría ' + r.totalCambios + ' publicación(es) en 0</span>' : r.agotado ? '<span style="color:#12713a;font-weight:700;">✔ Agotado: Shopify ya está en 0</span>' : r.publicaciones === 0 ? '<span style="color:#8a5a00;font-weight:700;">Sin publicación en Shopify con ese SKU</span>' : r.igual ? '<span style="color:#12713a;font-weight:700;">✔ Ya está igual</span>' : '<span style="color:#8a5a00;font-weight:700;">⚠ Cambiaría ' + r.totalCambios + ': </span>' + (r.cambiaria || []).map(c => esc(c.tipo + ' ' + c.de + ' → ' + c.a)).join(', ')));
       return '<tr><td style="white-space:nowrap;">' + fecha(e.recibido_en) + '</td><td>' + esc(e.topic) + ' ' + esc(e.accion) + '</td><td style="font-family:monospace;font-size:11.5px;word-break:break-all;">' + esc(e.recurso || '—') + '</td><td>' + esc(r.sku || '—') + '</td><td>' + esc(bsale) + '</td><td>' + shop + '</td></tr>';
     }).join('') + '</tbody></table>' : '';
   }catch(err){ $('resumenEventosBsale').innerHTML = '<span style="color:#a11d1d;">' + esc(err.message) + '</span>'; }
+  finally{ b.disabled = false; }
+}
+// ---------------- Correo de boletas y facturas (etapa 1: solo registro) ----------------
+const ESTADOS_DOC_CORREO = { se_enviaria: 'Tiene correo', sin_correo: 'Sin correo', correo_invalido: 'Correo mal escrito', correo_generico: 'Correo de relleno', correo_propio: 'Correo de la empresa', anulado: 'Anulado' };
+async function revisarDocumentosCorreo(){
+  const b = $('btnRevisarDocCorreo'), out = $('resumenDocCorreo'); b.disabled = true;
+  try{
+    let cursor = 0;
+    for(let vuelta = 0; vuelta < 60; vuelta++){
+      const res = await fetch('/api/negocio?recurso=documentos-correo', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ accion:'revisar', dias: $('diasDocCorreo').value, cursor }) });
+      const d = await res.json();
+      if(!res.ok || d.error){ out.innerHTML = '<span style="color:#a11d1d;">' + esc(d.error || 'Error') + (d.detail ? ' — ' + esc(d.detail) : '') + '</span>'; return; }
+      if(d.terminado) break;
+      cursor = d.cursor;
+      out.textContent = d.total ? Math.round(d.revisados / d.total * 100) + '% — ' + d.revisados.toLocaleString('es-CL') + ' de ' + d.total.toLocaleString('es-CL') + ' documentos revisados' : d.revisados.toLocaleString('es-CL') + ' documentos revisados';
+    }
+    await cargarDocumentosCorreo();
+  }catch(err){ out.innerHTML = '<span style="color:#a11d1d;">' + esc(err.message) + '</span>'; }
+  finally{ b.disabled = false; }
+}
+async function cargarDocumentosCorreo(){
+  const out = $('resumenDocCorreo'), b = $('btnVerDocCorreo'); b.disabled = true;
+  try{
+    const res = await fetch('/api/negocio?recurso=documentos-correo&dias=' + $('diasDocCorreo').value); const d = await res.json();
+    if(!res.ok || d.error){ out.innerHTML = '<span style="color:#a11d1d;">' + esc(d.error || 'Error') + (d.detail ? ' — ' + esc(d.detail) : '') + '</span>'; return; }
+    const r = d.resumen, num = x => x.toLocaleString('es-CL'), parte = x => x.total ? Math.round(x.conCorreo / x.total * 100) + '% (' + num(x.conCorreo) + ' de ' + num(x.total) + ')' : 'sin documentos';
+    if(!d.filas.length){ out.textContent = 'Todavía no hay documentos anotados en este período. Pulsa «Revisar documentos recientes».'; $('wrapDocCorreo').innerHTML = ''; return; }
+    const av = r.avisos;
+    out.innerHTML = '<div style="font-size:14px;"><b>Con correo: ' + parte(r) + '</b> · Tienda: ' + parte(r.tienda) + ' · Web: ' + parte(r.web) + '</div>' +
+      '<div style="margin-top:4px;">' + Object.keys(ESTADOS_DOC_CORREO).filter(k => r.porEstado[k]).map(k => esc(ESTADOS_DOC_CORREO[k]) + ': ' + num(r.porEstado[k])).join(' · ') + '</div>' +
+      '<div style="margin-top:4px;">' + (av.desde ? 'Avisos de Bsale: ' + num(av.avisados) + ' recibidos' + (av.demoraSegundos != null ? ', con una demora típica de ' + (av.demoraSegundos < 120 ? av.demoraSegundos + ' segundos' : Math.round(av.demoraSegundos / 60) + ' minutos') : '') + '. Emitidos sin aviso desde el primero: ' + num(av.sinAviso) + ' (solo se cuentan los que ya revisaste).' : 'Todavía no llega ningún aviso de documentos desde Bsale.') + '</div>';
+    const fecha = iso => iso ? new Date(iso).toLocaleString('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+    $('wrapDocCorreo').innerHTML = '<table><thead><tr><th>Emitido</th><th>Documento</th><th>Número</th><th>Canal</th><th>Correo</th><th>Aviso de Bsale</th></tr></thead><tbody>' + d.filas.map(f =>
+      '<tr><td style="white-space:nowrap;" data-valor="' + esc(String(f.generado_en || '').slice(0, 16)) + '">' + fecha(f.generado_en) + '</td><td>' + (f.tipo === 'factura' ? 'Factura' : 'Boleta') + '</td><td>' + esc(f.numero) + '</td><td>' + (f.canal === 'web' ? 'Web' : f.canal === 'tienda' ? 'Tienda' : '—') + '</td><td>' + esc(ESTADOS_DOC_CORREO[f.estado] || f.estado) + '</td><td>' + (f.avisado_en ? 'Recibido' : '—') + '</td></tr>').join('') + '</tbody></table>' +
+      (d.filas.length >= 300 ? '<div class="empty-note">Se muestran los 300 más recientes; las cifras consideran todos.</div>' : '');
+  }catch(err){ out.innerHTML = '<span style="color:#a11d1d;">' + esc(err.message) + '</span>'; }
   finally{ b.disabled = false; }
 }
 let configEmision = { nota_venta: false, boleta: false, factura: false };

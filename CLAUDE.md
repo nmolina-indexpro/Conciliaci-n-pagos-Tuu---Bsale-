@@ -180,6 +180,10 @@ por persona, tareas mías y de los demás, acuerdos y borradores, con notas por 
 de quien grabó; a los participantes solo sale con aprobación explícita (accion `enviar`), y sin avances ni borradores. El audio viaja en tramos de 3 min (archivos completos) partidos en trozos < 4,5 MB, se guarda en Postgres y se borra a los 7 días.
 Página PRIVADA del dueño (`lib/acceso-privado.js`, como Proyección 2027): no se reparte por perfil; el enlace está en el menú de la tuerca. Pruebas: `tests/reuniones/`.
 
+## Correo propio de boletas y facturas (etapa 1: solo registra)
+`lib/documentos-correo.js` + `?recurso=documentos-correo` (solo admin) + tarjeta en Actualizaciones ERP > Bsale. El webhook de Bsale (topic `document`) y el botón «Revisar documentos recientes» anotan en `doc_correo_registro`
+cada boleta o factura y si trae un correo utilizable. NO envía nada y no guarda correos, clientes ni montos. Pendiente: prueba de envío a un correo propio y luego a clientes (apagando el correo de Bsale). Pruebas: `tests/documentos-correo/`.
+
 ## Logística inversa (devoluciones)
 Panel «Devolución» del ticket de postventa, causa obligatoria al cerrar e informe en Tickets > Métricas (`lib/postventa-logistica.js`, detalle y fases pendientes en `docs/logistica-inversa.md`).
 

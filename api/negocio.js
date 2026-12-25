@@ -133,6 +133,7 @@ import { consultarSearchConsole, validarRutaExtra as validarRutaExtraSearchConso
 import * as sc404 from '../lib/search-console-404.js';
 import { armarEntradaFiltrosIA, normalizarAnalisisFiltros, SISTEMA_FILTROS_IA, HERRAMIENTA_FILTROS_IA } from '../lib/filtros-uso-ia.js';
 import { asegurarTablasBsaleSync, asegurarTablasEmisionBsale, recursoBsaleSeguro, planDeSku, datosDeAviso } from '../lib/bsale-sync.js';
+import { manejarDocumentosCorreo, registrarAvisoDocumento } from '../lib/documentos-correo.js';
 import { obtenerSuscriptoresEmail, notificacionDebeEnviarse, marcarNotificacionEnviada, TIPOS_NOTIFICACION } from '../lib/notificaciones.js';
 import { instalarMedidorGemini, marcarOrigenGemini, resumenPresupuesto, guardarPresupuesto, correoGeminiDePrueba } from '../lib/gemini-presupuesto.js';
 import { faltanVariablesGoogleAds, generarResumenGoogleAds, armarCorreoGoogleAds, obtenerAccessToken as obtenerAccessTokenGoogleAds, consultarGaql as consultarGaqlGoogleAds } from '../lib/google-ads-resumen.js';
@@ -494,6 +495,7 @@ export default async function handler(req, res) {
   if (recurso === 'bsale-sombra') return manejarBsaleSombra(req, res, sesion);
   if (recurso === 'bsale-sombra-datos') return manejarBsaleSombraDatos(req, res, sesion);
   if (recurso === 'bsale-eventos') return manejarBsaleEventos(req, res, sesion);
+  if (recurso === 'documentos-correo') return manejarDocumentosCorreo(req, res, sesion, { getSql, vendedores: obtenerMapaVendedores });
   if (recurso === 'bsale-emision-config') return manejarBsaleEmisionConfig(req, res, sesion);
   if (recurso === 'bsale-emitir') return manejarBsaleEmitir(req, res, sesion);
   if (recurso === 'bsale-sombra-pedido') return manejarBsaleSombraPedido(req, res, sesion);
@@ -13117,6 +13119,8 @@ async function manejarBsaleSombraPedido(req, res, sesion) {
 // ══════════════════════════════════════════════════════════════════════
 async function evaluarAvisoBsale(topic, accion, recurso) {
   const t = String(topic || '').toLowerCase();
+  // Documento emitido: etapa 1 del correo propio de boletas y facturas (solo registra, no envía)
+  if (t === 'document') return registrarAvisoDocumento(await getSql(), { recurso, accion }, { token: process.env.BSALE_ACCESS_TOKEN, vendedores: obtenerMapaVendedores });
   if (!['stock', 'price', 'precio'].includes(t)) return { nota: 'aviso guardado (no es de stock ni de precio)' };
   if (String(accion).toUpperCase() === 'DELETE') return { nota: 'aviso de borrado: no se evalúa' };
   if (!recurso) return { error: 'el aviso no trae un recurso válido de Bsale' };
