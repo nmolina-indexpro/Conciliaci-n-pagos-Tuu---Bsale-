@@ -61,6 +61,16 @@ test('la regla «LO QUE YA NO TRABAJAMOS» (cargadores y baterías de ciertas ma
   }
 });
 
+test('pantallas táctiles y HP x360: no se venden, en WhatsApp Y en el chat', () => {
+  const wa = construirSystemBot({ conocimiento: CONOCIMIENTO_DEFECTO, horario: HORARIO_BOT_DEFECTO });
+  const chat = construirSystemChat({ conocimiento: CONOCIMIENTO_DEFECTO });
+  for (const s of [wa, chat]) {
+    assert.match(s, /NO vendemos pantallas táctiles ni de equipos convertibles 360/);
+    assert.match(s, /TODOS los modelos HP x360 \(HP Envy x360 convertible/);
+    assert.match(s, /no trabajamos pantallas táctiles/);
+  }
+});
+
 test('la regla «ATENCIÓN COMPLETA» (sin hablar de horario salvo que pidan un ejecutivo o no se pueda resolver) está en el prompt de WhatsApp Y en el del chat', () => {
   const wa = construirSystemBot({ conocimiento: CONOCIMIENTO_DEFECTO, horario: HORARIO_BOT_DEFECTO });
   const chat = construirSystemChat({ conocimiento: CONOCIMIENTO_DEFECTO });

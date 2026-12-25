@@ -13,7 +13,7 @@ import {
   asegurarBandejaWhatsapp, listarEtiquetas, crearEtiqueta, actualizarEtiqueta, eliminarEtiqueta, asignarEtiqueta, marcarLeidaYSincronizar, accionConversacion,
   sqlArchivada, sqlNoLeidos, sqlBotEstado, sqlEtiquetasJson, COLORES_ETIQUETA,
 } from '../lib/whatsapp-bandeja.js';
-import { construirConsultasCatalogo, describirNodoCatalogo } from '../lib/whatsapp-catalogo.js';
+import { construirConsultasCatalogo, describirNodoCatalogo, modeloDeTexto, consultaDeSerie, ordenarPorParecido, tituloNombraModelo } from '../lib/whatsapp-catalogo.js';
 import { asegurarTablaEntrenador, procesarMensajeEntrenador, listarMensajes as listarMensajesEntrenador, obtenerImagen as obtenerImagenEntrenador, resumenEntrenador } from '../lib/whatsapp-entrenador.js';
 import { asegurarTablaPendientes, consultarPendientes, marcarPendiente, armarPromptSugerencias, validarSugerenciasIA, HERRAMIENTA_SUGERENCIAS } from '../lib/whatsapp-pendientes.js';
 import { asegurarTablaRecordatorios, evaluarRecordatorio, armarMensajeRecordatorio, descripcionProducto, inicioDiaChile, ESPERA_MINUTOS_DEFECTO, UN_RECORDATORIO_CADA_HORAS, VENTANA_HORAS, TEXTO_MAX as RECORDATORIO_TEXTO_MAX } from '../lib/whatsapp-recordatorios.js';
@@ -138,7 +138,7 @@ import { instalarMedidorGemini, marcarOrigenGemini, resumenPresupuesto, guardarP
 import { faltanVariablesGoogleAds, generarResumenGoogleAds, armarCorreoGoogleAds, obtenerAccessToken as obtenerAccessTokenGoogleAds, consultarGaql as consultarGaqlGoogleAds } from '../lib/google-ads-resumen.js';
 import { armarVentasVsAds, normalizarParametros as normalizarParametrosVVA, rangoDeLectura as rangoLecturaVVA, consultaGastoDiario as consultaGastoDiarioVVA, leerMensajesDiarios as leerMensajesDiariosVVA } from '../lib/ventas-vs-ads.js';
 import { validarClic as validarClicWaAds, guardarClic as guardarClicWaAds, asegurarTablaWaClicsAds, vincularMensajes as vincularMensajesWaAds, subirConversiones as subirConversionesWaAds, detalleWaClics, numeroConectado as numeroConectadoWaAds, asegurarWaClicsAdsUnaVez as asegurarWaClicsAdsUnaVezWaAds, sqlOrigenGoogleAds, atribuirClics as atribuirClicsWaAds, borrarClicsDePrueba as borrarClicsDePruebaWaAds, faltanVariablesConversion as faltanVariablesConversionWaAds, RETENCION_DIAS as RETENCION_WA_ADS } from '../lib/whatsapp-ads-conversiones.js';
-import { MODOS_BOT, HORARIO_BOT_DEFECTO, CONOCIMIENTO_DEFECTO, validarHorario, dentroDeHorarioBot, huecosDelHorario, construirSystemBot, HERRAMIENTAS_BOT, normalizarPropuesta, mismoTexto, elegirPreguntasModelo, momentoDentroDeHorario, SALUDO_CUANDO, SALUDO_DEFECTO, LIMITES_BOT, REGLAS_NO_PROMETER, PROTOCOLO_COMERCIAL, revisarPropuesta, limpiarSaltosDeLinea, normalizarNumerosPrueba, esNumeroDePrueba, evaluarEnvioAutomatico, TOPE_DIARIO_DEFECTO, TOPE_DIARIO_MAX, SILENCIO_EJECUTIVO_MINUTOS, SILENCIO_EJECUTIVO_PRODUCCION_MINUTOS, fusionarSolicitud, solicitudTieneDatos, sanitizarSolicitud, ETAPAS_COMERCIALES } from '../lib/whatsapp-bot.js';
+import { MODOS_BOT, HORARIO_BOT_DEFECTO, CONOCIMIENTO_DEFECTO, validarHorario, atiendeBot, huecosDelHorario, construirSystemBot, HERRAMIENTAS_BOT, normalizarPropuesta, mismoTexto, elegirPreguntasModelo, momentoDentroDeHorario, SALUDO_CUANDO, SALUDO_DEFECTO, LIMITES_BOT, REGLAS_NO_PROMETER, PROTOCOLO_COMERCIAL, revisarPropuesta, limpiarSaltosDeLinea, normalizarNumerosPrueba, esNumeroDePrueba, evaluarEnvioAutomatico, TOPE_DIARIO_DEFECTO, TOPE_DIARIO_MAX, SILENCIO_EJECUTIVO_MINUTOS, SILENCIO_EJECUTIVO_PRODUCCION_MINUTOS, fusionarSolicitud, solicitudTieneDatos, sanitizarSolicitud, ETAPAS_COMERCIALES } from '../lib/whatsapp-bot.js';
 import { consultarPedidoParaCliente } from '../lib/whatsapp-pedidos.js';
 import { consultarPedidoParaVisitante, hayIdentidad as hayIdentidadChat, INSTRUCCION_TOPE as INSTRUCCION_TOPE_PEDIDOS_CHAT } from '../lib/chat-pedidos.js';
 import { asegurarTablaCandidatosBot, crearCandidatoCorreccion, crearCandidatoConversacion, listarCandidatos, resumenCandidatos, aprobarCandidato, rechazarCandidato, extraerIntercambio, anonimizarTexto, CATEGORIAS_KB, RIESGOS_CANDIDATO } from '../lib/whatsapp-bot-aprendizaje.js';
@@ -10770,12 +10770,16 @@ async function buscarProductosBot(consulta) {
   let acceso = null;
   try { acceso = await obtenerAccesoShopify(); } catch { /* sigue abajo */ }
   if (!acceso) return { productos: [], aviso: 'El catálogo no está disponible ahora: no afirmes precio ni disponibilidad y escala.' };
-  const query = `query($q: String!) { products(first: 8, query: $q) { edges { node { title description(truncateAt: 280) status productType tags onlineStoreUrl variants(first: 5) { edges { node { id sku price title inventoryQuantity inventoryPolicy inventoryItem { tracked } } } } } } } }`;
+  const query = `query($q: String!, $n: Int!) { products(first: $n, query: $q) { edges { node { title description(truncateAt: 280) status productType tags onlineStoreUrl skuCargador: metafield(namespace: "custom", key: "sku_base") { value } skuBateria: metafield(namespace: "custom", key: "sku_base_baterias") { value } skuPantalla: metafield(namespace: "custom", key: "sku_base_pantallas") { value } variants(first: 5) { edges { node { id sku price title inventoryQuantity inventoryPolicy inventoryItem { tracked } } } } } } } }`;
+  const modelo = modeloDeTexto(consulta);
+  const deSerie = consultaDeSerie(consulta);
   let nodos = [];
   try {
     for (const q of consultas) {
-      const body = await shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, query, { q });
+      // Por serie pueden salir muchas fichas: se traen más y quedan primero las del modelo más parecido.
+      const body = await shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, query, { q, n: q === deSerie ? 40 : 8 });
       nodos = (body.data?.products?.edges || []).map(e => e.node);
+      if (modelo) nodos = ordenarPorParecido(nodos, modelo);
       if (nodos.length) break;
     }
   } catch (err) {
@@ -10787,10 +10791,30 @@ async function buscarProductosBot(consulta) {
     if (d.esServicio) return { ...d, stock: 'no aplica (es un servicio)' };
     // Lo que ve el cliente en la ficha de la tienda web manda: si Shopify la muestra agotada, no se ofrece como disponible aunque Bsale diga otra cosa o no responda.
     if (d.agotadoTienda) return { ...d, stock: 0, estado: 'AGOTADO en la tienda web (stock 0)' };
-    const stock = await stockBsaleDeSku(d.sku);
-    return { ...d, stock: stock == null ? 'sin dato' : stock };
+    // Ficha por modelo: el stock es el del repuesto real (uno o varios SKU de referencia).
+    const stocks = (await Promise.all((d.skusRepuesto || [d.sku]).map(stockBsaleDeSku))).filter(s => s != null);
+    return { ...d, stock: stocks.length ? stocks.reduce((a, s) => a + s, 0) : 'sin dato' };
   }));
-  return { productos, aviso: productos.length ? null : 'No se encontró ningún producto con esas palabras.' };
+  await agregarNombreRepuesto(acceso, productos);
+  let aviso = productos.length ? null : 'No se encontró ningún producto con esas palabras.';
+  if (modelo && productos.length && !productos.some(p => tituloNombraModelo(p.titulo, modelo)))
+    aviso = `Ningún título nombra el modelo exacto «${modelo}»: no están confirmados para ese equipo. Si son de una serie muy parecida y es un cargador, aplica la regla SERIE PARECIDA.`;
+  return { productos, aviso };
+}
+
+// A las fichas por modelo les agrega «repuesto»: el nombre del producto real, que es el que trae voltaje, amperaje, potencia y punta.
+async function agregarNombreRepuesto(acceso, productos) {
+  const skus = [...new Set(productos.flatMap(p => p.skusRepuesto || []))].slice(0, 12);
+  if (!skus.length) return;
+  try {
+    const body = await shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, `query($q: String!) { products(first: 24, query: $q) { edges { node { title variants(first: 3) { edges { node { sku } } } } } } }`, { q: skus.map(s => `sku:${s}`).join(' OR ') });
+    const nombres = new Map();
+    for (const { node } of body.data?.products?.edges || []) for (const v of node.variants?.edges || []) if (skus.includes(v.node.sku) && !nombres.has(v.node.sku)) nombres.set(v.node.sku, node.title);
+    for (const p of productos) {
+      const n = (p.skusRepuesto || []).map(s => nombres.get(s)).filter(Boolean);
+      if (n.length) p.repuesto = n.join(' / ');
+    }
+  } catch { /* sin el nombre del repuesto: la búsqueda sirve igual */ }
 }
 
 // «varianteId» de un producto a partir de lo que dijo la IA en `producto`: el enlace de la ficha (/products/<handle>) o el nombre. Primero mira los productos ya consultados en esta respuesta.
@@ -10993,7 +11017,7 @@ async function generarBorradorBot(sql, conversacionId, { origen = 'manual', quie
   await asegurarTablaEjemplosBot(sql);
   const textoReciente = msgs.filter(m => m.direccion === 'in').slice(-3).map(m => quitarCodigoReferencia(m.contenido_texto || '')).join(' ');
   const preguntasModelo = elegirPreguntasModelo(await listarEjemplos(sql, { soloActivos: true }), textoReciente);
-  const aplicaSaludo = !usados.length && cfg.saludo.activo && (cfg.saludo.cuando === 'siempre' || dentroDeHorarioBot(new Date(), cfg.horario));
+  const aplicaSaludo = !usados.length && cfg.saludo.activo && (cfg.saludo.cuando === 'siempre' || atiendeBot(new Date(), cfg.horario));
   const conocimientoRevision = [cfg.conocimiento, cfg.reglasExtra, aplicaSaludo ? cfg.saludo.texto : '', ...preguntasModelo.map(e => e.respuesta)].filter(Boolean).join('\n');
   const system = construirSystemBot({
     conocimiento: cfg.conocimiento, horario: cfg.horario, primeraRespuestaBot: !usados.length, ejemplos,
@@ -11107,7 +11131,7 @@ async function candidatosLoteBot(sql, cfg, omitir = []) {
      ORDER BY ult.marca_tiempo ASC LIMIT 300;`,
     [omitir.map(Number).filter(Number.isInteger)]
   );
-  return rows.filter(r => dentroDeHorarioBot(new Date(r.marca_tiempo), horario) || (saludoSiempre && r.sin_respuesta));
+  return rows.filter(r => atiendeBot(new Date(r.marca_tiempo), horario) || (saludoSiempre && r.sin_respuesta));
 }
 
 // Prepara borradores en tandas (cada llamada procesa los que alcance en ~40 s; el navegador repite hasta terminar y muestra el %).
@@ -11175,7 +11199,7 @@ async function armarRespuestaConfigBot(sql, sesion) {
   return {
     ...cfg, esAdmin: sesion.rol === 'admin', apiKeyConfigurada: !!(process.env.GEMINI_API_KEY || '').trim(), modelo: modeloBot(),
     envioConfigurado: !!(process.env.WHATSAPP_ACCESS_TOKEN || '').trim() && !!(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim(),
-    ahoraAtiendeBot: dentroDeHorarioBot(new Date(), cfg.horario), huecos: huecosDelHorario(cfg.horario),
+    ahoraAtiendeBot: atiendeBot(new Date(), cfg.horario), huecos: huecosDelHorario(cfg.horario),
     conocimientoDefecto: CONOCIMIENTO_DEFECTO, horarioDefecto: HORARIO_BOT_DEFECTO,
     saludoDefecto: SALUDO_DEFECTO, reglasBase: REGLAS_NO_PROMETER, limites: LIMITES_BOT, topeDiarioMax: TOPE_DIARIO_MAX, silencioMinutos: SILENCIO_EJECUTIVO_MINUTOS, silencioProduccionMinutos: SILENCIO_EJECUTIVO_PRODUCCION_MINUTOS,
     automaticos: recientes.map(r => ({ id: r.id, conversacionId: r.conversacion_id, estado: r.estado, confianza: r.confianza, escalar: !!r.escalar, resultado: r.auto_resultado || '', creadoEn: r.creado_en })),
@@ -11332,7 +11356,7 @@ async function manejarWhatsappBotProbar(req, res, _sesion) {
     const primera = !mensajes.some(m => m.rol === 'bot');
     const textoReciente = mensajes.filter(m => m.rol === 'cliente').slice(-3).map(m => m.texto).join(' ');
     const preguntasModelo = elegirPreguntasModelo(await listarEjemplos(sql, { soloActivos: true }), textoReciente);
-    const aplicaSaludo = primera && cfg.saludo.activo && (cfg.saludo.cuando === 'siempre' || dentroDeHorarioBot(ahora, cfg.horario));
+    const aplicaSaludo = primera && cfg.saludo.activo && (cfg.saludo.cuando === 'siempre' || atiendeBot(ahora, cfg.horario));
     const conocimientoRevision = [cfg.conocimiento, cfg.reglasExtra, aplicaSaludo ? cfg.saludo.texto : '', ...preguntasModelo.map(e => e.respuesta)].filter(Boolean).join('\n');
     const system = construirSystemBot({
       conocimiento: cfg.conocimiento, ahora, horario: cfg.horario, primeraRespuestaBot: primera,
@@ -11351,7 +11375,7 @@ async function manejarWhatsappBotProbar(req, res, _sesion) {
     const p = normalizarPropuesta(propuesta, { productos: productosVistos, conocimiento: conocimientoRevision, urlsExtra: ped.urlsExtra, seguimientos: ped.seguimientos, ahora: new Date() });
     return res.status(200).json({
       ok: true, propuesta: p, productos: productosVistos.slice(0, 10), pedidos: ped.auditoria, tokensEntrada: tokensIn, tokensSalida: tokensOut, modelo: modeloBot(),
-      simulacion: { ahora: ahora.toISOString(), dentroDelHorarioDelBot: dentroDeHorarioBot(ahora, cfg.horario), saludoAplicado: aplicaSaludo, preguntasModeloUsadas: preguntasModelo.length },
+      simulacion: { ahora: ahora.toISOString(), dentroDelHorarioDelBot: atiendeBot(ahora, cfg.horario), saludoAplicado: aplicaSaludo, preguntasModeloUsadas: preguntasModelo.length },
     });
   } catch (err) {
     return res.status(500).json({ error: 'No se pudo probar el bot', detail: String(err.message || err).slice(0, 400) });
@@ -11404,7 +11428,7 @@ async function atenderConversacionConBot(sql, conversacionId, cfg) {
             (SELECT COUNT(*)::int FROM whatsapp_bot_borradores WHERE estado = 'enviado_automatico' AND conversacion_id = $1 AND creado_en > now() - interval '1 hour') AS hora,
             (SELECT tipo FROM whatsapp_mensajes WHERE conversacion_id = $1 AND direccion = 'in' ORDER BY marca_tiempo DESC, id DESC LIMIT 1) AS tipo_ultimo;`,
     [conversacionId, silencioMinutos, (cfg.numerosPrueba || []).map(n => String(n).replace(/\D/g, '').slice(-9)).filter(Boolean)]); // el tope diario cuenta solo clientes reales, no las pruebas
-  const reglas = { tipoUltimoMensajeCliente: m.tipo_ultimo || 'texto', modo: cfg.modo, esNumeroPrueba: esPrueba, enviadosHoy: m.hoy, topeDiario: cfg.topeDiario, enviadosUltimaHora: m.hora, hayRespuestaHumanaReciente: !!m.humano, dentroDeHorario: dentroDeHorarioBot(new Date(), cfg.horario), silencioMinutos };
+  const reglas = { tipoUltimoMensajeCliente: m.tipo_ultimo || 'texto', modo: cfg.modo, esNumeroPrueba: esPrueba, enviadosHoy: m.hoy, topeDiario: cfg.topeDiario, enviadosUltimaHora: m.hora, hayRespuestaHumanaReciente: !!m.humano, dentroDeHorario: atiendeBot(new Date(), cfg.horario), silencioMinutos };
   // Primero las reglas que no dependen de la IA (así no se gastan tokens si igual no se va a enviar).
   const previo = evaluarEnvioAutomatico({ ...reglas, borrador: { texto: 'x', confianza: 'alta', alertas: [] } });
   if (!previo.enviar) {

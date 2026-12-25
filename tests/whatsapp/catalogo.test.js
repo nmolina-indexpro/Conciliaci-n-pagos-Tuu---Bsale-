@@ -1,7 +1,7 @@
 // Búsqueda de catálogo del bot: limpiezas (estándar y avanzada), bisagra y cargadores con precio y enlace de Shopify.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { construirConsultasCatalogo, describirNodoCatalogo, esServicioCatalogo, troncoDe } from '../../lib/whatsapp-catalogo.js';
+import { construirConsultasCatalogo, describirNodoCatalogo, esServicioCatalogo, troncoDe, modeloDeTexto, consultaDeSerie, ordenarPorParecido, tituloNombraModelo, skusDeReferencia } from '../../lib/whatsapp-catalogo.js';
 import { normalizarPropuesta, construirSystemBot, HERRAMIENTAS_BOT, CONOCIMIENTO_DEFECTO, HORARIO_BOT_DEFECTO, agregarUtmEnlaces, UTM_BOT } from '../../lib/whatsapp-bot.js';
 
 const nodo = (titulo, extra = {}) => ({
@@ -35,6 +35,41 @@ test('construirConsultasCatalogo: de lo más estricto a lo más amplio y sin rep
   assert.equal(bisagra.at(-1), 'bisagra');
   // caracteres que rompen la búsqueda de Shopify
   assert.ok(construirConsultasCatalogo('cargador "hp" (65w):').every(q => !/["():\\]/.test(q.replace(/title:/g, ''))));
+});
+
+test('serie parecida: sin el modelo exacto se busca la misma serie antes de abrir más la búsqueda', () => {
+  const q = construirConsultasCatalogo('cargador HP Omen 16-bO500la');
+  assert.equal(consultaDeSerie('cargador HP Omen 16-bO500la'), 'title:*cargador* AND title:*HP* AND title:*Omen* AND title:16-*');
+  assert.equal(q[1], 'title:*cargador* AND title:*HP* AND title:*Omen* AND title:16-*');
+  assert.equal(q[2], 'title:*cargador* AND title:*HP* AND title:*Omen*');
+  // sin modelo con serie, o sin decir la marca: igual que antes
+  assert.equal(consultaDeSerie('pantalla hp 250 g7'), null);
+  assert.equal(consultaDeSerie('cargador 16-b0500la'), null);
+  assert.equal(modeloDeTexto('Cargador Notebook Hp Omen 16-C0507LA (200W) - Original'), '16-C0507LA');
+});
+
+test('serie parecida: reconoce el modelo exacto (letra O por cero) y ordena por parecido', () => {
+  assert.equal(tituloNombraModelo('Cargador Hp Omen 16-B0500LA (200W)', '16-bO500la'), true);
+  assert.equal(tituloNombraModelo('Cargador Hp Omen 16-B0500 (200W)', '16-b0500la'), true);
+  assert.equal(tituloNombraModelo('Cargador Hp Omen 16-C0507LA (200W)', '16-b0500la'), false);
+  const titulos = ordenarPorParecido([{ title: 'Hp Omen 15-CE003LA' }, { title: 'Hp Omen 16-C0507LA' }, { title: 'Hp Omen 16-B0007LA' }], '16-b0500la').map(n => n.title);
+  assert.deepEqual(titulos, ['Hp Omen 16-B0007LA', 'Hp Omen 16-C0507LA', 'Hp Omen 15-CE003LA']);
+});
+
+test('fichas por modelo: el SKU y el stock salen del metacampo del repuesto real', () => {
+  const sinSku = { edges: [{ node: { sku: null, price: '79900.00', title: 'Default Title', inventoryQuantity: 0, inventoryPolicy: 'DENY', inventoryItem: { tracked: false } } }] };
+  const cargador = describirNodoCatalogo(nodo('Cargador Hp Omen 16', { variants: sinSku, skuCargador: { value: 'CARHP42' } }));
+  assert.equal(cargador.sku, 'CARHP42');
+  assert.deepEqual(cargador.skusRepuesto, ['CARHP42']);
+  assert.equal(cargador.agotadoTienda, false);
+  assert.deepEqual(describirNodoCatalogo(nodo('Pantalla', { variants: sinSku, skuPantalla: { value: '["PSLIM08","PSLIM09"]' } })).skusRepuesto, ['PSLIM08', 'PSLIM09']);
+  // un producto con SKU propio no usa el metacampo
+  assert.deepEqual(skusDeReferencia(nodo('Cargador HP 65W', { skuCargador: { value: 'OTRO' } })), []);
+});
+
+test('el prompt manda ofrecer el cargador de serie parecida y pedir voltaje y amperaje', () => {
+  const s = construirSystemBot({ conocimiento: CONOCIMIENTO_DEFECTO, horario: HORARIO_BOT_DEFECTO });
+  assert.match(s, /SERIE PARECIDA[\s\S]*serie muy parecida[\s\S]*voltaje y el amperaje[\s\S]*foto de la etiqueta/);
 });
 
 test('esServicioCatalogo: por tipo, etiqueta, código SER o por el título; un repuesto no', () => {
