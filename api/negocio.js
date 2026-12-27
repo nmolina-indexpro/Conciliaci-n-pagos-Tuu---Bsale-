@@ -22024,7 +22024,9 @@ async function manejarOrdenColeccionesCron(req, res) {
     await asegurarTablaOrdenColecciones(sql);
     const { rows } = await sql.query('SELECT activo FROM orden_colecciones_config WHERE id = 1');
     if (!rows[0] || !rows[0].activo) return res.status(200).json({ ok: true, omitido: 'desactivado' });
-    const r = await ejecutarOrdenColecciones(sql, { aplicar: true, presupuestoMs: 48000 });
+    // «Todos los productos» tiene su propio cron (&handle=all): es la colección más grande y usa la vuelta completa.
+    const soloHandle = req.query.handle === 'all' ? 'all' : null;
+    const r = await ejecutarOrdenColecciones(sql, { aplicar: true, soloHandle, presupuestoMs: 48000 });
     return res.status(200).json({ ok: true, revisadas: r.resultados.length, pendientes: r.pendientes, movimientos: r.resultados.reduce((s, x) => s + (x.hechos || 0), 0), errores: r.resultados.filter(x => x.error).length });
   } catch (e) {
     return res.status(200).json({ error: e.message });

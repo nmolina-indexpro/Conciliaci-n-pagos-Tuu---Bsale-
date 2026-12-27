@@ -251,11 +251,12 @@
 
   <details class="orden-col-panel" id="panelOrdenColecciones" ontoggle="if(this.open) cargarOrdenColecciones()" style="margin:12px 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;">
     <summary style="cursor:pointer;font-weight:700;">Orden de las colecciones por stock <span class="sub" style="font-weight:400;">— más stock primero, agotados al final, en todas las colecciones de Shopify</span></summary>
-    <div class="sub" style="margin:8px 0;">Shopify no trae ese orden, así que el ERP deja cada colección en <b>orden manual</b> y la reordena solo 4 veces al día (y con el botón de abajo). A igual stock se respeta el orden que ya tenía la colección. Los productos sin inventario controlado (servicios) van después de los que tienen stock y antes de los agotados. No se tocan las colecciones técnicas de las apps de búsqueda.</div>
+    <div class="sub" style="margin:8px 0;">Shopify no trae ese orden, así que el ERP deja cada colección en <b>orden manual</b> y la reordena solo 4 veces al día (y con el botón de abajo). A igual stock se respeta el orden que ya tenía la colección. Los productos sin inventario controlado (servicios) van después de los que tienen stock y antes de los agotados. No se tocan las colecciones técnicas de las apps de búsqueda. La colección «Todos los productos» (/collections/all) usa otra regla: primero lo disponible ordenado por más vendido y al final los agotados.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
       <button class="btn-ghost" onclick="cargarOrdenColecciones()">↻ Ver estado</button>
       <button class="btn-ghost" id="btnSimularOrden" onclick="correrOrdenColecciones('simular')">Simular (no cambia nada)</button>
       <button class="btn-primary" id="btnEjecutarOrden" onclick="correrOrdenColecciones('ejecutar')">Ordenar ahora</button>
+      <button class="btn-ghost" id="btnOrdenTodos" onclick="correrOrdenColecciones('ejecutar','all')">Ordenar «Todos los productos»</button>
       <label class="sub" style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="chkOrdenActivo" onchange="activarOrdenColecciones(this.checked)"> Orden automático activado</label>
       <span id="estadoOrdenColecciones" class="sub"></span>
     </div>
@@ -841,19 +842,21 @@ async function cargarOrdenColecciones(){
     wrap.innerHTML = tablaOrdenColecciones(d.estado, true);
   }catch(err){ wrap.innerHTML = '<p class="empty-note" style="color:#a11d1d;">' + escapeHtml(err.message) + '</p>'; }
 }
-async function correrOrdenColecciones(accion){
+async function correrOrdenColecciones(accion, handle){
   const wrap = document.getElementById('wrapOrdenColecciones'), est = document.getElementById('estadoOrdenColecciones');
-  if(accion === 'ejecutar' && !confirm('Esto deja las colecciones de Shopify en orden manual y las reordena por stock (puede tardar y cambia lo que ven los clientes). ¿Continuar?')) return;
-  ['btnSimularOrden','btnEjecutarOrden'].forEach(id => document.getElementById(id).disabled = true);
+  if(accion === 'ejecutar' && !confirm(handle === 'all'
+    ? 'Esto ordena «Todos los productos» (/collections/all) por más vendidos, con los agotados al final. Puede necesitar varias pulsaciones. ¿Continuar?'
+    : 'Esto deja las colecciones de Shopify en orden manual y las reordena por stock (puede tardar y cambia lo que ven los clientes). ¿Continuar?')) return;
+  ['btnSimularOrden','btnEjecutarOrden','btnOrdenTodos'].forEach(id => document.getElementById(id).disabled = true);
   est.textContent = accion === 'simular' ? 'Simulando…' : 'Ordenando…'; wrap.innerHTML = '';
   try{
-    const res = await fetch('/api/negocio?recurso=orden-colecciones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion }) }); const d = await res.json();
+    const res = await fetch('/api/negocio?recurso=orden-colecciones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion, handle }) }); const d = await res.json();
     if(!res.ok || d.error){ est.textContent = ''; wrap.innerHTML = '<p class="empty-note" style="color:#a11d1d;">' + escapeHtml(d.error || 'Error') + '</p>'; return; }
     const movs = d.resultados.reduce((s, x) => s + (accion === 'ejecutar' ? (x.hechos || 0) : (x.movimientos || 0)), 0);
     est.textContent = (accion === 'simular' ? 'Simulación: ' : '') + d.resultados.length + ' colecciones revisadas · ' + fmtNum(movs) + ' movimientos' + (d.pendientes ? ' · quedan ' + d.pendientes + ' para la próxima vuelta (vuelve a pulsar o espera al automático)' : '');
     wrap.innerHTML = tablaOrdenColecciones(d.resultados, false);
   }catch(err){ est.textContent = ''; wrap.innerHTML = '<p class="empty-note" style="color:#a11d1d;">' + escapeHtml(err.message) + '</p>'; }
-  finally{ ['btnSimularOrden','btnEjecutarOrden'].forEach(id => document.getElementById(id).disabled = false); }
+  finally{ ['btnSimularOrden','btnEjecutarOrden','btnOrdenTodos'].forEach(id => document.getElementById(id).disabled = false); }
 }
 async function activarOrdenColecciones(activo){
   try{
