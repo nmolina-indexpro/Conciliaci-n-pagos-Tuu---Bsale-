@@ -172,6 +172,7 @@
         <div class="nav-dropdown-menu" id="navComercial">
           <a href="oportunidades-comerciales.html">Ventas</a>
           <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="clientes-recurrentes.html">Clientes recurrentes</a>
           <a href="cotizaciones-clientes.html">Cotizaciones</a>
           <a href="compra-agil.html">Compra Ágil</a>
           <a href="metas-de-venta.html">Metas de venta</a>
@@ -239,22 +240,6 @@
   <h1>Análisis</h1>
   <div class="sub">Indicadores calculados a partir de las ventas reales registradas en Bsale.</div>
 
-  <div class="seccion" id="seccionClientesRecurrentes">
-    <div class="seccion-head">
-      <div>
-        <h2>Clientes recurrentes</h2>
-        <div class="sub" style="margin-bottom:0;">Según sus compras reales (boletas/facturas, sin cotizaciones ni notas de crédito) en los últimos 12 meses. Recurrente = 2 compras, Pro = 3 o más.</div>
-      </div>
-      <div class="seccion-head-acciones">
-        <button class="btn-primary" id="btnSincronizar" style="display:none;" onclick="iniciarSincronizacion()">🔄 Sincronizar con Bsale</button>
-        <button class="btn-toggle-seccion" id="toggle-seccionClientesRecurrentes" onclick="toggleSeccion('seccionClientesRecurrentes')" title="Minimizar">▾</button>
-      </div>
-    </div>
-
-    <div id="wrapClientesRecurrentes"><p class="empty-note">Cargando...</p></div>
-    <div id="syncStatus"></div>
-  </div>
-
   <div class="seccion" id="seccionVariacionPrecio">
     <div class="seccion-head">
       <div>
@@ -262,6 +247,7 @@
         <div class="sub" style="margin-bottom:0;">SKU cuyo precio de venta efectivo varió en los últimos 6 meses. Aproximado a partir de las ventas reales (Bsale no expone un historial de cambios de la Lista de Precios Base vía API) -- puede incluir descuentos o ventas mayoristas puntuales, no solo un cambio real en la lista de precios.</div>
       </div>
       <div class="seccion-head-acciones">
+        <button class="btn-primary" id="btnSincronizar" style="display:none;" onclick="iniciarSincronizacion()">Sincronizar con Bsale</button>
         <button class="btn-toggle-seccion" id="toggle-seccionVariacionPrecio" onclick="toggleSeccion('seccionVariacionPrecio')" title="Minimizar">▾</button>
       </div>
     </div>
@@ -297,6 +283,7 @@
       </select>
     </div>
     <div id="wrapVariacionPrecio"><p class="empty-note">Cargando...</p></div>
+    <div id="syncStatus"></div>
   </div>
 
   <div class="seccion" id="seccionHorarioExtendido">
@@ -324,31 +311,6 @@
     <div id="wrapHorarioExtendido"><p class="empty-note">Cargando...</p></div>
   </div>
 
-  <div class="seccion" id="seccionDetalle" style="display:none;">
-    <div class="seccion-head">
-      <div>
-        <h2 id="detalleTitulo">Clientes</h2>
-        <div class="sub" style="margin-bottom:0;" id="detalleSub"></div>
-      </div>
-      <button class="btn-ghost" onclick="cerrarDetalle()">✕ Cerrar</button>
-    </div>
-    <div id="wrapDetalle"></div>
-  </div>
-
-</div>
-
-<div class="modal-overlay" id="modalComentariosOverlay" onclick="cerrarModalComentariosSiFondo(event)">
-  <div class="modal-box" onclick="event.stopPropagation()">
-    <h3 id="modalComentariosTitulo">Comentarios</h3>
-    <div class="sub" style="margin-bottom:0;">Cada comentario queda guardado con quién lo escribió y cuándo -- no se borra ni se reemplaza al agregar uno nuevo.</div>
-    <div id="modalComentariosLista" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;"></div>
-    <textarea id="modalComentarioNuevo" placeholder="Escribe un comentario nuevo..."></textarea>
-    <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:12px;">
-      <button class="btn-ghost" id="btnCancelarEdicionComentario" style="display:none;" onclick="cancelarEdicionComentario()">Cancelar edición</button>
-      <button class="btn-ghost" onclick="cerrarModalComentarios()">Cerrar</button>
-      <button class="btn-primary" id="btnGuardarComentario" onclick="guardarComentarioModal()">Agregar comentario</button>
-    </div>
-  </div>
 </div>
 
 <script src="restriccion-usuario.js"></script>
@@ -380,7 +342,7 @@ function fmtNum(n){ return new Intl.NumberFormat('es-CL').format(n || 0); }
 // El estado se guarda en localStorage por sección (no en el servidor):
 // es una preferencia de cómo cada persona quiere ver la pantalla en SU
 // navegador, no un dato que otros usuarios deban compartir.
-const SECCIONES_COLAPSABLES = ['seccionClientesRecurrentes', 'seccionVariacionPrecio', 'seccionHorarioExtendido'];
+const SECCIONES_COLAPSABLES = ['seccionVariacionPrecio', 'seccionHorarioExtendido'];
 function toggleSeccion(id, forzarColapsada){
   const el = $(id);
   if(!el) return;
@@ -413,7 +375,6 @@ async function cargarSesionUsuario(){
       if(nav) nav.style.display = '';
       $('btnSincronizar').style.display = '';
     }
-    cargarAnalisis();
     setRangoRapidoVarPrecio('mes'); // dispara cargarVariacionPrecio() con el rango por defecto (mes actual)
     setRangoRapidoHorarioExtendido('mes'); // dispara cargarHorarioExtendido() con el rango por defecto (últimos 30 días)
   }catch(err){ /* silencioso */ }
@@ -423,25 +384,10 @@ async function cerrarSesion(){
   location.href = '/login.html';
 }
 
-async function cargarAnalisis(){
-  try{
-    const res = await fetch('/api/negocio?recurso=analisis-clientes');
-    const data = await res.json();
-    if(!res.ok || data.error){
-      $('wrapClientesRecurrentes').innerHTML = `<p class="empty-note">${escapeHtml(data.error || 'No se pudo cargar el análisis.')}</p>`;
-      return;
-    }
-    renderClientesRecurrentes(data);
-  }catch(err){
-    $('wrapClientesRecurrentes').innerHTML = `<p class="empty-note">Error: ${escapeHtml(err.message)}</p>`;
-  }
-}
-
 // Sincroniza automáticamente al cargar la página, pero solo si ya pasaron
 // 12 horas desde la última pasada completa (mismo patrón que Servicio
 // Técnico) -- evita golpear Bsale en cada visita. La activa
-// cargarVariacionPrecio() (ver más abajo), que es la única de las
-// secciones que quedan en esta página cuyo endpoint informa
+// cargarVariacionPrecio() (ver más abajo), cuyo endpoint informa
 // ultimaSincronizacion.
 function autoSincronizarSiCorresponde(ultimaSincronizacion){
   if(rolActual !== 'admin' || autoSincronizacionIntentada) return;
@@ -452,109 +398,7 @@ function autoSincronizarSiCorresponde(ultimaSincronizacion){
   if(Date.now() - ultima >= DOCE_HORAS_MS) iniciarSincronizacion();
 }
 
-// ---------- Modal de comentarios (historial completo, no se pisa) ----------
-// Usado por Clientes recurrentes. Un comentario nuevo se AGREGA al
-// historial, nunca reemplaza al anterior, y queda registrado con quién lo
-// escribió y cuándo -- antes un prompt() sobrescribía el único comentario
-// guardado. Cada quien puede editar SOLO sus propios comentarios (el
-// backend es quien de verdad lo exige comparando contra el autor guardado;
-// acá solo se decide si se MUESTRA el botón ✏️, no es control de acceso real).
-let modalComentarioEntidad = null;
-let modalComentarioEditandoId = null; // id del comentario en edición, o null si se está agregando uno nuevo
-
-function abrirModalComentarios(entidadId, titulo, historial){
-  modalComentarioEntidad = entidadId;
-  cancelarEdicionComentario();
-  $('modalComentariosTitulo').textContent = `📝 ${titulo}`;
-  renderListaComentariosModal(historial);
-  $('modalComentariosOverlay').classList.add('open');
-}
-
-function renderListaComentariosModal(historial){
-  $('modalComentariosLista').innerHTML = (historial && historial.length)
-    ? historial.map(h => `
-        <div class="comentario-item">
-          <div style="flex:1;">
-            <div>${escapeHtml(h.comentario)}</div>
-            <div class="comentario-meta">${escapeHtml(h.autor || 'Desconocido')} — ${new Date(h.creadoEn).toLocaleString('es-CL')}${h.editadoEn ? ' (editado)' : ''}</div>
-          </div>
-          ${h.id != null && h.autor === nombreActual ? `<button class="btn-icono" title="Editar este comentario" onclick="prepararEdicionComentario(${h.id})">✏️</button>` : ''}
-        </div>`).join('')
-    : '<p class="empty-note">Todavía no hay comentarios guardados.</p>';
-}
-
-// Devuelve el objeto en memoria del que cuelga el historial que el modal
-// está mostrando ahora mismo (el cliente ya cargado en analisisActual).
-function objetivoComentarioActual(){
-  return buscarClienteAnalisis(modalComentarioEntidad);
-}
-
-function prepararEdicionComentario(id){
-  const entrada = (objetivoComentarioActual()?.historial || []).find(h => h.id === id);
-  if(!entrada) return;
-  modalComentarioEditandoId = id;
-  $('modalComentarioNuevo').value = entrada.comentario;
-  $('modalComentarioNuevo').focus();
-  $('btnGuardarComentario').textContent = 'Guardar edición';
-  $('btnCancelarEdicionComentario').style.display = '';
-}
-
-function cancelarEdicionComentario(){
-  modalComentarioEditandoId = null;
-  $('modalComentarioNuevo').value = '';
-  $('btnGuardarComentario').textContent = 'Agregar comentario';
-  $('btnCancelarEdicionComentario').style.display = 'none';
-}
-
-// Actualiza los datos en memoria sin volver a pedirle todo al servidor --
-// antes se llamaba cargarAnalisis() después de guardar, y eso vaciaba la
-// tabla entera mostrando "Cargando..." solo por escribir una nota.
-// buscarClienteAnalisis ya devuelve la referencia real dentro de
-// analisisActual, así que mutarla acá también deja los datos consistentes
-// para la próxima vez que se pinte esa tabla.
-function agregarComentarioLocal(objetivo, texto, id){
-  const entrada = { id, comentario: texto, autor: nombreActual, creadoEn: new Date().toISOString(), editadoEn: null };
-  objetivo.historial = [entrada, ...(objetivo.historial || [])];
-  objetivo.comentario = texto;
-}
-function editarComentarioLocal(objetivo, id, texto){
-  const entrada = (objetivo.historial || []).find(h => h.id === id);
-  if(!entrada) return;
-  entrada.comentario = texto;
-  entrada.editadoEn = new Date().toISOString();
-  if(objetivo.historial[0] === entrada) objetivo.comentario = texto; // es el más reciente -> también actualiza el preview de la fila
-}
-
-async function guardarComentarioModal(){
-  const texto = $('modalComentarioNuevo').value.trim();
-  if(!texto) return;
-  const entidadId = modalComentarioEntidad, editandoId = modalComentarioEditandoId;
-  try{
-    const res = await fetch('/api/negocio?recurso=analisis-clientes', {
-      method: 'PUT', headers: { 'Content-Type':'application/json' },
-      body: JSON.stringify({ clienteId: entidadId, comentario: texto, ...(editandoId ? { comentarioId: editandoId } : {}) })
-    });
-    const data = await res.json();
-    if(!res.ok || data.error){ alert(data.error || 'No se pudo guardar.'); return; }
-    const objetivo = objetivoComentarioActual();
-    if(objetivo){
-      if(editandoId) editarComentarioLocal(objetivo, editandoId, texto);
-      else agregarComentarioLocal(objetivo, texto, data.id);
-    }
-    cancelarEdicionComentario();
-    if(segmentoActual) mostrarDetalle(segmentoActual.clave, segmentoActual.titulo);
-    renderListaComentariosModal(objetivo?.historial || []);
-  }catch(err){
-    alert('Error: ' + err.message);
-  }
-}
-
-function cerrarModalComentarios(){
-  $('modalComentariosOverlay').classList.remove('open');
-}
-function cerrarModalComentariosSiFondo(ev){
-  if(ev.target.id === 'modalComentariosOverlay') cerrarModalComentarios();
-}
+function fmtMoneda(n){ return '$' + fmtNum(Math.round(n || 0)); }
 
 // ---------- Variación de precio por SKU ----------
 // Comparamos contra la categoría EXACTA de Bsale (sin tildes ni mayúsculas)
@@ -732,220 +576,6 @@ function renderVariacionPrecio(){
   `;
 }
 
-let analisisActual = null;
-let segmentoActual = null; // 'ocasionales' | 'recurrentes' | 'pro'
-let sortColAnalisis = 'score';
-let sortAscAnalisis = false; // arranca de mayor a menor score (los más valiosos primero)
-const ESTADOS_ANALISIS_LABEL = { sin_contactar: 'Sin contactar', contactado: 'Contactado', fidelizado: 'Fidelizado' };
-
-function fmtMoneda(n){ return '$' + fmtNum(Math.round(n || 0)); }
-
-function renderClientesRecurrentes(data){
-  analisisActual = data;
-  if(!data.totalClientes){
-    $('wrapClientesRecurrentes').innerHTML = rolActual === 'admin'
-      ? `<p class="empty-note">Todavía no hay datos sincronizados. Usa "Sincronizar con Bsale" para traer las ventas de los últimos 12 meses.</p>`
-      : `<p class="empty-note">Todavía no hay datos sincronizados — pídele a un administrador que sincronice esta página.</p>`;
-    return;
-  }
-  $('wrapClientesRecurrentes').innerHTML = `
-    <div class="grid">
-      <div class="card">
-        <div class="lbl">Clientes con compras (12 meses)</div>
-        <div class="big">${fmtNum(data.totalClientes)}</div>
-      </div>
-      <div class="card clicable" onclick="mostrarDetalle('ocasionales', 'Ocasionales (1 compra)')">
-        <div class="lbl">Ocasionales (1 compra)</div>
-        <div class="big">${fmtNum(data.ocasionales.cantidad)}</div>
-        <div class="pct">${data.ocasionales.porcentaje}%</div>
-        <div class="ver-detalle">Ver clientes →</div>
-      </div>
-      <div class="card destacada clicable" onclick="mostrarDetalle('recurrentes', 'Recurrentes (2 compras)')">
-        <div class="lbl">Recurrentes (2 compras)</div>
-        <div class="big">${fmtNum(data.recurrentes.cantidad)}</div>
-        <div class="pct">${data.recurrentes.porcentaje}%</div>
-        <div class="ver-detalle">Ver clientes →</div>
-      </div>
-      <div class="card pro clicable" onclick="mostrarDetalle('pro', 'Pro (3+ compras)')">
-        <div class="lbl">Pro (3+ compras)</div>
-        <div class="big">${fmtNum(data.pro.cantidad)}</div>
-        <div class="pct">${data.pro.porcentaje}%</div>
-        <div class="ver-detalle">Ver clientes →</div>
-      </div>
-    </div>
-    ${data.sync?.ultima_pasada_completa_en ? `<div class="note-box">Última sincronización completa: ${new Date(data.sync.ultima_pasada_completa_en).toLocaleString('es-CL')}.</div>` : ''}
-  `;
-  // Si ya había un segmento abierto (ej. justo se cambió un estado o se
-  // sincronizó de nuevo), lo vuelve a pintar con los datos frescos.
-  if(segmentoActual) mostrarDetalle(segmentoActual.clave, segmentoActual.titulo);
-}
-
-// Mismo criterio que el score de Oportunidades Indexpro: 55% monto total
-// (normalizado), 25% N° de compras (normalizado), 20% fijo porque estos
-// clientes YA están activos en los últimos 12 meses por construcción.
-function calcularScores(lista){
-  const montos = lista.map(c => c.montoTotal || 0);
-  const compras = lista.map(c => c.numCompras || 0);
-  const minMonto = Math.min(...montos, 0), maxMonto = Math.max(...montos, 0);
-  const minCompras = Math.min(...compras, 0), maxCompras = Math.max(...compras, 0);
-  const normalizar = (v, min, max) => (max - min) > 0 ? (v - min) / (max - min) : 0;
-  return lista.map(c => {
-    const nMonto = normalizar(c.montoTotal || 0, minMonto, maxMonto);
-    const nCompras = normalizar(c.numCompras || 0, minCompras, maxCompras);
-    return { ...c, score: 0.55 * nMonto + 0.25 * nCompras + 0.20 };
-  });
-}
-
-function formatearTelefonoWhatsapp(tel){
-  const soloDigitos = (tel||'').replace(/\D/g,'');
-  if(!soloDigitos) return '';
-  if(soloDigitos.startsWith('56')) return '+' + soloDigitos;
-  return '+56' + soloDigitos;
-}
-
-// Dominios de correo genéricos (no son el sitio propio del cliente) -> para
-// esos no se ofrece el ícono 🌐, sería un link engañoso. Mismo criterio que
-// ya usa Oportunidades Indexpro.
-const DOMINIOS_CORREO_GENERICOS = new Set(['gmail.com','hotmail.com','outlook.com','yahoo.com','live.com','icloud.com','hotmail.es','yahoo.es','msn.com','me.com','protonmail.com']);
-function dominioSitioWeb(email){
-  if(!email || !email.includes('@')) return null;
-  const dominio = email.split('@')[1]?.trim().toLowerCase();
-  if(!dominio || DOMINIOS_CORREO_GENERICOS.has(dominio)) return null;
-  return dominio;
-}
-
-function ordenarClientesAnalisis(lista){
-  const col = sortColAnalisis;
-  return [...lista].sort((a, b) => {
-    let va = a[col], vb = b[col];
-    if(typeof va === 'string' || typeof vb === 'string'){
-      va = va ?? ''; vb = vb ?? '';
-      return sortAscAnalisis ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
-    }
-    va = va ?? 0; vb = vb ?? 0;
-    return sortAscAnalisis ? va - vb : vb - va;
-  });
-}
-
-function cambiarOrdenAnalisis(col){
-  if(sortColAnalisis === col) sortAscAnalisis = !sortAscAnalisis;
-  else { sortColAnalisis = col; sortAscAnalisis = true; } // primer clic: menor a mayor
-  if(segmentoActual) mostrarDetalle(segmentoActual.clave, segmentoActual.titulo);
-}
-
-function mostrarDetalle(clave, titulo){
-  if(!analisisActual) return;
-  segmentoActual = { clave, titulo };
-  const esAdmin = rolActual === 'admin';
-  const clientes = ordenarClientesAnalisis(calcularScores(analisisActual[clave]?.clientes || []));
-  const marca = col => sortColAnalisis === col ? (sortAscAnalisis ? ' ▲' : ' ▼') : '';
-  const th = (col, label, amount) => `<th class="ordenable${amount?' amount':''}" onclick="cambiarOrdenAnalisis('${col}')">${label}${marca(col)}</th>`;
-
-  $('detalleTitulo').textContent = `👥 ${titulo}`;
-  $('detalleSub').textContent = `${fmtNum(clientes.length)} cliente(s) — clic en una columna para ordenar de menor a mayor (o al revés).`;
-
-  if(clientes.length === 0){
-    $('wrapDetalle').innerHTML = `<p class="empty-note">Sin clientes en este grupo.</p>`;
-  } else {
-    $('wrapDetalle').innerHTML = `
-      <div class="tabla-wrap">
-        <table>
-          <thead><tr>
-            ${th('empresa','Nombre empresa')}${th('clienteNombre','Cliente')}${th('rut','RUT')}
-            ${th('numCompras','N° compras', true)}${th('montoTotal','Monto total comprado', true)}
-            ${th('montoCargadores','Cargadores', true)}${th('montoBaterias','Baterías', true)}
-            ${th('montoPantallas','Pantallas', true)}${th('montoServicios','Servicios', true)}
-            ${th('ultimaCompra','Última compra')}${th('score','Score', true)}
-            <th></th>${th('estado','Estado')}
-          </tr></thead>
-          <tbody>
-            ${clientes.map(c => `<tr>
-              <td>${c.empresa ? escapeHtml(c.empresa) : '<span class="empty-note">—</span>'}</td>
-              <td>${c.clienteNombre ? escapeHtml(c.clienteNombre) : `Cliente #${escapeHtml(c.clienteId)}`}</td>
-              <td>${c.rut ? escapeHtml(c.rut) : '<span class="empty-note">—</span>'}</td>
-              <td class="amount">${fmtNum(c.numCompras)}</td>
-              <td class="amount"><b>${fmtMoneda(c.montoTotal)}</b></td>
-              <td class="amount">${c.montoCargadores ? fmtMoneda(c.montoCargadores) : '<span class="empty-note">—</span>'}</td>
-              <td class="amount">${c.montoBaterias ? fmtMoneda(c.montoBaterias) : '<span class="empty-note">—</span>'}</td>
-              <td class="amount">${c.montoPantallas ? fmtMoneda(c.montoPantallas) : '<span class="empty-note">—</span>'}</td>
-              <td class="amount">${c.montoServicios ? fmtMoneda(c.montoServicios) : '<span class="empty-note">—</span>'}</td>
-              <td>${c.ultimaCompra ? new Date(c.ultimaCompra).toLocaleDateString('es-CL') : '—'}</td>
-              <td class="amount">${c.score.toFixed(2)}</td>
-              <td>
-                ${c.email ? `<a class="btn-icono" href="mailto:${encodeURIComponent(c.email)}" title="Correo: ${escapeHtml(c.email)}">📧</a>` : `<span class="btn-icono deshabilitado" title="Sin correo">📧</span>`}
-                ${c.telefono ? `<a class="btn-icono" href="https://wa.me/${formatearTelefonoWhatsapp(c.telefono).replace('+','')}" target="_blank" rel="noopener" title="WhatsApp: ${escapeHtml(c.telefono)}">💬</a>` : `<span class="btn-icono deshabilitado" title="Sin teléfono">💬</span>`}
-                <button class="btn-icono" style="${esAdmin?'':'cursor:default;'}" title="${c.comentario ? 'Comentario: ' + escapeHtml(c.comentario) : (esAdmin ? 'Sin comentario — clic para agregar' : 'Sin comentario')}" ${esAdmin?`onclick="editarComentarioAnalisis(${c.clienteId})"`:''}>📝</button>
-                ${dominioSitioWeb(c.email) ? `<a class="btn-icono" href="https://${encodeURIComponent(dominioSitioWeb(c.email))}" target="_blank" rel="noopener" title="Sitio web: ${escapeHtml(dominioSitioWeb(c.email))}">🌐</a>` : `<span class="btn-icono deshabilitado" title="Sin sitio web conocido">🌐</span>`}
-                ${esAdmin ? `<button class="btn-icono" title="Sacar del análisis" onclick="eliminarClienteAnalisis(${c.clienteId})">🗑️</button>` : ''}
-              </td>
-              <td>${esAdmin
-                ? `<select class="selectEstado" onchange="cambiarEstadoAnalisis(${c.clienteId}, this.value)">
-                     ${Object.entries(ESTADOS_ANALISIS_LABEL).map(([v,l])=>`<option value="${v}" ${c.estado===v?'selected':''}>${l}</option>`).join('')}
-                   </select>`
-                : (ESTADOS_ANALISIS_LABEL[c.estado] || escapeHtml(c.estado))}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-  $('seccionDetalle').style.display = '';
-  $('seccionDetalle').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-function cerrarDetalle(){
-  segmentoActual = null;
-  $('seccionDetalle').style.display = 'none';
-}
-
-// Busca un cliente por id entre los 3 segmentos ya cargados -> se usa para
-// no tener que pasar texto libre (nombre/comentario) dentro de un
-// onclick="..." interpolado (evita el lío de escapar comillas dentro de un
-// atributo HTML que además contiene un string literal de JS).
-function buscarClienteAnalisis(clienteId){
-  if(!analisisActual) return null;
-  for(const clave of ['ocasionales','recurrentes','pro']){
-    const encontrado = analisisActual[clave]?.clientes?.find(c => c.clienteId === clienteId);
-    if(encontrado) return encontrado;
-  }
-  return null;
-}
-
-function editarComentarioAnalisis(clienteId){
-  const c = buscarClienteAnalisis(clienteId);
-  if(!c) return;
-  // clienteId se pasa TAL CUAL (no como texto): buscarClienteAnalisis
-  // compara con === contra c.clienteId, que es numérico -> convertirlo a
-  // string acá rompería esa comparación al guardar un comentario nuevo
-  // (ver agregarComentarioLocal).
-  abrirModalComentarios(clienteId, c.clienteNombre || `Cliente #${clienteId}`, c.historial || []);
-}
-
-async function cambiarEstadoAnalisis(clienteId, estado){
-  try{
-    const res = await fetch('/api/negocio?recurso=analisis-clientes', {
-      method: 'PUT', headers: { 'Content-Type':'application/json' },
-      body: JSON.stringify({ clienteId, estado })
-    });
-    if(!res.ok){ const data = await res.json(); alert(data.error); }
-    cargarAnalisis();
-  }catch(err){
-    alert('Error: ' + err.message);
-  }
-}
-
-async function eliminarClienteAnalisis(clienteId){
-  const nombre = buscarClienteAnalisis(clienteId)?.clienteNombre || `Cliente #${clienteId}`;
-  if(!confirm(`¿Sacar a "${nombre}" del análisis? No va a volver a aparecer aunque compre de nuevo, salvo que lo saques de la lista de exclusión.`)) return;
-  try{
-    const res = await fetch(`/api/negocio?recurso=analisis-clientes&clienteId=${clienteId}`, { method: 'DELETE' });
-    if(!res.ok){ const data = await res.json(); alert(data.error); }
-    cargarAnalisis();
-  }catch(err){
-    alert('Error: ' + err.message);
-  }
-}
-
 async function iniciarSincronizacion(){
   if(sincronizando) return;
   sincronizando = true;
@@ -967,7 +597,7 @@ async function iniciarSincronizacion(){
       $('syncStatus').textContent = completo
         ? 'Sincronización completa.'
         : `Sincronizando...${pctAnalisis} (${fmtNum(data.offsetActual)}${data.totalDocumentos ? ' de ' + fmtNum(data.totalDocumentos) : ''} documentos revisados)`;
-      if(completo){ cargarAnalisis(); cargarVariacionPrecio(); }
+      if(completo) cargarVariacionPrecio();
     }
   }catch(err){
     $('syncStatus').className = 'err';
