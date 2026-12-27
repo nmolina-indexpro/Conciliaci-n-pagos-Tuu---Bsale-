@@ -117,3 +117,14 @@ test('arrastrar: mueve un ítem a otra lista y reordena sin perder nada', async 
   assert.equal((await llamar(sql, dueno, { accion: 'mover', id: a, a: b, indice: 0, texto: 'no existe' })).codigo, 409);
   assert.deepEqual(await de(a), ['dos']);
 });
+
+test('voz: las pausas separan pendientes y la transcripción de respaldo también es solo del dueño', async () => {
+  const { unirFrases } = createRequire(import.meta.url)('../../public/voz-dictado.js');
+  assert.equal(unirFrases([' comprar papel ', '', 'llamar al banco'], true), 'comprar papel\nllamar al banco');
+  assert.equal(unirFrases(['una idea', 'larga'], false), 'una idea larga');
+  const sql = crearBase();
+  assert.equal((await llamar(sql, { email: 'otra.persona@ejemplo.test', rol: 'admin' }, { accion: 'transcribir', audio: 'AAAA', mime: 'audio/webm' })).codigo, 403);
+  process.env.GEMINI_API_KEY = 'clave-de-prueba';
+  assert.equal((await llamar(sql, dueno, { accion: 'transcribir', audio: 'AAAA', mime: 'text/html' })).codigo, 400);
+  delete process.env.GEMINI_API_KEY;
+});

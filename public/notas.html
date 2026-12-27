@@ -44,6 +44,7 @@
   .captura textarea{border:none;padding:4px 2px;min-height:46px;}
   label.marca{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer;}
   label.marca input{width:17px;height:17px;accent-color:var(--primary);}
+  label.marca[hidden]{display:none;}
   .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
   .tab,.cat{background:var(--surface);border:1.5px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 13px;font-size:12.5px;}
   .tab.activa{background:var(--primary);border-color:var(--primary);color:#fff;}
@@ -73,6 +74,10 @@
   .nota.destino{outline:2px dashed var(--primary);outline-offset:2px;background:var(--primary-dim);}
   .fantasma{position:fixed;z-index:3000;pointer-events:none;max-width:280px;background:var(--surface);border:1.5px solid var(--primary);border-radius:9px;box-shadow:var(--shadow);padding:7px 11px;font-size:12.5px;}
   body.arrastrando{cursor:grabbing;user-select:none;}
+  .btn-mic{display:inline-flex;align-items:center;gap:6px;background:var(--surface);color:var(--primary);border:1.5px solid var(--primary);}
+  .btn-mic.escuchando{background:var(--red);border-color:var(--red);color:#fff;}
+  .voz-onda{height:42px;margin-top:8px;} .voz-onda canvas{width:100%;height:100%;display:block;}
+  .voz-estado{font-size:12.5px;color:var(--muted);margin-top:6px;} .voz-estado.error{color:var(--red);}
   details.marcados{margin-top:6px;} details.marcados summary{cursor:pointer;font-size:12px;color:var(--muted);}
   .item input{width:16px;height:16px;flex-shrink:0;margin:1px 0 0;accent-color:var(--primary);}
   .item.ok span{text-decoration:line-through;color:var(--muted);}
@@ -126,13 +131,17 @@
     <div class="caja captura">
       <input type="text" class="titulo" id="cTitulo" maxlength="200" placeholder="Título (opcional)">
       <textarea id="cTexto" rows="2" placeholder="Crear una nota o pendiente…  (Ctrl + Enter para guardar)"></textarea>
+      <div class="voz-onda" id="vozOnda" hidden><canvas id="vozLienzo"></canvas></div>
+      <div class="voz-estado" id="vozEstado" hidden role="status"></div>
       <div class="fila">
+        <select id="cDestino" title="Dónde guardarlo" onchange="cambiarDestino()"></select>
         <label class="marca"><input type="checkbox" id="cLista" checked> Checklist (una línea por ítem)</label>
         <select id="cCategoria" title="Categoría" onchange="elegirCategoria(this)"></select>
         <select id="cPrioridad" title="Prioridad"><option value="alta">Prioridad alta</option><option value="normal" selected>Prioridad normal</option><option value="baja">Prioridad baja</option></select>
         <input type="date" id="cVence" title="Fecha límite (con fecha, aparece en el correo de pendientes)">
         <label class="marca"><input type="checkbox" id="cFijada"> Fijar</label>
         <span style="flex:1"></span>
+        <button type="button" class="btn-mic" id="btnMic" aria-label="Dictar por voz" title="Toca y habla: se escribe solo"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg><span class="mic-txt">Hablar</span></button>
         <button class="btn-ghost" onclick="abrirImportar()">Pegar desde Bloc de notas</button>
         <button class="btn-primary" id="btnGuardar" onclick="crear()">Guardar</button>
       </div>
@@ -202,6 +211,7 @@
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
 <script src="notas-calculo.js"></script>
+<script src="voz-dictado.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -252,7 +262,21 @@ async function cargar() {
   } catch (e) { estado(e.message, true); }
 }
 
+// El destino del texto: una nota nueva o una lista que ya existe (lo dictado o escrito se suma al final, un ítem por línea).
+function llenarDestinos() {
+  const sel = $('cDestino'), antes = sel.value;
+  const listas = notas.filter((n) => n.estado === 'activa' && ((n.items || []).length || !n.cuerpo));
+  sel.innerHTML = '<option value="">Nota nueva</option>' + listas.map((n) => `<option value="${n.id}">Agregar a: ${esc((n.titulo || n.categoria).slice(0, 40))}</option>`).join('');
+  if (listas.some((n) => String(n.id) === antes)) sel.value = antes;
+  cambiarDestino();
+}
+function cambiarDestino() {
+  const agregar = Boolean($('cDestino').value);
+  for (const id of ['cTitulo', 'cLista', 'cCategoria', 'cPrioridad', 'cFijada']) { const el = $(id); (el.closest('label') || el).hidden = agregar; }
+}
+
 function pintar() {
+  llenarDestinos();
   const enVista = notas.filter((n) => NOTAS.enVista(n, vista, hoy));
   $('tabs').innerHTML = VISTAS.map(([id, nombre]) => {
     const c = notas.filter((n) => NOTAS.enVista(n, id, hoy)).length;
@@ -415,11 +439,15 @@ function notaDesde(p) {
   };
 }
 async function crear() {
-  const nota = notaDesde('c');
+  dictado.parar();
+  const destino = notas.find((n) => String(n.id) === $('cDestino').value);
+  const nota = destino ? { ...destino, items: [...(destino.items || []), ...NOTAS.textoAItems($('cTexto').value).map((i) => ({ ...i, vence: $('cVence').value || null }))] } : notaDesde('c');
+  if (destino && !$('cTexto').value.trim()) return estado('Escribe o dicta algo antes de guardar.', true);
   if (!nota.titulo.trim() && !nota.cuerpo.trim() && !nota.items.length) return estado('Escribe algo antes de guardar.', true);
   $('btnGuardar').disabled = true;
   try {
-    await api({ accion:'guardar', nota });
+    await api({ accion:'guardar', id: destino && destino.id, nota });
+    $('vozEstado').hidden = true;
     for (const id of ['cTitulo', 'cTexto', 'cVence']) $(id).value = '';
     $('cFijada').checked = false; $('cPrioridad').value = 'normal';
     vista = 'pendientes';
@@ -477,6 +505,9 @@ async function probarAviso(boton) {
 }
 function guardarPref() { try { localStorage.setItem('notas.orden', $('orden').value); } catch (e) {} }
 
+// Con lista de verificación (o al agregar a una lista), cada pausa al hablar queda como un pendiente aparte.
+const dictado = iniciarDictado({ boton: $('btnMic'), aviso: $('vozEstado'), onda: $('vozOnda'), lienzo: $('vozLienzo'), caja: $('cTexto'), urlTranscribir: API,
+  porFrases: () => Boolean($('cDestino').value) || $('cLista').checked, maximo: 5000 });
 for (const id of ['cTitulo', 'cTexto']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); crear(); } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarModales(); });
 try { $('orden').value = localStorage.getItem('notas.orden') || 'fecha'; } catch (e) {}
