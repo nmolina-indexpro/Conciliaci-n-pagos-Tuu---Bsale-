@@ -427,8 +427,14 @@ function pintarFicha(recien) {
   if (!o) return cerrarFicha();
   const f = recien || fichas.get(clave);
   const clientes = f?.clientes || [];
+  // Una empresa repetida en Bsale trae los mismos datos varias veces.
+  const sinRepetir = lista => [...new Map(lista.map(x => [JSON.stringify(x).toLowerCase(), x])).values()];
   const primero = campo => clientes.map(c => c[campo]).find(Boolean) || '';
-  const contactos = clientes.flatMap(c => c.contactos);
+  // Cada registro de Bsale es además una persona con quien se puede hablar.
+  const contactos = sinRepetir([
+    ...(clientes.length > 1 ? clientes.filter(c => c.nombre && (c.email || c.telefono)).map(c => ({ nombre: c.nombre, email: c.email, telefono: c.telefono })) : []),
+    ...clientes.flatMap(c => c.contactos),
+  ]);
   const telefono = primero('telefono') || o.telefono || contactos.map(c => c.telefono).find(Boolean) || '';
   const email = primero('email') || o.email || contactos.map(c => c.email).find(Boolean) || '';
   const rubro = o.rubro ? RUBROS[o.rubro].nombre : '';
@@ -450,7 +456,7 @@ function pintarFicha(recien) {
     ['Teléfono', telefono ? enlaceTel(telefono) : ''], ['Correo', email ? enlaceCorreo(email) : ''],
     ['Sitio web probable', (f?.sitios || []).map(d => enlaceExterno('https://' + d, escapeHtml(d))).join(', ')],
     ['Contacto principal', escapeHtml(o.contacto || primero('nombre') || o.clienteNombre || '')],
-    ...clientes.flatMap(c => c.atributos.map(a => [escapeHtml(a.nombre), escapeHtml(a.valor)])),
+    ...sinRepetir(clientes.flatMap(c => c.atributos)).map(a => [escapeHtml(a.nombre), escapeHtml(a.valor)]),
     ['Nota en Bsale', escapeHtml(primero('nota'))],
   ];
   let html = `<div class="ficha-datos">${datos.map(([k, v]) => `<div><span>${k}</span><b>${v || '—'}</b></div>`).join('')}</div>`;
@@ -460,7 +466,7 @@ function pintarFicha(recien) {
 
   if (contactos.length) html += `<h4>Personas de contacto</h4>` + tablaFicha([['Nombre'], ['Correo'], ['Teléfono']],
     contactos.map(c => `<tr><td>${dato(c.nombre)}</td><td>${enlaceCorreo(c.email)}</td><td>${enlaceTel(c.telefono)}</td></tr>`));
-  const direcciones = clientes.flatMap(c => c.direcciones);
+  const direcciones = sinRepetir(clientes.flatMap(c => c.direcciones));
   if (direcciones.length) html += `<h4>Direcciones</h4>` + tablaFicha([['Nombre'], ['Dirección'], ['Comuna'], ['Ciudad']],
     direcciones.map(d => `<tr><td>${dato(d.nombre)}</td><td>${dato(d.direccion)}</td><td>${dato(d.comuna)}</td><td>${dato(d.ciudad)}</td></tr>`));
 

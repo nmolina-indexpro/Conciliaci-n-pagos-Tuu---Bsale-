@@ -68,7 +68,7 @@ import { GRUPOS_TRASPASO, todosLosSkus, evaluarTodos, resumirPendientes, decidir
 import { armarCorreoAlertasSitioWeb, armarCorreoProductosEstancados, armarCorreoLeadWeb } from '../lib/correos-notificaciones.js';
 import { asegurarTablaVentasDetalle, clasificarDocumento as clasificarDocumentoLib, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV, nombreDeVendedor } from '../lib/detalle-ventas.js';
 import { armarCuentas, esClienteAjeno, RUBROS as RUBROS_CUENTAS } from '../lib/cuentas-clave.js';
-import { armarFicha, MAX_IDS as MAX_IDS_FICHA } from '../lib/ficha-cliente.js';
+import { armarFicha } from '../lib/ficha-cliente.js';
 import { manejarProyeccion as manejarProyeccionLib, asegurarTablasProyeccion, extraerCompras as extraerComprasProy, guardarCompras as guardarComprasProy, mapaVariantes as mapaVariantesProy, CLAVE_ESTADO_COMPRAS as CLAVE_COMPRAS_PROY, desdeCompras as desdeComprasProy, cargarFacturas as cargarFacturasProy } from '../lib/proyeccion.js';
 import { esDuenoProyeccion } from '../lib/acceso-privado.js';
 import { SISTEMA_PRONOSTICO_IA, HERRAMIENTA_PRONOSTICO_IA, armarEntradaPronostico, textoParaIA as textoParaIAPronostico, normalizarAnalisisPronostico } from '../lib/detalle-ventas-pronostico-ia.js';
@@ -7041,7 +7041,7 @@ const ESTADOS_ANALISIS = ['sin_contactar', 'contactado', 'fidelizado'];
 
 // Ficha de un cliente (?recurso=analisis-clientes&vista=ficha&ids=1,2): contacto y facturas desde Bsale al momento. Solo lee.
 async function manejarFichaCliente(req, res) {
-  const ids = [...new Set(String(req.query.ids || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, MAX_IDS_FICHA);
+  const ids = [...new Set(String(req.query.ids || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))];
   if (!ids.length) return res.status(400).json({ error: 'Falta el cliente' });
   const token = process.env.BSALE_ACCESS_TOKEN;
   if (!token) return res.status(500).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
