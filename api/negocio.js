@@ -67,6 +67,7 @@ import { seleccionarRecepciones, armarCorreoRecepciones, leerRecepcionesReciente
 import { GRUPOS_TRASPASO, todosLosSkus, evaluarTodos, resumirPendientes, decidirAvisos, armarCorreoTraspasoStock } from '../lib/traspaso-stock.js';
 import { armarCorreoAlertasSitioWeb, armarCorreoProductosEstancados, armarCorreoLeadWeb } from '../lib/correos-notificaciones.js';
 import { asegurarTablaVentasDetalle, clasificarDocumento as clasificarDocumentoLib, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV, nombreDeVendedor } from '../lib/detalle-ventas.js';
+import { armarCuentas, esClienteAjeno, RUBROS as RUBROS_CUENTAS } from '../lib/cuentas-clave.js';
 import { manejarProyeccion as manejarProyeccionLib, asegurarTablasProyeccion, extraerCompras as extraerComprasProy, guardarCompras as guardarComprasProy, mapaVariantes as mapaVariantesProy, CLAVE_ESTADO_COMPRAS as CLAVE_COMPRAS_PROY, desdeCompras as desdeComprasProy, cargarFacturas as cargarFacturasProy } from '../lib/proyeccion.js';
 import { esDuenoProyeccion } from '../lib/acceso-privado.js';
 import { SISTEMA_PRONOSTICO_IA, HERRAMIENTA_PRONOSTICO_IA, armarEntradaPronostico, textoParaIA as textoParaIAPronostico, normalizarAnalisisPronostico } from '../lib/detalle-ventas-pronostico-ia.js';
@@ -2363,6 +2364,7 @@ async function manejarSyncAnalisis(req, res, sesion) {
     const sql = await getSql();
     await asegurarTablaAnalisis(sql);
     await asegurarTablaVentasSku(sql);
+    await asegurarTablaBsalePuntos(sql);
 
     const { rows: estadoRows } = await sql`SELECT * FROM analisis_sync_estado WHERE id = 1;`;
     const estado = estadoRows[0] || {};
@@ -2508,6 +2510,40 @@ async function manejarSyncAnalisis(req, res, sesion) {
         );
       }
 
+      // Notas de crédito: se guardan aparte para restarlas en Clientes recurrentes. Primero se borra lo que había de estos documentos
+      // (por si alguno se anuló desde la pasada anterior).
+      if (items.length > 0) await sql.query('DELETE FROM analisis_notas_credito WHERE documento_id = ANY($1::int[])', [items.map(d => d.id)]);
+      const notas = items.filter(d => d.state === 0 && !d.cancellationStatus && clasificarDocumentoLib(d.document_type) === 'nc' && d.client?.id);
+      if (notas.length > 0) {
+        const desgloseNotas = notas.map(d => desglosarCategoriasDocumento(d));
+        await sql.query(
+          `INSERT INTO analisis_notas_credito (documento_id, cliente_id, fecha, monto, monto_servicios, monto_pantallas, monto_cargadores, monto_baterias)
+           SELECT * FROM UNNEST ($1::int[], $2::int[], $3::date[], $4::numeric[], $5::numeric[], $6::numeric[], $7::numeric[], $8::numeric[])
+           ON CONFLICT (documento_id) DO NOTHING;`,
+          [
+            notas.map(d => d.id),
+            notas.map(d => d.client.id),
+            notas.map(d => d.emissionDate ? new Date(d.emissionDate * 1000).toISOString().slice(0, 10) : null),
+            notas.map(d => Number(d.totalAmount) || 0),
+            desgloseNotas.map(d => d.servicios),
+            desgloseNotas.map(d => d.pantallas),
+            desgloseNotas.map(d => d.cargadores),
+            desgloseNotas.map(d => d.baterias),
+          ]
+        );
+      }
+
+      // El giro viene en el cliente de cada documento: completa el de los que aún no lo tienen (sirve para clasificar por rubro).
+      const conGiro = ventas.filter(d => d.client.activity);
+      if (conGiro.length > 0) {
+        await sql.query(
+          `UPDATE bsale_clientes_puntos bp SET giro = v.giro
+           FROM UNNEST ($1::int[], $2::text[]) AS v(id, giro)
+           WHERE bp.id = v.id AND COALESCE(bp.giro, '') = '';`,
+          [conGiro.map(d => d.client.id), conGiro.map(d => d.client.activity)]
+        );
+      }
+
       // Ventas por SKU/mes de PRODUCTOS (excluye servicios, ver
       // Servicio Técnico) -- para "Productos con ventas a la baja" (ver
       // manejarVentasSkuTendencia). "ventas" de arriba exige cliente
@@ -2574,6 +2610,7 @@ async function manejarSyncAnalisis(req, res, sesion) {
     // meses (compras que "envejecieron" desde la sincronización anterior)
     // y se reinicia el offset para la próxima pasada completa.
     await sql`DELETE FROM analisis_compras WHERE fecha < ${desdeStr};`;
+    await sql`DELETE FROM analisis_notas_credito WHERE fecha < ${desdeStr};`;
     await sql`DELETE FROM bsale_ventas_sku WHERE fecha < ${desdeStr};`;
     await sql`UPDATE analisis_sync_estado SET offset_actual = 0, total_documentos = NULL, ultima_pasada_completa_en = now(), actualizado_en = now() WHERE id = 1;`;
 
@@ -7018,10 +7055,11 @@ async function manejarAnalisisClientes(req, res, sesion) {
 
   if (req.method === 'PUT') {
     if (sesion.rol !== 'admin') return res.status(403).json({ error: 'Solo un administrador puede editar esto' });
-    const { clienteId, estado, comentario, comentarioId } = req.body || {};
+    const { clienteId, estado, comentario, comentarioId, rubro } = req.body || {};
     if (!clienteId) return res.status(400).json({ error: 'Falta clienteId' });
     if (estado !== undefined && !ESTADOS_ANALISIS.includes(estado)) return res.status(400).json({ error: 'Estado inválido' });
-    if (estado === undefined && comentario === undefined) return res.status(400).json({ error: 'Falta estado o comentario' });
+    if (rubro !== undefined && !RUBROS_CUENTAS.includes(rubro)) return res.status(400).json({ error: 'Rubro inválido' });
+    if (estado === undefined && comentario === undefined && rubro === undefined) return res.status(400).json({ error: 'Falta estado, comentario o rubro' });
     try {
       const sql = await getSql();
       await asegurarTablaAnalisis(sql);
@@ -7032,6 +7070,8 @@ async function manejarAnalisisClientes(req, res, sesion) {
       if (estado !== undefined) {
         await sql`UPDATE analisis_clientes_estado SET estado = ${estado}, actualizado_por = ${sesion.nombre || sesion.email}, actualizado_en = now() WHERE cliente_id = ${clienteId};`;
       }
+      // El rubro no toca actualizado_en: esa fecha dice cuándo se contactó.
+      if (rubro !== undefined) await sql`UPDATE analisis_clientes_estado SET rubro = ${rubro} WHERE cliente_id = ${clienteId};`;
       let nuevoComentarioId = null;
       if (comentario !== undefined) {
         // Se agrega al historial en vez de pisar el comentario anterior
@@ -7066,22 +7106,38 @@ async function manejarAnalisisClientes(req, res, sesion) {
     // programa de fidelización). "Giro" no se replica: en Indexpro viene
     // de la planilla de 100 leads curados a mano, no existe un equivalente
     // para clientes de retail en general.
-    const { rows } = await sql`
-      SELECT
-        ac.cliente_id, MAX(ac.cliente_nombre) AS cliente_nombre, COUNT(*)::int AS num_compras,
-        SUM(ac.monto) AS monto_total, MAX(ac.fecha) AS ultima_compra,
-        SUM(ac.monto_servicios) AS monto_servicios, SUM(ac.monto_pantallas) AS monto_pantallas,
-        SUM(ac.monto_cargadores) AS monto_cargadores, SUM(ac.monto_baterias) AS monto_baterias,
-        MAX(bp.rut) AS rut, MAX(bp.empresa) AS empresa, MAX(bp.telefono) AS telefono, MAX(bp.email) AS email,
-        COALESCE(MAX(ace.estado), 'sin_contactar') AS estado
-      FROM analisis_compras ac
-      LEFT JOIN bsale_clientes_puntos bp ON bp.id = ac.cliente_id
-      LEFT JOIN analisis_clientes_estado ace ON ace.cliente_id = ac.cliente_id
-      WHERE ac.cliente_id NOT IN (SELECT cliente_id FROM analisis_excluidos WHERE cliente_id IS NOT NULL)
-        AND ac.cliente_nombre NOT IN (SELECT cliente_nombre FROM analisis_excluidos WHERE cliente_nombre IS NOT NULL)
-      GROUP BY ac.cliente_id
-      ORDER BY num_compras DESC, cliente_nombre ASC;
-    `;
+    // No son ventas (misma regla que Detalle de ventas): notas de venta, pedidos, guías de despacho; tampoco las facturas de compra.
+    // Las notas de crédito se restan (analisis_notas_credito).
+    const { rows: filas } = await sql.query(
+      `WITH nc AS (
+         SELECT cliente_id, SUM(monto) AS monto, SUM(monto_servicios) AS servicios, SUM(monto_pantallas) AS pantallas,
+                SUM(monto_cargadores) AS cargadores, SUM(monto_baterias) AS baterias
+         FROM analisis_notas_credito GROUP BY cliente_id
+       )
+       SELECT
+         ac.cliente_id, MAX(ac.cliente_nombre) AS cliente_nombre, COUNT(*)::int AS num_compras,
+         SUM(ac.monto) - COALESCE(MAX(nc.monto), 0) AS monto_total, MAX(ac.fecha) AS ultima_compra,
+         GREATEST(SUM(ac.monto_servicios) - COALESCE(MAX(nc.servicios), 0), 0) AS monto_servicios,
+         GREATEST(SUM(ac.monto_pantallas) - COALESCE(MAX(nc.pantallas), 0), 0) AS monto_pantallas,
+         GREATEST(SUM(ac.monto_cargadores) - COALESCE(MAX(nc.cargadores), 0), 0) AS monto_cargadores,
+         GREATEST(SUM(ac.monto_baterias) - COALESCE(MAX(nc.baterias), 0), 0) AS monto_baterias,
+         MAX(nc.monto) AS monto_nc,
+         MAX(bp.rut) AS rut, MAX(bp.empresa) AS empresa, MAX(bp.telefono) AS telefono, MAX(bp.email) AS email,
+         MAX(bp.giro) AS giro, MAX(bp.comuna) AS comuna,
+         COALESCE(MAX(ace.estado), 'sin_contactar') AS estado, MAX(ace.actualizado_en) AS estado_en, MAX(ace.rubro) AS rubro
+       FROM analisis_compras ac
+       LEFT JOIN nc ON nc.cliente_id = ac.cliente_id
+       LEFT JOIN bsale_clientes_puntos bp ON bp.id = ac.cliente_id
+       LEFT JOIN analisis_clientes_estado ace ON ace.cliente_id = ac.cliente_id
+       WHERE ac.cliente_id NOT IN (SELECT cliente_id FROM analisis_excluidos WHERE cliente_id IS NOT NULL)
+         AND ac.cliente_nombre NOT IN (SELECT cliente_nombre FROM analisis_excluidos WHERE cliente_nombre IS NOT NULL)
+         AND COALESCE(ac.tipo_documento, '') !~* $1
+       GROUP BY ac.cliente_id
+       ORDER BY num_compras DESC, cliente_nombre ASC`,
+      ['nota\\s+(de\\s+)?venta|pedido|gu[iíIÍ]a\\s+de\\s+(despacho|traslado)|factura\\s+(de\\s+)?compra']
+    );
+    // Fuera: proveedores extranjeros, empresas propias y quien quedó sin venta neta después de sus notas de crédito.
+    const rows = filas.filter(r => !esClienteAjeno({ rut: r.rut, nombre: r.empresa || r.cliente_nombre }) && !(r.monto_nc != null && Number(r.monto_total) <= 0));
     const { rows: estadoRows } = await sql`SELECT * FROM analisis_sync_estado WHERE id = 1;`;
     await asegurarTablaComentariosLog(sql);
     await migrarComentariosClientesLegacy(sql);
@@ -7104,10 +7160,19 @@ async function manejarAnalisisClientes(req, res, sesion) {
         montoBaterias: r.monto_baterias != null ? Number(r.monto_baterias) : 0,
         ultimaCompra: r.ultima_compra ? new Date(r.ultima_compra).toISOString().slice(0, 10) : null,
         estado: r.estado,
+        estadoEn: r.estado_en ? new Date(r.estado_en).toISOString() : null,
+        giro: r.giro || null,
+        comuna: r.comuna || null,
+        rubroManual: r.rubro || null,
         comentario: historial[0]?.comentario || null,
         historial,
       };
     };
+
+    // Vista de cuentas clave y rubros: una fila por empresa, ya clasificada y con su orden de contacto.
+    if (req.query.vista === 'cuentas') {
+      return res.status(200).json({ cuentas: armarCuentas(rows.map(mapear), new Date().toISOString().slice(0, 10)), sync: estadoRows[0] || null });
+    }
 
     const totalClientes = rows.length;
     const clientesPro = [], clientesRecurrentes = [], clientesOcasionales = [];

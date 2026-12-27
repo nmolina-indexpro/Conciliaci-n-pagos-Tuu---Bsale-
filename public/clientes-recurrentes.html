@@ -121,6 +121,33 @@
   .barra-lista input[type=search]{flex:1 1 240px;max-width:380px;background:var(--surface);border:1.5px solid var(--line);border-radius:9px;padding:8px 12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;color:var(--text);}
   .paginacion{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:12.5px;color:var(--muted);}
   td.acciones{white-space:nowrap;}
+  .pestanas{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--line);}
+  .pestanas button{background:none;color:var(--muted);border-radius:0;border-bottom:3px solid transparent;padding:9px 14px;}
+  .pestanas button.active{color:var(--primary);border-bottom-color:var(--primary);}
+  .fila-sync{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;font-size:12.5px;color:var(--muted);}
+  .fila-sync #syncStatus{margin:0;}
+  .resumen-plan{font-size:13.5px;margin-bottom:14px;}
+  .por-semana{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;}
+  tr.fila-semana td{background:var(--primary-dim);}
+  td.col-empresa{min-width:200px;}
+  #cuentasTabla th,#cuentasTabla td,#rubroTabla th,#rubroTabla td{padding-left:8px;padding-right:8px;}
+  #cuentasTabla select,#rubroTabla select{max-width:150px;}
+  td small{display:block;color:var(--muted);font-size:11.5px;}
+  td.col-acciones{min-width:170px;}
+  .btn-accion{display:inline-block;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:11.5px;padding:4px 8px;margin:0 3px 3px 0;border-radius:7px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);text-decoration:none;cursor:pointer;line-height:1.3;}
+  .btn-accion:hover{border-color:var(--primary);color:var(--primary);}
+  .pri{display:inline-block;min-width:24px;text-align:center;font-weight:700;border-radius:5px;padding:1px 6px;border:1px solid var(--line);}
+  .pri-A{background:var(--text);color:var(--surface);border-color:var(--text);}
+  .pri-B{background:var(--primary-dim);color:var(--primary);}
+  .rubros{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:22px;}
+  .rubro-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c);color:var(--text);padding:14px 16px;}
+  .rubro-card.active{outline:2px solid var(--c);}
+  .rubro-nombre{font-size:13.5px;min-height:2.6em;}
+  .rubro-total{font-family:'IBM Plex Mono',monospace;font-size:24px;font-weight:600;}
+  .rubro-sub{font-family:'Plus Jakarta Sans',sans-serif;font-weight:500;font-size:11.5px;color:var(--muted);}
+  #guiaMensaje{width:100%;min-height:110px;padding:10px;border-radius:8px;border:1.5px solid var(--line);font-family:inherit;font-size:13px;resize:vertical;}
+  .modal-box h4{margin:14px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .modal-box ul{margin:0;padding-left:18px;font-size:13px;}
 </style>
 <meta name="theme-color" content="#0F766E">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -243,54 +270,73 @@
   </header>
 
   <h1>Clientes recurrentes</h1>
-  <div class="sub">Quiénes vuelven a comprar, cuánto y qué, para contactarlos. Según las ventas registradas en Bsale.</div>
+  <div class="sub">Empresas y personas que te compran, según Bsale en los últimos 12 meses: ventas netas de notas de crédito, sin notas de venta, pedidos ni guías.</div>
 
-  <div class="seccion" id="seccionClientesRecurrentes">
-    <div class="seccion-head">
-      <div>
-        <h2>Resumen</h2>
-        <div class="sub" style="margin-bottom:0;">Según sus compras reales (boletas/facturas, sin cotizaciones ni notas de crédito) en los últimos 12 meses. Recurrente = 2 compras, Pro = 3 o más.</div>
-      </div>
-      <div class="seccion-head-acciones">
-        <button class="btn-primary" id="btnSincronizar" style="display:none;" onclick="iniciarSincronizacion()">🔄 Sincronizar con Bsale</button>
-      </div>
-    </div>
-
-    <div id="wrapClientesRecurrentes"><p class="empty-note">Cargando...</p></div>
-    <div id="syncStatus"></div>
+  <div class="fila-sync">
+    <button class="btn-primary btn-compact" id="btnSincronizar" style="display:none;" onclick="iniciarSincronizacion()">Sincronizar con Bsale</button>
+    <span id="ultimaSync"></span>
+    <span id="syncStatus"></span>
   </div>
 
-  <div class="seccion" id="seccionDetalle" style="display:none;">
-    <div class="seccion-head">
-      <div>
+  <div class="pestanas" role="tablist">
+    <button role="tab" id="tab-cuentas" class="active" aria-selected="true" onclick="verPestana('cuentas')">Cuentas clave</button>
+    <button role="tab" id="tab-rubro" aria-selected="false" onclick="verPestana('rubro')">Por rubro</button>
+    <button role="tab" id="tab-compras" aria-selected="false" onclick="verPestana('compras')">Por compras</button>
+  </div>
+
+  <div id="panel-cuentas">
+    <div class="seccion">
+      <div class="sub" style="margin-bottom:10px;">Empresas con 2 compras o más, o una compra grande. Las 30 primeras por puntaje son A (contactar primero, partiendo por educación), las 50 siguientes B y el resto C.</div>
+      <div class="resumen-plan" id="resumenPlan"></div>
+      <div class="zona-tabla"></div>
+    </div>
+  </div>
+
+  <div id="panel-rubro" style="display:none;">
+    <div class="rubros" id="tarjetasRubro"><p class="empty-note">Cargando...</p></div>
+    <div class="seccion" id="detalleRubro" style="display:none;">
+      <div id="guiaRubro" style="margin-bottom:14px;"></div>
+      <div id="zonaRubro"></div>
+    </div>
+  </div>
+
+  <div id="panel-compras" style="display:none;">
+    <div class="seccion"><div id="wrapResumenCompras"><p class="empty-note">Cargando...</p></div></div>
+    <div class="seccion" id="seccionDetalle" style="display:none;">
+      <div class="seccion-head">
         <h2 id="detalleTitulo">Clientes</h2>
-        <div class="sub" style="margin-bottom:0;" id="detalleSub"></div>
+        <button class="btn-ghost btn-compact" onclick="cerrarDetalle()">Cerrar</button>
       </div>
-      <button class="btn-ghost" onclick="cerrarDetalle()">✕ Cerrar</button>
+      <div id="zonaCompras"></div>
     </div>
-    <div class="barra-lista">
-      <input type="search" id="buscarDetalle" placeholder="Buscar por empresa, cliente o RUT" aria-label="Buscar clientes" oninput="buscarEnDetalle()">
-      <div class="paginacion">
-        <span id="paginaInfo"></span>
-        <button class="btn-ghost btn-compact" id="btnPagAnterior" onclick="cambiarPagina(-1)">Anterior</button>
-        <button class="btn-ghost btn-compact" id="btnPagSiguiente" onclick="cambiarPagina(1)">Siguiente</button>
-      </div>
-    </div>
-    <div id="wrapDetalle"></div>
   </div>
 
 </div>
 
-<div class="modal-overlay" id="modalComentariosOverlay" onclick="cerrarModalComentariosSiFondo(event)">
-  <div class="modal-box" onclick="event.stopPropagation()">
-    <h3 id="modalComentariosTitulo">Comentarios</h3>
-    <div class="sub" style="margin-bottom:0;">Cada comentario queda guardado con quién lo escribió y cuándo -- no se borra ni se reemplaza al agregar uno nuevo.</div>
+<div class="modal-overlay" id="modalGuiaOverlay" onclick="if(event.target===this) cerrarGuia()">
+  <div class="modal-box">
+    <h3 id="guiaTitulo">Mensaje</h3>
+    <div class="sub permitir-copia" style="margin-bottom:10px;" id="guiaDatos"></div>
+    <textarea id="guiaMensaje" aria-label="Mensaje para abrir la conversación"></textarea>
+    <h4>Qué ofrecer</h4><ul id="guiaOfrecer"></ul>
+    <h4>Qué preguntar</h4><ul id="guiaPreguntar"></ul>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button class="btn-ghost" onclick="cerrarGuia()">Cerrar</button>
+      <button class="btn-primary" id="btnCopiarGuia" onclick="copiarGuia()">Copiar mensaje</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalComentariosOverlay" onclick="if(event.target===this) cerrarModalComentarios()">
+  <div class="modal-box">
+    <h3 id="modalComentariosTitulo">Notas</h3>
+    <div class="sub" style="margin-bottom:0;">Cada nota queda guardada con quién la escribió y cuándo.</div>
     <div id="modalComentariosLista" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;"></div>
-    <textarea id="modalComentarioNuevo" placeholder="Escribe un comentario nuevo..."></textarea>
+    <div id="nuevaNota"><textarea id="modalComentarioNuevo" placeholder="Qué se conversó, próximo paso..."></textarea></div>
     <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:12px;">
       <button class="btn-ghost" id="btnCancelarEdicionComentario" style="display:none;" onclick="cancelarEdicionComentario()">Cancelar edición</button>
       <button class="btn-ghost" onclick="cerrarModalComentarios()">Cerrar</button>
-      <button class="btn-primary" id="btnGuardarComentario" onclick="guardarComentarioModal()">Agregar comentario</button>
+      <button class="btn-primary" id="btnGuardarComentario" onclick="guardarComentarioModal()">Agregar nota</button>
     </div>
   </div>
 </div>
@@ -299,467 +345,6 @@
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
 <script src="comercial-movil.js"></script>
-<script>
-const $ = id => document.getElementById(id);
-let rolActual = 'usuario';
-let nombreActual = ''; // para armar el autor de un comentario sin ida y vuelta al servidor (ver guardarComentarioModal)
-let sincronizando = false;
-let autoSincronizacionIntentada = false; // una sola vez por carga de página
-
-// Nombre/empresa vienen de Bsale y "comentario" lo escribe un admin -> todo
-// se renderiza vía innerHTML, así que se escapa antes de interpolar (texto
-// Y atributos tipo title="..."). Evita HTML injection si algún dato trae
-// caracteres como < > " sin querer (o a propósito).
-function escapeHtml(texto){
-  return String(texto ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function fmtNum(n){ return new Intl.NumberFormat('es-CL').format(n || 0); }
-
-async function cargarSesionUsuario(){
-  try{
-    const res = await fetch('/api/auth-session');
-    if(!res.ok) return;
-    const u = await res.json();
-    rolActual = u.rol;
-    nombreActual = u.nombre || u.email || '';
-    document.getElementById('userBox').innerHTML = `<span>Hola, <b>${escapeHtml(u.nombre || u.email)}</b></span>`;
-    aplicarRestriccionesUsuario(u.rol);
-    aplicarRestriccionPaginas(u.paginas);
-    if(u.rol === 'admin'){
-      const nav = document.getElementById('navUsuarios');
-      if(nav) nav.style.display = '';
-      $('btnSincronizar').style.display = '';
-    }
-    cargarAnalisis();
-  }catch(err){ /* silencioso */ }
-}
-async function cerrarSesion(){
-  await fetch('/api/auth-session', { method: 'DELETE' });
-  location.href = '/login.html';
-}
-
-async function cargarAnalisis(){
-  try{
-    const res = await fetch('/api/negocio?recurso=analisis-clientes');
-    const data = await res.json();
-    if(!res.ok || data.error){
-      $('wrapClientesRecurrentes').innerHTML = `<p class="empty-note">${escapeHtml(data.error || 'No se pudo cargar el análisis.')}</p>`;
-      return;
-    }
-    renderClientesRecurrentes(data);
-    autoSincronizarSiCorresponde(data.sync?.ultima_pasada_completa_en);
-  }catch(err){
-    $('wrapClientesRecurrentes').innerHTML = `<p class="empty-note">Error: ${escapeHtml(err.message)}</p>`;
-  }
-}
-
-// Sincroniza solo al abrir la página, si la última pasada completa tiene 12 horas o más (para no golpear Bsale en cada visita).
-function autoSincronizarSiCorresponde(ultimaSincronizacion){
-  if(rolActual !== 'admin' || autoSincronizacionIntentada) return;
-  autoSincronizacionIntentada = true;
-  if(sincronizando) return; // ya hay una pasada en curso, no duplicar
-  const DOCE_HORAS_MS = 12 * 60 * 60 * 1000;
-  const ultima = ultimaSincronizacion ? new Date(ultimaSincronizacion).getTime() : 0;
-  if(Date.now() - ultima >= DOCE_HORAS_MS) iniciarSincronizacion();
-}
-
-// ---------- Modal de comentarios (historial completo, no se pisa) ----------
-// Usado por Clientes recurrentes. Un comentario nuevo se AGREGA al
-// historial, nunca reemplaza al anterior, y queda registrado con quién lo
-// escribió y cuándo -- antes un prompt() sobrescribía el único comentario
-// guardado. Cada quien puede editar SOLO sus propios comentarios (el
-// backend es quien de verdad lo exige comparando contra el autor guardado;
-// acá solo se decide si se MUESTRA el botón ✏️, no es control de acceso real).
-let modalComentarioEntidad = null;
-let modalComentarioEditandoId = null; // id del comentario en edición, o null si se está agregando uno nuevo
-
-function abrirModalComentarios(entidadId, titulo, historial){
-  modalComentarioEntidad = entidadId;
-  cancelarEdicionComentario();
-  $('modalComentariosTitulo').textContent = `📝 ${titulo}`;
-  renderListaComentariosModal(historial);
-  $('modalComentariosOverlay').classList.add('open');
-}
-
-function renderListaComentariosModal(historial){
-  $('modalComentariosLista').innerHTML = (historial && historial.length)
-    ? historial.map(h => `
-        <div class="comentario-item">
-          <div style="flex:1;">
-            <div>${escapeHtml(h.comentario)}</div>
-            <div class="comentario-meta">${escapeHtml(h.autor || 'Desconocido')} — ${new Date(h.creadoEn).toLocaleString('es-CL')}${h.editadoEn ? ' (editado)' : ''}</div>
-          </div>
-          ${h.id != null && h.autor === nombreActual ? `<button class="btn-icono" title="Editar este comentario" onclick="prepararEdicionComentario(${h.id})">✏️</button>` : ''}
-        </div>`).join('')
-    : '<p class="empty-note">Todavía no hay comentarios guardados.</p>';
-}
-
-// Devuelve el objeto en memoria del que cuelga el historial que el modal
-// está mostrando ahora mismo (el cliente ya cargado en analisisActual).
-function objetivoComentarioActual(){
-  return buscarClienteAnalisis(modalComentarioEntidad);
-}
-
-function prepararEdicionComentario(id){
-  const entrada = (objetivoComentarioActual()?.historial || []).find(h => h.id === id);
-  if(!entrada) return;
-  modalComentarioEditandoId = id;
-  $('modalComentarioNuevo').value = entrada.comentario;
-  $('modalComentarioNuevo').focus();
-  $('btnGuardarComentario').textContent = 'Guardar edición';
-  $('btnCancelarEdicionComentario').style.display = '';
-}
-
-function cancelarEdicionComentario(){
-  modalComentarioEditandoId = null;
-  $('modalComentarioNuevo').value = '';
-  $('btnGuardarComentario').textContent = 'Agregar comentario';
-  $('btnCancelarEdicionComentario').style.display = 'none';
-}
-
-// Actualiza los datos en memoria sin volver a pedirle todo al servidor --
-// antes se llamaba cargarAnalisis() después de guardar, y eso vaciaba la
-// tabla entera mostrando "Cargando..." solo por escribir una nota.
-// buscarClienteAnalisis ya devuelve la referencia real dentro de
-// analisisActual, así que mutarla acá también deja los datos consistentes
-// para la próxima vez que se pinte esa tabla.
-function agregarComentarioLocal(objetivo, texto, id){
-  const entrada = { id, comentario: texto, autor: nombreActual, creadoEn: new Date().toISOString(), editadoEn: null };
-  objetivo.historial = [entrada, ...(objetivo.historial || [])];
-  objetivo.comentario = texto;
-}
-function editarComentarioLocal(objetivo, id, texto){
-  const entrada = (objetivo.historial || []).find(h => h.id === id);
-  if(!entrada) return;
-  entrada.comentario = texto;
-  entrada.editadoEn = new Date().toISOString();
-  if(objetivo.historial[0] === entrada) objetivo.comentario = texto; // es el más reciente -> también actualiza el preview de la fila
-}
-
-async function guardarComentarioModal(){
-  const texto = $('modalComentarioNuevo').value.trim();
-  if(!texto) return;
-  const entidadId = modalComentarioEntidad, editandoId = modalComentarioEditandoId;
-  try{
-    const res = await fetch('/api/negocio?recurso=analisis-clientes', {
-      method: 'PUT', headers: { 'Content-Type':'application/json' },
-      body: JSON.stringify({ clienteId: entidadId, comentario: texto, ...(editandoId ? { comentarioId: editandoId } : {}) })
-    });
-    const data = await res.json();
-    if(!res.ok || data.error){ alert(data.error || 'No se pudo guardar.'); return; }
-    const objetivo = objetivoComentarioActual();
-    if(objetivo){
-      if(editandoId) editarComentarioLocal(objetivo, editandoId, texto);
-      else agregarComentarioLocal(objetivo, texto, data.id);
-    }
-    cancelarEdicionComentario();
-    pintarDetalle();
-    renderListaComentariosModal(objetivo?.historial || []);
-  }catch(err){
-    alert('Error: ' + err.message);
-  }
-}
-
-function cerrarModalComentarios(){
-  $('modalComentariosOverlay').classList.remove('open');
-}
-function cerrarModalComentariosSiFondo(ev){
-  if(ev.target.id === 'modalComentariosOverlay') cerrarModalComentarios();
-}
-
-let analisisActual = null;
-let segmentoActual = null; // 'ocasionales' | 'recurrentes' | 'pro'
-let sortColAnalisis = 'score';
-let sortAscAnalisis = false; // arranca de mayor a menor score (los más valiosos primero)
-const ESTADOS_ANALISIS_LABEL = { sin_contactar: 'Sin contactar', contactado: 'Contactado', fidelizado: 'Fidelizado' };
-
-function fmtMoneda(n){ return '$' + fmtNum(Math.round(n || 0)); }
-
-function renderClientesRecurrentes(data){
-  analisisActual = data;
-  if(!data.totalClientes){
-    $('wrapClientesRecurrentes').innerHTML = rolActual === 'admin'
-      ? `<p class="empty-note">Todavía no hay datos sincronizados. Usa "Sincronizar con Bsale" para traer las ventas de los últimos 12 meses.</p>`
-      : `<p class="empty-note">Todavía no hay datos sincronizados — pídele a un administrador que sincronice esta página.</p>`;
-    return;
-  }
-  $('wrapClientesRecurrentes').innerHTML = `
-    <div class="grid">
-      <div class="card">
-        <div class="lbl">Clientes con compras (12 meses)</div>
-        <div class="big">${fmtNum(data.totalClientes)}</div>
-      </div>
-      <div class="card clicable" onclick="mostrarDetalle('ocasionales', 'Ocasionales (1 compra)')">
-        <div class="lbl">Ocasionales (1 compra)</div>
-        <div class="big">${fmtNum(data.ocasionales.cantidad)}</div>
-        <div class="pct">${data.ocasionales.porcentaje}%</div>
-        <div class="ver-detalle">Ver clientes →</div>
-      </div>
-      <div class="card destacada clicable" onclick="mostrarDetalle('recurrentes', 'Recurrentes (2 compras)')">
-        <div class="lbl">Recurrentes (2 compras)</div>
-        <div class="big">${fmtNum(data.recurrentes.cantidad)}</div>
-        <div class="pct">${data.recurrentes.porcentaje}%</div>
-        <div class="ver-detalle">Ver clientes →</div>
-      </div>
-      <div class="card pro clicable" onclick="mostrarDetalle('pro', 'Pro (3+ compras)')">
-        <div class="lbl">Pro (3+ compras)</div>
-        <div class="big">${fmtNum(data.pro.cantidad)}</div>
-        <div class="pct">${data.pro.porcentaje}%</div>
-        <div class="ver-detalle">Ver clientes →</div>
-      </div>
-    </div>
-    ${data.sync?.ultima_pasada_completa_en ? `<div class="note-box">Última sincronización completa: ${new Date(data.sync.ultima_pasada_completa_en).toLocaleString('es-CL')}.</div>` : ''}
-  `;
-  // Si ya había un segmento abierto (ej. justo se cambió un estado o se
-  // sincronizó de nuevo), lo vuelve a pintar con los datos frescos.
-  if(segmentoActual) mostrarDetalle(segmentoActual.clave, segmentoActual.titulo);
-}
-
-// Mismo criterio que el score de Oportunidades Indexpro: 55% monto total
-// (normalizado), 25% N° de compras (normalizado), 20% fijo porque estos
-// clientes YA están activos en los últimos 12 meses por construcción.
-function calcularScores(lista){
-  const montos = lista.map(c => c.montoTotal || 0);
-  const compras = lista.map(c => c.numCompras || 0);
-  const minMonto = Math.min(...montos, 0), maxMonto = Math.max(...montos, 0);
-  const minCompras = Math.min(...compras, 0), maxCompras = Math.max(...compras, 0);
-  const normalizar = (v, min, max) => (max - min) > 0 ? (v - min) / (max - min) : 0;
-  return lista.map(c => {
-    const nMonto = normalizar(c.montoTotal || 0, minMonto, maxMonto);
-    const nCompras = normalizar(c.numCompras || 0, minCompras, maxCompras);
-    return { ...c, score: 0.55 * nMonto + 0.25 * nCompras + 0.20 };
-  });
-}
-
-function formatearTelefonoWhatsapp(tel){
-  const soloDigitos = (tel||'').replace(/\D/g,'');
-  if(!soloDigitos) return '';
-  if(soloDigitos.startsWith('56')) return '+' + soloDigitos;
-  return '+56' + soloDigitos;
-}
-
-// Dominios de correo genéricos (no son el sitio propio del cliente) -> para
-// esos no se ofrece el ícono 🌐, sería un link engañoso. Mismo criterio que
-// ya usa Oportunidades Indexpro.
-const DOMINIOS_CORREO_GENERICOS = new Set(['gmail.com','hotmail.com','outlook.com','yahoo.com','live.com','icloud.com','hotmail.es','yahoo.es','msn.com','me.com','protonmail.com']);
-function dominioSitioWeb(email){
-  if(!email || !email.includes('@')) return null;
-  const dominio = email.split('@')[1]?.trim().toLowerCase();
-  if(!dominio || DOMINIOS_CORREO_GENERICOS.has(dominio)) return null;
-  return dominio;
-}
-
-function ordenarClientesAnalisis(lista){
-  const col = sortColAnalisis;
-  return [...lista].sort((a, b) => {
-    let va = a[col], vb = b[col];
-    if(typeof va === 'string' || typeof vb === 'string'){
-      va = va ?? ''; vb = vb ?? '';
-      return sortAscAnalisis ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
-    }
-    va = va ?? 0; vb = vb ?? 0;
-    return sortAscAnalisis ? va - vb : vb - va;
-  });
-}
-
-// La tabla muestra de a 50: dibujar miles de filas juntas congelaba la página (más de 150.000 elementos con los "ocasionales").
-// El orden y la búsqueda se aplican sobre el grupo completo, antes de cortar la página.
-const FILAS_POR_PAGINA = 50;
-let paginaDetalle = 1;
-const sinTildes = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-function filtrarBusqueda(lista){
-  const q = sinTildes($('buscarDetalle').value.trim());
-  if(!q) return lista;
-  const rut = q.replace(/[.\-]/g, '');
-  return lista.filter(c => sinTildes(`${c.empresa || ''} ${c.clienteNombre || ''}`).includes(q)
-    || (rut && sinTildes(c.rut).replace(/[.\-]/g, '').includes(rut)));
-}
-function buscarEnDetalle(){ paginaDetalle = 1; pintarDetalle(); }
-function cambiarPagina(paso){
-  paginaDetalle += paso;
-  pintarDetalle();
-  $('seccionDetalle').scrollIntoView({ block: 'start' });
-}
-
-function cambiarOrdenAnalisis(col){
-  if(sortColAnalisis === col) sortAscAnalisis = !sortAscAnalisis;
-  else { sortColAnalisis = col; sortAscAnalisis = true; } // primer clic: menor a mayor
-  paginaDetalle = 1;
-  pintarDetalle();
-}
-
-// Abre un grupo (desde las tarjetas).
-function mostrarDetalle(clave, titulo){
-  if(!analisisActual) return;
-  const cambia = segmentoActual?.clave !== clave;
-  segmentoActual = { clave, titulo };
-  if(cambia){ paginaDetalle = 1; $('buscarDetalle').value = ''; }
-  $('seccionDetalle').style.display = '';
-  pintarDetalle();
-  if(cambia) $('seccionDetalle').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-// Repinta la página actual del grupo abierto, sin mover la pantalla.
-function pintarDetalle(){
-  if(!analisisActual || !segmentoActual) return;
-  const { clave, titulo } = segmentoActual;
-  const esAdmin = rolActual === 'admin';
-  const todos = ordenarClientesAnalisis(filtrarBusqueda(calcularScores(analisisActual[clave]?.clientes || [])));
-  const paginas = Math.max(1, Math.ceil(todos.length / FILAS_POR_PAGINA));
-  paginaDetalle = Math.min(Math.max(paginaDetalle, 1), paginas);
-  const desde = (paginaDetalle - 1) * FILAS_POR_PAGINA;
-  const clientes = todos.slice(desde, desde + FILAS_POR_PAGINA);
-  $('paginaInfo').textContent = todos.length ? `${fmtNum(desde + 1)}–${fmtNum(desde + clientes.length)} de ${fmtNum(todos.length)}` : '';
-  $('btnPagAnterior').disabled = paginaDetalle <= 1;
-  $('btnPagSiguiente').disabled = paginaDetalle >= paginas;
-  const marca = col => sortColAnalisis === col ? (sortAscAnalisis ? ' ▲' : ' ▼') : '';
-  const th = (col, label, amount) => `<th class="ordenable${amount?' amount':''}" onclick="cambiarOrdenAnalisis('${col}')">${label}${marca(col)}</th>`;
-
-  $('detalleTitulo').textContent = `👥 ${titulo}`;
-  $('detalleSub').textContent = `${fmtNum(todos.length)} cliente(s) — clic en una columna para ordenar de menor a mayor (o al revés).`;
-
-  if(clientes.length === 0){
-    $('wrapDetalle').innerHTML = `<p class="empty-note">${$('buscarDetalle').value.trim() ? 'Ningún cliente del grupo coincide con la búsqueda.' : 'Sin clientes en este grupo.'}</p>`;
-  } else {
-    $('wrapDetalle').innerHTML = `
-      <div class="tabla-wrap">
-        <table>
-          <thead><tr>
-            ${th('empresa','Nombre empresa')}${th('clienteNombre','Cliente')}${th('rut','RUT')}
-            ${th('numCompras','N° compras', true)}${th('montoTotal','Monto total comprado', true)}
-            ${th('montoCargadores','Cargadores', true)}${th('montoBaterias','Baterías', true)}
-            ${th('montoPantallas','Pantallas', true)}${th('montoServicios','Servicios', true)}
-            ${th('ultimaCompra','Última compra')}${th('score','Score', true)}
-            <th></th>${th('estado','Estado')}
-          </tr></thead>
-          <tbody>
-            ${clientes.map(c => `<tr>
-              <td>${c.empresa ? escapeHtml(c.empresa) : '<span class="empty-note">—</span>'}</td>
-              <td>${c.clienteNombre ? escapeHtml(c.clienteNombre) : `Cliente #${escapeHtml(c.clienteId)}`}</td>
-              <td>${c.rut ? escapeHtml(c.rut) : '<span class="empty-note">—</span>'}</td>
-              <td class="amount">${fmtNum(c.numCompras)}</td>
-              <td class="amount"><b>${fmtMoneda(c.montoTotal)}</b></td>
-              <td class="amount">${c.montoCargadores ? fmtMoneda(c.montoCargadores) : '<span class="empty-note">—</span>'}</td>
-              <td class="amount">${c.montoBaterias ? fmtMoneda(c.montoBaterias) : '<span class="empty-note">—</span>'}</td>
-              <td class="amount">${c.montoPantallas ? fmtMoneda(c.montoPantallas) : '<span class="empty-note">—</span>'}</td>
-              <td class="amount">${c.montoServicios ? fmtMoneda(c.montoServicios) : '<span class="empty-note">—</span>'}</td>
-              <td>${c.ultimaCompra ? new Date(c.ultimaCompra).toLocaleDateString('es-CL') : '—'}</td>
-              <td class="amount">${c.score.toFixed(2)}</td>
-              <td class="acciones">
-                ${c.email ? `<a class="btn-icono" href="mailto:${encodeURIComponent(c.email)}" title="Correo: ${escapeHtml(c.email)}">📧</a>` : `<span class="btn-icono deshabilitado" title="Sin correo">📧</span>`}
-                ${c.telefono ? `<a class="btn-icono" href="https://wa.me/${formatearTelefonoWhatsapp(c.telefono).replace('+','')}" target="_blank" rel="noopener" title="WhatsApp: ${escapeHtml(c.telefono)}">💬</a>` : `<span class="btn-icono deshabilitado" title="Sin teléfono">💬</span>`}
-                <button class="btn-icono" style="${esAdmin?'':'cursor:default;'}" title="${c.comentario ? 'Comentario: ' + escapeHtml(c.comentario) : (esAdmin ? 'Sin comentario — clic para agregar' : 'Sin comentario')}" ${esAdmin?`onclick="editarComentarioAnalisis(${c.clienteId})"`:''}>📝</button>
-                ${dominioSitioWeb(c.email) ? `<a class="btn-icono" href="https://${encodeURIComponent(dominioSitioWeb(c.email))}" target="_blank" rel="noopener" title="Sitio web: ${escapeHtml(dominioSitioWeb(c.email))}">🌐</a>` : `<span class="btn-icono deshabilitado" title="Sin sitio web conocido">🌐</span>`}
-                ${esAdmin ? `<button class="btn-icono" title="Sacar del análisis" onclick="eliminarClienteAnalisis(${c.clienteId})">🗑️</button>` : ''}
-              </td>
-              <td>${esAdmin
-                ? `<select class="selectEstado" onchange="cambiarEstadoAnalisis(${c.clienteId}, this.value)">
-                     ${Object.entries(ESTADOS_ANALISIS_LABEL).map(([v,l])=>`<option value="${v}" ${c.estado===v?'selected':''}>${l}</option>`).join('')}
-                   </select>`
-                : (ESTADOS_ANALISIS_LABEL[c.estado] || escapeHtml(c.estado))}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-}
-
-function cerrarDetalle(){
-  segmentoActual = null;
-  $('seccionDetalle').style.display = 'none';
-}
-
-// Busca un cliente por id entre los 3 segmentos ya cargados -> se usa para
-// no tener que pasar texto libre (nombre/comentario) dentro de un
-// onclick="..." interpolado (evita el lío de escapar comillas dentro de un
-// atributo HTML que además contiene un string literal de JS).
-function buscarClienteAnalisis(clienteId){
-  if(!analisisActual) return null;
-  for(const clave of ['ocasionales','recurrentes','pro']){
-    const encontrado = analisisActual[clave]?.clientes?.find(c => c.clienteId === clienteId);
-    if(encontrado) return encontrado;
-  }
-  return null;
-}
-
-function editarComentarioAnalisis(clienteId){
-  const c = buscarClienteAnalisis(clienteId);
-  if(!c) return;
-  // clienteId se pasa TAL CUAL (no como texto): buscarClienteAnalisis
-  // compara con === contra c.clienteId, que es numérico -> convertirlo a
-  // string acá rompería esa comparación al guardar un comentario nuevo
-  // (ver agregarComentarioLocal).
-  abrirModalComentarios(clienteId, c.clienteNombre || `Cliente #${clienteId}`, c.historial || []);
-}
-
-async function cambiarEstadoAnalisis(clienteId, estado){
-  try{
-    const res = await fetch('/api/negocio?recurso=analisis-clientes', {
-      method: 'PUT', headers: { 'Content-Type':'application/json' },
-      body: JSON.stringify({ clienteId, estado })
-    });
-    if(!res.ok){ const data = await res.json(); alert(data.error); pintarDetalle(); return; }
-    const c = buscarClienteAnalisis(clienteId);
-    if(c) c.estado = estado;
-  }catch(err){
-    alert('Error: ' + err.message);
-  }
-}
-
-async function eliminarClienteAnalisis(clienteId){
-  const nombre = buscarClienteAnalisis(clienteId)?.clienteNombre || `Cliente #${clienteId}`;
-  if(!confirm(`¿Sacar a "${nombre}" del análisis? No va a volver a aparecer aunque compre de nuevo, salvo que lo saques de la lista de exclusión.`)) return;
-  try{
-    const res = await fetch(`/api/negocio?recurso=analisis-clientes&clienteId=${clienteId}`, { method: 'DELETE' });
-    if(!res.ok){ const data = await res.json(); alert(data.error); }
-    cargarAnalisis();
-  }catch(err){
-    alert('Error: ' + err.message);
-  }
-}
-
-async function iniciarSincronizacion(){
-  if(sincronizando) return;
-  sincronizando = true;
-  $('btnSincronizar').disabled = true;
-  $('syncStatus').className = '';
-  $('syncStatus').textContent = 'Sincronizando con Bsale...';
-  try{
-    let completo = false;
-    while(!completo){
-      const res = await fetch('/api/negocio?recurso=sync-analisis', { method: 'POST' });
-      const data = await res.json();
-      if(data.error){
-        $('syncStatus').className = 'err';
-        $('syncStatus').textContent = 'Error: ' + data.error;
-        break;
-      }
-      completo = data.completo;
-      const pctAnalisis = data.totalDocumentos ? ` — ${Math.round(data.offsetActual / data.totalDocumentos * 100)}%` : '';
-      $('syncStatus').textContent = completo
-        ? 'Sincronización completa.'
-        : `Sincronizando...${pctAnalisis} (${fmtNum(data.offsetActual)}${data.totalDocumentos ? ' de ' + fmtNum(data.totalDocumentos) : ''} documentos revisados)`;
-      if(completo) cargarAnalisis();
-    }
-  }catch(err){
-    $('syncStatus').className = 'err';
-    $('syncStatus').textContent = 'Error: ' + err.message;
-  }finally{
-    sincronizando = false;
-    $('btnSincronizar').disabled = false;
-  }
-}
-
-cargarSesionUsuario();
-</script>
-<script src="tablas-ordenables.js"></script>
+<script src="clientes-recurrentes.js"></script>
 </body>
 </html>
