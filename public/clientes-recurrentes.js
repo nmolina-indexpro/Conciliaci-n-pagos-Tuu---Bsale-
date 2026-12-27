@@ -169,9 +169,18 @@ const mensajeDe = c => RUBROS[c.rubro].mensaje.replace('[empresa]', c.titulo).re
 const pildora = c => c.prioridad ? `<span class="pri pri-${c.prioridad}">${c.prioridad}</span>` : vacio;
 const esAdmin = () => rolActual === 'admin';
 
+const fmtFono = t => {
+  const d = String(t || '').replace(/\D/g, '');
+  const n = d.length === 11 && d.startsWith('56') ? d.slice(2) : d;
+  return n.length === 9 ? `+56 ${n[0]} ${n.slice(1, 5)} ${n.slice(5)}` : String(t || '');
+};
+const datoContacto = (tipo, id, telefono, email) => `<div class="contacto-dato">
+    <button class="enlace tel" onclick="abrirFicha('${tipo}', ${id})">${telefono ? escapeHtml(fmtFono(telefono)) : 'Sin teléfono'}</button>
+    ${email ? `<small title="${escapeHtml(email)}">${escapeHtml(email)}</small>` : ''}</div>`;
 function botonesCuenta(c) {
   const wa = telefonoWa(c.telefono);
-  return `${wa ? `<a class="btn-accion" href="https://wa.me/${wa}?text=${encodeURIComponent(mensajeDe(c))}" target="_blank" rel="noopener" title="Abre WhatsApp con el mensaje escrito">WhatsApp</a>` : ''}
+  return `${datoContacto('cuenta', c.id, c.telefono, c.email)}<button class="btn-accion ficha" onclick="abrirFicha('cuenta', ${c.id})">Ver ficha</button>
+    ${wa ? `<a class="btn-accion" href="https://wa.me/${wa}?text=${encodeURIComponent(mensajeDe(c))}" target="_blank" rel="noopener" title="Abre WhatsApp con el mensaje escrito">WhatsApp</a>` : ''}
     ${c.email ? `<a class="btn-accion" href="mailto:${encodeURIComponent(c.email)}?body=${encodeURIComponent(mensajeDe(c))}" title="${escapeHtml(c.email)}">Correo</a>` : ''}
     <button class="btn-accion" onclick="abrirGuia('${c.rubro}', ${c.id})">Mensaje</button>
     <button class="btn-accion" onclick="abrirComentarios('cuenta', ${c.id})">Notas${c.historial.length ? ' (' + c.historial.length + ')' : ''}</button>
@@ -183,7 +192,7 @@ const selectorEstado = c => esAdmin()
 const selectorRubro = c => esAdmin()
   ? `<select class="selectEstado" aria-label="Rubro" style="border-left:4px solid ${RUBROS[c.rubro].color}" onchange="cambiarRubro(${c.id}, this.value)">${Object.entries(RUBROS).map(([v, r]) => `<option value="${v}" ${c.rubro === v ? 'selected' : ''}>${r.nombre}</option>`).join('')}</select>`
   : RUBROS[c.rubro].nombre;
-const colEmpresa = { clave: 'titulo', titulo: 'Empresa', valor: c => c.titulo, clase: 'col-empresa', html: c => `<b>${escapeHtml(c.titulo)}</b><small>${escapeHtml(c.contacto || c.giro || '')}</small>
+const colEmpresa = { clave: 'titulo', titulo: 'Empresa', valor: c => c.titulo, clase: 'col-empresa', html: c => `<button class="enlace nombre" onclick="abrirFicha('cuenta', ${c.id})">${escapeHtml(c.titulo)}</button><small>${escapeHtml(c.contacto || c.giro || '')}</small>
   <small>${aunNoCompra(c).length ? 'Aún no compra: ' + aunNoCompra(c).join(', ').toLowerCase() : 'Compra de todo'}</small>` };
 const colComunes = [
   { clave: 'prioridad', titulo: 'Prior.', valor: c => c.prioridad || 'Z', html: pildora },
@@ -313,8 +322,10 @@ async function quitarCuenta(id) {
   if (!confirm(`¿Sacar a "${c.titulo}" de estas listas? No va a volver a aparecer aunque compre de nuevo.`)) return;
   try {
     for (const clienteId of c.ids) await pedir(`/api/negocio?recurso=analisis-clientes&clienteId=${clienteId}`, { method: 'DELETE' });
-    cuentas = cuentas.filter(x => x !== c);
+    cuentas = null;
     compras = null;
+    await cargarVista();
+    return;
   } catch (err) { alert(err.message); }
   repintar();
 }
@@ -370,10 +381,112 @@ async function guardarComentarioModal() {
     if (notas.tipo === 'cuenta') compras = null; else cuentas = null;
     cancelarEdicionComentario();
     pintarNotas(o.historial);
+    pintarFicha();
     if (vistaActual !== 'compras') repintar(); else pintarTabla('compras');
   } catch (err) { alert(err.message); }
 }
 function cerrarModalComentarios() { $('modalComentariosOverlay').classList.remove('open'); }
+
+// ---------------------------------------------------------------- ficha del cliente (contacto y facturas, leídos de Bsale al abrirla)
+const fichas = new Map(); // ids -> datos ya leídos en esta visita
+let fichaAbierta = null;  // { tipo, id, clave, ids }
+
+const enlaceExterno = (url, texto) => /^https?:\/\//i.test(url || '') ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${texto}</a>` : vacio;
+const enlaceTel = t => t ? `<a href="tel:+${telefonoWa(t)}">${escapeHtml(fmtFono(t))}</a>` : vacio;
+const enlaceCorreo = e => e ? `<a href="mailto:${encodeURIComponent(e)}">${escapeHtml(e)}</a>` : vacio;
+const tablaFicha = (encabezados, filas) => `<div class="tabla-wrap"><table><thead><tr>${encabezados.map(([t, num]) => `<th${num ? ' class="amount"' : ''}>${t}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>`;
+const celdaFecha = f => `<td data-valor="${escapeHtml(f || '')}">${fmtFecha(f)}</td>`;
+const celdaNum = (n, texto) => `<td class="amount" data-valor="${Math.round(n || 0)}">${texto ?? fmtNum(n)}</td>`;
+
+function abrirFicha(tipo, id) {
+  const o = tipo === 'cuenta' ? cuentas?.find(c => c.id === id) : buscarCliente(id);
+  if (!o) return;
+  const ids = o.ids || [o.clienteId];
+  fichaAbierta = { tipo, id, clave: ids.join(','), ids };
+  $('fichaTitulo').textContent = o.titulo || o.empresa || o.clienteNombre || `Cliente #${id}`;
+  $('modalFichaOverlay').classList.add('open');
+  $('modalFichaOverlay').querySelector('.modal-box').scrollTop = 0;
+  pintarFicha();
+  if (!fichas.has(fichaAbierta.clave)) cargarFicha(fichaAbierta);
+}
+async function cargarFicha(pedida) {
+  try {
+    const data = await pedir(`/api/negocio?recurso=analisis-clientes&vista=ficha&ids=${pedida.clave}`);
+    if (!data.avisos.length) fichas.set(pedida.clave, data);
+    if (fichaAbierta === pedida) pintarFicha(data);
+  } catch (err) {
+    if (fichaAbierta === pedida) $('fichaCuerpo').innerHTML = `<p class="empty-note">No se pudo cargar la ficha: ${escapeHtml(err.message)} <button class="btn-accion" onclick="abrirFicha('${pedida.tipo}', ${pedida.id})">Reintentar</button></p>`;
+  }
+}
+function cerrarFicha() { fichaAbierta = null; $('modalFichaOverlay').classList.remove('open'); }
+
+function pintarFicha(recien) {
+  if (!fichaAbierta) return;
+  const { tipo, id, clave } = fichaAbierta;
+  const o = tipo === 'cuenta' ? cuentas?.find(c => c.id === id) : buscarCliente(id);
+  if (!o) return cerrarFicha();
+  const f = recien || fichas.get(clave);
+  const clientes = f?.clientes || [];
+  const primero = campo => clientes.map(c => c[campo]).find(Boolean) || '';
+  const contactos = clientes.flatMap(c => c.contactos);
+  const telefono = primero('telefono') || o.telefono || contactos.map(c => c.telefono).find(Boolean) || '';
+  const email = primero('email') || o.email || contactos.map(c => c.email).find(Boolean) || '';
+  const rubro = o.rubro ? RUBROS[o.rubro].nombre : '';
+  $('fichaSub').textContent = [rubro, o.prioridad ? 'Prioridad ' + o.prioridad : '', ESTADOS[o.estado] || ''].filter(Boolean).join(' · ');
+
+  const wa = telefonoWa(telefono);
+  const mensaje = tipo === 'cuenta' ? mensajeDe(o) : '';
+  $('fichaAcciones').innerHTML = `
+    ${wa ? `<a class="btn-accion" href="https://wa.me/${wa}${mensaje ? '?text=' + encodeURIComponent(mensaje) : ''}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+    ${wa ? `<a class="btn-accion" href="tel:+${wa}">Llamar</a>` : ''}
+    ${email ? `<a class="btn-accion" href="mailto:${encodeURIComponent(email)}${mensaje ? '?body=' + encodeURIComponent(mensaje) : ''}">Correo</a>` : ''}
+    ${tipo === 'cuenta' ? `<button class="btn-accion" onclick="abrirGuia('${o.rubro}', ${o.id})">Mensaje sugerido</button>` : ''}
+    <button class="btn-accion" onclick="abrirComentarios('${tipo}', ${id})">Notas${o.historial.length ? ' (' + o.historial.length + ')' : ''}</button>
+    ${f?.whatsapp ? `<a class="btn-accion" href="clientes-whatsapp.html?abrirConversacion=${f.whatsapp.conversacionId}" target="_blank" rel="noopener">Chat en el ERP (${fmtFecha(f.whatsapp.fecha)})</a>` : ''}`;
+
+  const datos = [
+    ['RUT', escapeHtml(primero('rut') || o.rut || '')], ['Razón social', escapeHtml(primero('razonSocial') || o.titulo || o.empresa || '')], ['Giro', escapeHtml(primero('giro') || o.giro || '')],
+    ['Dirección', escapeHtml(primero('direccion'))], ['Comuna', escapeHtml(primero('comuna') || o.comuna || '')], ['Ciudad', escapeHtml(primero('ciudad'))],
+    ['Teléfono', telefono ? enlaceTel(telefono) : ''], ['Correo', email ? enlaceCorreo(email) : ''],
+    ['Sitio web probable', (f?.sitios || []).map(d => enlaceExterno('https://' + d, escapeHtml(d))).join(', ')],
+    ['Contacto principal', escapeHtml(o.contacto || primero('nombre') || o.clienteNombre || '')],
+    ...clientes.flatMap(c => c.atributos.map(a => [escapeHtml(a.nombre), escapeHtml(a.valor)])),
+    ['Nota en Bsale', escapeHtml(primero('nota'))],
+  ];
+  let html = `<div class="ficha-datos">${datos.map(([k, v]) => `<div><span>${k}</span><b>${v || '—'}</b></div>`).join('')}</div>`;
+  if (!f) { $('fichaCuerpo').innerHTML = html + '<p class="empty-note">Leyendo facturas y contactos en Bsale...</p>'; return; }
+
+  if (f.avisos.length) html = `<p class="ficha-aviso">${f.avisos.map(escapeHtml).join(' ')} <button class="btn-accion" onclick="abrirFicha('${tipo}', ${id})">Reintentar</button></p>` + html;
+
+  if (contactos.length) html += `<h4>Personas de contacto</h4>` + tablaFicha([['Nombre'], ['Correo'], ['Teléfono']],
+    contactos.map(c => `<tr><td>${dato(c.nombre)}</td><td>${enlaceCorreo(c.email)}</td><td>${enlaceTel(c.telefono)}</td></tr>`));
+  const direcciones = clientes.flatMap(c => c.direcciones);
+  if (direcciones.length) html += `<h4>Direcciones</h4>` + tablaFicha([['Nombre'], ['Dirección'], ['Comuna'], ['Ciudad']],
+    direcciones.map(d => `<tr><td>${dato(d.nombre)}</td><td>${dato(d.direccion)}</td><td>${dato(d.comuna)}</td><td>${dato(d.ciudad)}</td></tr>`));
+
+  const r = f.resumen;
+  html += `<h4>Resumen de compras (últimos ${r.anios} años, con IVA)</h4>`;
+  if (!f.documentos.length) html += '<p class="empty-note">No hay facturas ni boletas en Bsale para este cliente en ese período.</p>';
+  else {
+    html += `<div class="ficha-cifras"><div><span>Facturas y boletas</span><b>${fmtNum(r.compras)}</b></div><div><span>Total neto de devoluciones</span><b>${fmtMoneda(r.total)}</b></div>
+      <div><span>Primera compra</span><b>${fmtFecha(r.primera)}</b></div><div><span>Última compra</span><b>${fmtFecha(r.ultima)}</b></div></div>`;
+    html += tablaFicha([['Categoría'], ['Unidades', true], ['Monto', true]],
+      r.categorias.map(c => `<tr><td>${escapeHtml(c.nombre)}</td>${celdaNum(c.unidades)}${celdaNum(c.monto, fmtMoneda(c.monto))}</tr>`));
+    html += `<h4>Productos que ha comprado (${fmtNum(r.productos.length)})</h4>` + tablaFicha([['Producto'], ['Categoría'], ['Unidades', true], ['Veces', true], ['Última'], ['Monto', true]],
+      r.productos.map(p => `<tr><td>${escapeHtml(p.nombre)}<small>${escapeHtml([p.sku, p.detalle].filter(Boolean).join(' · '))}</small></td><td>${escapeHtml(p.categoria)}</td>
+        ${celdaNum(p.unidades)}${celdaNum(p.veces)}${celdaFecha(p.ultima)}${celdaNum(p.monto, fmtMoneda(p.monto))}</tr>`));
+    html += `<h4>Facturas, boletas y notas de crédito (${fmtNum(f.documentos.length)})</h4>` + tablaFicha([['Fecha'], ['Documento'], ['N°', true], ['Productos'], ['Monto', true], ['Bsale']],
+      f.documentos.map(d => `<tr>${celdaFecha(d.fecha)}<td>${escapeHtml(d.tipo)}</td>${celdaNum(Number(d.numero), escapeHtml(d.numero))}
+        <td class="ficha-lineas">${d.productos.map(p => `<div>${fmtNum(Math.abs(p.unidades))} × ${escapeHtml(p.nombre)}</div>`).join('') || vacio}</td>
+        ${celdaNum(d.monto, fmtMoneda(d.monto))}<td>${enlaceExterno(d.url, 'Ver documento')}</td></tr>`));
+  }
+  if (f.cotizaciones.length) html += `<h4>Cotizaciones (${fmtNum(f.cotizaciones.length)})</h4>` + tablaFicha([['Fecha'], ['N°', true], ['Vendedor'], ['Estado'], ['Monto', true], ['Bsale']],
+    f.cotizaciones.map(c => `<tr>${celdaFecha(c.fecha)}${celdaNum(Number(c.numero), escapeHtml(c.numero || '—'))}<td>${dato(c.vendedor)}</td><td>${escapeHtml(String(c.estado || '').replace(/_/g, ' '))}</td>
+      ${celdaNum(c.monto, fmtMoneda(c.monto))}<td>${enlaceExterno(c.url, 'Ver cotización')}</td></tr>`));
+  if (f.tickets.length) html += `<h4>Tickets y servicio técnico (${fmtNum(f.tickets.length)})</h4>` + tablaFicha([['Fecha'], ['N°', true], ['Tipo'], ['Asunto'], ['Estado']],
+    f.tickets.map(t => `<tr>${celdaFecha(t.creado)}<td class="amount"><a href="tickets.html#t=${t.id}" target="_blank" rel="noopener">#${t.numero}</a></td><td>${escapeHtml(String(t.tipo || '').replace(/_/g, ' '))}</td><td>${dato(t.asunto)}</td><td>${escapeHtml(String(t.estado || '').replace(/_/g, ' '))}</td></tr>`));
+  $('fichaCuerpo').innerHTML = html;
+}
 
 // ---------------------------------------------------------------- por cantidad de compras
 const SEGMENTOS = { ocasionales: 'Ocasionales (1 compra)', recurrentes: 'Recurrentes (2 compras)', pro: 'Pro (3+ compras)' };
@@ -489,12 +602,13 @@ function prepararPantalla() {
     orden: 'montoTotal', asc: false, filas: () => compras?.[segmento]?.clientes || [], buscar: c => `${c.empresa || ''} ${c.clienteNombre || ''}`, vacia: 'Sin clientes en este grupo.',
     columnas: [
       { clave: 'empresa', titulo: 'Nombre empresa', valor: c => c.empresa || '', html: c => dato(c.empresa) },
-      { clave: 'clienteNombre', titulo: 'Cliente', valor: c => c.clienteNombre || '', html: c => escapeHtml(c.clienteNombre || `Cliente #${c.clienteId}`) },
+      { clave: 'clienteNombre', titulo: 'Cliente', valor: c => c.clienteNombre || '', html: c => `<button class="enlace nombre" onclick="abrirFicha('cliente', ${c.clienteId})">${escapeHtml(c.clienteNombre || `Cliente #${c.clienteId}`)}</button>` },
       { clave: 'rut', titulo: 'RUT', valor: c => c.rut || '', html: c => dato(c.rut) },
       { clave: 'numCompras', titulo: 'N° compras', num: true, valor: c => c.numCompras, html: c => fmtNum(c.numCompras) },
       monto('montoTotal', 'Monto total'), monto('montoCargadores', 'Cargadores'), monto('montoBaterias', 'Baterías'), monto('montoPantallas', 'Pantallas'), monto('montoServicios', 'Servicios'),
       { clave: 'ultimaCompra', titulo: 'Última compra', valor: c => c.ultimaCompra || '', html: c => fmtFecha(c.ultimaCompra) },
-      { clave: 'acciones', titulo: 'Contactar', clase: 'col-acciones', html: c => `${telefonoWa(c.telefono) ? `<a class="btn-accion" href="https://wa.me/${telefonoWa(c.telefono)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      { clave: 'acciones', titulo: 'Contactar', clase: 'col-acciones', html: c => `${datoContacto('cliente', c.clienteId, c.telefono, c.email)}<button class="btn-accion ficha" onclick="abrirFicha('cliente', ${c.clienteId})">Ver ficha</button>
+          ${telefonoWa(c.telefono) ? `<a class="btn-accion" href="https://wa.me/${telefonoWa(c.telefono)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
           ${c.email ? `<a class="btn-accion" href="mailto:${encodeURIComponent(c.email)}" title="${escapeHtml(c.email)}">Correo</a>` : ''}
           <button class="btn-accion" onclick="abrirComentarios('cliente', ${c.clienteId})">Notas${c.historial.length ? ' (' + c.historial.length + ')' : ''}</button>
           ${esAdmin() ? `<button class="btn-accion" onclick="eliminarClienteAnalisis(${c.clienteId})">Quitar</button>` : ''}` },

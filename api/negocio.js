@@ -68,6 +68,7 @@ import { GRUPOS_TRASPASO, todosLosSkus, evaluarTodos, resumirPendientes, decidir
 import { armarCorreoAlertasSitioWeb, armarCorreoProductosEstancados, armarCorreoLeadWeb } from '../lib/correos-notificaciones.js';
 import { asegurarTablaVentasDetalle, clasificarDocumento as clasificarDocumentoLib, lineasDeDocumentos as lineasDeDocumentosDV, guardarLineas as guardarLineasDV, guardarSucursales as guardarSucursalesDV, leerDetalle as leerDetalleDV, estadoMeses as estadoMesesDV, mesesEntre as mesesEntreDV, mesValido as mesValidoDV, diaValido as diaValidoDV, MAX_MESES_CONSULTA as MAX_MESES_DV, nombreDeVendedor } from '../lib/detalle-ventas.js';
 import { armarCuentas, esClienteAjeno, RUBROS as RUBROS_CUENTAS } from '../lib/cuentas-clave.js';
+import { armarFicha, MAX_IDS as MAX_IDS_FICHA } from '../lib/ficha-cliente.js';
 import { manejarProyeccion as manejarProyeccionLib, asegurarTablasProyeccion, extraerCompras as extraerComprasProy, guardarCompras as guardarComprasProy, mapaVariantes as mapaVariantesProy, CLAVE_ESTADO_COMPRAS as CLAVE_COMPRAS_PROY, desdeCompras as desdeComprasProy, cargarFacturas as cargarFacturasProy } from '../lib/proyeccion.js';
 import { esDuenoProyeccion } from '../lib/acceso-privado.js';
 import { SISTEMA_PRONOSTICO_IA, HERRAMIENTA_PRONOSTICO_IA, armarEntradaPronostico, textoParaIA as textoParaIAPronostico, normalizarAnalisisPronostico } from '../lib/detalle-ventas-pronostico-ia.js';
@@ -7038,6 +7039,33 @@ async function manejarCotizacionesRecontactarDiario(req, res) {
 
 const ESTADOS_ANALISIS = ['sin_contactar', 'contactado', 'fidelizado'];
 
+// Ficha de un cliente (?recurso=analisis-clientes&vista=ficha&ids=1,2): contacto y facturas desde Bsale al momento. Solo lee.
+async function manejarFichaCliente(req, res) {
+  const ids = [...new Set(String(req.query.ids || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, MAX_IDS_FICHA);
+  if (!ids.length) return res.status(400).json({ error: 'Falta el cliente' });
+  const token = process.env.BSALE_ACCESS_TOKEN;
+  if (!token) return res.status(500).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
+  const pausa = ms => new Promise(ok => setTimeout(ok, ms));
+  let turno = 0; // no más de ~7 consultas por segundo
+  const bsale = async ruta => {
+    for (let intento = 0; ; intento++) {
+      const espera = turno - Date.now();
+      turno = Math.max(turno, Date.now()) + PUNTOS_SYNC_INTERVALO_MIN_MS;
+      if (espera > 0) await pausa(espera);
+      const r = await fetchConTimeout(`${BSALE_BASE}${ruta}`, { headers: { access_token: token } }, 15000);
+      if (r.ok) return r.json();
+      if (r.status !== 429 || intento >= 2) throw new Error(`Bsale HTTP ${r.status}`);
+      await pausa(1000);
+    }
+  };
+  try {
+    const sql = await getSql();
+    return res.status(200).json(await armarFicha({ sql, bsale, ids, categoria: categoriaLinea, hoy: new Date().toISOString().slice(0, 10) }));
+  } catch (err) {
+    return res.status(500).json({ error: 'No se pudo armar la ficha del cliente', detail: String(err) });
+  }
+}
+
 async function manejarAnalisisClientes(req, res, sesion) {
   if (req.method === 'DELETE') {
     if (sesion.rol !== 'admin') return res.status(403).json({ error: 'Solo un administrador puede excluir un cliente del análisis' });
@@ -7095,6 +7123,7 @@ async function manejarAnalisisClientes(req, res, sesion) {
   }
 
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  if (req.query.vista === 'ficha') return manejarFichaCliente(req, res);
   try {
     const sql = await getSql();
     await asegurarTablaAnalisis(sql);
