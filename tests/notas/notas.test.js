@@ -100,3 +100,20 @@ test('fecha por ítem: ordena, avisa por correo y se conserva al editar el texto
   assert.equal(NOTAS.fechaEfectiva(n), '2027-01-09');
   assert.equal(NOTAS.conservarFechas(NOTAS.textoAItems('urgente\notro'), n.items)[0].vence, '2027-01-09');
 });
+
+test('arrastrar: mueve un ítem a otra lista y reordena sin perder nada', async () => {
+  const sql = crearBase();
+  const a = (await llamar(sql, dueno, { accion: 'guardar', nota: { titulo: 'A', items: [{ t: 'uno', vence: '2027-01-09' }, { t: 'dos' }, { t: 'tres' }] } })).datos.id;
+  const b = (await llamar(sql, dueno, { accion: 'guardar', nota: { titulo: 'B', items: [{ t: 'x' }] } })).datos.id;
+  const de = async (id) => (await llamar(sql, dueno)).datos.notas.find((n) => n.id === id).items.map((i) => i.t);
+  assert.equal((await llamar(sql, dueno, { accion: 'mover', id: a, a: b, indice: 0, texto: 'uno', posicion: 0 })).codigo, 200);
+  assert.deepEqual(await de(a), ['dos', 'tres']);
+  assert.deepEqual(await de(b), ['uno', 'x']);
+  assert.equal((await llamar(sql, dueno)).datos.notas.find((n) => n.id === b).items[0].vence, '2027-01-09');
+  await llamar(sql, dueno, { accion: 'mover', id: b, a: b, indice: 0, texto: 'uno', posicion: 2 });
+  assert.deepEqual(await de(b), ['x', 'uno']);
+  await llamar(sql, dueno, { accion: 'mover', id: a, a: b, indice: 9, texto: 'tres', posicion: null });
+  assert.deepEqual(await de(b), ['x', 'uno', 'tres']);
+  assert.equal((await llamar(sql, dueno, { accion: 'mover', id: a, a: b, indice: 0, texto: 'no existe' })).codigo, 409);
+  assert.deepEqual(await de(a), ['dos']);
+});

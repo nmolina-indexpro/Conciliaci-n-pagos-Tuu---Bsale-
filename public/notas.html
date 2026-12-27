@@ -65,6 +65,14 @@
   .fecha-item input{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;pointer-events:none;}
   .nuevo-item{width:100%;border:none;border-bottom:1px dashed var(--line);border-radius:0;padding:5px 2px;font-size:13px;margin-top:4px;background:none;}
   .item a,.nota .cuerpo a{color:var(--primary);font-weight:600;text-decoration:none;white-space:nowrap;}
+  .asa{flex-shrink:0;cursor:grab;touch-action:none;user-select:none;color:var(--muted);opacity:.35;font-size:13px;line-height:1.45;padding:0 2px;}
+  .item:hover .asa{opacity:.9;}
+  .item{border-top:2px solid transparent;border-bottom:2px solid transparent;}
+  .item.antes{border-top-color:var(--primary);} .item.despues{border-bottom-color:var(--primary);}
+  .item.moviendo{opacity:.35;}
+  .nota.destino{outline:2px dashed var(--primary);outline-offset:2px;background:var(--primary-dim);}
+  .fantasma{position:fixed;z-index:3000;pointer-events:none;max-width:280px;background:var(--surface);border:1.5px solid var(--primary);border-radius:9px;box-shadow:var(--shadow);padding:7px 11px;font-size:12.5px;}
+  body.arrastrando{cursor:grabbing;user-select:none;}
   details.marcados{margin-top:6px;} details.marcados summary{cursor:pointer;font-size:12px;color:var(--muted);}
   .item input{width:16px;height:16px;flex-shrink:0;margin:1px 0 0;accent-color:var(--primary);}
   .item.ok span{text-decoration:line-through;color:var(--muted);}
@@ -269,11 +277,11 @@ function tarjeta(n) {
   const fila = (i, k) => {
     const tono = !i.ok && i.vence ? (i.vence < hoy ? 'rojo' : i.vence === hoy ? 'naranja' : '') : '';
     const fechaItem = i.ok || !activa ? '' : `<span class="fecha-item"><button type="button" class="${i.vence ? 'con ' + tono : ''}" data-poner-fecha="${k}" title="Fecha límite de este ítem">${i.vence ? esc(i.vence.slice(8) + '-' + i.vence.slice(5, 7)) : 'fecha'}</button><input type="date" tabindex="-1" data-fecha="${k}" value="${esc(i.vence || '')}"></span>`;
-    return `<div class="item ${i.ok ? 'ok' : ''}"><label><input type="checkbox" data-item="${k}" ${i.ok ? 'checked' : ''} ${n.estado === 'papelera' ? 'disabled' : ''}><span>${conEnlaces(i.t)}</span></label>${fechaItem}</div>`;
+    return `<div class="item ${i.ok ? 'ok' : ''}" data-k="${k}">${activa ? `<span class="asa" data-arrastrar="${k}" title="Arrastrar a otra lista">⠿</span>` : ''}<label><input type="checkbox" data-item="${k}" ${i.ok ? 'checked' : ''} ${n.estado === 'papelera' ? 'disabled' : ''}><span>${conEnlaces(i.t)}</span></label>${fechaItem}</div>`;
   };
   const pendientes = items.map((i, k) => (i.ok ? '' : fila(i, k))).join('');
   const marcados = items.filter((i) => i.ok).length;
-  const lista = items.length ? `<div style="margin-top:6px">${pendientes}
+  const lista = items.length || !n.cuerpo ? `<div style="margin-top:6px">${pendientes}
     ${activa ? '<input class="nuevo-item" data-nuevo maxlength="500" placeholder="+ Agregar ítem y Enter">' : ''}
     ${marcados ? `<details class="marcados" ${abiertos.has(n.id) ? 'open' : ''}><summary>${marcados} ${marcados === 1 ? 'marcado' : 'marcados'}</summary>${items.map((i, k) => (i.ok ? fila(i, k) : '')).join('')}</details>` : ''}</div>` : '';
   const fecha = n.vence ? `<span class="chip ${atrasada ? 'rojo' : activa && n.vence === hoy ? 'naranja' : ''}">${atrasada ? 'Atrasada: ' : n.vence === hoy ? 'Hoy: ' : ''}${esc(n.vence.split('-').reverse().join('-'))}</span>` : '';
@@ -338,6 +346,66 @@ $('grilla').addEventListener('toggle', (e) => {
   const id = Number(e.target.closest('.nota').dataset.id);
   if (e.target.open) abiertos.add(id); else abiertos.delete(id);
 }, true);
+
+// ── Arrastrar pendientes entre listas (sirve con mouse y con el dedo) ──
+let arrastre = null;
+function limpiarMarcas() { document.querySelectorAll('.destino,.antes,.despues').forEach((el) => el.classList.remove('destino', 'antes', 'despues')); }
+function terminarArrastre() {
+  if (!arrastre) return;
+  arrastre.fantasma.remove(); arrastre.fila.classList.remove('moviendo'); document.body.classList.remove('arrastrando');
+  limpiarMarcas(); arrastre = null;
+}
+$('grilla').addEventListener('pointerdown', (e) => {
+  const asa = e.target.closest('[data-arrastrar]');
+  if (!asa || e.button !== 0) return;
+  e.preventDefault();
+  const n = notaDe(asa), k = Number(asa.dataset.arrastrar), fila = asa.closest('.item');
+  const fantasma = document.createElement('div');
+  fantasma.className = 'fantasma'; fantasma.textContent = n.items[k].t.slice(0, 90); fantasma.hidden = true;
+  document.body.appendChild(fantasma);
+  fila.classList.add('moviendo'); document.body.classList.add('arrastrando');
+  arrastre = { n, k, fila, fantasma, destino: null };
+});
+document.addEventListener('pointermove', (e) => {
+  if (!arrastre) return;
+  const f = arrastre.fantasma;
+  f.hidden = false; f.style.left = (e.clientX + 12) + 'px'; f.style.top = (e.clientY + 10) + 'px';
+  if (e.clientY > innerHeight - 60) scrollBy(0, 14); else if (e.clientY < 90) scrollBy(0, -14);
+  limpiarMarcas();
+  arrastre.destino = null;
+  const bajo = document.elementFromPoint(e.clientX, e.clientY);
+  const tarjetaBajo = bajo && bajo.closest('.nota');
+  if (!tarjetaBajo) return;
+  const n = notaDe(tarjetaBajo.firstElementChild);
+  if (!n || n.estado !== 'activa') return;
+  const fila = bajo.closest('.item');
+  let posicion = null;
+  if (fila) {
+    const r = fila.getBoundingClientRect(), abajo = e.clientY > r.top + r.height / 2;
+    posicion = Number(fila.dataset.k) + (abajo ? 1 : 0);
+    fila.classList.add(abajo ? 'despues' : 'antes');
+  }
+  tarjetaBajo.classList.add('destino');
+  arrastre.destino = { n, posicion };
+});
+document.addEventListener('pointerup', () => {
+  if (!arrastre) return;
+  const { n, k, destino } = arrastre;
+  terminarArrastre();
+  if (destino) mover(n, k, destino.n, destino.posicion);
+});
+document.addEventListener('pointercancel', terminarArrastre);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') terminarArrastre(); });
+async function mover(de, k, a, posicion) {
+  if (de.id === a.id && (posicion === null ? k === de.items.length - 1 : posicion === k || posicion === k + 1)) return;
+  const texto = de.items[k].t;
+  const [item] = de.items.splice(k, 1);
+  a.items = a.items || [];
+  a.items.splice(posicion === null ? a.items.length : de.id === a.id && posicion > k ? posicion - 1 : posicion, 0, item);
+  pintar();
+  try { await api({ accion:'mover', id:de.id, a:a.id, indice:k, texto, posicion }); estado(''); }
+  catch (err) { estado('No se pudo mover: ' + err.message, true); await cargar(); }
+}
 
 function notaDesde(p) {
   const txt = $(p + 'Texto').value, lista = $(p + 'Lista').checked;
