@@ -1031,7 +1031,7 @@ const SKUS_LIMPIEZA_DM = new Set(['KCL1005', 'KCL1023']);
 const CATEGORIAS_DM = new Set(['CARGADOR ALTERNATIVO', 'BATERIA ALTERNATIVA', 'BATERIA ALTERNATIVA MACBOOK', 'BATERIA ALTERNATIVA NOTEBOOK', 'CELULAR', 'FUNDA NOTEBOOK', 'BASE NOTEBOOK', 'HERRAMIENTAS']);
 
 // Stock del equivalente Daxis (pedido del usuario): un cargador/batería alternativo y su versión Daxis son la misma pieza -- si Daxis ya tiene stock, no hace
-// falta comprarle a DM el alternativo. Cómo se emparejan (cargadores por nombre exacto, baterías además por marca + código): public/compras-equivalentes.js.
+// falta comprarle a DM el alternativo. Cómo se emparejan (cargadores por marca + voltaje + amperaje + punta, baterías por marca + código): public/compras-equivalentes.js.
 function celdaStockDaxis(producto){
   const e = EquivalentesDaxis.equivalenteDaxis(producto, datosSkus);
   if(!e) return '<span class="empty-note">—</span>';

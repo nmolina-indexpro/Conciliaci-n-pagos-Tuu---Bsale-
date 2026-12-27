@@ -48,7 +48,22 @@ test('códigos reconocidos por marca', () => {
   assert.deepStrictEqual([...codigosBateria('Bateria Alternativa Asus X441 X441SA')], []);
 });
 
-test('cargadores: siguen exigiendo el nombre exacto (la punta importa)', () => {
+test('cargadores: calzan por especificaciones aunque el nombre se escriba distinto', () => {
+  const daxis = [
+    p('CARDXHP01', 'CARGADOR NOTEBOOK DAXIS HP 19.5V 2.31A 4.5*3.0', 'CARGADOR DAXIS', 58),
+    p('CARDXHP02', 'Cargador Hp 19.5V 3.33A 65W Plug 4.5x3.0mm - Daxis', 'CARGADOR DAXIS', 18),
+  ];
+  const carga = nombre => equivalenteDaxis(alt(nombre, 'CARGADOR ALTERNATIVO'), daxis);
+  assert.strictEqual(carga('CARGADOR ALTERNATIVO HP 19,5V 2.31A 45W PLUG 4.5X3.0MM').stock, 58);
+  assert.strictEqual(carga('CARGADOR ALTERNATIVO HP 19.5V 2.31A PUNTA AZUL').stock, 58);
+  assert.strictEqual(carga('Cargador HP 19.5V 3.33 65W Plug 4.5X3.0mm - Alternativo').stock, 18);
+  assert.strictEqual(carga('CARGADOR ALTERNATIVO HP 19.5V 3.33A 7.4X5.0MM'), null); // otra punta
+  assert.strictEqual(carga('CARGADOR ALTERNATIVO DELL 19.5V 2.31A 4.5X3.0MM'), null); // otra marca
+  assert.strictEqual(carga('CARGADOR ALTERNATIVO HP 19.5V 4.62A 4.5X3.0MM'), null); // otro amperaje
+  assert.strictEqual(carga('CARGADOR ALTERNATIVO HP 45W'), null); // sin datos suficientes
+});
+
+test('cargadores: la punta importa', () => {
   assert.strictEqual(equivalenteDaxis(alt('CARGADOR ALTERNATIVO ACER 19V 2.37A 3.0X1.1MM', 'CARGADOR ALTERNATIVO'), catalogo).stock, 42);
   assert.strictEqual(equivalenteDaxis(alt('CARGADOR ALTERNATIVO ACER 19V 2.37A 5.5X1.7MM', 'CARGADOR ALTERNATIVO'), catalogo), null);
 });
