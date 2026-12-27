@@ -73,3 +73,17 @@ test('medición: vistas, pedido con el código y compra sin usarlo', async () =>
   const { resumen } = await informeCupon(sql, T0 + 14 * H);
   assert.deepEqual([resumen.vistas, resumen.correos, resumen.usados, resumen.trasRecordatorio, resumen.sinCupon, resumen.venta], [2, 2, 1, 1, 1, 20000]);
 });
+
+test('resumen semanal: semana anterior, hora de envío y conteos sin montos', async () => {
+  const { semanaAnterior, esHoraDeEnvio, datosSemana, correoResumen } = await import('../../lib/cupon-web-resumen.js');
+  const lunes = Date.parse('2027-01-04T17:05:00Z'); // lunes 14:05 en Chile
+  assert.deepEqual(semanaAnterior(lunes), { desde: '2026-12-28', hasta: '2027-01-03' });
+  assert.equal(esHoraDeEnvio(lunes), true);
+  assert.equal(esHoraDeEnvio(lunes - H), false);
+  assert.equal(esHoraDeEnvio(lunes + 24 * H), false);
+  const semana = semanaAnterior(Date.parse(new Date(T0 + 7 * 24 * H).toISOString()));
+  const datos = await datosSemana(sql, semana);
+  const { html, asunto } = correoResumen(semana, datos, { vistas: 0, correos: 0, usados: 0, sinCupon: 0 });
+  assert.match(asunto, /semana del/);
+  assert.doesNotMatch(html, /\$\d/);
+});

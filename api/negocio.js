@@ -30,6 +30,7 @@ import { enviarCorreo, enviarCorreoIndexpro, enviarCorreoIndexscale } from '../l
 import { manejarOrdenServicioPublico } from '../lib/orden-servicio-ficha.js';
 import { manejarDevolucionPublica } from '../lib/devolucion-publica.js';
 import { manejarCuponWebPublico, manejarCuponWebCron } from '../lib/cupon-web.js';
+import { manejarCuponWebResumenPrueba } from '../lib/cupon-web-resumen.js';
 import { listarDescontinuados as listarDescontinuadosCD, marcarDescontinuado as marcarDescontinuadoCD, enCaminoPorSku as enCaminoPorSkuCD } from '../lib/compras-daxis.js';
 import { correoSemanalNasBackup, correoRevisionNasBackup } from '../lib/nas-backup-correo.js';
 import { parsearRegistroFonoip } from '../lib/llamadas-fonoip.js';
@@ -6391,6 +6392,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'electronica-leccion': manejarElectronicaEnviar,
       'gemini-saldo-bajo': manejarGeminiAlertaPrueba,
       'plazos-compra': manejarPlazosCompraCron,
+      'cupon-web-semanal': (rq, rs) => manejarCuponWebResumenPrueba(rq, rs, { getSql, enviarCorreo }),
     };
     // Reenvío a TODOS los destinatarios configurados (solo para los tipos que lo permiten): ?todos=1. Es un envío real: queda registrado como último correo.
     // ?vista=1: arma el correo con los datos de ahora y lo DEVUELVE sin enviar nada (para revisarlo antes de que salga). Solo los tipos cuyo handler admite ?solo_ver=1.
