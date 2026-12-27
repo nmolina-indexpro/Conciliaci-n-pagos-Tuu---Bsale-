@@ -178,13 +178,8 @@ const datoContacto = (tipo, id, telefono, email) => `<div class="contacto-dato">
     <button class="enlace tel" onclick="abrirFicha('${tipo}', ${id})">${telefono ? escapeHtml(fmtFono(telefono)) : 'Sin teléfono'}</button>
     ${email ? `<small title="${escapeHtml(email)}">${escapeHtml(email)}</small>` : ''}</div>`;
 function botonesCuenta(c) {
-  const wa = telefonoWa(c.telefono);
   return `${datoContacto('cuenta', c.id, c.telefono, c.email)}<button class="btn-accion ficha" onclick="abrirFicha('cuenta', ${c.id})">Ver ficha</button>
-    ${wa ? `<a class="btn-accion" href="https://wa.me/${wa}?text=${encodeURIComponent(mensajeDe(c))}" target="_blank" rel="noopener" title="Abre WhatsApp con el mensaje escrito">WhatsApp</a>` : ''}
-    ${c.email ? `<a class="btn-accion" href="mailto:${encodeURIComponent(c.email)}?body=${encodeURIComponent(mensajeDe(c))}" title="${escapeHtml(c.email)}">Correo</a>` : ''}
-    <button class="btn-accion" onclick="abrirGuia('${c.rubro}', ${c.id})">Mensaje</button>
-    <button class="btn-accion" onclick="abrirComentarios('cuenta', ${c.id})">Notas${c.historial.length ? ' (' + c.historial.length + ')' : ''}</button>
-    ${esAdmin() ? `<button class="btn-accion" title="Sacar de estas listas" onclick="quitarCuenta(${c.id})">Quitar</button>` : ''}`;
+    <button class="btn-accion" onclick="abrirComentarios('cuenta', ${c.id})">Notas${c.historial.length ? ' (' + c.historial.length + ')' : ''}</button>`;
 }
 const selectorEstado = c => esAdmin()
   ? `<select class="selectEstado" aria-label="Estado" onchange="cambiarEstadoCuenta(${c.id}, this.value)">${Object.entries(ESTADOS).map(([v, l]) => `<option value="${v}" ${c.estado === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
@@ -194,10 +189,13 @@ const selectorRubro = c => esAdmin()
   : RUBROS[c.rubro].nombre;
 const colEmpresa = { clave: 'titulo', titulo: 'Empresa', valor: c => c.titulo, clase: 'col-empresa', html: c => `<button class="enlace nombre" onclick="abrirFicha('cuenta', ${c.id})">${escapeHtml(c.titulo)}</button><small>${escapeHtml(c.contacto || c.giro || '')}</small>
   <small>${aunNoCompra(c).length ? 'Aún no compra: ' + aunNoCompra(c).join(', ').toLowerCase() : 'Compra de todo'}</small>` };
+const colMonto = (clave, titulo) => ({ clave, titulo, num: true, valor: c => c[clave], html: c => c[clave] ? fmtMoneda(c[clave]) : vacio });
+const colCategorias = [colMonto('montoCargadores', 'Cargadores'), colMonto('montoBaterias', 'Baterías'), colMonto('montoPantallas', 'Pantallas'), colMonto('montoServicios', 'Servicios')];
 const colComunes = [
   { clave: 'prioridad', titulo: 'Prior.', valor: c => c.prioridad || 'Z', html: pildora },
   { clave: 'numCompras', titulo: 'Compras', num: true, valor: c => c.numCompras, html: c => fmtNum(c.numCompras) },
   { clave: 'montoTotal', titulo: 'Monto 12 m.', num: true, valor: c => c.montoTotal, html: c => fmtMoneda(c.montoTotal) },
+  ...colCategorias,
   { clave: 'ultimaCompra', titulo: 'Última compra', valor: c => c.ultimaCompra, html: c => fmtFecha(c.ultimaCompra) },
 ];
 const colAcciones = [
@@ -419,6 +417,11 @@ async function cargarFicha(pedida) {
   }
 }
 function cerrarFicha() { fichaAbierta = null; $('modalFichaOverlay').classList.remove('open'); }
+async function quitarDesdeFicha(tipo, id) {
+  if (tipo === 'cuenta') await quitarCuenta(id); else await eliminarClienteAnalisis(id);
+  // Si se canceló la confirmación, el cliente sigue en la lista y la ficha queda abierta.
+  if (!(tipo === 'cuenta' ? cuentas?.some(c => c.id === id) : buscarCliente(id))) cerrarFicha();
+}
 
 function pintarFicha(recien) {
   if (!fichaAbierta) return;
@@ -448,6 +451,7 @@ function pintarFicha(recien) {
     ${email ? `<a class="btn-accion" href="mailto:${encodeURIComponent(email)}${mensaje ? '?body=' + encodeURIComponent(mensaje) : ''}">Correo</a>` : ''}
     ${tipo === 'cuenta' ? `<button class="btn-accion" onclick="abrirGuia('${o.rubro}', ${o.id})">Mensaje sugerido</button>` : ''}
     <button class="btn-accion" onclick="abrirComentarios('${tipo}', ${id})">Notas${o.historial.length ? ' (' + o.historial.length + ')' : ''}</button>
+    ${esAdmin() ? `<button class="btn-accion quitar" title="Sacar de estas listas" onclick="quitarDesdeFicha('${tipo}', ${id})">Quitar</button>` : ''}
     ${f?.whatsapp ? `<a class="btn-accion" href="clientes-whatsapp.html?abrirConversacion=${f.whatsapp.conversacionId}" target="_blank" rel="noopener">Chat en el ERP (${fmtFecha(f.whatsapp.fecha)})</a>` : ''}`;
 
   const datos = [
@@ -604,7 +608,6 @@ function prepararPantalla() {
     columnas: [colEmpresa, ...colComunes, ...colAcciones, { clave: 'rubro', titulo: 'Cambiar rubro', html: selectorRubro }],
   });
 
-  const monto = (clave, titulo) => ({ clave, titulo, num: true, valor: c => c[clave], html: c => c[clave] ? fmtMoneda(c[clave]) : vacio });
   crearTabla('compras', {
     orden: 'montoTotal', asc: false, filas: () => compras?.[segmento]?.clientes || [], buscar: c => `${c.empresa || ''} ${c.clienteNombre || ''}`, vacia: 'Sin clientes en este grupo.',
     columnas: [
@@ -612,13 +615,10 @@ function prepararPantalla() {
       { clave: 'clienteNombre', titulo: 'Cliente', valor: c => c.clienteNombre || '', html: c => `<button class="enlace nombre" onclick="abrirFicha('cliente', ${c.clienteId})">${escapeHtml(c.clienteNombre || `Cliente #${c.clienteId}`)}</button>` },
       { clave: 'rut', titulo: 'RUT', valor: c => c.rut || '', html: c => dato(c.rut) },
       { clave: 'numCompras', titulo: 'N° compras', num: true, valor: c => c.numCompras, html: c => fmtNum(c.numCompras) },
-      monto('montoTotal', 'Monto total'), monto('montoCargadores', 'Cargadores'), monto('montoBaterias', 'Baterías'), monto('montoPantallas', 'Pantallas'), monto('montoServicios', 'Servicios'),
+      colMonto('montoTotal', 'Monto total'), ...colCategorias,
       { clave: 'ultimaCompra', titulo: 'Última compra', valor: c => c.ultimaCompra || '', html: c => fmtFecha(c.ultimaCompra) },
       { clave: 'acciones', titulo: 'Contactar', clase: 'col-acciones', html: c => `${datoContacto('cliente', c.clienteId, c.telefono, c.email)}<button class="btn-accion ficha" onclick="abrirFicha('cliente', ${c.clienteId})">Ver ficha</button>
-          ${telefonoWa(c.telefono) ? `<a class="btn-accion" href="https://wa.me/${telefonoWa(c.telefono)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
-          ${c.email ? `<a class="btn-accion" href="mailto:${encodeURIComponent(c.email)}" title="${escapeHtml(c.email)}">Correo</a>` : ''}
-          <button class="btn-accion" onclick="abrirComentarios('cliente', ${c.clienteId})">Notas${c.historial.length ? ' (' + c.historial.length + ')' : ''}</button>
-          ${esAdmin() ? `<button class="btn-accion" onclick="eliminarClienteAnalisis(${c.clienteId})">Quitar</button>` : ''}` },
+          <button class="btn-accion" onclick="abrirComentarios('cliente', ${c.clienteId})">Notas${c.historial.length ? ' (' + c.historial.length + ')' : ''}</button>` },
       { clave: 'estado', titulo: 'Estado', valor: c => ESTADOS[c.estado] || '', html: c => esAdmin()
         ? `<select class="selectEstado" aria-label="Estado" onchange="cambiarEstadoAnalisis(${c.clienteId}, this.value)">${Object.entries(ESTADOS).map(([v, l]) => `<option value="${v}" ${c.estado === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
         : (ESTADOS[c.estado] || escapeHtml(c.estado)) },
