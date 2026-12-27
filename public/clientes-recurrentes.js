@@ -471,17 +471,18 @@ function pintarFicha(recien) {
     direcciones.map(d => `<tr><td>${dato(d.nombre)}</td><td>${dato(d.direccion)}</td><td>${dato(d.comuna)}</td><td>${dato(d.ciudad)}</td></tr>`));
 
   const r = f.resumen;
+  const notasCredito = f.documentos.filter(d => d.nc);
   html += `<h4>Resumen de compras (últimos ${r.anios} años, con IVA)</h4>`;
   if (!f.documentos.length) html += '<p class="empty-note">No hay facturas ni boletas en Bsale para este cliente en ese período.</p>';
   else {
-    html += `<div class="ficha-cifras"><div><span>Facturas y boletas</span><b>${fmtNum(r.compras)}</b></div><div><span>Total neto de devoluciones</span><b>${fmtMoneda(r.total)}</b></div>
+    html += `<div class="ficha-cifras"><div><span>Facturas y boletas</span><b>${fmtNum(r.compras)}</b></div><div><span>Total comprado</span><b>${fmtMoneda(r.total)}</b>${notasCredito.length ? `<small>Ya descontadas ${fmtNum(notasCredito.length)} notas de crédito por ${fmtMoneda(-notasCredito.reduce((t, d) => t + d.monto, 0))}</small>` : ''}</div>
       <div><span>Primera compra</span><b>${fmtFecha(r.primera)}</b></div><div><span>Última compra</span><b>${fmtFecha(r.ultima)}</b></div></div>`;
     html += tablaFicha([['Categoría'], ['Unidades', true], ['Monto', true]],
       r.categorias.map(c => `<tr><td>${escapeHtml(c.nombre)}</td>${celdaNum(c.unidades)}${celdaNum(c.monto, fmtMoneda(c.monto))}</tr>`));
     html += `<h4>Productos que ha comprado (${fmtNum(r.productos.length)})</h4>` + tablaFicha([['Producto'], ['Categoría'], ['Unidades', true], ['Veces', true], ['Última'], ['Monto', true]],
       r.productos.map(p => `<tr><td>${escapeHtml(p.nombre)}<small>${escapeHtml([p.sku, p.detalle].filter(Boolean).join(' · '))}</small></td><td>${escapeHtml(p.categoria)}</td>
         ${celdaNum(p.unidades)}${celdaNum(p.veces)}${celdaFecha(p.ultima)}${celdaNum(p.monto, fmtMoneda(p.monto))}</tr>`));
-    html += `<h4>Facturas, boletas y notas de crédito (${fmtNum(f.documentos.length)})</h4>` + tablaFicha([['Fecha'], ['Documento'], ['N°', true], ['Productos'], ['Monto', true], ['Bsale']],
+    html += `<h4>${notasCredito.length ? 'Facturas, boletas y notas de crédito' : 'Facturas y boletas'} (${fmtNum(f.documentos.length)})</h4>` + tablaFicha([['Fecha'], ['Documento'], ['N°', true], ['Productos'], ['Monto', true], ['Bsale']],
       f.documentos.map(d => `<tr>${celdaFecha(d.fecha)}<td>${escapeHtml(d.tipo)}</td>${celdaNum(Number(d.numero), escapeHtml(d.numero))}
         <td class="ficha-lineas">${d.productos.map(p => `<div>${fmtNum(Math.abs(p.unidades))} × ${escapeHtml(p.nombre)}</div>`).join('') || vacio}</td>
         ${celdaNum(d.monto, fmtMoneda(d.monto))}<td>${enlaceExterno(d.url, 'Ver documento')}</td></tr>`));
