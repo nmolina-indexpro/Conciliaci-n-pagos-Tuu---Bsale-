@@ -16,6 +16,10 @@
 // Rutas que se pueden ver SIN sesión (la propia página de login, y las
 // llamadas que la hacen funcionar). Todo lo demás exige sesión válida.
 const RUTAS_PUBLICAS = new Set([
+  // Iconos del correo del cupón web (lib/cupon-web.js): los carga el programa de correo del cliente, sin sesión.
+  '/correo/stock.png',
+  '/correo/garantia.png',
+  '/correo/soporte.png',
   '/login.html',
   '/api/auth-login',
   '/api/auth-bootstrap',
