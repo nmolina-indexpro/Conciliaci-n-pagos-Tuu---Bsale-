@@ -250,8 +250,8 @@
   </details>
 
   <details class="orden-col-panel" id="panelOrdenColecciones" ontoggle="if(this.open) cargarOrdenColecciones()" style="margin:12px 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;">
-    <summary style="cursor:pointer;font-weight:700;">Orden de las colecciones por stock <span class="sub" style="font-weight:400;">— más stock primero, agotados al final, en todas las colecciones de Shopify</span></summary>
-    <div class="sub" style="margin:8px 0;">Shopify no trae ese orden, así que el ERP deja cada colección en <b>orden manual</b> y la reordena solo 4 veces al día (y con el botón de abajo). A igual stock se respeta el orden que ya tenía la colección. Los productos sin inventario controlado (servicios) van después de los que tienen stock y antes de los agotados. No se tocan las colecciones técnicas de las apps de búsqueda. La colección «Todos los productos» (/collections/all) usa otra regla: primero lo disponible ordenado por más vendido y al final los agotados.</div>
+    <summary style="cursor:pointer;font-weight:700;">Orden de las colecciones por ventas <span class="sub" style="font-weight:400;">— lo disponible del más vendido al menos vendido, agotados al final, en todas las colecciones de Shopify</span></summary>
+    <div class="sub" style="margin:8px 0;">Shopify no trae ese orden, así que el ERP deja cada colección en <b>orden manual</b> y la reordena solo 4 veces al día (y con el botón de abajo). Primero lo disponible, del más vendido al menos vendido (ranking de Shopify), y al final los agotados. Los productos sin inventario controlado (servicios) cuentan como disponibles. No se tocan las colecciones técnicas de las apps de búsqueda. La colección «Todos los productos» (/collections/all) sigue la misma regla y tiene su propia tarea por ser la más grande.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
       <button class="btn-ghost" onclick="cargarOrdenColecciones()">↻ Ver estado</button>
       <button class="btn-ghost" id="btnSimularOrden" onclick="correrOrdenColecciones('simular')">Simular (no cambia nada)</button>
@@ -846,7 +846,7 @@ async function correrOrdenColecciones(accion, handle){
   const wrap = document.getElementById('wrapOrdenColecciones'), est = document.getElementById('estadoOrdenColecciones');
   if(accion === 'ejecutar' && !confirm(handle === 'all'
     ? 'Esto ordena «Todos los productos» (/collections/all) por más vendidos, con los agotados al final. Puede necesitar varias pulsaciones. ¿Continuar?'
-    : 'Esto deja las colecciones de Shopify en orden manual y las reordena por stock (puede tardar y cambia lo que ven los clientes). ¿Continuar?')) return;
+    : 'Esto deja las colecciones de Shopify en orden manual y las reordena por ventas, con los agotados al final (puede tardar y cambia lo que ven los clientes). ¿Continuar?')) return;
   ['btnSimularOrden','btnEjecutarOrden','btnOrdenTodos'].forEach(id => document.getElementById(id).disabled = true);
   est.textContent = accion === 'simular' ? 'Simulando…' : 'Ordenando…'; wrap.innerHTML = '';
   try{
