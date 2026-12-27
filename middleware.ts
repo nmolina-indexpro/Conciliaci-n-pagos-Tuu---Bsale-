@@ -59,6 +59,10 @@ function esTicketsZohoSyncCronPublico(pathname, searchParams) {
 function esOrdenServicioPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'orden-servicio-publico';
 }
+// Cupón de la ventana de la tienda: el pedido llega del navegador del visitante (origen, trampa y topes en el handler); el recordatorio usa CRON_SECRET.
+function esCuponWebPublico(pathname, searchParams) {
+  return pathname === '/api/negocio' && ['cupon-web-publico', 'cupon-web-cron'].includes(searchParams.get('recurso'));
+}
 function esDevolucionPublica(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'devolucion-publico';
 }
@@ -285,6 +289,7 @@ export default async function middleware(req) {
   if (
     RUTAS_PUBLICAS.has(pathname) ||
     esDevolucionPublica(pathname, url.searchParams) ||
+    esCuponWebPublico(pathname, url.searchParams) ||
     esWebhookWhatsappPublico(pathname, url.searchParams) ||
     esMailingPublico(pathname, url.searchParams) ||
     esAlertasSitioWebNotificarPublico(pathname, url.searchParams) ||

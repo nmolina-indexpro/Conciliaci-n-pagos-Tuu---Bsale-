@@ -29,6 +29,7 @@ import { normalizarConfig as normalizarConfigDW, analizarProducto as analizarPro
 import { enviarCorreo, enviarCorreoIndexpro, enviarCorreoIndexscale } from '../lib/mailer.js';
 import { manejarOrdenServicioPublico } from '../lib/orden-servicio-ficha.js';
 import { manejarDevolucionPublica } from '../lib/devolucion-publica.js';
+import { manejarCuponWebPublico, manejarCuponWebCron } from '../lib/cupon-web.js';
 import { listarDescontinuados as listarDescontinuadosCD, marcarDescontinuado as marcarDescontinuadoCD, enCaminoPorSku as enCaminoPorSkuCD } from '../lib/compras-daxis.js';
 import { correoSemanalNasBackup, correoRevisionNasBackup } from '../lib/nas-backup-correo.js';
 import { parsearRegistroFonoip } from '../lib/llamadas-fonoip.js';
@@ -335,6 +336,9 @@ export default async function handler(req, res) {
   // Logística inversa: página pública «Mi devolución» (sin sesión). Ver lib/devolucion-publica.js.
   // descuentosWebGql() ENTREGA la función de consulta (no es la consulta): se pide solo cuando hace falta.
   if (req.query.recurso === 'devolucion-publico') return manejarDevolucionPublica(req, res, { getSql, gql: async (q, v) => (await descuentosWebGql())(q, v) });
+  // Cupón de envío gratis de la ventana de la tienda (correo al instante y recordatorio a las 12 h). Ver lib/cupon-web.js.
+  if (req.query.recurso === 'cupon-web-publico') return manejarCuponWebPublico(req, res, { getSql, enviarCorreo });
+  if (req.query.recurso === 'cupon-web-cron') return manejarCuponWebCron(req, res, { getSql, enviarCorreo });
   if (req.query.recurso === 'tickets-carritos-cron') return manejarTicketsCarritosCron(req, res);
   if (req.query.recurso === 'tickets-zoho-sync-cron') return manejarTicketsZohoSyncCron(req, res);
   // Correos que llegan a soporteti@indexpro.cl (los envía un Google Apps Script del buzón, con la clave TICKETS_CORREO_KEY en x-api-key). Ver lib/tickets-correo.js.

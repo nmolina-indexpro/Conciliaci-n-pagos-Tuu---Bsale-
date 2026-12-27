@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PGlite } from '@electric-sql/pglite';
+import { asegurarTablaCuponWeb, normalizarCorreo, pedirCupon, enviarRecordatorios, datosCodigo, correoCupon } from '../../lib/cupon-web.js';
+
+const db = new PGlite();
+const sql = (partes, ...v) => db.query(partes.reduce((t, p, i) => t + (i ? '$' + i : '') + p, ''), v);
+const enviados = [];
+const enviarCorreo = async (m) => { enviados.push(m); return { enviado: true }; };
+let usado = false;
+const shopify = { crear: async () => 'gid://shopify/DiscountCodeNode/1', usado: async () => usado };
+const T0 = Date.parse('2026-12-27T15:00:00Z');
+const H = 3600_000;
+const dir = (nombre) => `${nombre}@example.com`;
+
+test('correo', () => {
+  assert.equal(normalizarCorreo(`  Prueba@Example.com `), dir('prueba'));
+  assert.equal(normalizarCorreo('sin-dominio@nada'), null);
+  assert.equal(normalizarCorreo('con espacio@example.com'), null);
+});
+
+test('el código dura 24 h, un solo uso, solo tarifa RM', () => {
+  const d = datosCodigo({ codigo: 'ENVIO-X', desde: T0, vence: T0 + 24 * H });
+  assert.equal(Date.parse(d.endsAt) - Date.parse(d.startsAt), 24 * H);
+  assert.equal(d.usageLimit, 1);
+  assert.equal(d.maximumShippingPrice, '2490');
+});
+
+test('un cupón por correo y un solo recordatorio a las 12 h', async () => {
+  await asegurarTablaCuponWeb(sql);
+  const r = await pedirCupon(sql, dir('uno'), { enviarCorreo, shopify, ahora: T0 });
+  assert.equal(r.estado, 'ok');
+  assert.match(r.codigo, /^ENVIO-/);
+  const repetido = await pedirCupon(sql, dir('uno'), { enviarCorreo, shopify, ahora: T0 + H });
+  assert.equal(repetido.estado, 'ya_enviado');
+  assert.equal(repetido.codigo, undefined);
+  assert.equal((await pedirCupon(sql, dir('uno'), { enviarCorreo, shopify, ahora: T0 + 30 * H })).estado, 'ya_usado');
+
+  assert.equal((await enviarRecordatorios(sql, { enviarCorreo, shopify, ahora: T0 + 11 * H })).enviados, 0);
+  assert.equal((await enviarRecordatorios(sql, { enviarCorreo, shopify, ahora: T0 + 12 * H })).enviados, 1);
+  assert.equal((await enviarRecordatorios(sql, { enviarCorreo, shopify, ahora: T0 + 13 * H })).enviados, 0);
+  assert.equal(enviados.length, 2);
+  assert.match(enviados[1].asunto, /12 horas/);
+});
+
+test('si ya lo usó no hay recordatorio', async () => {
+  await pedirCupon(sql, dir('dos'), { enviarCorreo, shopify, ahora: T0 });
+  usado = true;
+  const r = await enviarRecordatorios(sql, { enviarCorreo, shopify, ahora: T0 + 12 * H });
+  assert.deepEqual([r.enviados, r.usados], [0, 1]);
+});
+
+test('si Shopify falla se puede reintentar', async () => {
+  const roto = { crear: async () => { throw new Error('no'); } };
+  await assert.rejects(pedirCupon(sql, dir('tres'), { enviarCorreo, shopify: roto, ahora: T0 }));
+  assert.equal((await pedirCupon(sql, dir('tres'), { enviarCorreo, shopify, ahora: T0 })).estado, 'ok');
+});
+
+test('el recordatorio no ofrece baja de recordatorio', () => {
+  assert.doesNotMatch(correoCupon({ codigo: 'X', vence: T0 + 12 * H, token: 't', recordatorio: true, ahora: T0 }).html, /No quiero recordatorio/);
+});
