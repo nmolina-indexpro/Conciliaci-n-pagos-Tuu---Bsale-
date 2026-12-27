@@ -88,3 +88,15 @@ test('vistas, búsqueda y orden', () => {
   const orden = NOTAS.ordenar([n({ titulo: 'b' }), n({ titulo: 'a', vence: '2027-01-11' }), n({ titulo: 'f', fijada: true })], 'fecha').map((x) => x.titulo);
   assert.deepEqual(orden, ['f', 'a', 'b']);
 });
+
+test('fecha por ítem: ordena, avisa por correo y se conserva al editar el texto', async () => {
+  const sql = crearBase(), correos = [];
+  await llamar(sql, dueno, { accion: 'guardar', nota: { titulo: 'Lista', items: [{ t: 'urgente', vence: '2027-01-09' }, { t: 'sin fecha' }, { t: 'hecho', ok: true, vence: '2027-01-01' }] } });
+  await llamar(sql, dueno, { accion: 'config', titulos: true });
+  const r = await enviarAvisoNotas(sql, { enviarCorreo: async (m) => { correos.push(m); return { enviado: true }; }, urlBase: 'https://erp.prueba', hoy: '2027-01-10' });
+  assert.equal(r.pendientes, 1);
+  assert.ok(correos[0].html.includes('urgente') && correos[0].html.includes('Atrasados'));
+  const n = (await llamar(sql, dueno)).datos.notas[0];
+  assert.equal(NOTAS.fechaEfectiva(n), '2027-01-09');
+  assert.equal(NOTAS.conservarFechas(NOTAS.textoAItems('urgente\notro'), n.items)[0].vence, '2027-01-09');
+});

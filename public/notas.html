@@ -56,7 +56,15 @@
   .nota h3{font-family:'Space Grotesk',sans-serif;font-size:14.5px;margin:0;overflow-wrap:anywhere;}
   .nota .cab{display:flex;gap:8px;justify-content:space-between;align-items:flex-start;}
   .nota .cuerpo{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;margin-top:6px;max-height:260px;overflow:auto;}
-  .item{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.45;padding:3px 0;cursor:pointer;overflow-wrap:anywhere;}
+  .item{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.45;padding:3px 0;overflow-wrap:anywhere;}
+  .item label{flex:1;min-width:0;cursor:pointer;display:flex;gap:8px;align-items:flex-start;}
+  .fecha-item{position:relative;flex-shrink:0;}
+  .fecha-item button{background:none;border:1px solid transparent;color:var(--muted);font-size:11px;font-weight:600;padding:0 6px;border-radius:999px;opacity:.55;}
+  .fecha-item button.con{opacity:1;border-color:var(--line);}
+  .fecha-item button.rojo{background:var(--red-bg);color:var(--red);border-color:transparent;} .fecha-item button.naranja{background:var(--amber-dim);color:#8A4B04;border-color:transparent;}
+  .fecha-item input{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;pointer-events:none;}
+  .nuevo-item{width:100%;border:none;border-bottom:1px dashed var(--line);border-radius:0;padding:5px 2px;font-size:13px;margin-top:4px;background:none;}
+  details.marcados{margin-top:6px;} details.marcados summary{cursor:pointer;font-size:12px;color:var(--muted);}
   .item input{width:16px;height:16px;flex-shrink:0;margin:1px 0 0;accent-color:var(--primary);}
   .item.ok span{text-decoration:line-through;color:var(--muted);}
   .avance{font-size:11px;color:var(--muted);margin-top:4px;}
@@ -110,7 +118,7 @@
       <input type="text" class="titulo" id="cTitulo" maxlength="200" placeholder="Título (opcional)">
       <textarea id="cTexto" rows="2" placeholder="Crear una nota o pendiente…  (Ctrl + Enter para guardar)"></textarea>
       <div class="fila">
-        <label class="marca"><input type="checkbox" id="cLista"> Checklist (una línea por ítem)</label>
+        <label class="marca"><input type="checkbox" id="cLista" checked> Checklist (una línea por ítem)</label>
         <select id="cCategoria" title="Categoría" onchange="elegirCategoria(this)"></select>
         <select id="cPrioridad" title="Prioridad"><option value="alta">Prioridad alta</option><option value="normal" selected>Prioridad normal</option><option value="baja">Prioridad baja</option></select>
         <input type="date" id="cVence" title="Fecha límite (con fecha, aparece en el correo de pendientes)">
@@ -191,6 +199,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
 const API = '/api/negocio?recurso=notas';
 const VISTAS = [['pendientes', 'Pendientes'], ['hoy', 'Hoy y atrasadas'], ['semana', 'Próximos 7 días'], ['hechas', 'Hechas'], ['papelera', 'Papelera']];
 let notas = [], categoriasBase = [], hoy = '', vista = 'pendientes', categoria = '', editando = null;
+const abiertos = new Set(); // tarjetas con los marcados desplegados
 
 async function api(cuerpo) {
   const r = await fetch(API, cuerpo ? { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(cuerpo) } : undefined);
@@ -251,8 +260,19 @@ function pintar() {
 
 function tarjeta(n) {
   const activa = n.estado === 'activa';
-  const atrasada = activa && n.vence && n.vence < hoy;
-  const items = n.items || [], listos = items.filter((i) => i.ok).length;
+  const proxima = NOTAS.fechaEfectiva(n);
+  const atrasada = activa && proxima && proxima < hoy;
+  const items = n.items || [];
+  const fila = (i, k) => {
+    const tono = !i.ok && i.vence ? (i.vence < hoy ? 'rojo' : i.vence === hoy ? 'naranja' : '') : '';
+    const fechaItem = i.ok || !activa ? '' : `<span class="fecha-item"><button type="button" class="${i.vence ? 'con ' + tono : ''}" data-poner-fecha="${k}" title="Fecha límite de este ítem">${i.vence ? esc(i.vence.slice(8) + '-' + i.vence.slice(5, 7)) : 'fecha'}</button><input type="date" tabindex="-1" data-fecha="${k}" value="${esc(i.vence || '')}"></span>`;
+    return `<div class="item ${i.ok ? 'ok' : ''}"><label><input type="checkbox" data-item="${k}" ${i.ok ? 'checked' : ''} ${n.estado === 'papelera' ? 'disabled' : ''}><span>${esc(i.t)}</span></label>${fechaItem}</div>`;
+  };
+  const pendientes = items.map((i, k) => (i.ok ? '' : fila(i, k))).join('');
+  const marcados = items.filter((i) => i.ok).length;
+  const lista = items.length ? `<div style="margin-top:6px">${pendientes}
+    ${activa ? '<input class="nuevo-item" data-nuevo maxlength="500" placeholder="+ Agregar ítem y Enter">' : ''}
+    ${marcados ? `<details class="marcados" ${abiertos.has(n.id) ? 'open' : ''}><summary>${marcados} ${marcados === 1 ? 'marcado' : 'marcados'}</summary>${items.map((i, k) => (i.ok ? fila(i, k) : '')).join('')}</details>` : ''}</div>` : '';
   const fecha = n.vence ? `<span class="chip ${atrasada ? 'rojo' : activa && n.vence === hoy ? 'naranja' : ''}">${atrasada ? 'Atrasada: ' : n.vence === hoy ? 'Hoy: ' : ''}${esc(n.vence.split('-').reverse().join('-'))}</span>` : '';
   const boton = (accion, texto) => `<button class="btn-ghost btn-mini" data-accion="${accion}">${texto}</button>`;
   const acciones = n.estado === 'papelera' ? boton('activa', 'Restaurar') + boton('eliminar', 'Borrar definitivo')
@@ -260,7 +280,7 @@ function tarjeta(n) {
   return `<article class="nota ${n.fijada ? 'fijada' : ''} ${atrasada ? 'atrasada' : ''}" data-id="${n.id}">
     <div class="cab"><h3>${esc(n.titulo)}</h3>${activa ? `<button class="pin ${n.fijada ? 'on' : ''}" data-accion="fijar" title="${n.fijada ? 'Dejar de fijar' : 'Fijar arriba'}">${n.fijada ? 'Fijada' : 'Fijar'}</button>` : ''}</div>
     ${n.cuerpo ? `<div class="cuerpo">${esc(n.cuerpo)}</div>` : ''}
-    ${items.length ? `<div style="margin-top:6px">${items.map((i, k) => `<label class="item ${i.ok ? 'ok' : ''}"><input type="checkbox" data-item="${k}" ${i.ok ? 'checked' : ''} ${n.estado === 'papelera' ? 'disabled' : ''}><span>${esc(i.t)}</span></label>`).join('')}</div><div class="avance">${listos} de ${items.length}</div>` : ''}
+    ${lista}
     <div class="chips"><span class="chip">${esc(n.categoria)}</span>${fecha}${n.prioridad === 'alta' ? '<span class="chip rojo">Alta</span>' : n.prioridad === 'baja' ? '<span class="chip">Baja</span>' : ''}</div>
     <div class="acciones">${acciones}</div>
   </article>`;
@@ -281,20 +301,45 @@ $('grilla').addEventListener('click', async (e) => {
     await cargar();
   } catch (err) { estado(err.message, true); }
 });
-$('grilla').addEventListener('change', async (e) => {
-  const c = e.target.closest('[data-item]');
-  if (!c) return;
-  const n = notas.find((x) => x.id === Number(c.closest('.nota').dataset.id));
-  n.items[Number(c.dataset.item)].ok = c.checked;
+const notaDe = (el) => notas.find((x) => x.id === Number(el.closest('.nota').dataset.id));
+async function guardarItems(n) {
   pintar();
   try { await api({ accion:'guardar', id:n.id, nota:n }); }
-  catch (err) { estado('No se guardó la marca: ' + err.message, true); await cargar(); }
+  catch (err) { estado('No se guardó el cambio: ' + err.message, true); await cargar(); }
+}
+$('grilla').addEventListener('change', (e) => {
+  const c = e.target.closest('[data-item]'), f = e.target.closest('[data-fecha]');
+  if (!c && !f) return;
+  const n = notaDe(c || f);
+  if (c) n.items[Number(c.dataset.item)].ok = c.checked;
+  else n.items[Number(f.dataset.fecha)].vence = f.value || null;
+  guardarItems(n);
 });
+$('grilla').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-poner-fecha]');
+  if (!b) return;
+  const campo = b.nextElementSibling;
+  try { campo.showPicker(); } catch (err) { campo.focus(); }
+});
+$('grilla').addEventListener('keydown', async (e) => {
+  const c = e.target.closest('[data-nuevo]');
+  if (!c || e.key !== 'Enter' || !c.value.trim()) return;
+  const n = notaDe(c);
+  n.items.push(NOTAS.lineaAItem(c.value));
+  await guardarItems(n);
+  const otra = document.querySelector('.nota[data-id="' + n.id + '"] [data-nuevo]');
+  if (otra) otra.focus();
+});
+$('grilla').addEventListener('toggle', (e) => {
+  if (!e.target.matches('details.marcados')) return;
+  const id = Number(e.target.closest('.nota').dataset.id);
+  if (e.target.open) abiertos.add(id); else abiertos.delete(id);
+}, true);
 
 function notaDesde(p) {
   const txt = $(p + 'Texto').value, lista = $(p + 'Lista').checked;
   return {
-    titulo: $(p + 'Titulo').value, cuerpo: lista ? '' : txt, items: lista ? NOTAS.textoAItems(txt) : [],
+    titulo: $(p + 'Titulo').value, cuerpo: lista ? '' : txt, items: lista ? NOTAS.conservarFechas(NOTAS.textoAItems(txt), p === 'e' ? notas.find((x) => x.id === editando)?.items : []) : [],
     categoria: $(p + 'Categoria').value, prioridad: $(p + 'Prioridad').value, vence: $(p + 'Vence').value || null, fijada: $(p + 'Fijada').checked,
   };
 }
@@ -316,7 +361,7 @@ function abrirEditar(n) {
   editando = n.id;
   const lista = (n.items || []).length > 0;
   $('eTitulo').value = n.titulo;
-  $('eTexto').value = lista ? [n.cuerpo, NOTAS.itemsATexto(n.items)].filter(Boolean).join('\n') : n.cuerpo;
+  $('eTexto').value = lista ? [...(n.cuerpo ? [n.cuerpo] : []), NOTAS.itemsATexto(n.items)].join('\n') : n.cuerpo;
   $('eLista').checked = lista;
   llenarCategorias();
   $('eCategoria').value = n.categoria; $('ePrioridad').value = n.prioridad; $('eVence').value = n.vence || ''; $('eFijada').checked = n.fijada;

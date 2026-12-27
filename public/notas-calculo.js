@@ -35,13 +35,23 @@
 
   const sumarDias = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
+  // La fecha de una nota es la más próxima entre la suya y las de sus ítems sin marcar.
+  const fechaEfectiva = (n) => [n.vence, ...(n.items || []).filter((i) => !i.ok).map((i) => i.vence)].filter(Boolean).sort()[0] || null;
+
+  // Al editar una lista como texto, cada ítem que sigue igual conserva su fecha.
+  function conservarFechas(nuevos, viejos) {
+    const fechas = new Map((viejos || []).filter((i) => i.vence).map((i) => [i.t, i.vence]));
+    return nuevos.map((i) => (fechas.has(i.t) ? { ...i, vence: fechas.get(i.t) } : i));
+  }
+
   // vista: 'pendientes' | 'hoy' (atrasadas y de hoy) | 'semana' (hasta 7 días) | 'hechas' | 'papelera'
   function enVista(n, vista, hoy) {
     if (vista === 'hechas') return n.estado === 'hecha';
     if (vista === 'papelera') return n.estado === 'papelera';
     if (n.estado !== 'activa') return false;
-    if (vista === 'hoy') return Boolean(n.vence) && n.vence <= hoy;
-    if (vista === 'semana') return Boolean(n.vence) && n.vence <= sumarDias(hoy, 7);
+    const vence = fechaEfectiva(n);
+    if (vista === 'hoy') return Boolean(vence) && vence <= hoy;
+    if (vista === 'semana') return Boolean(vence) && vence <= sumarDias(hoy, 7);
     return true;
   }
 
@@ -55,7 +65,7 @@
 
   // Fijadas primero; después según el orden elegido.
   function ordenar(notas, orden) {
-    const fecha = (n) => n.vence || '9999-99-99';
+    const fecha = (n) => fechaEfectiva(n) || '9999-99-99';
     const reciente = (a, b) => String(b.actualizada_en || '').localeCompare(String(a.actualizada_en || ''));
     const reglas = {
       fecha: (a, b) => fecha(a).localeCompare(fecha(b)) || PRIORIDAD[a.prioridad] - PRIORIDAD[b.prioridad] || reciente(a, b),
@@ -67,5 +77,5 @@
     return [...notas].sort((a, b) => (b.fijada ? 1 : 0) - (a.fijada ? 1 : 0) || regla(a, b));
   }
 
-  return { lineaAItem, textoAItems, itemsATexto, interpretarPegado, enVista, coincide, ordenar, sumarDias };
+  return { lineaAItem, textoAItems, itemsATexto, interpretarPegado, enVista, coincide, ordenar, sumarDias, fechaEfectiva, conservarFechas };
 });
