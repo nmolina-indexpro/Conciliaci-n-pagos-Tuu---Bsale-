@@ -555,6 +555,7 @@
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
 <script src="sondeo-activo.js"></script>
+<script src="compras-equivalentes.js"></script>
 <script src="preferencias-vista.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -1029,31 +1030,15 @@ const REGEX_PROVEEDOR_DM = /dos\s*(mundos?|mudos)|\bdm\b/i;
 const SKUS_LIMPIEZA_DM = new Set(['KCL1005', 'KCL1023']);
 const CATEGORIAS_DM = new Set(['CARGADOR ALTERNATIVO', 'BATERIA ALTERNATIVA', 'BATERIA ALTERNATIVA MACBOOK', 'BATERIA ALTERNATIVA NOTEBOOK', 'CELULAR', 'FUNDA NOTEBOOK', 'BASE NOTEBOOK', 'HERRAMIENTAS']);
 
-// Stock del equivalente Daxis (pedido del usuario): un cargador/batería
-// alternativo y su versión Daxis son el MISMO modelo físico (misma marca,
-// voltaje, amperaje y punta/conector) -- si Daxis ya tiene stock de ese
-// modelo, no hace falta comprarle a DM el alternativo. Se emparejan por
-// nombre: "CARGADOR ALTERNATIVO ACER 19V 3.42A 5.5X1.7MM" vs "CARGADOR
-// NOTEBOOK DAXIS ACER 19V 3.42A 5.5X1.7MM" -- se saca la calificación
-// (Alternativo/Alternativa/"Notebook Daxis") y lo que queda (marca +
-// especificaciones técnicas) debe calzar EXACTO -- confirmado en vivo que
-// el conector/punta puede variar entre marcas parecidas (ej. mismo Acer
-// 19V pero conector 3.0X1.1MM vs 5.5X1.7MM son productos DISTINTOS, no
-// deben calzar), así que una comparación parcial sería incorrecta.
-function limpiarNombreParaComparar(nombre){
-  return (nombre || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/\bcargador\s+notebook\s+daxis\b/g, 'cargador')
-    .replace(/\bbateria\s+notebook\s+daxis\b/g, 'bateria')
-    .replace(/\bcargador\s+alternativo\b/g, 'cargador')
-    .replace(/\bbateria\s+alternativa\b/g, 'bateria')
-    .replace(/\s+/g, ' ').trim();
-}
-function stockDaxisEquivalente(producto){
-  if(!/cargador alternativo|bateria alternativa/.test(normalizarCat(producto.categoria))) return null; // solo aplica a cargadores/baterías, no fundas/bases/etc.
-  const clave = limpiarNombreParaComparar(producto.nombre);
-  const equivalentes = datosSkus.filter(s => ['cargador daxis', 'bateria daxis'].includes(normalizarCat(s.categoria)) && limpiarNombreParaComparar(s.nombre) === clave);
-  if(equivalentes.length === 0) return null;
-  return equivalentes.reduce((a, s) => a + (s.stockActual || 0), 0);
+// Stock del equivalente Daxis (pedido del usuario): un cargador/batería alternativo y su versión Daxis son la misma pieza -- si Daxis ya tiene stock, no hace
+// falta comprarle a DM el alternativo. Cómo se emparejan (cargadores por nombre exacto, baterías además por marca + código): public/compras-equivalentes.js.
+function celdaStockDaxis(producto){
+  const e = EquivalentesDaxis.equivalenteDaxis(producto, datosSkus);
+  if(!e) return '<span class="empty-note">—</span>';
+  const detalle = escapeHtml(e.productos.map(p => `${p.code} · ${p.nombre}: ${fmtNum(p.stockActual || 0)} u.`).join('\n')); // para comprobar con qué Daxis se emparejó
+  return e.stock > 0
+    ? `<b style="color:#15803D;" title="${detalle}">${fmtNum(e.stock)} ✓ no comprar</b>`
+    : `<span title="${detalle}">${fmtNum(e.stock)}</span>`;
 }
 const filtrosDMCategoria = {
   'cargador-alternativo': s => normalizarCat(s.categoria) === 'cargador alternativo',
@@ -1216,7 +1201,7 @@ function renderDM(){
         <th onclick="ordenarDMPor('nombre')" style="cursor:pointer;">Producto${flechaDM('nombre')}</th>
         <th onclick="ordenarDMPor('categoria')" style="cursor:pointer;">Categoría${flechaDM('categoria')}</th>
         <th class="amount" onclick="ordenarDMPor('stockActual')" style="cursor:pointer;">Stock actual${flechaDM('stockActual')}</th>
-        <th class="amount" title="Stock del mismo modelo (misma marca/voltaje/conector) en versión Daxis -- si ya hay stock ahí, no hace falta comprar el alternativo">Stock Daxis (similar)</th>
+        <th class="amount" title="Stock de la versión Daxis (cargadores: misma marca, voltaje y conector; baterías: misma marca y código) -- si ya hay stock ahí, no hace falta comprar el alternativo. Pasa el mouse sobre la cifra para ver con cuál se emparejó">Stock Daxis (similar)</th>
         <th class="amount" onclick="ordenarDMPor('unidadesVendidas')" style="cursor:pointer;" title="Unidades vendidas en el período consultado (${$('diasInput').value} días)">Ventas (período)${flechaDM('unidadesVendidas')}</th>
         <th onclick="ordenarDMPor('fechaUltimaCompra')" style="cursor:pointer;">Última factura de ingreso${flechaDM('fechaUltimaCompra')}</th>
         <th class="amount" onclick="ordenarDMPor('ultimoCosto')" style="cursor:pointer;">Último costo${flechaDM('ultimoCosto')}</th>
@@ -1229,12 +1214,6 @@ function renderDM(){
         const linkHtml = esLinkValido
           ? `<a href="${link}" target="_blank" rel="noopener noreferrer">🔗 Comprar</a>`
           : (link ? `<span class="empty-note" title="${link}">${link}</span>` : '<span class="empty-note">Sin link</span>');
-        const stockDaxis = stockDaxisEquivalente(s);
-        const celdaStockDaxis = stockDaxis === null
-          ? '<span class="empty-note">—</span>'
-          : stockDaxis > 0
-            ? `<b style="color:#15803D;">${fmtNum(stockDaxis)} ✓ no comprar</b>`
-            : fmtNum(stockDaxis);
         const fotoHtml = s.imagenUrl
           ? `<a href="${s.imagenUrl}" target="_blank" rel="noopener noreferrer" title="Ver la foto"><img src="${s.imagenUrl}" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block;"></a>`
           : '<span class="empty-note" title="Este SKU no tiene foto en Shopify">—</span>';
@@ -1242,7 +1221,7 @@ function renderDM(){
           <td>${fotoHtml}</td>
           <td>${escapeHtml(s.code)}${enlaceShopifyHtml(s.code)}</td><td>${escapeHtml(s.nombre)}</td><td>${escapeHtml(s.categoria)}</td>
           <td class="amount">${fmtNum(s.stockActual)}</td>
-          <td class="amount">${celdaStockDaxis}</td>
+          <td class="amount">${celdaStockDaxis(s)}</td>
           <td class="amount">${fmtNum(s.unidadesVendidas)}</td>
           <td>${s.fechaUltimaCompra || '—'}</td>
           <td class="amount">${s.ultimoCosto != null ? fmt(s.ultimoCosto) : '—'}</td>
@@ -2302,14 +2281,17 @@ async function calcularRecomendacionPresupuesto(){
 
   // Toma la categoría elegida en el selector (por defecto PAN-CAR-BAT), sobre
   // el catálogo completo de ESTE período dedicado.
-  const base = (categoriaElegida ? skusPresupuesto.filter(s => filtrosRapidos[categoriaElegida](s)) : skusPresupuesto)
+  const enCategoria = (categoriaElegida ? skusPresupuesto.filter(s => filtrosRapidos[categoriaElegida](s)) : skusPresupuesto)
     // Cargadores y baterías Daxis se importan (70 días producción + envío,
     // no un pedido local de días) -> se gestionan aparte en la sección
     // "🚢 Importación Daxis" y nunca deben competir por este presupuesto.
     .filter(s => !filtrosRapidos['cargador-daxis'](s) && !filtrosRapidos['bateria-daxis'](s));
+  // Tampoco se compra un alternativo cuya versión Daxis tiene stock (se informa arriba de la tabla cuáles quedaron fuera).
+  const cubiertosPorDaxis = enCategoria.filter(s => s[campoSugerencia] > 0 && EquivalentesDaxis.hayStockDaxis(s, skusPresupuesto));
+  const base = enCategoria.filter(s => !EquivalentesDaxis.hayStockDaxis(s, skusPresupuesto));
 
   if(base.length === 0){
-    wrap.innerHTML = `<p class="empty-note">No hay SKU en la categoría elegida para este período.</p>`;
+    wrap.innerHTML = `<p class="empty-note">No hay SKU que comprar en la categoría elegida para este período${cubiertosPorDaxis.length ? ': los que faltan tienen stock en su versión Daxis' : ''}.</p>`;
     return;
   }
 
@@ -2350,7 +2332,7 @@ async function calcularRecomendacionPresupuesto(){
 
   // Guardamos el resultado para poder descargarlo con descargarRecomendacion()
   // y volver a ordenar sin tener que recalcular todo.
-  ultimaRecomendacion = { dentroPresupuesto, fueraPresupuesto, presupuesto, acumulado, horizonte, campoSugerencia, sinCosto };
+  ultimaRecomendacion = { dentroPresupuesto, fueraPresupuesto, presupuesto, acumulado, horizonte, campoSugerencia, sinCosto, cubiertosPorDaxis };
   ordenRecomendacion = { campo: null, asc: true }; // reset del orden cada vez que se recalcula
 
   renderRecomendacionTabla();
@@ -2365,7 +2347,7 @@ function ordenarRecomendacionPor(campo){
 function renderRecomendacionTabla(){
   if(!ultimaRecomendacion) return;
   const wrap = $('recomendacionWrap');
-  const { presupuesto, acumulado, horizonte, campoSugerencia, sinCosto } = ultimaRecomendacion;
+  const { presupuesto, acumulado, horizonte, campoSugerencia, sinCosto, cubiertosPorDaxis = [] } = ultimaRecomendacion;
 
   const comparador = (a,b) => {
     const campo = ordenRecomendacion.campo;
@@ -2390,6 +2372,7 @@ function renderRecomendacionTabla(){
     </div>
     ${(()=>{ const enQuiebre=[...dentroPresupuesto,...fueraPresupuesto].filter(s=>s.enQuiebre); return enQuiebre.length>0 ? `<div class="note-box" style="background:var(--red-bg);border-color:#F5B5B5;"><b>🔴 ${enQuiebre.length} SKU ya están en quiebre de stock</b> (venden pero tienen 0 unidades disponibles) — van primero en la lista sin importar el presupuesto, porque cada día sin stock es venta perdida.</div>` : ''; })()}
     <p class="empty-note" style="margin-top:0;"><b>${dentroPresupuesto.length} SKU</b> caben dentro del presupuesto. ${fueraPresupuesto.length>0?`<b>${fueraPresupuesto.length} SKU</b> quedaron afuera por falta de presupuesto — se muestran igual, para que sepas qué se está postergando.`:''}</p>
+    ${cubiertosPorDaxis.length ? `<p class="empty-note" style="margin-top:0;"><b>${cubiertosPorDaxis.length} SKU alternativo(s) no aparecen</b> porque su versión Daxis tiene stock: <span title="${escapeHtml(cubiertosPorDaxis.map(s => s.code + ' · ' + s.nombre).join('\n'))}">${escapeHtml(cubiertosPorDaxis.map(s => s.code).join(', '))}</span>.</p>` : ''}
     <div class="tabla-wrap">
     <table class="data-table">
       <thead><tr>
@@ -2684,6 +2667,7 @@ function exportarExcel(){
   const campoSugerencia = 'sugerencia' + horizonte;
 
   const filasExport = ultimasFilasFiltradas
+    .filter(s => !EquivalentesDaxis.hayStockDaxis(s, datosSkus)) // un alternativo con stock en su versión Daxis no se pide
     .map(s => ({
       'SKU': s.code,
       'Producto': s.nombre,
@@ -2798,7 +2782,7 @@ function renderResumenModulos(){
     urg ? urg + ' SKU con 5 días de cobertura o menos: conviene reponerlos' : (pron ? pron + ' SKU se agotan en 14 días o menos' : 'Ningún SKU con cobertura crítica'));
   ponerInsignia('catalogo', urg);
   const productosDM = productosDMBase();
-  const sinStockDM = productosDM.filter(s => !(s.stockActual > 0)).length;
+  const sinStockDM = productosDM.filter(s => !(s.stockActual > 0) && !EquivalentesDaxis.hayStockDaxis(s, datosSkus)).length; // los cubiertos por Daxis no son compra pendiente
   setResumenModulo('dm', sinStockDM ? 'atencion' : (productosDM.length ? 'ok' : 'sin_datos'), sinStockDM ? 'Atención' : (productosDM.length ? 'Al día' : 'Sin datos'),
     [[fmtNum(productosDM.length), 'Productos'], [fmtNum(sinStockDM), 'Sin stock']], productosDM.length ? (sinStockDM ? sinStockDM + ' producto(s) de DM sin stock' : 'Todos los productos de DM tienen stock') : 'No se encontraron productos de DM');
   const productosIntcomex = productosIntcomexBase();
