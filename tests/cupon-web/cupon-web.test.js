@@ -59,3 +59,17 @@ test('si Shopify falla se puede reintentar', async () => {
 test('el recordatorio no ofrece baja de recordatorio', () => {
   assert.doesNotMatch(correoCupon({ codigo: 'X', vence: T0 + 12 * H, token: 't', recordatorio: true, ahora: T0 }).html, /No quiero recordatorio/);
 });
+
+test('medición: vistas, pedido con el código y compra sin usarlo', async () => {
+  const { contarVista, cruzarPedidos, informeCupon } = await import('../../lib/cupon-web.js');
+  await db.exec('DELETE FROM cupon_web');
+  usado = false;
+  const a = await pedirCupon(sql, dir('usa'), { enviarCorreo, shopify, ahora: T0 });
+  await pedirCupon(sql, dir('nousa'), { enviarCorreo, shopify, ahora: T0 });
+  await contarVista(sql, T0); await contarVista(sql, T0);
+  await enviarRecordatorios(sql, { enviarCorreo, shopify, ahora: T0 + 12 * H });
+  const pedido = (extra) => ({ createdAt: new Date(T0 + 13 * H).toISOString(), cancelledAt: null, discountCodes: [], currentTotalPriceSet: { shopMoney: { amount: '20000' } }, ...extra });
+  await cruzarPedidos(sql, [pedido({ name: '#1', discountCodes: [a.codigo], email: dir('otro') }), pedido({ name: '#2', email: dir('nousa') })]);
+  const { resumen } = await informeCupon(sql, T0 + 14 * H);
+  assert.deepEqual([resumen.vistas, resumen.correos, resumen.usados, resumen.trasRecordatorio, resumen.sinCupon, resumen.venta], [2, 2, 1, 1, 1, 20000]);
+});

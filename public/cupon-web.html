@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Cupón de envío — IndexStore</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#F7F8F3;--surface:#fff;--surface-2:#F1F3EC;--line:#E3E7DC;--text:#1F2A24;--muted:#6B7568;--primary:#0F766E;--primary-dark:#0B5C55;--green:#15803D;--green-bg:#E3F6E8;--amber-dim:#FDF0DC;--blue-bg:#E4ECFD;--blue:#2563EB;--shadow:0 1px 2px rgba(31,42,36,.05),0 4px 12px rgba(31,42,36,.05);}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:24px 32px 50px;}
+  h1{font-family:'Space Grotesk',sans-serif;font-size:25px;margin:0 0 5px;} h1 span{color:var(--primary);}
+  h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 10px;}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 16px;}
+  .volver{font-size:12.5px;color:var(--primary-dark);text-decoration:none;display:inline-block;margin-bottom:10px;}
+  .seccion{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:22px;}
+  .cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:22px;}
+  .cifra{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);}
+  .cifra span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600;}
+  .cifra b{display:block;font-family:'Space Grotesk',sans-serif;font-size:24px;margin:4px 0 2px;}
+  .cifra small{color:var(--muted);font-size:12px;}
+  .tabla-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 10px;border-bottom:1.5px solid var(--line);white-space:nowrap;}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap;}
+  .estado{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px;background:var(--surface-2);color:var(--muted);}
+  .estado.usado{background:var(--green-bg);color:var(--green);} .estado.vigente{background:var(--blue-bg);color:var(--blue);}
+  .pill{font-size:10px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:6px;background:var(--amber-dim);color:#92400E;}
+  .vacio{color:var(--muted);font-size:12.5px;padding:14px 0;}
+  .aviso{background:var(--amber-dim);border-radius:12px;padding:12px 16px;font-size:12.5px;margin-bottom:14px;}
+  .correos{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;}
+  .correos p{font-size:12.5px;margin:0 0 8px;} .correos iframe{width:100%;height:720px;border:1px solid var(--line);border-radius:10px;background:#fff;}
+  html.embebido body{padding-top:0;}
+  @media (max-width:600px){body{padding:16px 14px 40px;}}
+</style>
+<script src="embed-sitio.js"></script>
+<script src="indicador-carga.js"></script>
+<link rel="stylesheet" href="responsive.css">
+</head>
+<body>
+<a class="volver" href="sitio-web.html#cupon">← Sitio Web</a>
+<h1>Cupón de <span>envío gratis</span></h1>
+<p class="sub">Ventana de la tienda: la persona deja su correo, recibe un código de 24 horas y, si no lo usa, un recordatorio a las 12 horas. Las direcciones del equipo se marcan como prueba y no suman.</p>
+<div id="msg"></div>
+<div class="cifras" id="cifras"></div>
+<div class="seccion">
+  <h2>Correos registrados</h2>
+  <div class="tabla-wrap" id="tabla"><p class="vacio">Cargando…</p></div>
+</div>
+<div class="seccion">
+  <h2>Correos que se envían</h2>
+  <div class="correos">
+    <div><p><b>Al pedir el cupón</b><br>Asunto: <span id="a1"></span></p><iframe id="c1" title="Primer correo" sandbox></iframe></div>
+    <div><p><b>Recordatorio a las 12 horas, solo si no lo usó</b><br>Asunto: <span id="a2"></span></p><iframe id="c2" title="Recordatorio" sandbox></iframe></div>
+  </div>
+</div>
+<script src="tablas-ordenables.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var pesos = function (n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-CL'); };
+  var fecha = function (v) { return v ? new Date(v).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' }) : '—'; };
+  var pct = function (a, b) { return b ? Math.round(a / b * 100) + ' %' : '—'; };
+  function cifra(titulo, valor, detalle) { return '<div class="cifra"><span>' + titulo + '</span><b>' + valor + '</b><small>' + detalle + '</small></div>'; }
+
+  fetch('/api/negocio?recurso=cupon-web-publico&admin=1', { credentials: 'same-origin' })
+    .then(function (r) { if (r.status === 401) { location.href = '/login.html'; } return r.json(); })
+    .then(function (d) {
+      if (d.error) throw new Error(d.error);
+      if (d.aviso) $('msg').innerHTML = '<div class="aviso">' + esc(d.aviso) + '</div>';
+      var r = d.resumen;
+      $('cifras').innerHTML =
+        cifra('Vieron la ventana', r.vistas, 'Desde que se mide') +
+        cifra('Dejaron su correo', r.correos, r.vistas >= r.correos ? pct(r.correos, r.vistas) + ' de quienes la vieron' : 'Hay correos anteriores a la medición') +
+        cifra('Usaron el cupón', r.usados, pct(r.usados, r.correos) + ' de los correos') +
+        cifra('Tras el recordatorio', r.trasRecordatorio, r.recordatorios + ' recordatorios enviados · ' + r.antesRecordatorio + ' usaron antes') +
+        cifra('Venta con cupón', pesos(r.venta), 'Envío regalado: ' + pesos(r.costoEnvios)) +
+        cifra('Compraron sin usarlo', r.sinCupon, 'Con el mismo correo');
+      $('tabla').innerHTML = d.filas.length ? '<table><thead><tr><th>Pedido el</th><th>Correo</th><th>Código</th><th>Estado</th><th>Recordatorio</th><th>Pedido</th><th>Monto</th></tr></thead><tbody>' +
+        d.filas.map(function (f) {
+          var rec = f.recordatorio_en ? fecha(f.recordatorio_en) : f.sin_recordatorio ? 'No lo quiere' : f.usado_en ? 'No hizo falta' : f.estado === 'vigente' ? 'Pendiente' : '—';
+          var pedido = f.pedido ? esc(f.pedido) : f.pedido_sin_cupon ? esc(f.pedido_sin_cupon) + ' (sin cupón)' : '—';
+          return '<tr><td data-valor="' + new Date(f.creado_en).getTime() + '">' + fecha(f.creado_en) + '</td><td>' + esc(f.correo) + (f.prueba ? '<span class="pill">prueba</span>' : '') + '</td><td>' + esc(f.codigo || '—') +
+            '</td><td><span class="estado ' + f.estado + '">' + f.estado + '</span></td><td>' + rec + '</td><td>' + pedido + '</td><td data-valor="' + Number(f.pedido_monto || 0) + '">' + (f.pedido ? pesos(f.pedido_monto) : '—') + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<p class="vacio">Todavía no hay correos.</p>';
+      $('a1').textContent = d.correos.primero.asunto; $('c1').srcdoc = d.correos.primero.html;
+      $('a2').textContent = d.correos.recordatorio.asunto; $('c2').srcdoc = d.correos.recordatorio.html;
+    })
+    .catch(function (e) { $('tabla').innerHTML = ''; $('msg').innerHTML = '<div class="aviso">' + esc(e.message || 'No se pudo cargar') + '</div>'; });
+})();
+</script>
+</body>
+</html>
