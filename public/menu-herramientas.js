@@ -137,6 +137,23 @@ function agregarEnlaceAsistente(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceAsistente); else agregarEnlaceAsistente();
 
+// Enlace "Mis notas" (notas y pendientes privados) después de Home. Página PRIVADA del dueño (lib/acceso-privado.js): el enlace solo existe si
+// /api/auth-session responde `proyeccion: true`; la página y su API repiten la regla.
+function agregarEnlaceNotas(){
+  const nav = document.querySelector('header .page-nav');
+  if(!nav || nav.querySelector('a[href="notas.html"]')) return;
+  fetch('/api/auth-session').then(r => r.ok ? r.json() : null).then(u => {
+    const home = nav.querySelector('a[href="home.html"]');
+    if(!u || !u.proyeccion || !home || nav.querySelector('a[href="notas.html"]')) return;
+    const a = document.createElement('a');
+    a.href = 'notas.html';
+    a.textContent = 'Mis notas';
+    if(/notas\.html$/.test(location.pathname)){ nav.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
+    home.insertAdjacentElement('afterend', a);
+  }).catch(() => {});
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceNotas); else agregarEnlaceNotas();
+
 // Enlace "Reuniones" (grabar reuniones presenciales) en el menú de la tuerca (Configuración), que en celular aparece al final del cajón ☰. Página PRIVADA del dueño
 // (lib/acceso-privado.js): mismo aviso `proyeccion` de /api/auth-session que usa Proyección 2027; para el resto el enlace nunca existe.
 function agregarEnlaceReuniones(){

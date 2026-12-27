@@ -148,6 +148,10 @@
       "schedule": "10 11 * * *"
     },
     {
+      "path": "/api/negocio?recurso=notas-aviso-cron",
+      "schedule": "30 11 * * *"
+    },
+    {
       "path": "/api/negocio?recurso=resumen-cambios-proponer",
       "schedule": "30 2 * * *"
     },

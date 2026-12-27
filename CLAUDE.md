@@ -199,6 +199,12 @@ ciertos días (o es instantánea), debe figurar en `PROGRAMACION_NOTIFICACION` (
 avisan si la configuración guardada no se cumpliría. Al agregar o cambiar un cron de una notificación, actualizar esa lista. Nunca asumir en un handler que corre un día fijo
 (calcular las fechas a partir de hoy en Chile).
 
+## Mis notas (página privada del dueño)
+`public/notas.html` (+ `public/notas-calculo.js`) y `?recurso=notas` (`lib/notas.js`, tablas `notas` y `notas_config`): notas y pendientes personales con checklist, categorías, prioridad,
+fecha límite, papelera e importación de texto pegado. Solo el dueño (`esDuenoProyeccion`), en `middleware.ts`, en la API y en el enlace del menú (`menu-herramientas.js`); fuera de perfiles y de
+Usuarios > Notificaciones a propósito. El cron `notas-aviso-cron` envía cada mañana lo atrasado y por vencer (sin el texto de las notas salvo que se active). No exponer las notas al Asistente ni a
+otros usuarios. Pruebas: `tests/notas/`.
+
 ## Proyección 2027 (página privada del dueño)
 `public/proyeccion-2027.html` (Análisis > Proyección 2027): plan del año siguiente con 2026 como base. SOLO la ve el dueño: la lista de correos está en `lib/acceso-privado.js`
 (`DUENOS_PROYECCION`, `PAGINAS_PRIVADAS`) y se exige en 3 lugares: `middleware.ts` (antes del perfil; el resto va a `home.html`), los handlers de la API (403) y el enlace del menú,

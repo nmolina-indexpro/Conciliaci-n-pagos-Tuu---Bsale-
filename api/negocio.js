@@ -53,6 +53,7 @@ import { armarCorreoFormularios } from '../lib/formularios-correo.js';
 import { manejarTicketsPostventa } from '../lib/tickets-postventa.js';
 import { manejarTicketsResumen } from '../lib/tickets-resumen.js';
 import { manejarReuniones } from '../lib/reuniones.js';
+import { manejarNotas, manejarNotasAvisoCron } from '../lib/notas.js';
 import { manejarTicketsMetricas } from '../lib/tickets-metricas.js';
 import { manejarTicketsCorreo } from '../lib/tickets-correo.js';
 import { notificarTicketTI, armarCorreoTicketTI } from '../lib/tickets-aviso.js';
@@ -268,6 +269,7 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'postventa-por-transferir') return manejarPorTransferirRecordatorio(req, res);
   if (req.query.recurso === 'recepciones-stock-notificar') return manejarRecepcionesStockNotificar(req, res);
   if (req.query.recurso === 'ventas-efectivo-notificar') return manejarVentasEfectivoNotificar(req, res);
+  if (req.query.recurso === 'notas-aviso-cron') return manejarNotasAvisoCron(req, res, { getSql, enviarCorreo, urlBase: URL_BASE_APP });
   if (req.query.recurso === 'ventas-resumen-semanal') return manejarVentasResumenSemanal(req, res);
   if (req.query.recurso === 'envios-express-cron') return manejarEnviosExpressCron(req, res, { getSql, gql: descuentosWebGql }); // cada 10 min (CRON_SECRET): abre/cierra el Envío Express en la tienda según las franjas
   if (req.query.recurso === 'chat-resumen-semanal') return manejarChatResumenSemanal(req, res); // cron de los viernes (CRON_SECRET); ver lib/chat-resumen-correo.js
@@ -434,6 +436,8 @@ export default async function handler(req, res) {
       return { resultados, interes };
     },
   });
+  // Notas y pendientes personales (lib/notas.js): solo el dueño.
+  if (recurso === 'notas') return manejarNotas(req, res, sesion, { getSql, enviarCorreo, urlBase: URL_BASE_APP });
   // Reuniones presenciales: audio por tramos, transcripción y resumen con Gemini (lib/reuniones.js). Cada persona ve solo las suyas.
   if (recurso === 'reuniones') return manejarReuniones(req, res, sesion, { getSql, enviarCorreo, urlBase: URL_BASE_APP });
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });

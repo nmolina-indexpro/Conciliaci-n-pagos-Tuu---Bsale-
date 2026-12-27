@@ -78,7 +78,7 @@ function esTicketsCorreoPublico(pathname, searchParams) {
 // al momento del login).
 import { getSql } from './lib/db.js';
 import { paginasEfectivas } from './lib/paginas-perfil.js';
-import { duenosDePagina, normalizarCorreo } from './lib/acceso-privado.js';
+import { duenosDePagina, normalizarCorreo, esDuenoProyeccion } from './lib/acceso-privado.js';
 
 // El webhook de WhatsApp lo llama Meta directo, sin la cookie de sesión de
 // esta app -> tiene que quedar público. Vive multiplexado dentro de
@@ -197,7 +197,7 @@ function esIndexscalePixelPublico(pathname, searchParams) {
 // completa. La seguridad real la hace la clave BUSCADOR_IA_KEY (header
 // x-api-key) dentro del propio handler.
 function esBuscadorIaRegistrarPublico(pathname, searchParams) {
-  return pathname === '/api/negocio' && ['buscador-ia-registrar', 'buscador-ia-evento', 'buscador-ia-ranking', 'buscador-ia-envio', 'buscador-ia-embudo', 'buscador-ia-filtro', 'buscador-ia-descuento', 'buscador-ia-modelos', 'wa-clic-ads', 'wa-clic-ads-cron', 'descuentos-web-aviso', 'descuentos-web-cron', 'orden-colecciones-cron', 'stock-historico-cron', 'plazos-compra-cron','resumen-cambios-enviar', 'resumen-cambios-recordatorio', 'resumen-cambios-proponer', 'traspaso-stock-notificar', 'pedidos-pantalla-recordatorio', 'postventa-por-transferir', 'recepciones-stock-notificar', 'ventas-efectivo-notificar', 'mercadolibre-sync', 'cambio-imagen', 'bsale-webhook', 'indexscale-lead-web-registrar', 'cotizacion-web', 'senaletica-tv-publico'].includes(searchParams.get('recurso'));
+  return pathname === '/api/negocio' && ['buscador-ia-registrar', 'buscador-ia-evento', 'buscador-ia-ranking', 'buscador-ia-envio', 'buscador-ia-embudo', 'buscador-ia-filtro', 'buscador-ia-descuento', 'buscador-ia-modelos', 'wa-clic-ads', 'wa-clic-ads-cron', 'descuentos-web-aviso', 'descuentos-web-cron', 'orden-colecciones-cron', 'stock-historico-cron', 'plazos-compra-cron','resumen-cambios-enviar', 'resumen-cambios-recordatorio', 'resumen-cambios-proponer', 'traspaso-stock-notificar', 'pedidos-pantalla-recordatorio', 'postventa-por-transferir', 'recepciones-stock-notificar', 'ventas-efectivo-notificar', 'notas-aviso-cron', 'mercadolibre-sync', 'cambio-imagen', 'bsale-webhook', 'indexscale-lead-web-registrar', 'cotizacion-web', 'senaletica-tv-publico'].includes(searchParams.get('recurso'));
 }
 
 // Recuperación de contraseña (ver recuperar-password.html /
@@ -347,6 +347,9 @@ export default async function middleware(req) {
   }
   // Páginas privadas de una sola persona (lib/acceso-privado.js): las ve solo ese correo, aunque otra persona sea administradora, y el perfil no cuenta
   // (no se pueden repartir desde Usuarios). Quien no es el dueño vuelve al inicio. La API de la página repite la misma regla.
+  // Mis notas (public/notas.html, lib/notas.js): notas personales, privadas del dueño con la misma regla que las páginas de arriba.
+  if (pathname === '/notas.html' && !esDuenoProyeccion(sesion.email)) return Response.redirect(new URL('/home.html', req.url), 302);
+  if (pathname === '/notas.html') return;
   const duenos = duenosDePagina(pathname);
   if (duenos) {
     if (!duenos.includes(normalizarCorreo(sesion.email))) return Response.redirect(new URL('/home.html', req.url), 302);
