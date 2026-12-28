@@ -223,8 +223,8 @@
         <div class="sub" id="infoRegistro">Cargando...</div>
       </div>
     </div>
-    <div class="sub" style="margin-bottom:8px;">En el panel de Fono IP, abre <b>Registro de Llamadas</b>, descarga el archivo del mes o copia el listado <b>incluyendo la fila de encabezados</b> y súbelo acá (archivo CSV/TXT) o pégalo en el cuadro. Se puede importar varias veces: las llamadas que ya estaban no se duplican.</div>
-    <textarea id="textoImportar" placeholder="Fecha	Línea	Número	Destino	Duración	Tarifa/min	Total&#10;02/10/2026 11:09:46	19000000	912345678	Entrante	00:45	$ 0	$ 0"></textarea>
+    <div class="sub" style="margin-bottom:8px;">En el panel de Fono IP, abre <b>Llamadas por Anexo</b>, elige las fechas, muestra 100 por página, copia cada página de la tabla (con la fila de encabezados) y pégala en el cuadro. Las grabaciones se escuchan en ese mismo panel. Se puede importar varias veces: las llamadas que ya estaban no se duplican.</div>
+    <textarea id="textoImportar" placeholder="Fecha	Origen	Destino	Duración	Dirección	Grabación&#10;02/10/2026 11:09:46	56912345678	cola-ventas (103)	00:45	entrante"></textarea>
     <div class="importar-acciones">
       <input type="file" id="archivoImportar" accept=".csv,.txt,.tsv,text/plain,text/csv">
       <button class="btn-primary" id="btnImportar" onclick="importarLlamadas()">Importar llamadas</button>
@@ -251,7 +251,7 @@
     <div class="seccion-head">
       <div>
         <h2>Mes a mes</h2>
-        <div class="sub">Todo lo importado, sin importar las fechas de arriba. Perdida = entrante con 00:00; corta = 10 segundos o menos.</div>
+        <div class="sub">Todo lo importado, sin importar las fechas de arriba. En el menú = cortó antes de elegir opción. Perdida = esperó y nadie contestó.</div>
       </div>
     </div>
     <div id="wrapMeses"><p class="empty-note">Cargando...</p></div>
@@ -284,7 +284,7 @@
         <div class="sub" id="rangoTexto"></div>
       </div>
       <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
-        <label class="chk"><input type="checkbox" id="chkPerdidas" onchange="pagina=1;renderDetalle()"> Solo entrantes perdidas o cortas</label>
+        <label class="chk"><input type="checkbox" id="chkPerdidas" onchange="pagina=1;renderDetalle()"> Solo entrantes sin atender</label>
         <label class="chk"><input type="checkbox" id="chkContestadas" onchange="pagina=1;renderDetalle()"> Solo con conversación</label>
         <label class="chk"><input type="checkbox" id="chkIdentificados" onchange="pagina=1;renderDetalle()"> Solo clientes identificados</label>
         <label class="chk"><input type="checkbox" id="chkConVenta" onchange="pagina=1;renderDetalle()"> Solo con venta posterior</label>
@@ -442,12 +442,12 @@ function renderMeses(meses){
     const [a, n] = m.mes.split('-').map(Number);
     return `<tr><td data-valor="${m.mes}"><b>${NOMBRES_MES[n-1]} ${a}</b></td>
       <td class="amount">${fmtNum(m.entrantes)}</td><td class="amount">${fmtNum(m.atendidas)}</td>
-      <td class="amount">${fmtNum(m.cortas)}</td><td class="amount">${fmtNum(m.perdidas)}</td>
+      <td class="amount">${fmtNum(m.enMenu)}</td><td class="amount">${fmtNum(m.perdidas)}</td>
       <td class="amount">${fmtNum(m.sinDevolver)}</td><td class="amount">${fmtNum(m.numeros)}</td>
       <td class="amount">${fmtNum(m.salientes)}</td><td class="amount">${fmtTiempoTotal(m.segundosEntrantes)}</td></tr>`;
   }).join('');
   $('wrapMeses').innerHTML = `<div class="tabla-wrap"><table>
-    <thead><tr><th>Mes</th><th class="amount">Entrantes</th><th class="amount">Atendidas</th><th class="amount">Cortas</th><th class="amount">Perdidas</th><th class="amount">Perdidas sin devolver</th><th class="amount">Personas distintas</th><th class="amount">Salientes</th><th class="amount">Tiempo en entrantes</th></tr></thead>
+    <thead><tr><th>Mes</th><th class="amount">Entrantes</th><th class="amount">Atendidas</th><th class="amount">Cortaron en el menú</th><th class="amount">Perdidas</th><th class="amount">Perdidas sin devolver</th><th class="amount">Personas distintas</th><th class="amount">Salientes</th><th class="amount">Tiempo en entrantes</th></tr></thead>
     <tbody>${filas}</tbody></table></div>`;
 }
 
@@ -484,8 +484,8 @@ function renderAnexos(res){
       ? `<select onchange="asignarAnexo(${esc(JSON.stringify(String(a.anexo)))}, this.value)"><option value="">Sin asignar</option>${res.usuarios.map(u => `<option value="${u.id}" ${(res.anexos.find(x=>x.anexo===a.anexo)||{}).usuarioId === u.id ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select>`
       : esc(a.vendedor || 'Sin asignar');
     return `<tr>
-      <td><b>${esc(a.anexo)}</b></td>
-      <td>${asign}</td>
+      <td><b>${esc(SIN_ANEXO[a.anexo] || a.anexo)}</b></td>
+      <td>${SIN_ANEXO[a.anexo] ? '—' : asign}</td>
       <td class="amount">${fmtNum(a.llamadas)}</td>
       <td class="amount">${fmtNum(a.contestadas)}</td>
       <td class="amount">${fmtTiempoTotal(a.duracionTotalSeg)}</td>
@@ -507,11 +507,14 @@ async function asignarAnexo(anexo, usuarioId){
   }catch(err){ $('status').className = 'err'; $('status').textContent = 'No se pudo asignar: ' + err.message; }
 }
 
+const SIN_ANEXO = { ivr:'Menú', cola:'Cola sin contestar' };
+function atendida(l){ return l.duracionSeg > 0 && !SIN_ANEXO[l.anexo]; }
+
 function llamadasFiltradas(){
   if(!datos) return [];
   return datos.llamadas.filter(l =>
-    (!$('chkPerdidas').checked || (l.direccion === 'entrante' && l.duracionSeg <= 10)) &&
-    (!$('chkContestadas').checked || l.duracionSeg > 0) &&
+    (!$('chkPerdidas').checked || (l.direccion === 'entrante' && !atendida(l))) &&
+    (!$('chkContestadas').checked || atendida(l)) &&
     (!$('chkIdentificados').checked || l.cliente) &&
     (!$('chkConVenta').checked || l.ventaPosterior));
 }
@@ -534,11 +537,11 @@ function renderDetalle(){
     const motivo = `<select onchange="guardarMotivo(${l.id}, this.value)"><option value="">Sin marcar</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}" ${l.motivo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>${l.compraPrevia ? ' <span class="badge azul">Ya compró</span>' : ''}`;
     return `<tr>
       <td>${fmtFechaHora(l.fecha)}</td>
-      <td>${esc(l.anexo)}${l.vendedor ? ' · ' + esc(l.vendedor) : ''}</td>
+      <td>${esc(SIN_ANEXO[l.anexo] || l.anexo)}${l.vendedor ? ' · ' + esc(l.vendedor) : ''}</td>
       <td>${dir}</td>
       <td class="num-tel">${esc(fmtTelefono(l.numero))}</td>
       <td>${cliente}</td>
-      <td class="amount">${l.duracionSeg > 0 ? fmtDuracion(l.duracionSeg) : '<span class="badge ambar">Sin contestar</span>'}</td>
+      <td class="amount">${atendida(l) ? fmtDuracion(l.duracionSeg) : `<span class="badge ambar">${l.anexo === 'ivr' ? 'Cortó en el menú' : 'Sin contestar'}</span>`}</td>
       <td>${cot}</td>
       <td>${venta}</td>
       <td data-valor="${esc(MOTIVOS[l.motivo] || 'Sin marcar')}">${motivo}</td>

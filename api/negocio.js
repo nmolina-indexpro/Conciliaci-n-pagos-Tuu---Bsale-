@@ -19666,28 +19666,31 @@ async function manejarLlamadasMotivo(req, res) {
   }
 }
 
-// Resumen por mes (hora de Chile) de TODO lo importado. Perdida = entrante con duración 0; "sin devolver" = además
-// no hubo después ninguna llamada contestada (de entrada o de salida) con ese número.
+// Resumen por mes (hora de Chile) de TODO lo importado. Entrantes según hasta dónde llegaron: 'ivr' = se quedó en el
+// menú; perdida = esperó en la cola (o sonó en un anexo) sin que contestaran; el resto, atendida. "Sin devolver" =
+// perdida tras la que no hubo ninguna conversación (entrante atendida o saliente) con ese número. Las filas con un
+// "anexo" de 7 o más dígitos vienen del Registro de Llamadas, que ya no se importa: se dejan fuera.
 async function resumenMensualLlamadas(sql, anexo) {
   const { rows } = await sql.query(
     `SELECT to_char(l.fecha AT TIME ZONE 'America/Santiago', 'YYYY-MM') AS mes,
             COUNT(*) FILTER (WHERE l.direccion = 'entrante')::int AS entrantes,
-            COUNT(*) FILTER (WHERE l.direccion = 'entrante' AND l.duracion_seg > 10)::int AS atendidas,
-            COUNT(*) FILTER (WHERE l.direccion = 'entrante' AND l.duracion_seg BETWEEN 1 AND 10)::int AS cortas,
-            COUNT(*) FILTER (WHERE l.direccion = 'entrante' AND l.duracion_seg = 0)::int AS perdidas,
-            COUNT(*) FILTER (WHERE l.direccion = 'entrante' AND l.duracion_seg = 0 AND NOT EXISTS (
+            COUNT(*) FILTER (WHERE l.direccion = 'entrante' AND l.anexo NOT IN ('ivr','cola') AND l.duracion_seg > 0)::int AS atendidas,
+            COUNT(*) FILTER (WHERE l.direccion = 'entrante' AND l.anexo = 'ivr')::int AS en_menu,
+            COUNT(*) FILTER (WHERE l.direccion = 'entrante' AND l.anexo <> 'ivr' AND (l.anexo = 'cola' OR l.duracion_seg = 0))::int AS perdidas,
+            COUNT(*) FILTER (WHERE l.direccion = 'entrante' AND l.anexo <> 'ivr' AND (l.anexo = 'cola' OR l.duracion_seg = 0) AND NOT EXISTS (
               SELECT 1 FROM llamadas_fonoip d
-              WHERE d.numero_normalizado = l.numero_normalizado AND d.fecha > l.fecha AND d.duracion_seg > 0))::int AS sin_devolver,
+              WHERE d.numero_normalizado = l.numero_normalizado AND d.fecha > l.fecha AND d.duracion_seg > 0
+                AND d.anexo NOT IN ('ivr','cola') AND length(d.anexo) < 7))::int AS sin_devolver,
             COUNT(DISTINCT l.numero_normalizado) FILTER (WHERE l.direccion = 'entrante')::int AS numeros,
             COUNT(*) FILTER (WHERE l.direccion = 'saliente')::int AS salientes,
             COALESCE(SUM(l.duracion_seg) FILTER (WHERE l.direccion = 'entrante'), 0)::int AS segundos_entrantes
      FROM llamadas_fonoip l
-     WHERE ($1::text IS NULL OR l.anexo = $1)
+     WHERE ($1::text IS NULL OR l.anexo = $1) AND length(l.anexo) < 7
      GROUP BY 1 ORDER BY 1 DESC;`,
     [anexo]
   );
   return rows.map(r => ({
-    mes: r.mes, entrantes: r.entrantes, atendidas: r.atendidas, cortas: r.cortas, perdidas: r.perdidas,
+    mes: r.mes, entrantes: r.entrantes, atendidas: r.atendidas, enMenu: r.en_menu, perdidas: r.perdidas,
     sinDevolver: r.sin_devolver, numeros: r.numeros, salientes: r.salientes, segundosEntrantes: r.segundos_entrantes,
   }));
 }
@@ -19714,17 +19717,6 @@ async function manejarLlamadasImportar(req, res, sesion) {
     const TAMANO_TANDA = 500;
     for (let i = 0; i < filas.length; i += TAMANO_TANDA) {
       const tanda = filas.slice(i, i + TAMANO_TANDA);
-      // Entrantes que una importación anterior guardó como salientes: se corrigen en vez de duplicarse.
-      const entrantes = tanda.filter(f => f.direccion === 'entrante');
-      if (entrantes.length) {
-        await sql.query(
-          `UPDATE llamadas_fonoip l SET direccion = 'entrante'
-           FROM UNNEST($1::text[], $2::text[], $3::text[]) AS t(f, a, n)
-           WHERE l.direccion = 'saliente' AND l.anexo = t.a AND l.numero = t.n AND l.fecha = (t.f::timestamp AT TIME ZONE 'America/Santiago')
-             AND NOT EXISTS (SELECT 1 FROM llamadas_fonoip e WHERE e.direccion = 'entrante' AND e.anexo = l.anexo AND e.numero = l.numero AND e.fecha = l.fecha);`,
-          [entrantes.map(f => f.fecha), entrantes.map(f => f.anexo), entrantes.map(f => f.numero)]
-        );
-      }
       const { rows } = await sql.query(
         `INSERT INTO llamadas_fonoip (fecha, anexo, numero, duracion_seg, direccion, grabacion, importado_por)
          SELECT (t.f::timestamp AT TIME ZONE 'America/Santiago'), t.a, t.n, t.d, t.di, t.g, $7
@@ -19833,6 +19825,7 @@ async function manejarLlamadas(req, res, sesion) {
        WHERE l.fecha >= ($1::date)::timestamp AT TIME ZONE 'America/Santiago'
          AND l.fecha < (($2::date + 1))::timestamp AT TIME ZONE 'America/Santiago'
          AND ($3::text IS NULL OR l.anexo = $3)
+         AND length(l.anexo) < 7
        ORDER BY l.fecha DESC
        LIMIT 5000;`,
       [desde, hasta, anexoFiltro]
@@ -19857,7 +19850,7 @@ async function manejarLlamadas(req, res, sesion) {
 
     // Resumen general y por anexo (se calcula acá sobre el rango completo, no sobre la página que se muestre).
     const resumirGrupo = lista => {
-      const contestadas = lista.filter(l => l.duracionSeg > 0);
+      const contestadas = lista.filter(l => l.duracionSeg > 0 && l.anexo !== 'ivr' && l.anexo !== 'cola');
       const numeros = new Set(lista.map(l => l.numero.slice(-9)));
       const identificados = new Set(lista.filter(l => l.cliente).map(l => l.numero.slice(-9)));
       const ventasUnicas = new Map();
@@ -19865,7 +19858,7 @@ async function manejarLlamadas(req, res, sesion) {
       return {
         llamadas: lista.length,
         contestadas: contestadas.length,
-        duracionTotalSeg: lista.reduce((s, l) => s + l.duracionSeg, 0),
+        duracionTotalSeg: contestadas.reduce((s, l) => s + l.duracionSeg, 0),
         numerosDistintos: numeros.size,
         clientesIdentificados: identificados.size,
         ventasTrasLlamada: ventasUnicas.size,
