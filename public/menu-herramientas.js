@@ -186,6 +186,15 @@ function agregarEnlaceProyeccion(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceProyeccion); else agregarEnlaceProyeccion();
 
+// Llamadas es privada del dueño (lib/acceso-privado.js) pero su enlace viene escrito en el menú de cada página: para el resto se quita.
+function ocultarEnlaceLlamadas(){
+  if(!document.querySelector('a[href="llamadas.html"]')) return;
+  fetch('/api/auth-session').then(r => r.ok ? r.json() : null).then(u => {
+    if(u && !u.proyeccion) document.querySelectorAll('a[href="llamadas.html"]').forEach(a => a.remove());
+  }).catch(() => {});
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ocultarEnlaceLlamadas); else ocultarEnlaceLlamadas();
+
 // Enlace "Plazos de compra" en el desplegable Compras, justo después de Stock histórico: se agrega aquí para no repetirlo en el menú de cada página. Se crea apenas carga este script
 // (va al final del body), así las restricciones por perfil que cada página aplica sobre el menú también lo alcanzan.
 function agregarEnlacePlazos(){

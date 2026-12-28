@@ -473,6 +473,8 @@ export default async function handler(req, res) {
   if (recurso === 'cotizacion-gestion') return manejarCotizacionGestion(req, res, sesion);
   if (recurso === 'cotizacion-contacto') return manejarCotizacionContacto(req, res, sesion);
   if (recurso === 'cotizacion-items') return manejarCotizacionItems(req, res, sesion);
+  // Llamadas es una página privada del dueño (lib/acceso-privado.js): sus APIs tampoco responden a nadie más.
+  if (String(recurso || '').startsWith('llamadas') && !esDuenoProyeccion(sesion?.email)) return res.status(403).json({ error: 'Esta página es privada' });
   if (recurso === 'llamadas') return manejarLlamadas(req, res, sesion);
   if (recurso === 'llamadas-importar') return manejarLlamadasImportar(req, res, sesion);
   if (recurso === 'llamadas-anexo') return manejarLlamadasAnexo(req, res, sesion);
