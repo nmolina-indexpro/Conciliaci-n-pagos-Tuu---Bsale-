@@ -143,7 +143,8 @@ test('un pedido de Shopify de otra persona no se muestra ni se guarda', async ()
   const gql = async () => ({ data: { orders: { nodes: [pedido] } } });
   const ficha = await P.fichaPostventa(sql, id, { gql, bsaleGet: bsaleConDigitoMalo().bsaleGet });
   assert.equal(ficha.pedido, null);
-  assert.deepEqual(ficha.descartados.map((x) => x.tipo), ['Pedido', 'BOLETA ELECTRÓNICA']);
+  assert.deepEqual(ficha.descartados.map((x) => x.tipo), ['Pedido']); // no se repite como boleta: el número era el del pedido
+  assert.deepEqual(ficha.documentos, []);
   const { rows } = await sql.query('SELECT shopify_order_id, sku FROM tk_postventa WHERE ticket_id = $1', [id]);
   assert.deepEqual(rows[0], { shopify_order_id: null, sku: null });
 });
@@ -155,4 +156,16 @@ test('relación con el cliente: basta un dato que coincida; sin datos para compa
   assert.equal(P.relacionConCliente({ nombre: 'ANA PEREZ' }, c), 'suyo');
   assert.equal(P.relacionConCliente({ email: 'x@y.cl', nombre: 'Pedro Soto' }, c), 'ajeno');
   assert.equal(P.relacionConCliente({ rut: '11111111-1' }, c), 'desconocido');
+});
+
+test('pedido con retiro en tienda: basta el nombre de facturación; «0» no cuenta como nota de crédito', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql);
+  await sql.query("UPDATE tk_postventa SET numero_pedido = '10001', nota_credito_numero = '0' WHERE ticket_id = $1", [id]);
+  const pedido = { id: 'gid://shopify/Order/77', name: '#10001', email: 'otro@correo.cl', tags: [], billingAddress: { name: 'Ana Pérez' }, lineItems: { nodes: [] } };
+  const gql = async () => ({ data: { orders: { nodes: [pedido] } } });
+  const ficha = await P.fichaPostventa(sql, id, { gql, bsaleGet: bsaleSimulado().bsaleGet });
+  assert.equal(ficha.pedido.nombre, '#10001');
+  assert.equal(ficha.nota_credito_numero, null);
+  assert.equal((await P.registrarNotaCredito(sql, id, '5000', { bsaleGet: bsaleSimulado().bsaleGet }, yo)).ok, true);
 });
