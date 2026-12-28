@@ -223,8 +223,8 @@
         <div class="sub" id="infoRegistro">Cargando...</div>
       </div>
     </div>
-    <div class="sub" style="margin-bottom:8px;">En el panel de Fono IP, abre <b>Registro de Llamadas</b>, exporta o copia el listado y súbelo acá (archivo CSV/TXT) o pégalo en el cuadro. Se puede importar varias veces: las llamadas que ya estaban no se duplican.</div>
-    <textarea id="textoImportar" placeholder="Fecha	Origen	Destino	Duración	Dirección	Grabación&#10;02/10/2026 11:09:46	102	228401000	00:00	saliente"></textarea>
+    <div class="sub" style="margin-bottom:8px;">En el panel de Fono IP, abre <b>Registro de Llamadas</b>, descarga el archivo del mes o copia el listado <b>incluyendo la fila de encabezados</b> y súbelo acá (archivo CSV/TXT) o pégalo en el cuadro. Se puede importar varias veces: las llamadas que ya estaban no se duplican.</div>
+    <textarea id="textoImportar" placeholder="Fecha	Línea	Número	Destino	Duración	Tarifa/min	Total&#10;02/10/2026 11:09:46	19000000	912345678	Entrante	00:45	$ 0	$ 0"></textarea>
     <div class="importar-acciones">
       <input type="file" id="archivoImportar" accept=".csv,.txt,.tsv,text/plain,text/csv">
       <button class="btn-primary" id="btnImportar" onclick="importarLlamadas()">Importar llamadas</button>
@@ -250,6 +250,26 @@
   <div class="seccion">
     <div class="seccion-head">
       <div>
+        <h2>Mes a mes</h2>
+        <div class="sub">Todo lo importado, sin importar las fechas de arriba. Perdida = entrante con 00:00; corta = 10 segundos o menos.</div>
+      </div>
+    </div>
+    <div id="wrapMeses"><p class="empty-note">Cargando...</p></div>
+  </div>
+
+  <div class="seccion">
+    <div class="seccion-head">
+      <div>
+        <h2>Para qué llaman</h2>
+        <div class="sub">Entrantes del período. El motivo se marca en el detalle de abajo.</div>
+      </div>
+    </div>
+    <div id="wrapMotivos"><p class="empty-note">Cargando...</p></div>
+  </div>
+
+  <div class="seccion">
+    <div class="seccion-head">
+      <div>
         <h2>Por anexo / vendedor</h2>
         <div class="sub">Cada anexo es la extensión interna de una persona. Asigna quién usa cada uno para ver el resumen por vendedor.</div>
       </div>
@@ -264,6 +284,7 @@
         <div class="sub" id="rangoTexto"></div>
       </div>
       <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+        <label class="chk"><input type="checkbox" id="chkPerdidas" onchange="pagina=1;renderDetalle()"> Solo entrantes perdidas o cortas</label>
         <label class="chk"><input type="checkbox" id="chkContestadas" onchange="pagina=1;renderDetalle()"> Solo con conversación</label>
         <label class="chk"><input type="checkbox" id="chkIdentificados" onchange="pagina=1;renderDetalle()"> Solo clientes identificados</label>
         <label class="chk"><input type="checkbox" id="chkConVenta" onchange="pagina=1;renderDetalle()"> Solo con venta posterior</label>
@@ -380,6 +401,8 @@ async function cargar(){
     poblarSelectAnexos(res);
     renderRegistro(res.registro);
     renderKpis(res.resumen);
+    renderMeses(res.porMes);
+    renderMotivos();
     renderAnexos(res);
     renderDetalle();
     status.textContent = res.truncado ? 'Se muestran las primeras 5.000 llamadas del rango; acota las fechas.' : 'Actualizado.';
@@ -408,6 +431,50 @@ function renderKpis(r){
     <div class="kpi"><div class="lbl">Con conversación</div><div class="big">${fmtNum(r.contestadas)}</div><div class="nota">${pct}% de las llamadas</div></div>
     <div class="kpi"><div class="lbl">Tiempo hablado</div><div class="big">${fmtTiempoTotal(r.duracionTotalSeg)}</div><div class="nota">${fmtNum(r.clientesIdentificados)} clientes identificados</div></div>
     <div class="kpi"><div class="lbl">Ventas tras llamada</div><div class="big">${fmtNum(r.ventasTrasLlamada)}</div><div class="nota">${fmtMoneda(r.montoVentasTrasLlamada)} cotizado y facturado</div></div>`;
+}
+
+const MOTIVOS = { venta:'Venta o cotización', pedido:'Estado de un pedido', postventa:'Postventa / garantía', servicio_tecnico:'Servicio técnico', otro:'Otro' };
+const NOMBRES_MES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+function renderMeses(meses){
+  if(!meses || !meses.length){ $('wrapMeses').innerHTML = '<p class="empty-note">Todavía no hay llamadas importadas.</p>'; return; }
+  const filas = meses.map(m => {
+    const [a, n] = m.mes.split('-').map(Number);
+    return `<tr><td data-valor="${m.mes}"><b>${NOMBRES_MES[n-1]} ${a}</b></td>
+      <td class="amount">${fmtNum(m.entrantes)}</td><td class="amount">${fmtNum(m.atendidas)}</td>
+      <td class="amount">${fmtNum(m.cortas)}</td><td class="amount">${fmtNum(m.perdidas)}</td>
+      <td class="amount">${fmtNum(m.sinDevolver)}</td><td class="amount">${fmtNum(m.numeros)}</td>
+      <td class="amount">${fmtNum(m.salientes)}</td><td class="amount">${fmtTiempoTotal(m.segundosEntrantes)}</td></tr>`;
+  }).join('');
+  $('wrapMeses').innerHTML = `<div class="tabla-wrap"><table>
+    <thead><tr><th>Mes</th><th class="amount">Entrantes</th><th class="amount">Atendidas</th><th class="amount">Cortas</th><th class="amount">Perdidas</th><th class="amount">Perdidas sin devolver</th><th class="amount">Personas distintas</th><th class="amount">Salientes</th><th class="amount">Tiempo en entrantes</th></tr></thead>
+    <tbody>${filas}</tbody></table></div>`;
+}
+
+function renderMotivos(){
+  const entrantes = datos.llamadas.filter(l => l.direccion === 'entrante');
+  if(!entrantes.length){ $('wrapMotivos').innerHTML = '<p class="empty-note">Sin llamadas entrantes en este período.</p>'; return; }
+  const filas = [...Object.entries(MOTIVOS), ['', 'Sin marcar']].map(([clave, nombre]) => {
+    const lista = entrantes.filter(l => (l.motivo || '') === clave);
+    return `<tr><td>${esc(nombre)}</td><td class="amount">${fmtNum(lista.length)}</td>
+      <td class="amount">${Math.round(lista.length / entrantes.length * 100)}%</td>
+      <td class="amount">${fmtNum(lista.filter(l => l.compraPrevia).length)}</td>
+      <td class="amount">${fmtNum(lista.filter(l => l.ventaPosterior).length)}</td></tr>`;
+  }).join('');
+  $('wrapMotivos').innerHTML = `<div class="tabla-wrap"><table>
+    <thead><tr><th>Motivo</th><th class="amount">Llamadas</th><th class="amount">%</th><th class="amount">Con compra en los ${datos.ventanaCompraPreviaDias} días previos</th><th class="amount">Con venta posterior</th></tr></thead>
+    <tbody>${filas}</tbody></table></div>`;
+}
+
+async function guardarMotivo(id, motivo){
+  try{
+    const res = await fetch('/api/negocio?recurso=llamadas-motivo', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id, motivo: motivo || null }) }).then(r=>r.json());
+    if(res.error) throw new Error(res.error);
+    const l = datos.llamadas.find(x => x.id === id);
+    if(l) l.motivo = motivo || null;
+    renderMotivos();
+    $('status').className = ''; $('status').textContent = 'Motivo guardado.';
+  }catch(err){ $('status').className = 'err'; $('status').textContent = 'No se pudo guardar el motivo: ' + err.message; }
 }
 
 function renderAnexos(res){
@@ -443,6 +510,7 @@ async function asignarAnexo(anexo, usuarioId){
 function llamadasFiltradas(){
   if(!datos) return [];
   return datos.llamadas.filter(l =>
+    (!$('chkPerdidas').checked || (l.direccion === 'entrante' && l.duracionSeg <= 10)) &&
     (!$('chkContestadas').checked || l.duracionSeg > 0) &&
     (!$('chkIdentificados').checked || l.cliente) &&
     (!$('chkConVenta').checked || l.ventaPosterior));
@@ -463,6 +531,7 @@ function renderDetalle(){
       : '';
     const venta = l.ventaPosterior ? `<span class="badge verde">Venta${l.documentoNumero ? ' · ' + esc(l.documentoNumero) : ''}</span>` : '';
     const dir = l.direccion === 'entrante' ? '<span class="badge azul">Entrante</span>' : '<span class="badge gris">Saliente</span>';
+    const motivo = `<select onchange="guardarMotivo(${l.id}, this.value)"><option value="">Sin marcar</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}" ${l.motivo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>${l.compraPrevia ? ' <span class="badge azul">Ya compró</span>' : ''}`;
     return `<tr>
       <td>${fmtFechaHora(l.fecha)}</td>
       <td>${esc(l.anexo)}${l.vendedor ? ' · ' + esc(l.vendedor) : ''}</td>
@@ -472,10 +541,11 @@ function renderDetalle(){
       <td class="amount">${l.duracionSeg > 0 ? fmtDuracion(l.duracionSeg) : '<span class="badge ambar">Sin contestar</span>'}</td>
       <td>${cot}</td>
       <td>${venta}</td>
+      <td data-valor="${esc(MOTIVOS[l.motivo] || 'Sin marcar')}">${motivo}</td>
     </tr>`;
   }).join('');
   $('wrapLlamadas').innerHTML = `<div class="tabla-wrap"><table>
-    <thead><tr><th>Fecha</th><th>Anexo</th><th>Tipo</th><th>Teléfono</th><th>Cliente</th><th class="amount">Duración</th><th>Cotización</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Anexo</th><th>Tipo</th><th>Teléfono</th><th>Cliente</th><th class="amount">Duración</th><th>Cotización</th><th>Resultado</th><th>Motivo</th></tr></thead>
     <tbody>${filas}</tbody></table></div>`;
   $('paginacionLlam').innerHTML = totalPaginas > 1 ? `
     <span>Mostrando ${fmtNum(ini+1)}–${fmtNum(Math.min(ini+POR_PAGINA, lista.length))} de ${fmtNum(lista.length)}</span>
