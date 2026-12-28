@@ -64,6 +64,7 @@ import { manejarTicketsMigracion, asegurarColumnasZoho, leerParalelo as leerPara
 import { armarCorreoServicioTecnico } from '../lib/servicio-tecnico-correo.js';
 import { armarCorreoWhatsapp } from '../lib/whatsapp-resumen-correo.js';
 import { refrescarFechasRelativas } from '../lib/correo-base.js';
+import { manejarAgendaServicioPublico, manejarAgendaServicio, correoTecnicos, diasDisponibles, TIPO_NOTIFICACION as AGENDA_NOTIFICACION } from '../lib/agenda-servicio.js';
 import { elegirPrecioSku } from '../lib/precios-sku.js';
 import { extraerVentasEfectivo, armarCorreoVentasEfectivo, leerDocumentos as leerDocumentosEfectivo, ventasEfectivoYaAvisadas, marcarVentasEfectivoAvisadas, ayerChile as ayerChileEfectivo, VENTANA_DIAS as VENTANA_EFECTIVO_DIAS } from '../lib/ventas-efectivo.js';
 import { seleccionarRecepciones, armarCorreoRecepciones, leerRecepcionesRecientes, leerInfoVariantes, leerMiniaturas, recepcionesYaAvisadas, marcarRecepcionesAvisadas, ayerChile, sumarDias } from '../lib/recepciones-stock.js';
@@ -251,6 +252,8 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'electronica-enviar') return manejarElectronicaEnviar(req, res);
   // Agenda de entrevistas: la usa el postulante con su enlace personal, sin sesión (ver middleware.ts esAgendaPublica, lib/seguridad.js y manejarAgendaPublica).
   if (req.query.recurso === 'agenda-publica') return manejarAgendaPublica(req, res);
+  // Agenda de Servicio Técnico: el cliente avisa cuándo viene, sin sesión (ver middleware.ts esAgendaServicioPublico y lib/agenda-servicio.js).
+  if (req.query.recurso === 'agenda-servicio-publico') return manejarAgendaServicioPublico(req, res, depsAgendaServicio());
   // Cron semanal (domingo) del resumen de Google Ads. Ver vercel.json,
   // middleware.ts (esGoogleAdsResumenSemanalPublico) y lib/google-ads-resumen.js.
   if (req.query.recurso === 'google-ads-resumen-semanal') return manejarGoogleAdsResumenSemanal(req, res);
@@ -446,6 +449,7 @@ export default async function handler(req, res) {
   // Reuniones presenciales: audio por tramos, transcripción y resumen con Gemini (lib/reuniones.js). Cada persona ve solo las suyas.
   if (recurso === 'reuniones') return manejarReuniones(req, res, sesion, { getSql, enviarCorreo, urlBase: URL_BASE_APP });
   if (recurso === 'formularios') return manejarFormulariosAdmin(req, res, sesion, { getSql });
+  if (recurso === 'agenda-servicio') return manejarAgendaServicio(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
   if (recurso === 'tickets-postventa') {
     const tokenBsale = process.env.BSALE_ACCESS_TOKEN;
@@ -6348,6 +6352,27 @@ async function manejarPreferenciasUsuario(req, res, sesion) {
   }
 }
 
+// Agenda de Servicio Técnico (lib/agenda-servicio.js): aviso al instante a los destinatarios de Usuarios > Notificaciones.
+function depsAgendaServicio() {
+  return {
+    getSql, enviarCorreo, urlBase: URL_BASE_APP,
+    avisarTecnicos: async (sql, correo) => {
+      await asegurarTablaNotificaciones(sql);
+      if (!(await notificacionDebeEnviarse(sql, AGENDA_NOTIFICACION))) return;
+      const destinos = await obtenerSuscriptoresEmail(sql, AGENDA_NOTIFICACION);
+      for (const para of destinos) await enviarCorreo({ para, ...correo });
+      if (destinos.length) await marcarNotificacionEnviada(sql, AGENDA_NOTIFICACION, correo);
+    },
+  };
+}
+async function manejarAgendaServicioPrueba(req, res) {
+  const ejemplo = { id: 0, token: 'ejemplo', servicio_nombre: 'Limpieza estándar de notebook', fecha: diasDisponibles()[0].fecha, desde: diasDisponibles()[0].rangos[0].desde, hasta: diasDisponibles()[0].rangos[0].hasta,
+    nombre: 'Cliente de ejemplo', telefono: '+56900000000', equipo: 'Notebook', modelo: 'HP 15', sintomas: ['Se calienta'], nota: 'Correo de prueba' };
+  const c = correoTecnicos(ejemplo, { urlBase: URL_BASE_APP });
+  const e = await enviarCorreo({ para: String(req.query.para || ''), asunto: `[PRUEBA] ${c.asunto}`, html: c.html });
+  return res.status(200).json({ ok: true, enviados: e.enviado === false ? 0 : 1, envios: [{ para: req.query.para, enviado: e.enviado !== false }] });
+}
+
 // Botón "Enviar prueba" de Usuarios > Notificaciones (solo administradores): arma el correo de esa notificación con los datos de hoy y lo manda SOLO a
 // quien apretó el botón, con [PRUEBA] en el asunto; no toca la frecuencia, los suscriptores ni el "último envío". Reusa el mismo código del cron
 // (con ?probar=1&para=...), así lo que llega es exactamente lo que recibirían los suscriptores. Si hoy no hay nada que reportar (por ejemplo, ningún
@@ -6391,6 +6416,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'nas-informe-revision': manejarNasBackupInformeCron,
       'electronica-leccion': manejarElectronicaEnviar,
       'gemini-saldo-bajo': manejarGeminiAlertaPrueba,
+      'agenda-servicio-nueva': manejarAgendaServicioPrueba,
       'plazos-compra': manejarPlazosCompraCron,
       'cupon-web-semanal': (rq, rs) => manejarCuponWebResumenPrueba(rq, rs, { getSql, enviarCorreo }),
     };

@@ -50,6 +50,10 @@ function esWaWidgetPublico(pathname, searchParams) {
 function esTicketsPublicoPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'tickets-publico';
 }
+// Agenda de Servicio Técnico: el cliente agenda, cambia o anula su visita sin sesión (seguridad en el handler: campo trampa, tiempo mínimo, tope por IP y token).
+function esAgendaServicioPublico(pathname, searchParams) {
+  return pathname === '/agendar-servicio.html' || (pathname === '/api/negocio' && searchParams.get('recurso') === 'agenda-servicio-publico');
+}
 function esTicketsCarritosCronPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'tickets-carritos-cron';
 }
@@ -308,6 +312,7 @@ export default async function middleware(req) {
     esElectronicaEnviarPublico(pathname, url.searchParams) ||
     esImagenElectronicaPublica(pathname) ||
     esAgendaPublica(pathname, url.searchParams) ||
+    esAgendaServicioPublico(pathname, url.searchParams) ||
     esModelosCompatiblesRecordatorioPublico(pathname, url.searchParams) ||
     esIndexscalePixelPublico(pathname, url.searchParams) ||
     esBuscadorIaRegistrarPublico(pathname, url.searchParams) ||

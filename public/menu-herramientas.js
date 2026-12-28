@@ -513,3 +513,28 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if(document.readyState === 'complete') iniciar(); else window.addEventListener('load', iniciar);
 })();
+
+// Visitas nuevas de la Agenda de Servicio Técnico: número junto al enlace y en el botón "Servicio Técnico", en cualquier página del ERP.
+// Solo pregunta si la persona tiene el enlace a la vista (según su perfil).
+async function avisarVisitasNuevas(){
+  const enlace = document.querySelector('a[href="agenda-servicio.html"]');
+  if(!enlace || enlace.style.display === 'none') return;
+  try{
+    const r = await fetch('/api/negocio?recurso=agenda-servicio&conteo=1');
+    if(!r.ok) return;
+    const { nuevas } = await r.json();
+    const boton = document.querySelector('[onclick*="navServicioTecnico"]');
+    [enlace, boton].forEach(el => {
+      if(!el) return;
+      el.querySelector('.aviso-visitas')?.remove();
+      if(!nuevas) return;
+      const s = document.createElement('span');
+      s.className = 'aviso-visitas';
+      s.textContent = nuevas;
+      s.title = 'Visitas nuevas sin tomar';
+      s.style.cssText = 'display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:#DC2626;color:#fff;font-size:11px;font-weight:700;text-align:center;';
+      el.appendChild(s);
+    });
+  }catch(e){ /* sin aviso si falla */ }
+}
+setTimeout(avisarVisitasNuevas, 1500);

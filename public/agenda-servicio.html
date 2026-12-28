@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Agenda de visitas — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC; --amber-line:#F3D9A8;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;-webkit-font-smoothing:antialiased;padding:24px 32px 30px 32px;}
+  .wrap{max-width:none;margin:0;}
+  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:20px;gap:16px;}
+  .logo{height:42px;display:block;justify-self:start;}
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:25px;letter-spacing:0.2px;margin:0 0 5px 0;}
+  h1 span{color:var(--primary);}
+  .sub{color:var(--muted);font-size:13px;}
+  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
+  .page-nav::-webkit-scrollbar{display:none;}
+  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:0.1px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;transition:all .15s;white-space:nowrap;flex-shrink:0;}
+  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
+  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
+  .user-box b{color:var(--text);}
+
+  input, select, textarea{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:8px 10px;border-radius:9px;font-size:13px;max-width:100%;}
+  input:focus, select:focus, textarea:focus{outline:none;border-color:var(--primary);}
+  textarea{resize:vertical;width:100%;}
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:9px 16px;cursor:pointer;}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-primary{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .btn-primary:hover:not(:disabled){background:var(--primary-dark);}
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);}
+  .btn-ghost:hover:not(:disabled){border-color:var(--primary);color:var(--primary);}
+  .btn-compact{padding:7px 12px;font-size:12px;}
+  .btn-wa{background:#16A34A;color:#fff;}
+  .btn-wa:hover:not(:disabled){background:#15803D;}
+
+  .toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+  .chips button[aria-pressed=true]{border-color:var(--primary);color:var(--primary);background:var(--primary-dim);}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line);}
+  td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;}
+  tr:last-child td{border-bottom:none;}
+  .badge{font-size:11px;padding:3px 10px;border-radius:999px;font-weight:700;white-space:nowrap;display:inline-block;background:var(--surface-2);color:var(--muted);}
+  .badge.nueva{background:var(--amber-dim);color:var(--amber);}
+  .badge.confirmada,.badge.llego{background:var(--green-bg);color:var(--green);}
+  .badge.atrasada{background:var(--red-bg);color:var(--red);}
+  .acciones{display:flex;gap:6px;flex-wrap:wrap;}
+  .acciones button,.acciones a{font:600 12px 'Space Grotesk',sans-serif;padding:6px 10px;border-radius:8px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);text-decoration:none;}
+  .acciones button.principal{background:var(--primary);border-color:var(--primary);color:#fff;}
+  .muted{color:var(--muted);font-size:12.5px;}
+  .vacio{color:var(--muted);padding:26px;text-align:center;}
+</style>
+<meta name="theme-color" content="#0F766E">
+<link rel="stylesheet" href="responsive.css">
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="header-left">
+      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
+      <div class="menu-herramientas" id="menuHerramientas">
+        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
+        <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
+        <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
+        <a href="reportar-error.html">🆘 Ayuda</a>
+        <a href="guia-uso.html">📘 Guía de uso</a>
+        <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
+      </div>
+      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
+    </div>
+    <nav class="page-nav">
+      <a href="home.html">Home</a>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navFinanzas')">Finanzas ▾</button>
+        <div class="nav-dropdown-menu" id="navFinanzas">
+          <a href="index.html">Flujo de Caja</a>
+          <a href="conciliacion.html">Conciliación</a>
+          <a href="contabilidad.html">Contabilidad</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navCompras')">Compras ▾</button>
+        <div class="nav-dropdown-menu" id="navCompras">
+          <a href="compras.html#resumen">Resumen</a>
+          <a href="compras.html#catalogo" data-requiere="compras.html#catalogo">Catálogo completo</a>
+          <a href="compras.html#recomendacion" data-requiere="compras.html#recomendacion">Recomendación con presupuesto</a>
+          <a href="compras.html#daxis" data-requiere="compras.html#daxis">Importación Daxis</a>
+          <a href="compras.html#dm" data-requiere="compras.html#dm">Compras DM</a>
+          <a href="compras.html#intcomex" data-requiere="compras.html#intcomex">Compras Intcomex</a>
+          <a href="compras.html#insumos" data-requiere="insumos-servicio-tecnico.html">Insumos servicio técnico</a>
+          <a href="compras.html#comparador" data-requiere="compras.html#comparador">Comparativa de cotizaciones</a>
+          <a href="alertas-stock.html">Alertas de Stock</a>
+          <a href="stock-historico.html">Stock histórico</a>
+          <a href="productos-en-transito.html">Productos en tránsito</a>
+          <a href="pedidos-pantallas.html">Productos a pedido</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navComercial')">Comercial ▾</button>
+        <div class="nav-dropdown-menu" id="navComercial">
+          <a href="oportunidades-comerciales.html">Ventas</a>
+          <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="clientes-recurrentes.html">Clientes recurrentes</a>
+          <a href="cotizaciones-clientes.html">Cotizaciones</a>
+          <a href="compra-agil.html">Compra Ágil</a>
+          <a href="metas-de-venta.html">Metas de venta</a>
+          <a href="clientes-whatsapp.html">WhatsApp</a>
+          <a href="llamadas.html">Llamadas</a>
+          <a href="indexscale.html">IndexScale</a>
+          <a href="modelos-compatibles.html">Modelos compatibles</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <div class="nav-dropdown-menu" id="navSoporte">
+          <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
+          <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
+          <a href="formularios.html">Formularios (ex Zoho Forms)</a>
+          <a href="mailing.html">Mailing (ex Zoho Campaigns)</a>
+          <a href="soporte-indexpro.html">IndexPro</a>
+          <a href="reportar-error.html">Reportar error</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn active" onclick="toggleNavDropdown(event,'navServicioTecnico')">Servicio Técnico ▾</button>
+        <div class="nav-dropdown-menu" id="navServicioTecnico">
+          <a href="servicio-tecnico.html">Servicio Técnico</a>
+          <a href="agenda-servicio.html" class="active">Agenda de visitas</a>
+          <a href="identificacion-modelos.html">Identificación de Modelos</a>
+          <a href="electronica.html">Electrónica</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSitioWeb')">Sitio Web ▾</button>
+        <div class="nav-dropdown-menu" id="navSitioWeb">
+          <a href="sitio-web.html#resumen">Resumen</a>
+          <a href="sitio-web.html#stock">Stock oculto</a>
+          <a href="sitio-web.html#precios">Precios</a>
+          <a href="sitio-web.html#skus">SKU de referencia</a>
+          <a href="sitio-web.html#envio">Cotizador de envío</a>
+          <a href="sitio-web.html#filtros">Filtros por marca</a>
+          <a href="sitio-web.html#compat">Compatibilidad</a>
+          <a href="sitio-web.html#modelos">Modelos detectados</a>
+          <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
+          <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navAnalisis')">Análisis ▾</button>
+        <div class="nav-dropdown-menu" id="navAnalisis">
+          <a href="analisis.html">Análisis</a>
+          <a href="productos-estancados.html">Productos estancados</a>
+          <a href="frecuencia-precio.html">Frecuencia y precio</a>
+          <a href="google-analytics.html">Google Analytics</a>
+          <a href="google-ads.html">Google Ads</a>
+          <a href="search-console.html">Search Console</a>
+          <a href="instagram.html">Instagram</a>
+          <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="ventas-vs-ads.html">Ventas vs Google Ads</a>
+          <a href="widget-whatsapp.html">Widget WhatsApp</a>
+          <a href="productos-nuevos.html">Productos Nuevos</a>
+          <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
+        </div>
+      </div>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+  </header>
+
+  <div class="toolbar">
+    <div>
+      <h1>Agenda de <span>visitas</span></h1>
+      <div class="sub">Lo que los clientes avisan desde la web. La hora es aproximada.</div>
+    </div>
+    <div class="acciones"><a href="agendar-servicio.html" target="_blank" rel="noopener">Ver la página del cliente</a></div>
+  </div>
+  <div id="status" role="status"></div>
+  <div class="chips">
+    <button class="btn-ghost" type="button" id="fProximas" aria-pressed="true" onclick="cambiarVista('proximas')">Por atender</button>
+    <button class="btn-ghost" type="button" id="fHistorial" aria-pressed="false" onclick="cambiarVista('historial')">Historial</button>
+  </div>
+  <div class="panel"><div id="tabla"><div class="vacio">Cargando…</div></div></div>
+</div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="menu-herramientas.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const API = '/api/negocio?recurso=agenda-servicio';
+let vista = 'proximas', datos = null;
+const fechaTxt = (iso) => new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00Z')).replace(/[.,]/g, '');
+const ESTADO = { nueva: 'Nueva', confirmada: 'Confirmada', llego: 'Llegó', no_llego: 'No llegó', cancelada: 'Anulada' };
+function estado(t, err) { $('status').textContent = t || ''; $('status').className = err ? 'err' : ''; }
+
+async function cargar() {
+  try {
+    const pedida = vista;
+    const res = await fetch(API + '&vista=' + pedida);
+    if (res.status === 401) { location.href = '/login.html'; return; }
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error);
+    if (pedida !== vista) return;
+    datos = d; pintar();
+  } catch (e) { estado(e.message || 'No se pudo cargar la agenda', true); }
+}
+
+function fila(v) {
+  const abierta = v.estado === 'nueva' || v.estado === 'confirmada';
+  const atrasada = abierta && (v.fecha < datos.hoy || (v.fecha === datos.hoy && v.hasta < datos.ahora));
+  const tel = String(v.telefono).replace(/\D/g, '');
+  const wa = 'https://wa.me/' + tel + '?text=' + encodeURIComponent('Hola ' + v.nombre.split(' ')[0] + ', te escribimos de IndexStore por tu visita del ' + fechaTxt(v.fecha) + ' entre ' + v.desde + ' y ' + v.hasta + '.');
+  return `<tr>
+    <td data-valor="${v.fecha}${v.desde.replace(':', '')}"><b>${esc(fechaTxt(v.fecha))}${v.fecha === datos.hoy ? ' · hoy' : ''}</b><br><span class="muted">${v.desde} a ${v.hasta}</span></td>
+    <td><b>${esc(v.nombre)}</b><br><span class="muted">${esc(v.telefono)}</span></td>
+    <td><b>${esc(v.servicio_nombre)}</b><br><span class="muted">${esc([v.equipo, v.modelo].filter(Boolean).join(' '))}</span>${v.sintomas.length ? `<br>${esc(v.sintomas.join(', '))}` : ''}${v.nota ? `<br><span class="muted">“${esc(v.nota)}”</span>` : ''}</td>
+    <td><span class="badge ${atrasada ? 'atrasada' : v.estado}">${atrasada ? 'Pasó la hora' : ESTADO[v.estado]}</span>${v.tecnico_nombre ? `<br><span class="muted">${esc(v.tecnico_nombre)}</span>` : ''}</td>
+    <td><div class="acciones">
+      ${v.estado === 'nueva' ? `<button type="button" class="principal" onclick="accion(${v.id},'tomar')">La tomo yo</button>` : ''}
+      ${abierta ? `<button type="button" onclick="accion(${v.id},'llego')">Llegó: crear orden</button><button type="button" onclick="accion(${v.id},'no_llego')">No llegó</button><button type="button" onclick="accion(${v.id},'cancelar')">Anular</button><a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      ${v.ticket_id ? `<a href="tickets.html#t=${Number(v.ticket_id)}">Ver orden</a>` : ''}
+    </div></td></tr>`;
+}
+
+function pintar() {
+  $('tabla').innerHTML = datos.visitas.length
+    ? `<table><thead><tr><th>Cuándo</th><th>Cliente</th><th>Servicio y equipo</th><th>Estado</th><th data-sin-orden>Acciones</th></tr></thead><tbody>${datos.visitas.map(fila).join('')}</tbody></table>`
+    : `<div class="vacio">${vista === 'proximas' ? 'No hay visitas por atender.' : 'Todavía no hay visitas cerradas.'}</div>`;
+}
+
+function cambiarVista(v) {
+  vista = v;
+  $('fProximas').setAttribute('aria-pressed', v === 'proximas'); $('fHistorial').setAttribute('aria-pressed', v === 'historial');
+  cargar();
+}
+
+const CONFIRMAR = { llego: '¿Crear la orden de servicio con los datos de esta visita?', no_llego: '¿Marcar que el cliente no llegó?', cancelar: '¿Anular esta visita? Avísale al cliente, este botón no le envía correo.' };
+async function accion(id, cual) {
+  if (CONFIRMAR[cual] && !confirm(CONFIRMAR[cual])) return;
+  estado('Guardando…');
+  try {
+    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, accion: cual }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'No se pudo guardar');
+    estado(d.numero_os ? 'Orden de servicio N° ' + d.numero_os + ' creada' : '');
+    await cargar();
+  } catch (e) { estado(e.message, true); }
+}
+
+async function cerrarSesion() { await fetch('/api/auth-session', { method: 'DELETE' }); location.href = '/login.html'; }
+(async () => {
+  try {
+    const res = await fetch('/api/auth-session');
+    if (!res.ok) { location.href = '/login.html'; return; }
+    const u = await res.json();
+    $('userBox').innerHTML = `<span>Hola, <b>${esc(u.nombre || u.email)}</b></span>`;
+    if (u.rol === 'admin') ['navUsuarios', 'navActualizaciones', 'navMercadoLibre', 'navMailing'].forEach((i) => { const n = $(i); if (n) n.style.display = ''; });
+    aplicarRestriccionesUsuario(u.rol);
+    aplicarRestriccionPaginas(u.paginas);
+  } catch (e) { /* silencioso */ }
+  await cargar();
+  setInterval(() => { if (!document.hidden) cargar(); }, 60000);
+})();
+</script>
+<script src="tablas-ordenables.js"></script>
+</body>
+</html>
