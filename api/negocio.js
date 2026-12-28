@@ -34,6 +34,7 @@ import { manejarCuponWebResumenPrueba } from '../lib/cupon-web-resumen.js';
 import { listarDescontinuados as listarDescontinuadosCD, marcarDescontinuado as marcarDescontinuadoCD, enCaminoPorSku as enCaminoPorSkuCD } from '../lib/compras-daxis.js';
 import { correoSemanalNasBackup, correoRevisionNasBackup } from '../lib/nas-backup-correo.js';
 import { parsearRegistroFonoip } from '../lib/llamadas-fonoip.js';
+import { analizarLlamada } from '../lib/llamadas-ia.js';
 import { asignacionesPorVendedor, primerNombreCoincide } from '../lib/vendedores-cotizacion.js';
 import { armarComunicacionZoho, filasCorreosDesdeZoho, guardarFilasZoho, ticketEnVentana, CASILLA_ZOHO } from '../lib/zoho-cotizaciones.js';
 import { calcularMetricasTickets } from '../lib/zoho-metricas.js';
@@ -476,6 +477,15 @@ export default async function handler(req, res) {
   // Llamadas es una página privada del dueño (lib/acceso-privado.js): sus APIs tampoco responden a nadie más.
   if (String(recurso || '').startsWith('llamadas') && !esDuenoProyeccion(sesion?.email)) return res.status(403).json({ error: 'Esta página es privada' });
   if (recurso === 'llamadas') return manejarLlamadas(req, res, sesion);
+  if (recurso === 'llamadas-audio') {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    try {
+      const r = await analizarLlamada(await getSql(), req.body);
+      return res.status(r.status).json(r.cuerpo);
+    } catch (err) {
+      return res.status(500).json({ error: String(err.message || err) });
+    }
+  }
   if (recurso === 'llamadas-importar') return manejarLlamadasImportar(req, res, sesion);
   if (recurso === 'llamadas-anexo') return manejarLlamadasAnexo(req, res, sesion);
   if (recurso === 'llamadas-motivo') return manejarLlamadasMotivo(req, res);
@@ -19793,7 +19803,7 @@ async function manejarLlamadas(req, res, sesion) {
          FROM bsale_cotizaciones
          WHERE cliente_telefono IS NOT NULL AND length(regexp_replace(cliente_telefono, '[^0-9]', '', 'g')) >= 9
        )
-       SELECT l.id, l.fecha, l.anexo, l.numero, l.direccion, l.duracion_seg, l.motivo,
+       SELECT l.id, l.fecha, l.anexo, l.numero, l.direccion, l.duracion_seg, l.motivo, l.motivo_ia, l.resumen_ia,
               EXISTS (SELECT 1 FROM cot WHERE cot.tel = l.numero_normalizado
                         AND cot.documento_asociado_fecha < (l.fecha AT TIME ZONE 'America/Santiago')::date
                         AND cot.documento_asociado_fecha >= (l.fecha AT TIME ZONE 'America/Santiago')::date - ${VENTANA_COMPRA_ANTES_DE_LLAMADA_DIAS}) AS compra_previa,
@@ -19842,6 +19852,8 @@ async function manejarLlamadas(req, res, sesion) {
       direccion: r.direccion,
       duracionSeg: r.duracion_seg,
       motivo: r.motivo || null,
+      motivoIa: r.motivo_ia || null,
+      resumenIa: r.resumen_ia || null,
       compraPrevia: !!r.compra_previa,
       cliente: r.cliente_nombre ? { nombre: r.cliente_nombre, fuente: r.cliente_fuente } : null,
       cotizacion: r.cot_id ? { id: r.cot_id, numero: r.cot_numero, estado: r.cot_estado, monto: Number(r.cot_monto) } : null,

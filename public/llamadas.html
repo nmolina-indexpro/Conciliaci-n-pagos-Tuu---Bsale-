@@ -232,6 +232,20 @@
     <div id="resultadoImportar" style="margin-top:12px;"></div>
   </div>
 
+  <div class="seccion">
+    <div class="seccion-head">
+      <div>
+        <h2>Analizar grabaciones con Gemini</h2>
+        <div class="sub">Elige el archivo de audios (.json). Gemini propone el motivo de cada llamada; el audio no se guarda.</div>
+      </div>
+    </div>
+    <div class="importar-acciones" style="margin-top:0;">
+      <input type="file" id="archivoAudios" accept=".json,application/json">
+      <button class="btn-primary" id="btnAudios" onclick="analizarAudios()">Analizar</button>
+    </div>
+    <div id="resultadoAudios" style="margin-top:12px;"></div>
+  </div>
+
   <div class="filtros">
     <div class="date-field"><label for="llamDesde">Desde</label><input type="date" id="llamDesde" onchange="cargar()"></div>
     <div class="date-field"><label for="llamHasta">Hasta</label><input type="date" id="llamHasta" onchange="cargar()"></div>
@@ -261,7 +275,7 @@
     <div class="seccion-head">
       <div>
         <h2>Para qué llaman</h2>
-        <div class="sub">Entrantes del período. El motivo se marca en el detalle de abajo.</div>
+        <div class="sub">Entrantes del período. Cuenta lo que marcaste en el detalle y, si no marcaste, lo que propuso Gemini.</div>
       </div>
     </div>
     <div id="wrapMotivos"><p class="empty-note">Cargando...</p></div>
@@ -455,7 +469,7 @@ function renderMotivos(){
   const entrantes = datos.llamadas.filter(l => l.direccion === 'entrante');
   if(!entrantes.length){ $('wrapMotivos').innerHTML = '<p class="empty-note">Sin llamadas entrantes en este período.</p>'; return; }
   const filas = [...Object.entries(MOTIVOS), ['', 'Sin marcar']].map(([clave, nombre]) => {
-    const lista = entrantes.filter(l => (l.motivo || '') === clave);
+    const lista = entrantes.filter(l => (l.motivo || l.motivoIa || '') === clave);
     return `<tr><td>${esc(nombre)}</td><td class="amount">${fmtNum(lista.length)}</td>
       <td class="amount">${Math.round(lista.length / entrantes.length * 100)}%</td>
       <td class="amount">${fmtNum(lista.filter(l => l.compraPrevia).length)}</td>
@@ -534,7 +548,7 @@ function renderDetalle(){
       : '';
     const venta = l.ventaPosterior ? `<span class="badge verde">Venta${l.documentoNumero ? ' · ' + esc(l.documentoNumero) : ''}</span>` : '';
     const dir = l.direccion === 'entrante' ? '<span class="badge azul">Entrante</span>' : '<span class="badge gris">Saliente</span>';
-    const motivo = `<select onchange="guardarMotivo(${l.id}, this.value)"><option value="">Sin marcar</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}" ${l.motivo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>${l.compraPrevia ? ' <span class="badge azul">Ya compró</span>' : ''}`;
+    const motivo = `<select onchange="guardarMotivo(${l.id}, this.value)"><option value="">Sin marcar</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}" ${(l.motivo || l.motivoIa) === k ? 'selected' : ''}>${v}</option>`).join('')}</select>${!l.motivo && l.motivoIa ? ' <span class="badge ambar">Propuesto</span>' : ''}${l.compraPrevia ? ' <span class="badge azul">Ya compró</span>' : ''}${l.resumenIa ? `<div class="sub">${esc(l.resumenIa)}</div>` : ''}`;
     return `<tr>
       <td>${fmtFechaHora(l.fecha)}</td>
       <td>${esc(SIN_ANEXO[l.anexo] || l.anexo)}${l.vendedor ? ' · ' + esc(l.vendedor) : ''}</td>
@@ -544,7 +558,7 @@ function renderDetalle(){
       <td class="amount">${atendida(l) ? fmtDuracion(l.duracionSeg) : `<span class="badge ambar">${l.anexo === 'ivr' ? 'Cortó en el menú' : 'Sin contestar'}</span>`}</td>
       <td>${cot}</td>
       <td>${venta}</td>
-      <td data-valor="${esc(MOTIVOS[l.motivo] || 'Sin marcar')}">${motivo}</td>
+      <td data-valor="${esc(MOTIVOS[l.motivo || l.motivoIa] || 'Sin marcar')}">${motivo}</td>
     </tr>`;
   }).join('');
   $('wrapLlamadas').innerHTML = `<div class="tabla-wrap"><table>
@@ -555,6 +569,30 @@ function renderDetalle(){
     <span><button class="btn-ghost btn-compact" ${pagina<=1?'disabled':''} onclick="pagina--;renderDetalle()">← Anterior</button>
     <button class="btn-ghost btn-compact" ${pagina>=totalPaginas?'disabled':''} onclick="pagina++;renderDetalle()">Siguiente →</button></span>`
     : `<span>${fmtNum(lista.length)} llamada${lista.length===1?'':'s'}</span>`;
+}
+
+// ---------- Analizar grabaciones ----------
+async function analizarAudios(){
+  const out = $('resultadoAudios');
+  const f = $('archivoAudios').files[0];
+  if(!f){ out.innerHTML = '<div class="note-box err">Elige primero el archivo de audios.</div>'; return; }
+  const btn = $('btnAudios'); btn.disabled = true;
+  try{
+    const items = JSON.parse(await f.text()).items || [];
+    let listas = 0; const errores = [];
+    for(let i = 0; i < items.length; i++){
+      out.innerHTML = `<div class="note-box">${Math.round(i / items.length * 100)}% — ${i} de ${items.length} grabaciones</div>`;
+      const res = await fetch('/api/negocio?recurso=llamadas-audio', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(items[i]) }).then(r => r.json()).catch(e => ({ error: e.message }));
+      if(res.error) errores.push(res.error); else listas++;
+    }
+    out.innerHTML = `<div class="note-box ${errores.length ? 'err' : 'ok'}"><b>100% — ${listas} de ${items.length} analizadas.</b>${errores.length ? '<br>' + esc([...new Set(errores)].slice(0, 3).join(' · ')) : ''}</div>`;
+    $('llamDesde').value = hoyStr.slice(0, 8) + '01';
+    cargar();
+  }catch(err){
+    out.innerHTML = `<div class="note-box err">No pude leer el archivo: ${esc(err.message)}</div>`;
+  }finally{
+    btn.disabled = false;
+  }
 }
 
 // ---------- Importar ----------
