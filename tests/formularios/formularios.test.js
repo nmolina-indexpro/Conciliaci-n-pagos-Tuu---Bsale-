@@ -615,6 +615,18 @@ test('orden express: crea la orden de servicio con retiro en el día y envía al
   assert.ok(!correos[0].html.includes('enlace.ejemplo'), 'los comentarios van sin enlaces');
 });
 
+test('orden express: el aviso al equipo trae el N° de orden y la constancia recortada', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioExpress(sql);
+  assert.ok((await F.guardarFormulario(sql, { id: f.id, config: { avisar_a: 'Uno@ejemplo.cl, dos@ejemplo.cl' } })).ok);
+  const correos = [];
+  const r = await F.procesarEnvio(sql, envio(f.clave, { ...datosExpress, email: '' }), { enviarCorreo: async (c) => { correos.push(c); return { enviado: true }; } });
+  assert.deepEqual(correos.map((c) => c.para), ['uno@ejemplo.cl', 'dos@ejemplo.cl']);
+  assert.equal(correos[0].asunto, `Nuevo ingreso express: Orden de Servicio N°${r.numero_os}`);
+  assert.match(correos[0].texto, new RegExp(`Orden de Servicio N°${r.numero_os} \\(ticket #\\d+\\)`));
+  assert.ok(!correos[0].texto.includes(LARGA) && correos[0].texto.includes(LARGA.slice(0, 60)));
+});
+
 test('orden express sin correo del cliente: la orden se crea y no se envía nada', async () => {
   const { sql } = await crearBase();
   const f = await formularioExpress(sql);
