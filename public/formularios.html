@@ -343,7 +343,7 @@ function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','
 const API = '/api/negocio?recurso=formularios';
 const ORIGEN = location.origin;
 const E = { abiertos:new Set(), admin:false, lista:null, estado:'activo', detalle:null, tab:'resumen', edit:null, sucio:false, resp:null };
-const TIPOS_CAMPO = [['texto','Texto corto'],['parrafo','Texto largo'],['email','Correo'],['telefono','Teléfono'],['numero','Número'],['fecha','Fecha'],['seleccion','Lista desplegable'],['opcion','Opción única'],['casillas','Varias opciones'],['aceptacion','Aceptación (casilla obligatoria)'],['archivo','Foto o imagen (se adjunta al ticket)']];
+const TIPOS_CAMPO = [['texto','Texto corto'],['parrafo','Texto largo'],['email','Correo'],['telefono','Teléfono'],['numero','Número'],['fecha','Fecha'],['seleccion','Lista desplegable'],['opcion','Opción única'],['casillas','Varias opciones'],['casilla','Una casilla'],['aceptacion','Aceptación (casilla obligatoria)'],['archivo','Foto o imagen (se adjunta al ticket)'],['info','Texto informativo (términos)']];
 const MAPAS = [['','— no va al ticket —'],['nombre','Nombre del cliente'],['telefono','Teléfono del cliente'],['email','Correo del cliente'],['rut','RUT del cliente'],['producto','Producto de interés'],['mensaje','Mensaje o consulta'],['empresa','Empresa'],['pedido','N° de pedido, boleta o factura (postventa)'],['motivo','Motivo del contacto (postventa)']];
 const ORIGENES_TICKET = [['formulario_web','Formulario del ERP'],['landing_pantallas','Landing pantallas'],['landing_cargadores','Landing cargadores'],['landing_baterias','Landing baterías'],['landing_bisagras','Landing bisagras'],['landing_limpieza','Landing limpieza'],['landing_servicio','Landing servicio técnico'],['nas','Formulario NAS'],['otro','Otro']];
 const MOTIVO_ERROR = { requerido:'Lo dejaron vacío', invalido:'Dato no válido (correo o teléfono)', limite:'Demasiados envíos seguidos', rechazado:'El servidor lo rechazó', servidor:'Error del servidor', red:'Sin conexión' };
@@ -612,7 +612,7 @@ async function exportarCsv(){
   const f = E.detalle.formulario;
   try{
     const r = await api(API + '&respuestas=1&clave=' + encodeURIComponent(f.clave) + qRango() + '&limite=2000');
-    const etiquetas = []; (f.campos || []).forEach(c => etiquetas.push(c.etiqueta));
+    const etiquetas = []; (f.campos || []).forEach(c => { if(c.tipo !== 'info') etiquetas.push(c.etiqueta); });
     r.respuestas.forEach(x => x.datos.forEach(d => { if(!etiquetas.includes(d.etiqueta)) etiquetas.push(d.etiqueta); }));
     const cab = ['Fecha', ...etiquetas, 'Página', 'Fuente', 'Campaña', 'Dispositivo', 'Ticket'];
     const cel = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
@@ -693,7 +693,7 @@ function tabDiseno(){
           <label>Ir a otra página después de enviar (opcional, https)</label><input data-ed="cfg" data-p="redirigir_url" value="${esc(ed.config.redirigir_url)}" placeholder="https://indexstore.cl/pages/gracias">
           <label>Color del botón</label><input type="color" data-ed="cfg" data-p="color" value="${esc(ed.config.color || '#0F766E')}">
           <label>Qué pasa con cada respuesta</label>
-          <select data-ed="cfg" data-p="destino"><option value="erp" ${ed.config.destino === 'erp' ? 'selected' : ''}>Solo guardarla en el ERP (pestaña Respuestas)</option><option value="ticket" ${ed.config.destino === 'ticket' ? 'selected' : ''}>Guardarla y crear un ticket de venta en Tickets</option><option value="postventa" ${ed.config.destino === 'postventa' ? 'selected' : ''}>Guardarla y crear un ticket de postventa (verifica el pedido en Shopify)</option></select>
+          <select data-ed="cfg" data-p="destino"><option value="erp" ${ed.config.destino === 'erp' ? 'selected' : ''}>Solo guardarla en el ERP (pestaña Respuestas)</option><option value="ticket" ${ed.config.destino === 'ticket' ? 'selected' : ''}>Guardarla y crear un ticket de venta en Tickets</option><option value="postventa" ${ed.config.destino === 'postventa' ? 'selected' : ''}>Guardarla y crear un ticket de postventa (verifica el pedido en Shopify)</option><option value="orden_express" ${ed.config.destino === 'orden_express' ? 'selected' : ''}>Guardarla y crear una orden de servicio express (retiro en el día, avisa al cliente por correo)</option></select>
           <label>Origen con que queda el ticket de venta</label>
           <select data-ed="cfg" data-p="origen_ticket">${ORIGENES_TICKET.map(([v, t]) => `<option value="${v}" ${(ed.config.origen_ticket || 'formulario_web') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
           <label>Avisar por correo a (opcional, separados por coma)</label><input data-ed="avisar" value="${esc((ed.config.avisar_a || []).join(', '))}" placeholder="ventas@indexstore.cl">
@@ -709,13 +709,14 @@ function renderCampos(){
   const ed = E.edit, esTicket = ed.config.destino !== 'erp', n = ed.campos.length;
   $('listaCampos').innerHTML = n ? ed.campos.map((c, i) => `
     <div class="campo-ed">
-      <div class="fila"><input data-ed="campo" data-i="${i}" data-p="etiqueta" value="${esc(c.etiqueta)}" placeholder="Pregunta o etiqueta del campo" maxlength="120">
+      <div class="fila"><input data-ed="campo" data-i="${i}" data-p="etiqueta" value="${esc(c.etiqueta)}" placeholder="Pregunta o etiqueta del campo" maxlength="${c.tipo === 'casilla' || c.tipo === 'aceptacion' ? 600 : 120}">
         <select data-ed="campo" data-i="${i}" data-p="tipo" data-re="1">${TIPOS_CAMPO.map(([v, t]) => `<option value="${v}" ${c.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       ${['seleccion', 'opcion', 'casillas'].includes(c.tipo) ? `<textarea data-ed="campo" data-i="${i}" data-p="opciones" rows="3" placeholder="Una opción por línea">${esc((c.opciones || []).join('\n'))}</textarea>` : ''}
-      <input data-ed="campo" data-i="${i}" data-p="ayuda" value="${esc(c.ayuda || '')}" placeholder="Texto de ayuda (opcional)" maxlength="200" style="width:100%;margin-top:6px">
+      ${c.tipo === 'info' ? `<textarea data-ed="campo" data-i="${i}" data-p="texto" rows="6" maxlength="4000" placeholder="El texto que la persona debe leer">${esc(c.texto || '')}</textarea>`
+        : `<input data-ed="campo" data-i="${i}" data-p="ayuda" value="${esc(c.ayuda || '')}" placeholder="Texto de ayuda (opcional)" maxlength="200" style="width:100%;margin-top:6px">`}
       <div class="pie-c" style="margin-top:8px">
-        ${c.tipo === 'aceptacion' ? '<span class="muted">Obligatorio</span>' : `<label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" data-ed="campo" data-i="${i}" data-p="requerido" ${c.requerido ? 'checked' : ''}> Obligatorio</label>`}
-        ${esTicket ? `<select data-ed="campo" data-i="${i}" data-p="mapa" title="Dónde va este dato en el ticket">${MAPAS.map(([v, t]) => `<option value="${v}" ${(c.mapa || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}
+        ${c.tipo === 'info' ? '<span class="muted">Solo se lee</span>' : c.tipo === 'aceptacion' ? '<span class="muted">Obligatorio</span>' : `<label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" data-ed="campo" data-i="${i}" data-p="requerido" ${c.requerido ? 'checked' : ''}> Obligatorio</label>`}
+        ${esTicket && c.tipo !== 'info' ? `<select data-ed="campo" data-i="${i}" data-p="mapa" title="Dónde va este dato en el ticket">${MAPAS.map(([v, t]) => `<option value="${v}" ${(c.mapa || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}
         <span class="sp"></span>
         <button class="btn-ghost mini" data-act="campo-subir" data-i="${i}" ${i === 0 ? 'disabled' : ''} title="Subir">↑</button>
         <button class="btn-ghost mini" data-act="campo-bajar" data-i="${i}" ${i === n - 1 ? 'disabled' : ''} title="Bajar">↓</button>
@@ -729,7 +730,7 @@ function renderPrevia(){
   const ed = E.edit, f = E.detalle.formulario;
   const def = { clave:f.clave, nombre:ed.nombre, config:ed.config,
     campos: ed.campos.map((c, i) => ({ id: c.id || 'c' + i, etiqueta: c.etiqueta || 'Campo sin nombre', tipo:c.tipo, requerido:!!c.requerido || c.tipo === 'aceptacion', ayuda:c.ayuda || '',
-      opciones: (c.opciones || []).map(o => String(o).trim()).filter(Boolean) })) };
+      opciones: (c.opciones || []).map(o => String(o).trim()).filter(Boolean), texto: c.texto || '' })) };
   if(window.erpFormularios) window.erpFormularios.renderizar(host, def, { vistaPrevia:true });
 }
 function marcarSucio(){ E.sucio = true; const s = $('edEstado'); if(s) s.textContent = 'Cambios sin guardar'; clearTimeout(_previaT); _previaT = setTimeout(renderPrevia, 150); }

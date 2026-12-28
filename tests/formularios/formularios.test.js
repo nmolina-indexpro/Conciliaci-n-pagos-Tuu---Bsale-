@@ -557,3 +557,69 @@ test('postventa: el cliente recibe el acuse con lo que envió, sin enlaces y con
   const y = (await F.listarRespuestas(sql, { clave: c.clave, q: 'otra@ejemplo.cl' })).respuestas[0];
   assert.match(await eventos(y.ticket_id), /No se pudo enviar el correo de confirmación/);
 });
+
+// ---------------- Orden de servicio express (ingreso con retiro en el día) ----------------
+const LARGA = 'Dejo constancia de que prefiero esperar mi equipo fuera de las dependencias y me comprometo a retirarlo hoy mismo; si no, se cobra almacenaje por cada día.';
+const CAMPOS_EXPRESS = [
+  { id: 'nombre', etiqueta: 'Nombre y apellido', tipo: 'texto', requerido: true, mapa: 'nombre' },
+  { id: 'telefono', etiqueta: 'Teléfono', tipo: 'telefono', requerido: true, mapa: 'telefono' },
+  { id: 'email', etiqueta: 'Correo', tipo: 'email', mapa: 'email' },
+  { id: 'servicio', etiqueta: 'Tipo de servicio', tipo: 'seleccion', requerido: true, opciones: ['Cambio de Pantalla', 'Otro'], mapa: 'producto' },
+  { id: 'comentarios', etiqueta: 'Comentarios', tipo: 'parrafo', mapa: 'mensaje' },
+  { id: 'espera', etiqueta: LARGA, tipo: 'casilla' },
+  { id: 'terminos', etiqueta: 'Términos y condiciones', tipo: 'info', texto: 'RESPALDO: es responsabilidad del cliente.\n\nGARANTÍA: 6 meses.' },
+  { id: 'acepto', etiqueta: 'Acepto los términos y condiciones', tipo: 'aceptacion' },
+];
+async function formularioExpress(sql) {
+  const c = await F.crearFormulario(sql, { nombre: 'Ingreso express' }, 'Admin');
+  const g = await F.guardarFormulario(sql, { id: c.formulario.id, campos: CAMPOS_EXPRESS, config: { destino: 'orden_express' } });
+  assert.ok(g.ok, g.error);
+  return (await F.cambiarEstado(sql, c.formulario.id, 'activo')).formulario;
+}
+const datosExpress = { nombre: 'Ana Pérez', telefono: '+56912345678', email: 'ana@ejemplo.cl', servicio: 'Cambio de Pantalla', comentarios: 'Pantalla trizada, ver www.enlace.ejemplo', espera: true, acepto: true };
+
+test('texto informativo y casilla larga: se guardan completos y el texto llega al navegador', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioExpress(sql);
+  assert.equal(f.campos.find((c) => c.id === 'espera').etiqueta, LARGA);
+  assert.equal(f.campos.find((c) => c.id === 'espera').requerido, false);
+  const pub = F.definicionPublica(f);
+  assert.match(pub.campos.find((c) => c.id === 'terminos').texto, /GARANTÍA/);
+  // La casilla es opcional; la aceptación no.
+  assert.ok(!F.validarEnvio(f, envio(f.clave, { ...datosExpress, espera: false })).error);
+  assert.match(F.validarEnvio(f, envio(f.clave, { ...datosExpress, acepto: false })).error, /Debes aceptar/);
+  const vacio = await F.guardarFormulario(sql, { id: f.id, campos: [...CAMPOS_EXPRESS.slice(0, 6), { id: 't', etiqueta: 'Términos', tipo: 'info', texto: '' }] });
+  assert.equal(vacio.status, 400);
+});
+
+test('orden express: crea la orden de servicio con retiro en el día y envía al cliente lo que aceptó', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioExpress(sql);
+  const correos = [];
+  const r = await F.procesarEnvio(sql, envio(f.clave, datosExpress), { enviarCorreo: async (c) => { correos.push(c); return { enviado: true }; } });
+  assert.ok(r.ok && r.numero_os, JSON.stringify(r));
+  const { rows: [t] } = await sql.query('SELECT t.*, o.numero_os, o.retiro_inmediato, o.motivo_ingreso, o.servicio_codigo FROM tickets t JOIN tk_ordenes_servicio o ON o.ticket_id = t.id');
+  assert.equal(t.tipo, 'servicio_tecnico');
+  assert.equal(t.retiro_inmediato, true);
+  assert.equal(t.numero_os, r.numero_os);
+  assert.equal(t.servicio_codigo, 'SER013');
+  assert.equal(t.asunto, `Orden de Servicio N°${r.numero_os} — Express: Cambio de Pantalla`);
+  assert.match(t.motivo_ingreso, /^Cambio de Pantalla — Pantalla trizada/);
+  const { rows: [resp] } = await sql.query('SELECT terminos, ticket_id FROM fm_respuestas');
+  assert.match(resp.terminos, /GARANTÍA: 6 meses/);
+  assert.equal(resp.ticket_id, t.id);
+  assert.equal(correos.length, 1);
+  assert.equal(correos[0].para, 'ana@ejemplo.cl');
+  assert.equal(correos[0].asunto, `Orden de Servicio N°${r.numero_os} — IndexStore [#${t.numero}]`);
+  for (const parte of [LARGA, 'GARANTÍA: 6 meses', 'Cambio de Pantalla']) assert.ok(correos[0].texto.includes(parte), parte);
+  assert.ok(!correos[0].html.includes('enlace.ejemplo'), 'los comentarios van sin enlaces');
+});
+
+test('orden express sin correo del cliente: la orden se crea y no se envía nada', async () => {
+  const { sql } = await crearBase();
+  const f = await formularioExpress(sql);
+  const correos = [];
+  const r = await F.procesarEnvio(sql, envio(f.clave, { ...datosExpress, email: '' }), { enviarCorreo: async (c) => { correos.push(c); return { enviado: true }; } });
+  assert.ok(r.ok && r.numero_os);
+  assert.equal(correos.length, 0);
+});

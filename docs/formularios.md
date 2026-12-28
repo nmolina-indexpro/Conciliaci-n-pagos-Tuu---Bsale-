@@ -44,6 +44,8 @@ La página está en `PAGINAS_DISPONIBLES` (`api/usuarios.js`) y `GRUPOS_PAGINAS`
 - Zoho Forms: no hay forma de saber cuántos envíos tuvo desde el iframe (solo vistas e inicios).
 - Destinos de la respuesta: solo ERP, ticket de venta (origen elegible) o ticket de postventa (N° de pedido + motivo, verifica el pedido en Shopify).
 - Postventa: al crear el ticket, el cliente recibe un correo con lo que envió y el N° de ticket (`armarCorreoAcusePostventa`, desde soporteapp@; si responde, se suma al ticket por el `[#N]`). Texto sin enlaces y máximo 3 al día por dirección; queda anotado en el historial. Vista previa: `docs/previa-correo-postventa.html`.
+- Orden express (`destino: orden_express`): ingreso al taller con retiro en el día. Crea un ticket de Servicio técnico con N° de orden y `retiro_inmediato`; si la persona dejó correo, le llega lo que envió, lo que marcó y los términos (`armarCorreoOrdenExpress`). La respuesta guarda copia de los términos mostrados (`fm_respuestas.terminos`).
+- Campos para términos: `info` (texto que solo se lee, hasta 4.000) y `casilla` (una sola, opcional u obligatoria, frase de hasta 600).
 - Fotos: campo "Foto o imagen" (máx. 2 por formulario). El navegador reduce la foto a ≤1,5 MB (JPEG, 1600 px); el servidor acepta ≤2 MB y solo imágenes reales (JPG, PNG, WebP, GIF, por bytes). Se guardan en `fm_adjuntos`, se ven en Respuestas y se adjuntan al ticket. Otros archivos (PDF, etc.) no.
 - Sin lógica condicional ni varias páginas; sin importar los formularios actuales de Zoho.
 - La medición de las landings parte cuando carguen el `tickets-formulario.js` nuevo (se carga desde el ERP, no hay que tocar las landings).

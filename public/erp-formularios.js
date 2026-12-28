@@ -87,7 +87,8 @@
     'button{font:inherit;font-weight:700;background:var(--c);color:#fff;border:0;border-radius:8px;padding:12px 22px;cursor:pointer;min-width:140px}' +
     'button:disabled{opacity:.6;cursor:wait}.e{color:#b91c1c;margin:10px 0 0;font-size:.92em}' +
     '.ok{padding:18px;border-radius:10px;background:#e7f6ec;color:#14532d;font-weight:600}.hp{position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0}' +
-    '.v{margin:10px 0 0;font-size:.85em;opacity:.7}';
+    '.v{margin:10px 0 0;font-size:.85em;opacity:.7}' +
+    '.info{border:1px solid #c9cfc6;border-radius:8px;padding:12px 14px;font-size:.84em;line-height:1.5;white-space:pre-line;max-height:240px;overflow-y:auto}';
 
   function el(tag, props, hijos) {
     var n = document.createElement(tag);
@@ -160,7 +161,9 @@
         caja.appendChild(el('label', { class: 'o', 'for': id + '_' + i }, [inp, el('span', { text: o })]));
       });
       return caja;
-    } else if (c.tipo === 'aceptacion') {
+    } else if (c.tipo === 'info') {
+      return el('div', { class: 'info', text: c.texto || '', tabindex: '0', role: 'region', 'aria-label': c.etiqueta });
+    } else if (c.tipo === 'aceptacion' || c.tipo === 'casilla') {
       var ac = el('input', { type: 'checkbox', name: c.id, id: id });
       return el('label', { class: 'o', 'for': id }, [ac, el('span', { text: c.etiqueta })]);
     } else {
@@ -189,7 +192,8 @@
     (def.campos || []).forEach(function (c) {
       var caja = el('div', { class: 'c' });
       var ctl = campoControl(c, idForm, archivos);
-      if (c.tipo !== 'aceptacion') {
+      if (c.tipo === 'info') caja.appendChild(el('span', { class: 'l', text: c.etiqueta }));
+      else if (c.tipo !== 'aceptacion' && c.tipo !== 'casilla') {
         var et = el('label', { class: 'l', 'for': idForm + '_' + c.id, text: c.etiqueta });
         if (c.requerido) et.appendChild(el('span', { class: 'r', text: ' *' }));
         caja.appendChild(et);
@@ -217,16 +221,18 @@
       var datos = {};
       if (archivos.__cargando > 0) { mostrarError('Espera un momento: se está preparando la imagen.'); return; }
       (def.campos || []).forEach(function (c) {
+        if (c.tipo === 'info') return;
         if (c.tipo === 'archivo') datos[c.id] = archivos[c.id] ? { nombre: archivos[c.id].nombre, datos: archivos[c.id].datos } : '';
         else if (c.tipo === 'casillas') datos[c.id] = Array.prototype.map.call(form.querySelectorAll('input[name="' + c.id + '"]:checked'), function (x) { return x.value; });
         else if (c.tipo === 'opcion') { var r = form.querySelector('input[name="' + c.id + '"]:checked'); datos[c.id] = r ? r.value : ''; }
-        else if (c.tipo === 'aceptacion') datos[c.id] = !!form.querySelector('input[name="' + c.id + '"]').checked;
+        else if (c.tipo === 'aceptacion' || c.tipo === 'casilla') datos[c.id] = !!form.querySelector('input[name="' + c.id + '"]').checked;
         else datos[c.id] = form.elements[c.id] ? form.elements[c.id].value : '';
       });
       // Validación básica en el navegador (el servidor valida igual): obligatorios y que el correo/teléfono se vean bien.
       for (var i = 0; i < def.campos.length; i++) {
         var c = def.campos[i], v = datos[c.id];
-        var vacio = Array.isArray(v) ? !v.length : c.tipo === 'aceptacion' ? !v : !String(v || '').trim();
+        if (c.tipo === 'info') continue;
+        var vacio = Array.isArray(v) ? !v.length : c.tipo === 'aceptacion' || c.tipo === 'casilla' ? !v : !String(v || '').trim();
         if (c.requerido && vacio) { mostrarError(c.tipo === 'aceptacion' ? 'Debes aceptar: ' + c.etiqueta : 'Completa el campo "' + c.etiqueta + '"', c.id, 'requerido'); return; }
         if (!vacio && c.tipo === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { mostrarError('El correo no parece válido', c.id, 'invalido'); return; }
         if (!vacio && c.tipo === 'telefono' && String(v).replace(/\D/g, '').length < 8) { mostrarError('El teléfono no parece válido', c.id, 'invalido'); return; }
@@ -244,7 +250,7 @@
           if (cfg.redirigir_url && /^https:\/\//i.test(cfg.redirigir_url)) { setTimeout(function () { location.href = cfg.redirigir_url; }, 300); }
           while (raiz.firstChild) raiz.removeChild(raiz.firstChild);
           raiz.appendChild(el('style', { text: ESTILO }));
-          raiz.appendChild(el('div', { class: 'ok f', role: 'status', text: cfg.mensaje_exito || '¡Gracias! Recibimos tu mensaje.' }));
+          raiz.appendChild(el('div', { class: 'ok f', role: 'status', text: (r.j.numero_os ? 'Orden de Servicio N°' + r.j.numero_os + '. ' : '') + (cfg.mensaje_exito || '¡Gracias! Recibimos tu mensaje.') }));
         })
         .catch(function () { mostrarError('No pudimos enviar tu mensaje. Revisa tu conexión e intenta de nuevo.', '_', 'red'); boton.disabled = false; });
     });
