@@ -230,3 +230,46 @@ test('Acuse de recibo: solo al abrir un ticket nuevo de Soporte TI, sin bucles n
   await C.procesarCorreo(sql, correo('s1', 'Hola', { buzon: 'soporteapp', de: { email: 'otra@correo.cl' } }));
   assert.equal((await acuses()).length, C.MAX_ACUSES_POR_DIA);
 });
+
+test('un correo lleva hasta 30 archivos; la cola de soporteti@ reparte por peso y envía por partes las respuestas grandes', async () => {
+  const { db, sql } = await crearBase();
+  const nuevo = async (asunto, tipo = 'soporte_ti') => (await T.crearTicket(sql, { tipo, origen: 'correo', asunto, cliente: { nombre: 'Víctor', email: 'v@mvs.cl' } }, autor)).ticket.id;
+  const subir = async (id, n, bytes) => {
+    const ids = [];
+    for (let i = 0; i < n; i++) ids.push((await T.agregarAdjunto(sql, id, { nombre: `foto ${i + 1}.jpg`, mime: 'image/jpeg', datos: Buffer.alloc(bytes, i + 1).toString('base64') }, autor)).adjuntoId);
+    return ids;
+  };
+
+  const lead = await nuevo('Treinta fotos', 'lead');
+  const muchos = await subir(lead, 31, 10);
+  const enviados = [];
+  const enviar = async (c) => { enviados.push(c); return { enviado: true }; };
+  assert.match((await T.encolarRespuesta(sql, lead, { texto: 'Van', adjuntos: muchos }, autor, { enviar })).error, /Máximo 30 archivos/);
+  const r = await T.encolarRespuesta(sql, lead, { texto: 'Van', adjuntos: muchos.slice(0, 30) }, autor, { enviar });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(enviados[0].adjuntos.length, 30);
+  assert.equal(Buffer.from(enviados[0].adjuntos[29].base64, 'base64')[0], 30);
+
+  // dos respuestas de 8 MB no caben juntas: salen en pasadas distintas
+  for (const asunto of ['Pesado A', 'Pesado B']) {
+    const id = await nuevo(asunto);
+    const q = await T.encolarRespuesta(sql, id, { texto: asunto, adjuntos: await subir(id, 3, 2.7 * 1024 * 1024) }, autor);
+    assert.ok(q.ok, JSON.stringify(q));
+  }
+  const clave = process.env.TICKETS_CORREO_KEY;
+  process.env.TICKETS_CORREO_KEY = 'clave-de-prueba';
+  const pedir = async () => {
+    const trozos = [];
+    const res = { statusCode: 0, status() { return this; }, json(x) { trozos.push(Buffer.from(JSON.stringify(x))); return this; }, setHeader() {}, write(x) { trozos.push(Buffer.from(x)); }, end() { this.porPartes = true; } };
+    await C.manejarTicketsCorreo({ method: 'POST', headers: { 'x-api-key': 'clave-de-prueba' }, body: { accion: 'salida_pendientes' } }, res, { getSql: async () => sql });
+    return { porPartes: !!res.porPartes, ...JSON.parse(Buffer.concat(trozos).toString()) };
+  };
+  try {
+    const uno = await pedir();
+    assert.equal(uno.mensajes.length, 1); assert.ok(uno.porPartes); assert.equal(uno.mensajes[0].adjuntos.length, 3);
+    assert.equal(Buffer.from(uno.mensajes[0].adjuntos[2].base64, 'base64').length, Math.floor(2.7 * 1024 * 1024));
+    const dos = await pedir();
+    assert.equal(dos.mensajes.length, 1); assert.notEqual(dos.mensajes[0].id, uno.mensajes[0].id);
+  } finally { if (clave === undefined) delete process.env.TICKETS_CORREO_KEY; else process.env.TICKETS_CORREO_KEY = clave; }
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM tk_salida WHERE estado = 'enviando'`)).rows[0].n, 2);
+});

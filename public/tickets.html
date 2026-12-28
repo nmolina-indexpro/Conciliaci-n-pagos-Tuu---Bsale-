@@ -119,7 +119,9 @@
   .main-acciones{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
   .main-meta{margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);}
   .main-meta .num{font-family:'IBM Plex Mono',monospace;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--text);font-size:12.5px;}
-  .adj-correo{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:12.5px;}
+  .adj-correo{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:12.5px;max-height:136px;overflow-y:auto;}
+  .adj-total{margin:-4px 0 8px;font-size:11.5px;color:var(--muted);}
+  .adj-total.excede{color:var(--red);font-weight:700;}
   .adj-va{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 10px;background:var(--surface);}
   .adj-va button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:13px;padding:0 4px;}
   /* Cotización desde el ticket */
@@ -1727,7 +1729,7 @@ function vistaConversacion(d, conv){
   const yaEscribio = (d.salidas || []).some(s => d.eventos.some(e => e.id === s.evento_id && e.tipo === 'contacto_cliente'));
   if(!E.adjCorreo || E.adjCorreoTicket !== d.id){ E.adjCorreoTicket = d.id; E.adjCorreo = (d.tipo === 'servicio_tecnico' && !yaEscribio) ? (d.adjuntos || []).filter(a => /^Orden de Servicio N°\d+\.pdf$/.test(a.nombre)).map(a => a.id) : []; }
   const porEnviar = (d.adjuntos || []).filter(a => E.adjCorreo.includes(a.id));
-  const listaAdjCorreo = !porEnviar.length ? '' : `<div class="adj-correo">${porEnviar.map(a => `<span class="adj-va">📎 ${esc(a.nombre)} <span class="sub">${Math.max(1, Math.round(a.bytes / 1024))} KB</span><button type="button" title="No enviar este archivo" aria-label="Quitar ${esc(a.nombre)} del correo" onclick="quitarAdjCorreo(${a.id}, this)">✕</button></span>`).join('')}</div>`;
+  const listaAdjCorreo = !porEnviar.length ? '' : `<div class="adj-correo">${porEnviar.map(a => `<span class="adj-va">📎 ${esc(a.nombre)} <span class="sub">${Math.max(1, Math.round(a.bytes / 1024))} KB</span><button type="button" title="No enviar este archivo" aria-label="Quitar ${esc(a.nombre)} del correo" onclick="quitarAdjCorreo(${a.id}, this)">✕</button></span>`).join('')}</div><div class="adj-total${excesoCorreo(porEnviar) ? ' excede' : ''}" id="adjTotal">${resumenAdjCorreo(porEnviar)}</div>`;
   // "Con copia": se abre con su botón. Si ya había personas en copia en la conversación aparece abierto con ellas (sin quien va en "Para"); se puede editar o quitar.
   const copiaPropuesta = String(d.correo_cc || '').split(/[,;\s]+/).filter(x => x && x !== emailCliente.toLowerCase()).join(', ');
   const copia = E.correoCc != null ? E.correoCc : copiaPropuesta;
@@ -1824,7 +1826,23 @@ function alternarCopia(){
   renderMain();
   const campo = $(abrir ? 'correoCc' : 'txtRespuesta'); if(campo) campo.focus();
 }
-function quitarAdjCorreo(id, boton){ E.adjCorreo = (E.adjCorreo || []).filter(x => x !== id); boton.parentElement.remove(); }
+function quitarAdjCorreo(id, boton){ E.adjCorreo = (E.adjCorreo || []).filter(x => x !== id); boton.parentElement.remove(); pintarTotalAdj(); }
+// Topes de un correo (los mismos de lib/tickets.js): 30 archivos y 14 MB entre todos.
+const MAX_ARCHIVOS_CORREO = 30, MAX_PESO_CORREO = 14 * 1024 * 1024;
+const adjElegidos = () => ((E.d && E.d.adjuntos) || []).filter(a => (E.adjCorreo || []).includes(a.id));
+const pesoDe = lista => lista.reduce((s, a) => s + Number(a.bytes || 0), 0);
+function resumenAdjCorreo(lista){ return `${lista.length} de ${MAX_ARCHIVOS_CORREO} archivos · ${fmtMB(pesoDe(lista))} de ${fmtMB(MAX_PESO_CORREO)}`; }
+function excesoCorreo(lista){
+  if(lista.length > MAX_ARCHIVOS_CORREO) return `Máximo ${MAX_ARCHIVOS_CORREO} archivos por correo: quita ${lista.length - MAX_ARCHIVOS_CORREO}`;
+  if(pesoDe(lista) > MAX_PESO_CORREO) return `Los archivos pesan ${fmtMB(pesoDe(lista))} y el correo admite ${fmtMB(MAX_PESO_CORREO)}: quita alguno`;
+  return '';
+}
+function pintarTotalAdj(){
+  const t = $('adjTotal'); if(!t) return;
+  const lista = adjElegidos();
+  t.textContent = lista.length ? resumenAdjCorreo(lista) : '';
+  t.classList.toggle('excede', !!excesoCorreo(lista));
+}
 // Ficha de ingreso (formulario paso a paso del cliente): se dibuja con el mismo esquema que usa la página pública.
 const CSS_FICHA = '.fi-paso{margin:0 0 14px}.fi-paso h3{font-size:13px;margin:0 0 6px;color:var(--primary,#0F766E)}.fi-fila{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid #E3E7DE;font-size:13px}.fi-fila>span:first-child{flex:0 0 36%;color:#5B6558;font-weight:600}.fi-fila>span:last-child{flex:1;white-space:pre-wrap}.fi-tabla{border-collapse:collapse;font-size:12px;margin:2px 0}.fi-tabla th,.fi-tabla td{border:1px solid #D5DACD;padding:3px 8px;text-align:left}.fi-img{max-width:100%;max-height:90px;border:1px solid #D5DACD;border-radius:6px;background:#fff}.fi-fotos{display:flex;gap:8px;flex-wrap:wrap}.fi-fotos img{max-height:140px;max-width:200px;border:1px solid #D5DACD;border-radius:6px}.fi-mut{color:#8A9385}';
 function fichaHtml(d, impresion){
@@ -1880,7 +1898,7 @@ function vistaAdjuntos(d){
     <div class="conv-head"><span class="quien">Adjuntos (${d.adjuntos.length})</span></div>
     ${d.adjuntos.length ? d.adjuntos.map(htmlAdjunto).join('') : '<div class="sub" style="margin-bottom:10px">Sin adjuntos.</div>'}
     <label class="btn-ghost btn-compact" style="cursor:pointer;display:inline-block;border-radius:9px;padding:7px 12px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:12px;margin-top:8px">+ Agregar adjunto<input type="file" multiple style="display:none" onchange="subirArchivos(this.files)"></label>
-    ${d.tipo === 'servicio_tecnico' && d.orden ? `<button class="btn-ghost btn-compact" style="margin:8px 0 0 8px" onclick="regenerarPdfOrden()" title="Vuelve a crear el PDF de la orden con los datos actuales y reemplaza el anterior">Regenerar PDF de la orden</button>` : ''}<div class="sub" style="margin-top:6px">Máximo 3 MB por archivo (las fotos se reducen solas).</div>
+    ${d.tipo === 'servicio_tecnico' && d.orden ? `<button class="btn-ghost btn-compact" style="margin:8px 0 0 8px" onclick="regenerarPdfOrden()" title="Vuelve a crear el PDF de la orden con los datos actuales y reemplaza el anterior">Regenerar PDF de la orden</button>` : ''}<div class="sub" style="margin-top:6px">Máximo 3 MB por archivo (las fotos se reducen solas). En un correo van hasta 30 archivos y 14 MB en total.</div>
   </div></div>`;
 }
 function vistaActividad(d){
@@ -2175,7 +2193,9 @@ async function enviarRespuesta(){
     const para = ($('correoPara') || {}).value || '', asunto = ($('correoAsunto') || {}).value || '';
     const cc = $('correoCc') ? $('correoCc').value.trim() : ''; // sin el campo a la vista no va nadie en copia
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para.trim())){ toast('Escribe un correo válido en "Para"', true); return; }
-    if((E.adjCorreo || []).length > 5){ toast('Máximo 5 archivos por correo: quita alguno', true); return; }
+    if(E.subiendo){ toast('Espera un momento: todavía se están subiendo archivos', true); return; }
+    const exceso = excesoCorreo(adjElegidos());
+    if(exceso){ toast(exceso, true); return; }
     $('btnEnviar').disabled = true;
     E.borrador = null; E.compOpen = false; E.correoPara = null; E.correoCc = null; E.correoAsunto = null;
     const idTicket = E.sel;
@@ -2243,20 +2263,29 @@ async function subirArchivos(files){
   if(!files || !files.length) return;
   // Lo que se adjunta en la conversación va con el próximo correo; no si es desde la pestaña Adjuntos o mientras se escribe una nota o un registro de contacto.
   const idTicket = E.sel, paraCorreo = E.tab === 'conv' && !(E.compOpen && E.modo !== 'correo');
+  const lista = [...files]; // la selección del campo es "viva": se copia antes de empezar
+  const fallos = [];
   let subidos = 0;
-  for(const f of files){
-    try{
-      const { blob, mime } = await reducirImagen(f);
-      if(blob.size > 3 * 1024 * 1024){ toast(`"${f.name}" pesa más de 3 MB`, true); continue; }
-      const nombre = mime === 'image/jpeg' && !/\.jpe?g$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') + '.jpg' : f.name;
-      const j = await post({ id: idTicket, accion:'adjunto', nombre, mime, datos: await leerComoBase64(blob) });
-      subidos++;
-      if(E.sel !== idTicket) continue; // mientras subía se abrió otro ticket
-      E.d = j.ticket;
-      if(paraCorreo && j.adjunto_id){ E.adjCorreo = E.adjCorreoTicket === idTicket ? (E.adjCorreo || []) : []; E.adjCorreoTicket = idTicket; E.adjCorreo.push(j.adjunto_id); }
-    }catch(err){ toast(`No se pudo subir "${f.name}": ${err.message}`, true); }
-  }
-  if(subidos){ toast(subidos === 1 ? 'Adjunto agregado' : `${subidos} adjuntos agregados`); renderDetalle(); cargarLista(); }
+  E.subiendo = (E.subiendo || 0) + 1;
+  try{
+    for(let i = 0; i < lista.length; i++){
+      const f = lista[i];
+      if(lista.length > 1){ toast(`Subiendo ${i + 1} de ${lista.length} — ${Math.round(i / lista.length * 100)} %`); clearTimeout(toast._t); }
+      try{
+        const { blob, mime } = await reducirImagen(f);
+        if(blob.size > 3 * 1024 * 1024){ fallos.push(`"${f.name}" pesa más de 3 MB`); continue; }
+        const nombre = mime === 'image/jpeg' && !/\.jpe?g$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') + '.jpg' : f.name;
+        const j = await post({ id: idTicket, accion:'adjunto', nombre, mime, datos: await leerComoBase64(blob) });
+        subidos++;
+        if(E.sel !== idTicket) continue; // mientras subía se abrió otro ticket
+        E.d = j.ticket;
+        if(paraCorreo && j.adjunto_id){ E.adjCorreo = E.adjCorreoTicket === idTicket ? (E.adjCorreo || []) : []; E.adjCorreoTicket = idTicket; E.adjCorreo.push(j.adjunto_id); }
+      }catch(err){ fallos.push(`"${f.name}": ${err.message}`); }
+    }
+  }finally{ E.subiendo--; }
+  if(subidos){ renderDetalle(); cargarLista(); }
+  if(fallos.length) toast(`${subidos ? subidos + ' subidos. ' : ''}No se pudo subir ${fallos.join(' · ')}`, true);
+  else if(subidos) toast(subidos === 1 ? 'Adjunto agregado' : `${subidos} adjuntos agregados`);
 }
 
 async function revisarCarritos(){
