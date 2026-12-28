@@ -768,7 +768,7 @@ function renderComposer(){
       </div>
       <div class="fila">
         <textarea id="txt" rows="1" placeholder="${E.modo === 'nota' ? 'Nota visible solo para el equipo…' : 'Escribe tu respuesta… (Enter envía, Shift+Enter salto de línea)'}" onkeydown="tecla(event)" oninput="ajustarAlto(this)"></textarea>
-        <input type="file" id="fileFoto" accept="image/*" style="display:none" onchange="subirFoto(this)">
+        <input type="file" id="fileFoto" accept="image/*" style="display:none" data-sin-arrastre onchange="subirFoto(this)">
         <button class="btn-ghost" title="Enviar una imagen" onclick="$('fileFoto').click()" ${mio && E.modo === 'responder' ? '' : 'disabled'}>Foto</button>
         <button class="btn-primary" id="btnEnviar" onclick="enviar()">${E.modo === 'nota' ? 'Guardar nota' : 'Enviar'}</button>
       </div>
@@ -790,6 +790,10 @@ async function enviar(){
   }catch(err){ toast(err.message, true); }
   finally{ b.disabled = false; t.focus(); }
 }
+// Arrastrar una imagen sobre la conversación (arrastrar-archivos.js): igual que el botón "Foto", así que se envía al soltarla.
+(window.zonasArchivos = window.zonasArchivos || []).push({ selector: '#main', nombre: 'el chat (se envía al soltarla)', acepta: 'image/*', multiple: false,
+  activa: () => !!(E.sel && $('fileFoto') && esMio() && E.modo === 'responder'), recibir: (f) => subirFoto({ files: f, value: '' }) });
+
 // Reduce la foto antes de subirla (el límite del servidor es 3 MB).
 function reducirImagen(file){
   return new Promise((ok, mal) => {

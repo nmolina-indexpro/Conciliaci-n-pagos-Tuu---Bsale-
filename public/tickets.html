@@ -1831,7 +1831,7 @@ function quitarAdjCorreo(id, boton){ E.adjCorreo = (E.adjCorreo || []).filter(x 
 const MAX_ARCHIVOS_CORREO = 30, MAX_PESO_CORREO = 14 * 1024 * 1024;
 const adjElegidos = () => ((E.d && E.d.adjuntos) || []).filter(a => (E.adjCorreo || []).includes(a.id));
 const pesoDe = lista => lista.reduce((s, a) => s + Number(a.bytes || 0), 0);
-function resumenAdjCorreo(lista){ return `${lista.length} de ${MAX_ARCHIVOS_CORREO} archivos · ${fmtMB(pesoDe(lista))} de ${fmtMB(MAX_PESO_CORREO)}`; }
+function resumenAdjCorreo(lista){ const b = pesoDe(lista); return `${lista.length} de ${MAX_ARCHIVOS_CORREO} archivos · ${b < 102400 ? Math.ceil(b / 1024) + ' KB' : fmtMB(b)} de ${fmtMB(MAX_PESO_CORREO)}`; }
 function excesoCorreo(lista){
   if(lista.length > MAX_ARCHIVOS_CORREO) return `Máximo ${MAX_ARCHIVOS_CORREO} archivos por correo: quita ${lista.length - MAX_ARCHIVOS_CORREO}`;
   if(pesoDe(lista) > MAX_PESO_CORREO) return `Los archivos pesan ${fmtMB(pesoDe(lista))} y el correo admite ${fmtMB(MAX_PESO_CORREO)}: quita alguno`;
@@ -2287,6 +2287,9 @@ async function subirArchivos(files){
   if(fallos.length) toast(`${subidos ? subidos + ' subidos. ' : ''}No se pudo subir ${fallos.join(' · ')}`, true);
   else if(subidos) toast(subidos === 1 ? 'Adjunto agregado' : `${subidos} adjuntos agregados`);
 }
+
+// Arrastrar archivos sobre el ticket abierto (arrastrar-archivos.js): igual que "Adjuntar".
+(window.zonasArchivos = window.zonasArchivos || []).push({ selector: '.col-detalle', nombre: 'este ticket', activa: () => !!(E.sel && E.d), recibir: (archivos) => subirArchivos(archivos) });
 
 async function revisarCarritos(){
   const b = $('btnCarritos'); b.disabled = true; const txt = b.textContent; b.textContent = 'Revisando…';

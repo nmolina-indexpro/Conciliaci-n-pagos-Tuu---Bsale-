@@ -120,6 +120,8 @@ admin), plus standalone `login.html` and `reportar-error.html`.
   left) and show it alongside the existing counts, e.g. `"42% — 1.234 de 2.938 documentos
   revisados"`. If no meaningful total exists yet (first page of a paginated sync before
   Bsale reports its count), keep the plain count instead of showing a fake/misleading %.
+- **Arrastrar y soltar archivos** funciona en todo el panel con `public/arrastrar-archivos.js` (lo carga `menu-herramientas.js`; `clientes-whatsapp.html` lo incluye directo). Un `<input type="file">`
+  nuevo lo recibe solo; una zona sin campo (chat, detalle de un ticket) se registra en `window.zonasArchivos`; `data-sin-arrastre` deja un campo fuera (p. ej. el que envía al elegir).
 - Session state is fetched client-side via `/api/auth-session`; role-gated UI (like the
   "Usuarios" nav link) is toggled in JS after that call, not server-rendered.
 

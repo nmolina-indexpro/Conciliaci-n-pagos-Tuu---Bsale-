@@ -8,6 +8,10 @@
 // Compras, Comercial, Soporte, ver .nav-dropdown-menu en responsive.css) --
 // mismo mecanismo (clase "abierto", cierre al clickear afuera o con
 // Escape), generalizado por id para no repetir la lógica de apertura/cierre.
+// Arrastrar y soltar archivos en cualquier página del panel (public/arrastrar-archivos.js).
+if(typeof document !== 'undefined' && !document.querySelector('script[src="arrastrar-archivos.js"]')){
+  const s = document.createElement('script'); s.src = 'arrastrar-archivos.js'; document.head.appendChild(s);
+}
 function cerrarTodosLosDesplegables(){
   document.querySelectorAll('.menu-herramientas.abierto, .nav-dropdown-menu.abierto').forEach(m => m.classList.remove('abierto'));
 }

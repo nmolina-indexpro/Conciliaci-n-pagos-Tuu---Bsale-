@@ -1041,14 +1041,16 @@ function pegarEnEntrenador(ev){
   adjuntarArchivoEntrenador(item.getAsFile());
 }
 function quitarImagenEntrenador(){ entrenador.imagenPendiente = null; renderEntrenador(); }
-// Arrastrar una captura sobre el chat
-document.addEventListener('dragover', e => { if (entrenadorActivo() && e.target.closest && e.target.closest('#panelChat')) e.preventDefault(); });
-document.addEventListener('drop', e => {
-  if (!entrenadorActivo() || !(e.target.closest && e.target.closest('#panelChat'))) return;
-  e.preventDefault();
-  const f = [...(e.dataTransfer?.files || [])].find(x => /^image\//.test(x.type));
-  if (f) adjuntarArchivoEntrenador(f);
-});
+// Arrastrar imágenes sobre el chat (arrastrar-archivos.js): quedan listas para enviar, no se envían solas.
+function chatBandejaParaImagenes(){
+  const d = detalleBandejaActual, id = d && d.conversacion && d.conversacion.id;
+  const caja = id ? $('composerBandeja' + id) : null;
+  return caja && d.ventanaAbierta && !caja.dataset.nota ? id : null; // en nota interna o con la ventana de 24 h cerrada no se envían imágenes
+}
+(window.zonasArchivos = window.zonasArchivos || []).push(
+  { selector: '#panelChat', nombre: 'el chat', acepta: 'image/*', multiple: false, activa: () => entrenadorActivo(), recibir: (f) => adjuntarArchivoEntrenador(f[0]) },
+  { selector: '#panelChat', nombre: 'el chat', acepta: 'image/jpeg,image/png,image/webp', activa: () => !entrenadorActivo() && !!chatBandejaParaImagenes(), recibir: (f) => agregarImagenesAlComposer(chatBandejaParaImagenes(), f) },
+);
 
 async function enviarEntrenador(){
   if (entrenador.enviando) return;
