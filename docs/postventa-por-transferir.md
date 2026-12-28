@@ -2,14 +2,13 @@
 
 Cuando un ejecutivo deja un ticket de **Postventa** en **Por transferir**, IndexStore tiene como máximo **10 días corridos** para devolverle el dinero al cliente. Código: `lib/postventa-transferencias.js`.
 
-## Avisos (Usuarios > Notificaciones > categoría Postventa)
+## Correo (Usuarios > Notificaciones > categoría Postventa)
 
-| Notificación | Cuándo sale | Qué dice |
-|---|---|---|
-| `postventa-por-transferir-aviso` | Al instante, cuando un ticket pasa a Por transferir (cambio hecho en el ERP o copiado desde Zoho en las últimas 36 h) | Cliente, pedido, motivo, fecha en que pasó y **fecha límite** de pago |
-| `postventa-por-transferir-recordatorio` | Cada día (cron `?recurso=postventa-por-transferir`, 12:20 UTC) **desde el día 7** y hasta que el ticket cambie de estado; solo si hay | Tabla de "Por vencer" (día 7 a 10) y "Vencidas" (más de 10 días), con los días que quedan o llevan vencidas |
+Un solo correo, **semanal**: `postventa-por-transferir-recordatorio`, los **lunes** (cron `?recurso=postventa-por-transferir`, 12:20 UTC), solo si hay tickets en ese estado. No hay aviso al instante ni recordatorio diario (cambio del 28-dic-2026).
 
-Ambas parten con el correo fijo del administrador (`correosFijos` en `lib/notificaciones.js`); el resto de destinatarios se agrega en el panel. Sin montos.
+- Lista **todos** los tickets en Por transferir, separados en "Vencidas" y "En plazo", con cliente, pedido, **monto**, fecha límite y los días que quedan.
+- Monto: nota de crédito; si no está, boleta o factura; si no, total del pedido (solo datos confirmados como del cliente del ticket). La boleta o el pedido son el total de la compra: si la devolución es parcial, registrar la nota de crédito en el ticket. Sin datos dice "Sin dato".
+- Lleva montos a propósito (excepción a la regla de notificaciones sin montos). Parte con el correo fijo del administrador; el resto se agrega en el panel.
 
 ## De dónde sale el día en que pasó a Por transferir
 

@@ -1,4 +1,4 @@
-// Postventa > "Por transferir": 10 días corridos para devolver el dinero. Aviso al pasar a ese estado y recordatorio diario desde el día 7.
+// Postventa > "Por transferir": 10 días corridos para devolver el dinero. Un solo correo: consolidado semanal (lunes) con montos.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
@@ -29,56 +29,76 @@ test('los días se cuentan desde que el ticket pasó a Por transferir y el plazo
   assert.equal(P.diasTranscurridos(desde, new Date('2026-11-25T20:00:00Z')), 0);
   assert.equal(P.diasTranscurridos(desde, new Date('2026-12-02T15:00:00Z')), 7);
   assert.equal(P.fechaLimite(desde), '2026-12-05');
-  assert.equal(P.fechaRecordatorio(desde), '2026-12-02');
 });
 
-test('al pasar a Por transferir se avisa al instante; antes del día 7 no hay recordatorio y desde el 7 sí, con los vencidos aparte', async () => {
+test('pasar a Por transferir no manda correo; el consolidado semanal lista todo desde el día 0, con su monto y los vencidos aparte', async () => {
   const { sql } = await crearBase();
   const z = await T.crearTicket(sql, { tipo: 'postventa', origen: 'manual', asunto: 'Problemas de pedidos/productos', cliente: { nombre: 'Ana Pérez', email: 'ana@correo.cl' } }, yo);
   const id = z.ticket.id;
   const enviados = [];
   const enviar = async (m) => { enviados.push(m); return { enviado: true }; };
 
-  // fuera de Por transferir: nada que avisar
-  assert.equal((await P.notificarPorTransferir(sql, id, { enviar })).enviados, 0);
+  let r = await P.enviarResumenPorTransferir(sql, { enviar });
+  assert.equal(r.enviado, false); // no hay nada pendiente
 
-  assert.equal((await T.cambiarEstado(sql, id, 'por_transferir', yo)).ok, true);
-  const aviso = await P.notificarPorTransferir(sql, id, { enviar, cambiadoPor: yo.nombre });
-  assert.equal(aviso.enviados, 1);
-  assert.equal(enviados[0].para, 'nmolina@indexpro.cl');
-  assert.match(enviados[0].asunto, /Por transferir/);
-  assert.match(enviados[0].html, /Ana Pérez/);
-  assert.match(enviados[0].html, /Fecha límite/);
-  assert.doesNotMatch(enviados[0].html, /\$\s?\d/); // sin montos
-
-  // día 3: todavía no hay recordatorio
+  assert.equal((await T.cambiarEstado(sql, id, 'por_transferir', yo, { enviar })).ok, true);
+  assert.equal(enviados.filter((m) => /Por transferir ·/.test(m.asunto)).length, 0);
   enviados.length = 0;
-  let r = await P.enviarRecordatorioPorTransferir(sql, { enviar, ahora: dias(3) });
-  assert.equal(r.enviado, false);
-  assert.equal(enviados.length, 0);
 
-  // día 7: "devolución pendiente"
-  r = await P.enviarRecordatorioPorTransferir(sql, { enviar, ahora: dias(7) });
+  // recién pasado (día 0) ya entra, aunque no haya de dónde sacar el monto
+  r = await P.enviarResumenPorTransferir(sql, { enviar });
   assert.equal(r.enviado, true);
   assert.equal(r.porVencer, 1);
-  assert.equal(r.vencidos, 0);
-  assert.match(enviados[0].asunto, /Devolución pendiente/);
-  assert.match(enviados[0].html, /Quedan 3 días/);
+  assert.equal(r.sinMonto, 1);
+  assert.match(enviados[0].asunto, /1 devolución pendiente/);
+  assert.match(enviados[0].html, /Ana Pérez/);
+  assert.match(enviados[0].html, /Sin dato/);
+  assert.match(enviados[0].html, /Quedan 10 días/);
 
-  // día 10: vence hoy; día 12: vencida
-  assert.match((await P.armarCorreoRecordatorio(await P.pendientesPorTransferir(sql, { ahora: dias(10) }))).html, /Vence hoy/);
+  // con la boleta del cliente en Bsale sale el monto
+  await sql.query(`UPDATE tk_postventa SET numero_documento = '777' WHERE ticket_id = $1`, [id]);
+  const bsaleGet = async (ruta) => (ruta.startsWith('/documents.json?number=777')
+    ? { items: [{ id: 5, number: 777, totalAmount: 24990, state: 0, document_type: { name: 'BOLETA ELECTRÓNICA' }, client: { email: 'ana@correo.cl', firstName: 'Ana', lastName: 'Pérez' } }] }
+    : { items: [] });
   enviados.length = 0;
-  r = await P.enviarRecordatorioPorTransferir(sql, { enviar, ahora: dias(12) });
+  r = await P.enviarResumenPorTransferir(sql, { enviar, bsaleGet, ahora: dias(12) });
   assert.equal(r.vencidos, 1);
-  assert.match(enviados[0].asunto, /vencida/);
+  assert.equal(r.sinMonto, 0);
+  assert.match(enviados[0].asunto, /\$24\.990/);
+  assert.match(enviados[0].asunto, /1 vencida/);
+  assert.match(enviados[0].html, /boleta electrónica N° 777/);
   assert.match(enviados[0].html, /Vencido hace 2 días/);
+
+  // si Bsale falla, el correo sale igual
+  enviados.length = 0;
+  r = await P.enviarResumenPorTransferir(sql, { enviar, bsaleGet: async () => { throw new Error('Bsale caído'); } });
+  assert.equal(r.enviado, true);
+  assert.equal(r.sinMonto, 1);
 
   // pagado y cerrado: deja de aparecer
   assert.ok((await T.cambiarEstado(sql, id, 'cerrado', yo, { causa: 'falla_garantia' })).ok);
   enviados.length = 0;
-  r = await P.enviarRecordatorioPorTransferir(sql, { enviar, ahora: dias(12) });
+  r = await P.enviarResumenPorTransferir(sql, { enviar });
   assert.equal(r.enviado, false);
   assert.equal(enviados.length, 0);
+});
+
+test('el monto sale de la nota de crédito antes que de la boleta o el pedido, y no usa datos sin confirmar', () => {
+  const boleta = { tipo: 'BOLETA ELECTRÓNICA', numero: '777', total: 30000 };
+  assert.deepEqual(P.montoDeFicha({ nota_credito: { numero: '12', total: 10000 }, documentos: [boleta] }), { monto: 10000, origen: 'nota de crédito N° 12' });
+  assert.equal(P.montoDeFicha({ nota_credito: { numero: '12', total: 10000, deOtro: 'x' }, documentos: [boleta] }).monto, 30000);
+  assert.equal(P.montoDeFicha({ notas_credito: [{ numero: '9', total: 5000, porCliente: true }], documentos: [boleta] }).monto, 30000);
+  assert.equal(P.montoDeFicha({ documentos: [{ ...boleta, sinConfirmar: true }], pedido: { nombre: '#10001', total: 15000 } }).monto, 15000);
+  assert.equal(P.montoDeFicha({ documentos: [], pedido: { nombre: '#10001', total: 15000, sinConfirmar: true } }), null);
+});
+
+test('la notificación quedó en una sola, semanal y los lunes', async () => {
+  const N = await import('../../lib/notificaciones.js');
+  const fs = await import('node:fs');
+  assert.equal(N.TIPOS_NOTIFICACION['postventa-por-transferir-aviso'], undefined);
+  assert.equal(N.programacionDe(P.TIPO_RESUMEN).modo, 'fija');
+  const cron = JSON.parse(fs.readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons.find((c) => c.path.endsWith('postventa-por-transferir'));
+  assert.equal(cron.schedule, '20 12 * * 1');
 });
 
 test('para un ticket de Zoho el plazo cuenta desde el cambio de estado que informa su historial, no desde que se creó', async () => {
@@ -113,9 +133,9 @@ test('para un ticket de Zoho el plazo cuenta desde el cambio de estado que infor
 });
 
 test('el correo de ejemplo del botón "Enviar prueba" se arma sin datos reales', () => {
-  const c = P.armarCorreoRecordatorio(P.pendientesDeEjemplo(), { ejemplo: true });
-  assert.match(c.asunto, /^\[PRUEBA\]/);
+  const c = P.armarCorreoResumen(P.pendientesDeEjemplo(), { ejemplo: true });
+  assert.match(c.asunto, /^\[PRUEBA\] Por transferir · 3 devoluciones pendientes · \$64\.980 · 1 vencida$/);
   assert.equal(c.vencidos, 1);
-  assert.equal(c.porVencer, 1);
-  assert.match(P.armarCorreoAviso(P.pendientesDeEjemplo()[2], { ejemplo: true }).asunto, /^\[PRUEBA\] Por transferir/);
+  assert.equal(c.porVencer, 2);
+  assert.equal(c.sinMonto, 1);
 });

@@ -197,7 +197,8 @@ verificadas en Bsale al agregarlas (si Bsale no responde quedan «Sin verificar�
 Todo correo de Usuarios > Notificaciones se arma con `lib/correo-base.js` (encabezado azul `IndexStore · Área`, tarjetas de cifras, avisos "Requiere atención" /
 "Lo que destaca", tablas cortas con "… y N más en el ERP", botón al ERP, leyenda "Cómo leerlo" y pie "Notificación del sistema ERP · IndexStore"). Cada correo es
 una función pura que devuelve `{ asunto, html }` (ver `lib/correos-notificaciones.js`, `lib/servicio-tecnico-correo.js`, `lib/cotizaciones-seguimiento.js`).
-Sin montos, ventas ni costos de la empresa. Todo tipo nuevo se registra en `lib/notificaciones.js` (con categoría), debe aceptar `?probar=1&para=...` para el botón
+Sin montos, ventas ni costos de la empresa (única excepción, pedida por el usuario: el consolidado semanal de devoluciones «Por transferir»,
+`lib/postventa-transferencias.js`, muestra el monto a devolver). Todo tipo nuevo se registra en `lib/notificaciones.js` (con categoría), debe aceptar `?probar=1&para=...` para el botón
 "Enviar prueba" y guardar el último correo con `marcarNotificacionEnviada(sql, tipo, { asunto, html })`.
 **Programación:** la frecuencia/día que se elige en Usuarios > Notificaciones solo funciona si el cron de `vercel.json` corre todos los días. Si una notificación corre solo
 ciertos días (o es instantánea), debe figurar en `PROGRAMACION_NOTIFICACION` (`lib/notificaciones.js`): la página y la API entonces solo ofrecen lo que se puede cumplir y
