@@ -187,6 +187,11 @@ cada boleta o factura y si trae un correo utilizable. NO envía nada y no guarda
 ## Logística inversa (devoluciones)
 Panel «Devolución» del ticket de postventa, causa obligatoria al cerrar e informe en Tickets > Métricas (`lib/postventa-logistica.js`, detalle y fases pendientes en `docs/logistica-inversa.md`).
 
+## Documentos de cobro de las órdenes de servicio
+`lib/tickets-os-documentos.js` + acciones `os_documento_agregar|os_documento_quitar` de `?recurso=tickets`: cada orden guarda sus boletas y facturas (`tk_ordenes_servicio.documentos`, varias por orden),
+verificadas en Bsale al agregarlas (si Bsale no responde quedan «Sin verificar»). Para pasar a «Entregado» o «Cerrado» hace falta al menos una, o un motivo en `sin_cobro`; la regla se aplica en
+`cambiarEstado` y `editarTicket`, así que cualquier vía nueva de cierre debe usar esas funciones. Pendiente: informe de órdenes contra ventas. Pruebas: `tests/ordenes-servicio/documentos-orden.test.js`.
+
 ## Notificaciones por correo (diseño estándar)
 
 Todo correo de Usuarios > Notificaciones se arma con `lib/correo-base.js` (encabezado azul `IndexStore · Área`, tarjetas de cifras, avisos "Requiere atención" /

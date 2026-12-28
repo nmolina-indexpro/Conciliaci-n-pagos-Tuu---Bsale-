@@ -723,6 +723,16 @@
   </div>
 </div>
 
+<!-- Modal: documento de cobro antes de entregar o cerrar una orden de servicio -->
+<div class="modal-fondo" id="modalCobro" onclick="if(event.target===this)cerrarCobro()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloCobro" style="width:420px">
+    <h2 id="tituloCobro">¿Con qué boleta o factura se cobró?</h2>
+    <div class="campo"><label for="mcNumero">Boleta o factura</label><div style="display:flex;gap:6px"><select id="mcTipo" aria-label="Tipo de documento" style="width:auto"><option value="boleta">Boleta</option><option value="factura">Factura</option></select><input id="mcNumero" inputmode="numeric" maxlength="10" placeholder="Número" style="flex:1;min-width:0"></div></div>
+    <div class="campo"><label for="mcSinCobro">Si no hubo cobro, motivo</label><select id="mcSinCobro"></select></div>
+    <div class="pie"><button class="btn-ghost" onclick="cerrarCobro()">Cancelar</button><button class="btn-primary" id="btnCobro" onclick="confirmarCobro()">Continuar</button></div>
+  </div>
+</div>
+
 <!-- Modal: nueva orden de servicio (mesón) -->
 <div class="modal-fondo" id="modalOS" onclick="if(event.target===this)cerrarOS()">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloOS" style="width:640px">
@@ -1196,6 +1206,8 @@ async function cambiarEstadoDesdeLista(id, clave){
   // Cerrar un lead como "contactado" pide el canal: se abre el ticket y sigue el flujo normal.
   if(t.tipo === 'lead' && clave === 'cerrado_contactado'){ await abrirTicket(id); cambiarEstado(clave); return; }
   if(t.tipo === 'postventa' && clave === 'cerrado'){ await abrirTicket(id); cambiarEstado(clave); return; }
+  // Entregar o cerrar una orden de servicio puede pedir la boleta o factura: igual, se abre el ticket.
+  if(t.tipo === 'servicio_tecnico' && pideCobro(clave)){ await abrirTicket(id); cambiarEstado(clave); return; }
   try{
     const j = await post({ id, accion:'estado', estado: clave });
     toast('Estado actualizado: ' + estadoInfo(t.tipo, clave).etiqueta + (j.cliente_avisado ? ' · se avisó al cliente por correo' : ''));
@@ -1358,6 +1370,7 @@ function panelInfoTicket(d){
       ${o.fecha_entrega ? `<div class="prop"><label>Entregado el</label><div class="valor">${esc(String(o.fecha_entrega).slice(0, 10).split('-').reverse().join('-'))}</div></div>` : ''}
       <label class="chk" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="oRetiro"${o.retiro_inmediato ? ' checked' : ''} style="width:auto"> Retiro inmediato</label>
       <datalist id="listaEquipos"><option>Notebook</option><option>PC de escritorio</option><option>All-in-one</option><option>Impresora</option><option>Tablet</option><option>Otro</option></datalist>`;
+    campos += htmlCobroOS(o);
   }
   return `<details class="panel" open><summary>Información sobre el ticket</summary><div class="cuerpo">${campos}
     ${d.tipo === 'soporte_ti' ? '' : '<button class="btn-ghost btn-compact" onclick="guardarDetalle()">Guardar datos</button>'}</div></details>`;
@@ -1940,7 +1953,76 @@ async function confirmarCausa(){
   if(solucion && !await aplicar({ accion:'detalle', solucion }, null)) return;
   await aplicar({ accion:'estado', estado:'cerrado', causa }, 'Ticket cerrado');
 }
+// ---------- Boletas y facturas de la orden de servicio ----------
+// El servidor no deja entregar ni cerrar una orden sin boleta o factura, o sin decir por qué no se cobró.
+const pideCobro = estado => estado === 'entregado' || estado === 'cerrado';
+const cobroRegistrado = o => !!((Array.isArray(o.documentos) && o.documentos.length) || o.sin_cobro);
+const nombreDoc = tipo => tipo === 'factura' ? 'Factura' : 'Boleta';
+const opcionesSinCobro = sel => '<option value="">No, se cobra</option>' + (E.cfg.motivosSinCobro || []).map(m => `<option value="${m.clave}"${m.clave === sel ? ' selected' : ''}>${esc(m.etiqueta)}</option>`).join('');
+function htmlCobroOS(o){
+  const docs = Array.isArray(o.documentos) ? o.documentos : [];
+  const filas = docs.map((x, i) => {
+    const datos = [x.total ? '$' + Number(x.total).toLocaleString('es-CL') : '', x.fecha ? String(x.fecha).slice(0, 10).split('-').reverse().join('-') : ''].filter(Boolean).join(' · ');
+    const titulo = `${nombreDoc(x.tipo)} N° ${esc(x.numero)}`;
+    const enlace = /^https?:\/\//.test(x.url || '') ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${titulo}</a>` : titulo;
+    return `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px"><div class="valor">${enlace}${x.verificado ? '' : ' <span class="badge ambar">Sin verificar</span>'}${datos ? `<div class="sub">${datos}</div>` : ''}</div><button class="btn-ghost btn-compact" onclick="quitarDocumentoOS(${i})">Quitar</button></div>`;
+  }).join('');
+  return `<div class="prop"><label>Boletas o facturas</label>${filas}
+      <div style="display:flex;gap:6px"><select id="oDocTipo" aria-label="Tipo de documento" style="width:auto"><option value="boleta">Boleta</option><option value="factura">Factura</option></select><input id="oDocNumero" inputmode="numeric" maxlength="10" placeholder="Número" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter'){event.preventDefault();agregarDocumentoOS();}"><button class="btn-ghost btn-compact" onclick="agregarDocumentoOS()">Agregar</button></div></div>`
+    + (docs.length ? '' : `<div class="prop"><label>Sin cobro</label><select id="oSinCobro">${opcionesSinCobro(o.sin_cobro)}</select></div>`);
+}
+const CAMPOS_PANEL_OS = ['oTipo', 'oMarca', 'oModelo', 'oSerie', 'oAccesorios', 'oMotivo', 'oServicio', 'oDiagnostico', 'oPresupuesto', 'oAprobado', 'oFechaEst'];
+// Agregar o quitar un documento vuelve a dibujar el panel: se conserva lo que se haya escrito y aún no se guarda.
+async function cambiarDocumentosOS(cuerpo, mensaje){
+  const antes = CAMPOS_PANEL_OS.map(id => { const n = $(id); return [id, n ? n.value : null]; });
+  const retiro = $('oRetiro') ? $('oRetiro').checked : null;
+  let j;
+  try{
+    j = await post({ id: E.sel, ...cuerpo });
+    E.d = j.ticket; renderDetalle(); cargarLista();
+  }catch(err){ toast(err.message, true); return null; }
+  for(const [id, v] of antes){ const n = $(id); if(n && v != null) n.value = v; }
+  if(retiro != null && $('oRetiro')) $('oRetiro').checked = retiro;
+  toast(j.aviso || mensaje, !!j.aviso);
+  return j;
+}
+function agregarDocumentoOS(){
+  const numero = $('oDocNumero').value.trim();
+  if(!numero){ toast('Escribe el número de la boleta o factura', true); return; }
+  cambiarDocumentosOS({ accion:'os_documento_agregar', tipo: $('oDocTipo').value, numero }, 'Documento agregado');
+}
+function quitarDocumentoOS(i){
+  const x = ((E.d.orden || {}).documentos || [])[i];
+  if(!x || !confirm(`¿Quitar la ${nombreDoc(x.tipo).toLowerCase()} N° ${x.numero} de esta orden?`)) return;
+  cambiarDocumentosOS({ accion:'os_documento_quitar', tipo: x.tipo, numero: x.numero }, 'Documento quitado');
+}
+function pedirCobro(estado){
+  const escrito = $('oDocNumero'), motivo = $('oSinCobro');
+  $('mcNumero').value = escrito ? escrito.value.trim() : '';
+  if($('oDocTipo')) $('mcTipo').value = $('oDocTipo').value;
+  $('mcSinCobro').innerHTML = opcionesSinCobro(motivo ? motivo.value : '');
+  E.cobroEstado = estado;
+  $('modalCobro').classList.add('abierto'); renderProps();
+}
+function cerrarCobro(){ $('modalCobro').classList.remove('abierto'); }
+async function confirmarCobro(){
+  const numero = $('mcNumero').value.trim(), motivo = $('mcSinCobro').value, estado = E.cobroEstado, tipo = $('mcTipo').value;
+  if(!numero && !motivo){ toast('Escribe el número del documento o elige por qué no se cobró', true); return; }
+  let aviso = null;
+  $('btnCobro').disabled = true;
+  try{
+    if(numero){
+      const j = await cambiarDocumentosOS({ accion:'os_documento_agregar', tipo, numero }, 'Documento agregado');
+      if(!j) return; // el número no existe o está anulado: la ventana sigue abierta para corregirlo
+      aviso = j.aviso;
+    }
+    cerrarCobro();
+    const ok = await aplicar(numero ? { accion:'estado', estado } : { accion:'estado', estado, sin_cobro: motivo }, 'Estado actualizado');
+    if(ok && aviso) toast(aviso, true);
+  }finally{ $('btnCobro').disabled = false; }
+}
 function cambiarEstado(v){
+  if(E.d.tipo === 'servicio_tecnico' && pideCobro(v) && E.d.orden && !cobroRegistrado(E.d.orden)){ pedirCobro(v); return; }
   if(E.d.tipo === 'postventa' && v === 'cerrado' && !tieneCausa(E.d)){ pedirCausa(); return; }
   if(E.d.tipo === 'lead' && v === 'cerrado_contactado'){ E.canalPendiente = v; $('selCanal').value = (E.d.lead && E.d.lead.canal_contacto) || 'whatsapp'; $('modalCanal').classList.add('abierto'); renderProps(); return; }
   aplicar({ accion:'estado', estado: v }, 'Estado actualizado');
@@ -1955,7 +2037,7 @@ function guardarDetalle(){
   if(d.tipo === 'postventa'){ cuerpo.motivo = g('fMotivo'); cuerpo.tipo_producto = g('fTipoProd'); cuerpo.numero_pedido = g('fPedido'); cuerpo.numero_documento = g('fDocumento'); cuerpo.resumen_resolucion = g('fResumen'); }
   if(d.tipo === 'servicio_tecnico'){
     Object.assign(cuerpo, { equipo_tipo: g('oTipo'), marca: g('oMarca'), modelo: g('oModelo'), numero_serie: g('oSerie'), accesorios_recibidos: g('oAccesorios'), motivo_ingreso: g('oMotivo'),
-      servicio_codigo: g('oServicio'), diagnostico: g('oDiagnostico'), presupuesto_clp: g('oPresupuesto'), aprobado_cliente: g('oAprobado'), fecha_entrega_estimada: g('oFechaEst'), retiro_inmediato: $('oRetiro').checked });
+      servicio_codigo: g('oServicio'), diagnostico: g('oDiagnostico'), presupuesto_clp: g('oPresupuesto'), aprobado_cliente: g('oAprobado'), fecha_entrega_estimada: g('oFechaEst'), retiro_inmediato: $('oRetiro').checked, sin_cobro: g('oSinCobro') });
   }
   if(d.tipo === 'postventa') delete E.fichas[d.id]; // el N° de pedido pudo cambiar: se vuelve a consultar
   aplicar(cuerpo, 'Datos guardados');
@@ -1969,7 +2051,7 @@ const CAMPOS_TIPO = {
   servicio_tecnico: [['equipo_tipo', 'Equipo (tipo)', 'equipo', 40], ['marca', 'Marca del equipo', 'text', 60], ['modelo', 'Modelo', 'text', 100], ['numero_serie', 'N° de serie', 'text', 80],
     ['accesorios_recibidos', 'Accesorios recibidos', 'area', 500], ['motivo_ingreso', 'Motivo de ingreso', 'area', 2000], ['servicio_codigo', 'Servicio del catálogo', 'servicio'],
     ['diagnostico', 'Diagnóstico', 'area', 2000], ['presupuesto_clp', 'Presupuesto ($)', 'num'], ['aprobado_cliente', 'Aprobado por el cliente', 'aprobado'],
-    ['fecha_entrega_estimada', 'Entrega estimada', 'date'], ['retiro_inmediato', 'Retiro inmediato', 'chk']],
+    ['fecha_entrega_estimada', 'Entrega estimada', 'date'], ['retiro_inmediato', 'Retiro inmediato', 'chk'], ['sin_cobro', 'Sin cobro (motivo)', 'lista:motivosSinCobro']],
 };
 function datosDelTipo(d, tipo){ return (tipo === 'lead' ? d.lead : tipo === 'postventa' ? d.postventa : tipo === 'servicio_tecnico' ? d.orden : null) || {}; }
 function valorOrigTipo(d, tipo, k){

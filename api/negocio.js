@@ -52,7 +52,7 @@ import { armarResumenChatSemanal, leerDatosResumenChat, ejemploResumenChat, TIPO
 import { armarCorreoChatSinTomar, avisarChatSinTomar, enviarTranscripcionChat } from '../lib/correo-chat.js';
 import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicket, resumenSemanalFormularios } from '../lib/formularios.js';
 import { armarCorreoFormularios } from '../lib/formularios-correo.js';
-import { manejarTicketsPostventa } from '../lib/tickets-postventa.js';
+import { manejarTicketsPostventa, documentoDeBsale } from '../lib/tickets-postventa.js';
 import { manejarTicketsResumen } from '../lib/tickets-resumen.js';
 import { manejarReuniones } from '../lib/reuniones.js';
 import { manejarNotas, manejarNotasAvisoCron } from '../lib/notas.js';
@@ -397,7 +397,10 @@ export default async function handler(req, res) {
   if (recurso === 'home-indicadores') return manejarHomeIndicadores(req, res, sesion);
   if (recurso === 'zoho-tickets') return manejarZohoTickets(req, res, sesion);
   // Módulo de Tickets del ERP (reemplazo de Zoho Desk, fase 1): bandeja, detalle y cambios. Ver lib/tickets.js.
-  if (recurso === 'tickets') return manejarTickets(req, res, sesion, getSql);
+  if (recurso === 'tickets') {
+    const bsaleGet = lectorBsaleTickets(); // para verificar las boletas y facturas de las órdenes de servicio
+    return manejarTickets(req, res, sesion, getSql, { buscarDocumento: bsaleGet ? (numero, prefijo) => documentoDeBsale(bsaleGet, numero, prefijo) : null });
+  }
   if (recurso === 'tickets-carritos') return manejarTicketsCarritos(req, res, sesion);
   // Cotización de Bsale creada desde un ticket (vista previa en la pantalla, al confirmar se emite y su PDF queda adjunto). Ver lib/tickets-cotizacion.js.
   if (recurso === 'tickets-cotizacion') {
@@ -452,13 +455,7 @@ export default async function handler(req, res) {
   if (recurso === 'agenda-servicio') return manejarAgendaServicio(req, res, sesion, { getSql });
   // Ficha de postventa: pedido de Shopify + documentos de Bsale + registro de la nota de crédito (lib/tickets-postventa.js).
   if (recurso === 'tickets-postventa') {
-    const tokenBsale = process.env.BSALE_ACCESS_TOKEN;
-    const bsaleGet = tokenBsale ? async (ruta) => {
-      const r = await fetchConTimeout(BSALE_BASE + ruta, { headers: { access_token: tokenBsale } }, 20000);
-      if (!r.ok) throw new Error('Bsale HTTP ' + r.status);
-      return r.json();
-    } : null;
-    return manejarTicketsPostventa(req, res, sesion, { getSql, gql: descuentosWebGql, bsaleGet });
+    return manejarTicketsPostventa(req, res, sesion, { getSql, gql: descuentosWebGql, bsaleGet: lectorBsaleTickets() });
   }
   // Resumen del ticket con IA: qué pasó y qué falta (lib/tickets-resumen.js). Se guarda y solo se rehace cuando el ticket cambia.
   if (recurso === 'tickets-resumen') {
@@ -7283,6 +7280,16 @@ async function fetchConTimeout(url, options = {}, timeoutMs = ZOHO_TIMEOUT_MS) {
   } finally {
     clearTimeout(t);
   }
+}
+
+// Lectura de Bsale para los tickets (ficha de postventa y documentos de las órdenes de servicio). Sin token devuelve null.
+function lectorBsaleTickets() {
+  const token = process.env.BSALE_ACCESS_TOKEN;
+  return token ? async (ruta) => {
+    const r = await fetchConTimeout(BSALE_BASE + ruta, { headers: { access_token: token } }, 20000);
+    if (!r.ok) throw new Error('Bsale HTTP ' + r.status);
+    return r.json();
+  } : null;
 }
 
 async function obtenerAccessTokenZoho() {
