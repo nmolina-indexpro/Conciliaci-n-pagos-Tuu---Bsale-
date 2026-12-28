@@ -187,6 +187,7 @@
   .conv-head .quien{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;}
   .conv-head .cuando{font-size:12px;color:var(--muted);}
   .conv-cuerpo{white-space:pre-wrap;word-break:break-word;font-size:13.5px;line-height:1.5;}
+  .aviso-doc{background:var(--amber-dim);border:1px solid var(--amber-line);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.45;margin:4px 0;word-break:break-word;}
   .conv-para{font-size:12px;color:var(--muted);margin-bottom:6px;word-break:break-word;}
   .conv-firma{margin-top:8px;}
   .conv-firma summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--muted);width:fit-content;}
@@ -1430,9 +1431,12 @@ function pintarFicha(id, f){
     if(segs.length) h += `<div class="prop"><label>Seguimiento</label>${segs.map(s => `<div class="valor" style="font-size:12.5px">${esc(etq(s.estado))}${s.entregado ? ' · ' + esc(fmtFechaCorta(s.entregado)) : ''}${s.numero ? ' · ' + (s.url && /^https?:\/\//i.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.empresa ? s.empresa + ' ' : '')}${esc(s.numero)} ↗</a>` : esc(s.numero)) : ''}</div>`).join('')}</div>`;
   }
   if(f.errores && f.errores.shopify && p) h += `<div class="sub" style="color:var(--amber)">Shopify: ${esc(f.errores.shopify)}</div>`;
+  if(p && p.sinConfirmar) h += '<div class="sub" style="color:var(--amber)">Pedido sin confirmar: no hay correo, teléfono ni nombre para compararlo con el cliente.</div>';
+  if(f.descartados && f.descartados.length) h += `<div class="aviso-doc"><b>Revisa el número con el cliente.</b>${f.descartados.map(x => `<div>${esc(x.tipo)} N° ${esc(x.numero)} está a nombre de ${esc(x.de)}${x.posterior ? ' y se emitió después de abrir este caso' : ''}: no se asoció.</div>`).join('')}</div>`;
+  if(f.documentos_cliente && f.documentos_cliente.length) h += `<div class="prop"><label>Compras de este cliente en Bsale</label>${f.documentos_cliente.map(x => `<div class="valor" style="font-size:12.5px">${x.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.tipo)} N° ${esc(x.numero)} ↗</a>` : esc(x.tipo + ' N° ' + x.numero)}${x.total ? ' · $' + Number(x.total).toLocaleString('es-CL') : ''}${x.fecha ? ' <span class="sub">' + esc(x.fecha.split('-').reverse().join('-')) + '</span>' : ''}</div>`).join('')}</div>`;
   h += `<div class="prop"><label>Documentos de Bsale</label>${f.documentos.length ? f.documentos.map(x => x.noEncontrado
       ? `<div class="valor" style="font-size:12.5px">${esc(x.tipo)} N° ${esc(x.numero)} <span class="sub">(no encontrada en Bsale)</span></div>`
-      : `<div class="valor" style="font-size:12.5px">${x.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.tipo)} N° ${esc(x.numero)} ↗</a>` : esc(x.tipo + ' N° ' + x.numero)}${x.anulado ? ' <span class="badge rojo">Anulado</span>' : ''}${x.sinConfirmar ? ' <span class="badge ambar" title="Coincide solo por el número escrito en el ticket: confirma que es del cliente">Sin confirmar</span>' : ''}${x.total ? ' · $' + Number(x.total).toLocaleString('es-CL') : ''}</div>`).join('') : '<div class="valor sub">Sin documentos asociados</div>'}
+      : `<div class="valor" style="font-size:12.5px">${x.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.tipo)} N° ${esc(x.numero)} ↗</a>` : esc(x.tipo + ' N° ' + x.numero)}${x.anulado ? ' <span class="badge rojo">Anulado</span>' : ''}${x.sinConfirmar ? ' <span class="badge ambar" title="Coincide solo por el número escrito en el ticket y no hay datos para compararlo con el cliente">Sin confirmar</span>' : ''}${x.total ? ' · $' + Number(x.total).toLocaleString('es-CL') : ''}</div>`).join('') : '<div class="valor sub">Sin documentos asociados</div>'}
     ${f.errores && f.errores.bsale ? `<div class="sub" style="color:var(--amber)">Bsale: ${esc(f.errores.bsale)}</div>` : ''}</div>`;
   h += `<div class="prop"><label>Nota de crédito</label>${htmlNotaCredito(f)}</div>
     <button class="btn-ghost btn-compact" onclick="cargarFichaPostventa(${id}, true)">↻ Volver a consultar</button>`;
@@ -1443,13 +1447,14 @@ function htmlNotaCredito(f){
   const enlace = (nc, texto) => nc && nc.url && /^https?:\/\//i.test(nc.url) ? `<a href="${esc(nc.url)}" target="_blank" rel="noopener">${texto} ↗</a>` : texto;
   const monto = nc => nc && nc.total ? ' · $' + Number(nc.total).toLocaleString('es-CL') : '';
   if(f.nota_credito_numero){
-    return `<div class="valor" style="font-size:12.5px"><span class="badge verde">${enlace(f.nota_credito, 'NC N° ' + esc(f.nota_credito_numero))}</span>${monto(f.nota_credito)}</div>`;
+    const deOtro = f.nota_credito && f.nota_credito.deOtro;
+    return `<div class="valor" style="font-size:12.5px"><span class="badge ${deOtro ? 'ambar' : 'verde'}">${enlace(f.nota_credito, 'NC N° ' + esc(f.nota_credito_numero))}</span>${monto(f.nota_credito)}</div>${deOtro ? `<div class="aviso-doc">En Bsale esta nota de crédito está a nombre de ${esc(deOtro)}: revísala.</div>` : ''}`;
   }
   const lista = f.notas_credito || [];
   const manual = texto => `<button class="btn-ghost btn-compact" onclick="registrarNC()">${texto}</button>`;
-  if(!lista.length) return `<div class="sub" style="margin-bottom:6px">${f.documentos.some(x => x.id) ? 'Bsale todavía no tiene una nota de crédito para este documento. Emítela en Bsale y pulsa "Volver a consultar".' : 'Emítela en Bsale y registra aquí su número.'}</div>${manual('Registrar nota de crédito')}`;
+  if(!lista.length) return `<div class="sub" style="margin-bottom:6px">${f.documentos.some(x => x.id && !x.sinConfirmar) || (f.documentos_cliente || []).length ? 'Bsale todavía no tiene una nota de crédito para este documento. Emítela en Bsale y pulsa "Volver a consultar".' : 'Emítela en Bsale y registra aquí su número.'}</div>${manual('Registrar nota de crédito')}`;
   return lista.map(nc => `<div style="margin-bottom:8px"><div class="valor" style="font-size:12.5px">${enlace(nc, 'Nota de crédito N° ' + esc(nc.numero))}${monto(nc)}</div>
-      <div class="sub" style="margin:2px 0 6px">${nc.porCliente ? 'Del mismo cliente: confirma que sea la de este caso' : 'De la ' + esc(nc.documento) + (nc.sinConfirmar ? ' (documento sin confirmar)' : '')}${nc.fecha ? ' · ' + esc(nc.fecha.split('-').reverse().join('-')) : ''}</div>
+      <div class="sub" style="margin:2px 0 6px">${nc.porCliente ? 'Del mismo cliente' + (nc.documento ? ', de la ' + esc(nc.documento) : '') + ': confirma que sea la de este caso' : 'De la ' + esc(nc.documento)}${nc.fecha ? ' · ' + esc(nc.fecha.split('-').reverse().join('-')) : ''}</div>
       <button class="btn-primary btn-compact" onclick="vincularNC('${esc(nc.numero)}')">Vincular al ticket</button></div>`).join('') + manual('Registrar otro número');
 }
 function registrarNC(){
@@ -1458,7 +1463,8 @@ function registrarNC(){
 }
 async function vincularNC(n){
   try{
-    const j = await post({ id: E.sel, accion: 'nc', numero: n }, 'tickets-postventa');
+    let j = await post({ id: E.sel, accion: 'nc', numero: n }, 'tickets-postventa');
+    if(j.confirmar){ if(!confirm(j.confirmar)) return; j = await post({ id: E.sel, accion: 'nc', numero: n, confirmado: true }, 'tickets-postventa'); }
     toast(j.aviso || 'Nota de crédito registrada');
     cargarFichaPostventa(E.sel, true); refrescarSeleccionado();
   }catch(err){ toast(err.message, true); }

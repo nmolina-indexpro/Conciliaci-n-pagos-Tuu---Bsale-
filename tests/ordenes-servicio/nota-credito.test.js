@@ -30,7 +30,7 @@ async function crearTicket(sql, { documento, rut } = {}) {
 }
 
 const emision = Math.floor(Date.now() / 1000);
-const BOLETA = { id: 900, number: 45000, emissionDate: emision, totalAmount: 30000, state: 0, urlPublicView: 'https://bsale/b', document_type: { name: 'BOLETA ELECTRÓNICA' } };
+const BOLETA = { id: 900, number: 45000, emissionDate: emision, totalAmount: 30000, state: 0, urlPublicView: 'https://bsale/b', document_type: { name: 'BOLETA ELECTRÓNICA' }, client: { id: 7, email: 'ana@correo.cl', firstName: 'Ana', lastName: 'Pérez' } };
 const NC = { id: 901, number: 5000, emissionDate: emision, totalAmount: 28000, state: 0, urlPublicView: 'https://bsale/nc', document_type: { name: 'NOTA DE CRÉDITO ELECTRÓNICA' }, client: { code: '12345678-k' } };
 
 function bsaleSimulado({ devoluciones = [], delCliente = [] } = {}) {
@@ -38,6 +38,7 @@ function bsaleSimulado({ devoluciones = [], delCliente = [] } = {}) {
   const bsaleGet = async (ruta) => {
     rutas.push(ruta);
     if (ruta.startsWith('/returns.json')) return { items: devoluciones };
+    if (ruta.startsWith('/clients.json')) return { items: [] };
     if (ruta.startsWith('/documents.json?clientcode=')) return { items: delCliente };
     if (ruta.startsWith('/documents/901.json')) return NC;
     if (ruta.startsWith('/documents.json?number=45000')) return { items: [BOLETA] };
@@ -86,4 +87,72 @@ test('si la búsqueda de la nota de crédito falla, el resto de la ficha se mues
   const ficha = await P.fichaPostventa(sql, id, { gql: null, bsaleGet: async (r) => { if (r.startsWith('/returns')) throw new Error('timeout'); return bsaleGet(r); } });
   assert.equal(ficha.documentos.length, 1);
   assert.match(ficha.errores.bsale, /nota de crédito/);
+});
+
+// Caso real que motivó la regla: el cliente escribió mal un dígito y ese número era la boleta de otra persona.
+const AJENA = { id: 800, number: 45009, emissionDate: emision + 2 * 86400, totalAmount: 12000, state: 0, urlPublicView: 'https://bsale/ajena', document_type: { name: 'BOLETA ELECTRÓNICA' }, client: { id: 8, email: 'otra@correo.cl', firstName: 'Pedro', lastName: 'Soto' } };
+
+function bsaleConDigitoMalo() {
+  const rutas = [];
+  const bsaleGet = async (ruta) => {
+    rutas.push(ruta);
+    if (ruta.startsWith('/documents.json?number=45009')) return { items: [AJENA] };
+    if (ruta.startsWith('/clients.json?email=ana%40correo.cl')) return { items: [{ id: 7, email: 'ana@correo.cl' }] };
+    if (ruta.startsWith('/documents.json?clientid=7')) return { items: [BOLETA, AJENA] }; // AJENA: como si Bsale ignorara el filtro
+    if (ruta.startsWith('/returns.json?referencedocumentid=900')) return { items: [{ id: 1, reference_document: { id: '900' }, credit_note: { id: '901' } }] };
+    if (ruta.startsWith('/returns.json')) return { items: [{ id: 2, reference_document: { id: '800' }, credit_note: { id: '950', number: 5009, state: 0 } }] };
+    if (ruta.startsWith('/documents/901.json')) return NC;
+    if (ruta.startsWith('/documents.json?number=5009')) return { items: [{ ...NC, id: 950, number: 5009, client: AJENA.client }] };
+    throw new Error('ruta no esperada ' + ruta);
+  };
+  return { bsaleGet, rutas };
+}
+
+test('una boleta de otra persona no se asocia: se avisa y se muestran las compras del cliente', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql);
+  await sql.query("UPDATE tk_postventa SET numero_pedido = '45009' WHERE ticket_id = $1", [id]);
+  const { bsaleGet, rutas } = bsaleConDigitoMalo();
+  const ficha = await P.fichaPostventa(sql, id, { gql: null, bsaleGet });
+  assert.deepEqual(ficha.documentos, []);
+  assert.deepEqual(ficha.descartados.map((x) => [x.numero, x.de, x.posterior]), [['45009', 'Pedro Soto', true]]);
+  assert.ok(!JSON.stringify(ficha).includes('https://bsale/ajena'));
+  assert.ok(!rutas.some((r) => r.startsWith('/returns.json?referencedocumentid=800')));
+  assert.deepEqual(ficha.documentos_cliente.map((x) => x.numero), ['45000']);
+  assert.deepEqual(ficha.notas_credito.map((x) => [x.numero, x.porCliente]), [['5000', true]]);
+  const { rows } = await sql.query('SELECT numero_documento, bsale_document_id FROM tk_postventa WHERE ticket_id = $1', [id]);
+  assert.deepEqual(rows[0], { numero_documento: null, bsale_document_id: null });
+});
+
+test('registrar a mano la nota de crédito de otra persona pide confirmación', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql);
+  const { bsaleGet } = bsaleConDigitoMalo();
+  const r = await P.registrarNotaCredito(sql, id, '5009', { bsaleGet }, yo);
+  assert.match(r.confirmar, /Pedro Soto/);
+  const { rows } = await sql.query('SELECT nota_credito_numero FROM tk_postventa WHERE ticket_id = $1', [id]);
+  assert.equal(rows[0].nota_credito_numero, null);
+  assert.equal((await P.registrarNotaCredito(sql, id, '5009', { bsaleGet }, yo, true)).ok, true);
+});
+
+test('un pedido de Shopify de otra persona no se muestra ni se guarda', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql);
+  await sql.query("UPDATE tk_postventa SET numero_pedido = '45009' WHERE ticket_id = $1", [id]);
+  const pedido = { id: 'gid://shopify/Order/55', name: '#45009', email: 'otra@correo.cl', tags: ['BO-45009'], shippingAddress: { name: 'Pedro Soto' }, lineItems: { nodes: [{ title: 'Cargador', sku: 'X1', quantity: 1 }] } };
+  const gql = async () => ({ data: { orders: { nodes: [pedido] } } });
+  const ficha = await P.fichaPostventa(sql, id, { gql, bsaleGet: bsaleConDigitoMalo().bsaleGet });
+  assert.equal(ficha.pedido, null);
+  assert.deepEqual(ficha.descartados.map((x) => x.tipo), ['Pedido', 'BOLETA ELECTRÓNICA']);
+  const { rows } = await sql.query('SELECT shopify_order_id, sku FROM tk_postventa WHERE ticket_id = $1', [id]);
+  assert.deepEqual(rows[0], { shopify_order_id: null, sku: null });
+});
+
+test('relación con el cliente: basta un dato que coincida; sin datos para comparar no se afirma nada', () => {
+  const c = { nombre: 'Ana María Pérez', email: 'ana@correo.cl', telefono: '+56 9 1111 2222' };
+  assert.equal(P.relacionConCliente({ email: 'ANA@correo.cl' }, c), 'suyo');
+  assert.equal(P.relacionConCliente({ email: 'x@y.cl', telefonos: ['911112222'] }, c), 'suyo');
+  assert.equal(P.relacionConCliente({ nombre: 'ANA PEREZ' }, c), 'suyo');
+  assert.equal(P.relacionConCliente({ email: 'x@y.cl', nombre: 'Pedro Soto' }, c), 'ajeno');
+  assert.equal(P.relacionConCliente({ rut: '11111111-1' }, c), 'desconocido');
 });
