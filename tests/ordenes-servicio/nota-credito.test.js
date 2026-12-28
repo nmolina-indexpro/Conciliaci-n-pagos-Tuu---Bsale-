@@ -169,3 +169,19 @@ test('pedido con retiro en tienda: basta el nombre de facturación; «0» no cue
   assert.equal(ficha.nota_credito_numero, null);
   assert.equal((await P.registrarNotaCredito(sql, id, '5000', { bsaleGet: bsaleSimulado().bsaleGet }, yo)).ok, true);
 });
+
+test('la factura a otro nombre se reconoce si de ella salió la nota de crédito registrada en el ticket', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql, { documento: '45009' });
+  await sql.query("UPDATE tk_postventa SET nota_credito_numero = '5009' WHERE ticket_id = $1", [id]);
+  const ficha = await P.fichaPostventa(sql, id, { gql: null, bsaleGet: bsaleConDigitoMalo().bsaleGet });
+  assert.equal(ficha.descartados, undefined);
+  assert.deepEqual(ficha.documentos.map((x) => [x.numero, x.sinConfirmar]), [['45009', false]]);
+  assert.equal(ficha.nota_credito.numero, '5009');
+  assert.equal(ficha.nota_credito.deOtro, undefined);
+
+  await sql.query("UPDATE tk_postventa SET nota_credito_numero = '4000', bsale_document_id = NULL WHERE ticket_id = $1", [id]);
+  const { bsaleGet } = bsaleConDigitoMalo();
+  const otra = await P.fichaPostventa(sql, id, { gql: null, bsaleGet: async (r) => (r.startsWith('/documents.json?number=4000') ? { items: [] } : bsaleGet(r)) });
+  assert.deepEqual(otra.descartados.map((x) => x.numero), ['45009']); // otra nota de crédito no la confirma
+});
