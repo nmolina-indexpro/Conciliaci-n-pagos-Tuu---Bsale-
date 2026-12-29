@@ -213,6 +213,7 @@ versiones y restaurar. Nunca `eval`/`Function` ni SQL del usuario (la CSP tampoc
 **Pronóstico** (`laboratorio-pronostico.js`): media móvil, suavizamiento, tendencia amortiguada y Croston (SBA) con el error medido semana a semana sobre las últimas 13 con dato; gana el menor RMSE (con MAE un cero «ganaría» en demanda
 salteada). Sin estacionalidad anual (solo hay 52 semanas). La planificación usa el promedio salvo que la vista tenga `demandaPlan: 'pronostico'`.
 **Mis paneles** (`laboratorio-paneles.js`, `lib/laboratorio-paneles.js`, `?recurso=laboratorio-paneles`, tabla `lab_paneles`): bloques por persona, compartibles (los ajenos son de solo lectura); la condición de un bloque es una fórmula sí/no.
+**Cruce con Productos en tránsito:** la compra sugerida descuenta lo que viene (`armarEnCamino`, `lib/plazos-compra.js`, también usado por Plazos de compra). Un envío sin marcar como entregado se da por llegado solo si las entradas a bodega calzan cerca de su fecha estimada (o entró la cantidad completa en un día) **y** pasa lo mismo con al menos la mitad de sus unidades (`enviosLlegados`): las entradas de Bsale mezclan compras chicas, devoluciones y traslados, y sumarlas desde la salida descartaba envíos que no habían llegado. La sección Compra sugerida muestra el cruce línea por línea (lo que no calza con un SKU queda a la vista).
 
 ## Notificaciones por correo (diseño estándar)
 

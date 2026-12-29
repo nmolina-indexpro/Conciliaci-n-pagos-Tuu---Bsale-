@@ -166,6 +166,9 @@ th.soltar{box-shadow:inset 3px 0 0 var(--primary);}
 .par{display:grid;grid-template-columns:1fr 90px;gap:4px 8px;align-items:center;}
 .par input{width:90px;}
 
+/* Cruce con Productos en tránsito */
+.cruce-transito{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:5px 10px;margin:0 0 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);}
+
 /* Pronóstico */
 .pron-metodo{cursor:pointer;} .pron-metodo:hover td{background:#F3F6FB;} .pron-metodo.elegido td{background:var(--blue-bg);}
 

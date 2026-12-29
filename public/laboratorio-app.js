@@ -43,6 +43,14 @@
     num('lead', 'Plazo (días)', 70, (p) => p.a.lead),
     num('seguridad', 'Stock segur.', 74, (p) => p.a.seguridad, { suma: true }),
     num('puntoReposicion', 'Punto reposic.', 82, (p) => p.a.puntoReposicion, { suma: true }),
+    num('necesidad', 'Falta sin tránsito', 84, (p) => p.a.necesidad, { suma: true, ayuda: 'Lo que habría que comprar si no viniera nada en camino' }),
+    { id: 'llega', titulo: 'Próxima llegada', ancho: 96, tipo: 'texto', valor: (p) => proxima(p)?.llega || '', filtrable: (p) => (proxima(p) ? fmtFecha(proxima(p).llega) : ''), ayuda: 'Primera llegada prevista. En rojo: el stock se acaba antes.',
+      html: (p) => {
+        const l = proxima(p);
+        if (!l) return nd;
+        const antes = p.a.cobertura != null && p.a.cobertura < PLAN.diasEntre(base().hoy, l.llega);
+        return `<span class="${antes ? 'alerta' : ''}" title="${esc(l.referencia || l.origen)}${l.atrasado ? ' · atrasado' : ''}${antes ? ' · se agota antes de que llegue' : ''}">${fmtFecha(l.llega)}</span>`;
+      } },
     num('sugerida', 'Compra sugerida', 84, (p) => p.a.sugerida, { suma: true, html: (p) => (p.a.sugerida > 0 ? `<b>${fmt(p.a.sugerida)}</b>` : fmt(p.a.sugerida)) }),
     { id: 'estado', titulo: 'Estado', ancho: 104, tipo: 'texto', valor: (p) => PLAN.ESTADOS[p.a.estado].orden, filtrable: (p) => PLAN.ESTADOS[p.a.estado].nombre, html: (p) => chip(PLAN.ESTADOS[p.a.estado].nombre, PLAN.ESTADOS[p.a.estado].tono) },
     { id: 'riesgo', titulo: 'Riesgo', ancho: 66, tipo: 'texto', valor: (p) => (p.a.riesgo ? PLAN.RIESGOS[p.a.riesgo].orden : null), filtrable: (p) => (p.a.riesgo ? PLAN.RIESGOS[p.a.riesgo].nombre : ''), html: (p) => (p.a.riesgo ? chip(PLAN.RIESGOS[p.a.riesgo].nombre, PLAN.RIESGOS[p.a.riesgo].tono) : nd) },
@@ -116,11 +124,12 @@
   const SECCIONES = {
     resumen: { nombre: 'Resumen', ancha: true },
     demanda: { nombre: 'Demanda', tab: 'demanda', cols: ['categoria', 'stock', 'transito', 'demSem', 'v4', 'v52', 'cobertura', 'diasSin', 'eventos', 'clase', 'sugerida', 'estado'], orden: [{ col: 'v52', dir: -1 }], periodos: true, metrica: 'v' },
-    inventario: { nombre: 'Inventario', tab: 'inventario', cols: ['categoria', 'stock', 'transito', 'demSem', 'cobertura', 'seguridad', 'puntoReposicion', 'agota', 'disponibilidad', 'riesgo', 'estado'], orden: [{ col: 'riesgo', dir: 1 }, { col: 'v52', dir: -1 }], metrica: 'st', mostrar: 'todos' },
+    inventario: { nombre: 'Inventario', tab: 'inventario', cols: ['categoria', 'stock', 'transito', 'llega', 'demSem', 'cobertura', 'seguridad', 'puntoReposicion', 'agota', 'disponibilidad', 'riesgo', 'estado'], orden: [{ col: 'riesgo', dir: 1 }, { col: 'v52', dir: -1 }], metrica: 'st', mostrar: 'todos' },
     abc: { nombre: 'ABC / XYZ', tab: 'demanda', matriz: true, cols: ['categoria', 'clase', 'neto52', 'v52', 'cv', 'demSem', 'stock', 'cobertura', 'estado'], orden: [{ col: 'neto52', dir: -1 }], metrica: 'v' },
     quiebres: { nombre: 'Quiebres', tab: 'demanda', cols: ['categoria', 'stock', 'diasSin', 'pctSin', 'eventos', 'demSem', 'transito', 'clase', 'sugerida', 'estado'], orden: [{ col: 'diasSin', dir: -1 }], periodos: true, metrica: 'q', mostrar: 'conquiebre' },
     sobrestock: { nombre: 'Sobrestock', tab: 'inventario', cols: ['categoria', 'stock', 'v52', 'demSem', 'cobertura', 'clase', 'proveedor', 'ultimaCompra', 'estado'], orden: [{ col: 'stock', dir: -1 }], metrica: 'st', mostrar: 'todos', filtro: (p) => p.a.estado === 'sobrestock' || p.a.estado === 'sin_movimiento' },
-    compra: { nombre: 'Compra sugerida', tab: 'abastecimiento', cols: ['sugerida', 'stock', 'transito', 'demSem', 'puntoReposicion', 'lead', 'proveedor', 'origen', 'clase', 'riesgo', 'estado'], orden: [{ col: 'riesgo', dir: 1 }, { col: 'sugerida', dir: -1 }], metrica: 'v', mostrar: 'todos', filtro: (p) => p.a.sugerida > 0 },
+    // Incluye lo que no hay que comprar porque ya viene (sugerida 0 con tránsito), para que el cruce se vea.
+    compra: { nombre: 'Compra sugerida', tab: 'abastecimiento', cols: ['sugerida', 'necesidad', 'transito', 'llega', 'stock', 'demSem', 'puntoReposicion', 'lead', 'proveedor', 'origen', 'clase', 'riesgo', 'estado'], orden: [{ col: 'riesgo', dir: 1 }, { col: 'sugerida', dir: -1 }], metrica: 'v', mostrar: 'todos', filtro: (p) => p.a.sugerida > 0 || (p.a.necesidad > 0 && p.a.transito > 0) },
     proveedores: { nombre: 'Proveedores', ancha: true },
     simulaciones: { nombre: 'Simulaciones', atajo: true },
     forecast: { nombre: 'Forecast', tab: 'forecast', cols: ['categoria', 'stock', 'demProm', 'pronSem', 'pronDif', 'pronMetodo', 'pronError', 'pronWape', 'pronSesgo', 'clase', 'estado'], orden: [{ col: 'v52', dir: -1 }], periodos: false, metrica: 'v' },
@@ -700,7 +709,7 @@
   }
 
   const LEY_DEMANDA = [{ clave: 'ventas', nombre: 'Ventas reales', color: AZUL }, { clave: 'media', nombre: 'Promedio móvil', color: OSCURO }, { clave: 'proy', nombre: 'Proyección simple', color: TEAL }];
-  const NOTA_PROY = '<div class="nota">La proyección es la demanda promedio sostenida: <b>no es un pronóstico</b> (sin tendencia, estacionalidad ni intervalos). Los algoritmos de forecast son la etapa siguiente. No hay registro de eventos comerciales en el ERP, por eso no se marcan.</div>';
+  const NOTA_PROY = '<div class="nota">La proyección simple repite la demanda por semana (ventas corregidas por los días sin stock) en cada período futuro: <b>no es un pronóstico</b>. Los métodos con su error y su intervalo están en la pestaña «Forecast».</div>';
 
   function tabDemanda(p, grupo) {
     graficos = [];
@@ -847,6 +856,45 @@
       }).join('') + '</tbody></table><div class="nota">* período en curso. «—» = el producto todavía no existía (no es cero).</div>';
   }
 
+  // ── Cruce con Compras > Productos en tránsito ──────────────────────────
+  const proxima = (p) => p.a.llegadas.reduce((m, l) => (!m || l.llega < m.llega ? l : m), null);
+  function cuentaTransito() {
+    const t = { envios: 0, contadas: 0, fuera: 0, recibidas: 0, llegados: 0 };
+    for (const e of base().transito || []) {
+      t.envios++;
+      if (e.llego) t.llegados++;
+      for (const l of e.lineas) {
+        if (!l.cruces.length) t.fuera += l.cantidad;
+        else if (l.cruces.some((c) => c.contado)) t.contadas += l.cantidad;
+        else t.recibidas += l.cantidad;
+      }
+    }
+    return t;
+  }
+  function pintarTransito() {
+    const caja = $('labTransito');
+    const t = base() && S.seccion === 'compra' && base().transito ? cuentaTransito() : null;
+    caja.style.display = t ? '' : 'none';
+    if (!t) return;
+    caja.innerHTML = t.envios
+      ? `<span><b>Productos en tránsito:</b> ${fmt(t.envios)} ${t.envios === 1 ? 'envío' : 'envíos'} · <b>${fmt(t.contadas)}</b> unidades descontadas de la compra sugerida` +
+        (t.fuera ? ` · <span class="alerta">${fmt(t.fuera)} sin cruzar con un SKU</span>` : '') + (t.recibidas ? ` · ${fmt(t.recibidas)} ya recibidas en Bsale` : '') + '</span>' +
+        '<button class="btn mini" onclick="APP.verTransito()">Ver el cruce</button>'
+      : '<span><b>Productos en tránsito:</b> no hay envíos pendientes.</span>';
+  }
+  function verTransito() {
+    const fila = (l) => `<tr><td>${esc(l.sku || '—')}<div class="nd">${esc(l.nombre)}</div></td><td class="num">${fmt(l.cantidad)}</td><td>${l.cruces.length
+      ? l.cruces.map((c) => `<a href="#" data-ver="${esc(c.sku)}">${esc(c.sku)}</a> ${c.contado ? chip('Se descuenta', 'verde') : chip('Ya recibido', 'gris')}`).join('<br>')
+      : chip('No calza con ningún SKU', 'rojo')}</td></tr>`;
+    const html = (base().transito || []).map((e) => `<h3>${esc(e.referencia)}</h3><div class="nota" style="margin:0 0 4px;">Llega: ${e.eta ? fmtFecha(e.eta) : 'sin fecha (se supone en 30 días)'}${e.eta && e.eta < base().hoy && !e.llego ? ' · atrasado' : ''}</div>` +
+      (e.llego ? '<div class="aviso">Bsale ya muestra este envío recibido. Márcalo como Entregado en Productos en tránsito para que las demás pantallas no lo sigan sumando.</div>' : '') +
+      `<table class="tabla-mini" data-sin-orden><thead><tr><th>Línea del envío</th><th class="num">Unid.</th><th>SKU en Bsale</th></tr></thead><tbody>${e.lineas.map(fila).join('') || '<tr><td colspan="3" class="nd">Sin productos cargados.</td></tr>'}</tbody></table>`).join('') +
+      '<div class="nota">El cruce busca el código de Bsale en el SKU o en el nombre de cada línea. Si algo no calza, corrige el SKU en <a href="productos-en-transito.html">Productos en tránsito</a>.</div>';
+    contexto().cajon('Cruce con Productos en tránsito', html, (cuerpo) => {
+      cuerpo.onclick = (ev) => { const a = ev.target.closest('[data-ver]'); if (a) { ev.preventDefault(); cerrarConfig(); irProducto(a.dataset.ver); } };
+    });
+  }
+
   // ── Vistas anchas: resumen, proveedores y matriz ABC ────────────────────
   function resumen() {
     const todos = filtradosGlobal(true);
@@ -922,6 +970,7 @@
     $('fMostrar').style.display = ancha ? 'none' : ''; // el resumen y los proveedores miran todos los productos
     $('paneles').style.display = ancha ? 'none' : '';
     $('vistaAncha').style.display = ancha || sec.matriz ? '' : 'none';
+    pintarTransito();
     if (S.seccion === 'formulas') UIFORM.render($('vistaAncha'), contexto());
     else if (S.seccion === 'paneles') UIPAN.render($('vistaAncha'), contexto());
     else if (S.seccion === 'resumen') resumen();
@@ -1115,6 +1164,7 @@
 
   // Columnas que se agregan a las descargas: el pronóstico y cada fórmula publicada (valores ya calculados).
   const extras = () => [
+    { titulo: 'Próxima llegada', valor: (p) => proxima(p)?.llega || '' },
     ...['pronSem', 'pronMetodo', 'pronError'].map((id) => ({ titulo: POR_ID.get(id).titulo, valor: (p) => POR_ID.get(id).valor(semanal(p) || p) })),
     ...COLUMNAS.slice(FIJAS).map((c) => ({ titulo: c.titulo + (c.unidad ? ` (${c.unidad})` : ''), valor: (p) => c.exportar(p) })),
   ];
@@ -1184,7 +1234,7 @@
     desmarcar: () => { S.marcados.clear(); refrescarTabla(); ficha(); },
     quitarSeleccion: () => { S.sel = null; pintarFilas(true); ficha(); },
     setTab: (t) => { S.tab = t; ficha(); },
-    verMetodo: (id) => { S.metodo = id; ficha(); },
+    verMetodo: (id) => { S.metodo = id; ficha(); }, verTransito,
     setHorizonte: (v) => { S.horizonte = Number(v); S.zoom = null; guardarPrefs(); ficha(); },
     zoomTodo: () => { S.zoom = null; ficha(); },
     zoomUltimos: (semanas) => {

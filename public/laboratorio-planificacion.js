@@ -161,6 +161,7 @@
       origen, lead, leadFuente: ajuste.lead != null ? 'simulado' : plazo.fuente, servicio, z: redondear(zDe(servicio), 2),
       transito: redondear(transito), llegadas, atrasadas: llegadas.filter((e) => e.atrasado).length,
       seguridad: porDia > 0 ? seguridad : null, puntoReposicion: porDia > 0 ? Math.ceil(puntoReposicion - 1e-9) : null,
+      necesidad: porDia > 0 ? Math.max(0, Math.ceil(objetivo - Math.max(0, stock) - 1e-9)) : 0, // lo que habría que comprar si no viniera nada en camino
       sugerida, cobertura: cobertura == null ? null : Math.round(cobertura + 1e-9), agotaEn: proy.agotaEn, fechaAgota: proy.fechaAgota, estado, riesgo,
       extraordinaria: previas.length >= 8 && ultima >= 3 && ultima > promedio(previas) + 3 * Math.max(desviacion(previas), 0.5),
       acelerada: base.v4 >= 4 && base.v4 / 4 > 2 * antes4,
