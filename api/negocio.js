@@ -55,6 +55,7 @@ import { manejarFormulariosPublico, manejarFormulariosAdmin, registrarEnvioTicke
 import { armarCorreoFormularios } from '../lib/formularios-correo.js';
 import { manejarTicketsPostventa, documentoDeBsale } from '../lib/tickets-postventa.js';
 import { manejarTicketsResumen } from '../lib/tickets-resumen.js';
+import { TIPO_ST_SEMANAL, leerTicketsSemana, resumirTickets, armarCorreoStSemanal } from '../lib/tickets-st-semanal.js';
 import { manejarReuniones } from '../lib/reuniones.js';
 import { manejarNotas, manejarNotasAvisoCron } from '../lib/notas.js';
 import { manejarTicketsMetricas } from '../lib/tickets-metricas.js';
@@ -279,6 +280,7 @@ export default async function handler(req, res) {
   if (req.query.recurso === 'ventas-resumen-semanal') return manejarVentasResumenSemanal(req, res);
   if (req.query.recurso === 'envios-express-cron') return manejarEnviosExpressCron(req, res, { getSql, gql: descuentosWebGql }); // cada 10 min (CRON_SECRET): abre/cierra el Envío Express en la tienda según las franjas
   if (req.query.recurso === 'chat-resumen-semanal') return manejarChatResumenSemanal(req, res); // cron de los viernes (CRON_SECRET); ver lib/chat-resumen-correo.js
+  if (req.query.recurso === 'tickets-st-semanal') return manejarTicketsStSemanal(req, res); // cron de los viernes (CRON_SECRET); ver lib/tickets-st-semanal.js
   // Comercial > Redes sociales: el cron (cada 10 min, CRON_SECRET) publica lo aprobado a su hora; redes-media entrega a Meta las imágenes de cada publicación
   // (público, protegido por el token aleatorio de cada imagen). La administración con sesión es el recurso redes-sociales. Ver lib/redes-sociales.js.
   if (req.query.recurso === 'redes-sociales-cron') return manejarRedesCron(req, res, { getSql });
@@ -6412,6 +6414,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
       'ventas-resumen-lunes': (rq, rs) => manejarVentasResumenSemanal({ ...rq, query: { ...rq.query, tipo: 'lunes' } }, rs),
       'ventas-resumen-viernes': (rq, rs) => manejarVentasResumenSemanal({ ...rq, query: { ...rq.query, tipo: 'viernes' } }, rs),
       'chat-resumen-semanal': manejarChatResumenSemanal,
+      'tickets-st-semanal': manejarTicketsStSemanal,
       'transito-envio-nuevo': manejarTransitoEnvioNuevoPrueba,
       'cotizacion-web-nueva': manejarCotizacionWebNuevaPrueba,
       'chat-sin-tomar': manejarChatSinTomarPrueba,
@@ -6432,7 +6435,7 @@ async function manejarNotificacionProbar(req, res, sesion) {
     // Reenvío a TODOS los destinatarios configurados (solo para los tipos que lo permiten): ?todos=1. Es un envío real: queda registrado como último correo.
     // ?vista=1: arma el correo con los datos de ahora y lo DEVUELVE sin enviar nada (para revisarlo antes de que salga). Solo los tipos cuyo handler admite ?solo_ver=1.
     if (req.query.vista === '1') {
-      if (!['servicio-tecnico-resumen-semanal', 'whatsapp-ejecutivos-diario', 'modelos-compatibles-pendientes', 'traspaso-stock-modelos', 'google-ads-resumen-semanal', 'formularios-resumen-semanal', 'plazos-compra'].includes(tipo)) return res.status(400).json({ error: 'Esta notificación no tiene vista previa con datos de ahora' });
+      if (!['servicio-tecnico-resumen-semanal', 'whatsapp-ejecutivos-diario', 'modelos-compatibles-pendientes', 'traspaso-stock-modelos', 'google-ads-resumen-semanal', 'formularios-resumen-semanal', 'plazos-compra', 'tickets-st-semanal'].includes(tipo)) return res.status(400).json({ error: 'Esta notificación no tiene vista previa con datos de ahora' });
       const cap = { status: 200, cuerpo: null };
       const resFalsa = { status(c) { cap.status = c; return this; }, json(o) { cap.cuerpo = o; return this; }, setHeader() { return this; }, end() { return this; } };
       await crons[tipo]({ method: 'GET', headers: { authorization: `Bearer ${process.env.CRON_SECRET || ''}` }, query: { solo_ver: '1' } }, resFalsa);
@@ -21492,6 +21495,33 @@ async function manejarVentasResumenSemanal(req, res) {
   }
 }
 // ===================== RESUMEN SEMANAL DE VENTAS (fin) =====================
+
+// Correo 'tickets-st-semanal' (lib/tickets-st-semanal.js): los viernes (cron de vercel.json, con CRON_SECRET), tickets de Servicio Técnico de los últimos 7 días.
+// ?probar=1&para=... lo manda solo a ese correo; ?solo_ver=1 devuelve el correo sin enviarlo.
+async function manejarTicketsStSemanal(req, res) {
+  const secretoEsperado = process.env.CRON_SECRET;
+  if (!secretoEsperado || (req.headers.authorization || '') !== `Bearer ${secretoEsperado}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const soloVer = req.query.solo_ver === '1';
+    const probar = esPruebaNotif(req) || soloVer;
+    const sql = await getSql();
+    await asegurarTablaNotificaciones(sql);
+    if (!probar && !(await notificacionDebeEnviarse(sql, TIPO_ST_SEMANAL))) return res.status(200).json({ ok: true, enviado: false, motivo: 'notificación inactiva' });
+    const datos = await leerTicketsSemana(sql);
+    const ia = await resumirTickets(sql, datos.semana, (sistema, texto) => llamarGeminiTexto(sistema, texto, { maxTokens: 1024, timeoutMs: 15000 }));
+    const { asunto, html, resumen } = armarCorreoStSemanal(datos, { urlBase: URL_BASE_APP });
+    if (soloVer) return res.status(200).json({ ok: true, enviado: false, asunto, html, resumen, ia });
+    const destinatarios = destinatariosDePrueba(req) || await obtenerSuscriptoresEmail(sql, TIPO_ST_SEMANAL);
+    if (!destinatarios.length) return res.status(200).json({ ok: true, enviado: false, motivo: 'La notificación no tiene destinatarios' });
+    const envios = [];
+    for (const para of destinatarios) envios.push({ para, ...(await enviarCorreo({ para, asunto: asuntoDePrueba(req, asunto), html })) });
+    const enviado = envios.some((e) => e.enviado !== false);
+    if (enviado && !probar) await marcarNotificacionEnviada(sql, TIPO_ST_SEMANAL, { asunto, html });
+    return res.status(200).json({ ok: true, enviado, resumen, ia, envios });
+  } catch (err) {
+    return res.status(500).json({ error: 'Error armando el resumen semanal de tickets', detail: String(err.message || err).slice(0, 240) });
+  }
+}
 
 // Correo 'chat-resumen-semanal' (lib/chat-resumen-correo.js): los viernes a la tarde (cron de vercel.json, con CRON_SECRET) con los 7 días que terminan hoy (sábado a viernes).
 // ?probar=1&para=... lo manda solo a ese correo ("Enviar prueba"; si la semana no tuvo chats, con datos de ejemplo); ?solo_ver=1 devuelve el correo sin enviarlo.

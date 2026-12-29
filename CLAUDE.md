@@ -195,6 +195,11 @@ Panel «Devolución» del ticket de postventa, causa obligatoria al cerrar e inf
 verificadas en Bsale al agregarlas (si Bsale no responde quedan «Sin verificar»). Son un registro OPCIONAL: entregar o cerrar una orden no los exige (el usuario pidió
 quitar esa pregunta, dic-2026). Pendiente: informe de órdenes contra ventas. Pruebas: `tests/ordenes-servicio/documentos-orden.test.js`.
 
+## Resumen semanal de tickets de Servicio Técnico
+`lib/tickets-st-semanal.js` + `?recurso=tickets-st-semanal` (cron de los viernes, notificación `tickets-st-semanal`): cifras de la semana, un resumen de IA de cada ticket con movimiento en 7 días y la lista de abiertos
+sin movimiento. Quien recibe ese correo (y el dueño del ERP) NO recibe el aviso al instante por cada respuesta de cliente en órdenes de servicio (`notificarTicketTI` en `lib/tickets-aviso.js`); Soporte TI y
+Postventa no cambian, y si el semanal se apaga los avisos vuelven. Pruebas: `tests/tickets/st-semanal.test.js`.
+
 ## Notificaciones por correo (diseño estándar)
 
 Todo correo de Usuarios > Notificaciones se arma con `lib/correo-base.js` (encabezado azul `IndexStore · Área`, tarjetas de cifras, avisos "Requiere atención" /
