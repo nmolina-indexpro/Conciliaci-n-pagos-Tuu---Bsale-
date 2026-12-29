@@ -20,6 +20,7 @@ test('el resumen lleva el producto elegido, el mencionado por SKU y lo que viene
   assert.match(r, /PRODUCTO MENCIONADO:\nSKU ZZZZ-99/);
   assert.match(r, /demanda\/sem 2 /);
   assert.match(r, /cuenta de la compra sugerida: demanda diaria 2 ÷ 7 = 0,29; × \(15 \+ 7 días\)/);
+  assert.match(r, /cómo sale la demanda\/sem: 52 unidades vendidas en las últimas 26 semanas completas \(182 días\), con stock 182 de esos días; 52 ÷ 182 × 7 = 2 /);
   assert.match(r, /ENVIO 1: llega 2027-01-02, 13 unidades en 2 líneas, sin cruzar: OTRO \(3\)/);
   assert.match(r, /SE AGOTAN ANTES DE QUE LLEGUE LO QUE VIENE \(1/);
   assert.ok(r.length <= UICHAT.MAXIMO);

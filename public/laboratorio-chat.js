@@ -21,6 +21,18 @@
       (a.sugerida > 0 ? `redondeado hacia arriba: ${a.sugerida}` : 'no hay que comprar (0)');
   }
 
+  // Cómo salió la demanda por semana de este producto: sin esto el asistente la llama «promedio de 26 semanas» y no cuenta la corrección por quiebres.
+  function cuentaDemanda(a) {
+    const c = a.demCalculo;
+    if (a.conPronostico) return `cómo sale la demanda/sem: es el pronóstico semanal (${n2(a.demSem)})`;
+    if (!c || !c.dias) return null;
+    const base = `cómo sale la demanda/sem: ${n2(c.ventas)} unidades vendidas en las últimas ${c.semanas} semanas completas (${c.dias} días), con stock ${n2(c.conStock)} de esos días; `;
+    if (a.pocosDatos) return base + `con menos de 28 días con stock se usa el promedio simple: ${n2(c.ventas)} ÷ ${c.dias} × 7 = ${n2(a.demSem)}`;
+    const directa = (c.ventas / c.conStock) * 7;
+    return base + `${n2(c.ventas)} ÷ ${n2(c.conStock)} × 7 = ${n2(directa)}` +
+      (directa > a.demBruta * 2 + 0.01 ? `, pero tiene tope del doble del promedio simple: ${n2(a.demSem)}` : ` (el promedio simple, sin corregir quiebres, sería ${n2(a.demBruta)})`);
+  }
+
   function detalle(p, d) {
     const a = p.a, completas = d.periodos.map((x, i) => (x.enCurso ? -1 : i)).filter((i) => i >= 0).slice(-Math.max(26, d.parametros.semanasDemanda));
     return [
@@ -28,6 +40,7 @@
       `stock ${n2(p.stock)} · en tránsito ${n2(a.transito)} · demanda/sem ${n2(a.demSem)}${a.pocosDatos ? ' (poco confiable: menos de 28 días con stock)' : ''} · promedio simple ${n2(a.demBruta)} · sigma ${n2(a.sigma)} · usa pronóstico: ${a.conPronostico ? 'sí' : 'no'}`,
       `plazo ${n2(a.lead)} días (${a.leadFuente}) · revisión ${d.parametros.revision} · nivel de servicio ${n2(a.servicio)} % (z ${n2(a.z)}) · stock de seguridad ${n2(a.seguridad)} · punto de reposición ${n2(a.puntoReposicion)}`,
       `compra sugerida ${n2(a.sugerida)} · falta sin tránsito ${n2(a.necesidad)} · cobertura ${n2(a.cobertura)} días · se agota ${a.fechaAgota || 'no en el horizonte'} · estado ${d.estados[a.estado]?.nombre || a.estado} · riesgo ${d.riesgos[a.riesgo]?.nombre || 'sin dato'} · clase ${a.clase || 'sin dato'} · CV ${n2(a.cv)}`,
+      cuentaDemanda(a),
       cuenta(p, d),
       `vendido 4/13/52 semanas: ${n2(a.v4)} / ${n2(a.v13)} / ${n2(a.v52)} · días sin stock ${n2(a.diasSin)} · disponibilidad ${n2(a.disponibilidad)} % · quiebres ${n2(a.eventos)}`,
       (a.llegadas || []).length ? 'llegadas: ' + a.llegadas.map((l) => `${n2(l.cantidad)} el ${l.llega} (${corto(l.referencia || l.origen, 40)}${l.atrasado ? ', atrasada' : ''})`).join('; ') : 'llegadas: ninguna',

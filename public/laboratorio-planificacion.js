@@ -69,7 +69,7 @@
     // Semanas con stock casi toda la semana: las de quiebre no dicen cuánto se habría vendido.
     const limpias = idx.filter((i) => num(p.q[i]) < 4).map((i) => num(p.v[i]));
     const sigma = limpias.length >= 4 ? desviacion(limpias) : Math.sqrt(Math.max(0, semana));
-    return { semana, bruta, sigma, pocosDatos: !confiable, semanasUsadas: idx.length };
+    return { semana, bruta, sigma, pocosDatos: !confiable, semanasUsadas: idx.length, ventas, dias, conStock };
   }
 
   // Stock proyectado día a día. llegadas: [{ llega, cantidad }]. niveles[0] = hoy.
@@ -157,7 +157,7 @@
     const ultima = num(p.v[idx[idx.length - 1]]);
     const antes4 = idx.slice(-30, -4).reduce((s, i) => s + num(p.v[i]), 0) / 26;
     return {
-      demSem, demBruta: redondear(d.bruta, 2), sigma: redondear(sigmaBase, 2), pocosDatos: d.pocosDatos, conPronostico: !!fc,
+      demSem, demCalculo: { ventas: d.ventas, dias: d.dias, conStock: d.conStock, semanas: d.semanasUsadas }, demBruta: redondear(d.bruta, 2), sigma: redondear(sigmaBase, 2), pocosDatos: d.pocosDatos, conPronostico: !!fc,
       origen, lead, leadFuente: ajuste.lead != null ? 'simulado' : plazo.fuente, servicio, z: redondear(zDe(servicio), 2),
       transito: redondear(transito), llegadas, atrasadas: llegadas.filter((e) => e.atrasado).length,
       seguridad: porDia > 0 ? seguridad : null, puntoReposicion: porDia > 0 ? Math.ceil(puntoReposicion - 1e-9) : null,
