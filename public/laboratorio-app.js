@@ -1221,6 +1221,22 @@
   }
   window.cerrarSesion = async () => { await fetch('/api/auth-session', { method: 'DELETE' }); location.href = '/login.html'; };
 
+  // ── Chat flotante: lo que la persona está viendo, para que las respuestas usen las mismas cifras ──
+  function datosChat() {
+    if (!base()) return null;
+    const sec = seccion(), productos = base().productos;
+    const exc = EXCEPCIONES.find((e) => e.id === S.filtros.excepcion);
+    const filtros = Object.entries(S.filtros).filter(([k, v]) => v && v !== FILTROS_VACIOS[k]).map(([k, v]) => `${k}: ${k === 'excepcion' && exc ? exc.nombre : v}`)
+      .concat(Object.entries(S.filtrosCol).filter(([, v]) => v).map(([k, v]) => `${POR_ID.get(k)?.titulo || k} ${v}`));
+    return {
+      hoy: base().hoy, seccion: sec.nombre, parametros: S.parametros, filtros, productos, filtrados: sec.ancha ? filtradosGlobal() : filas,
+      elegido: S.sel ? productos.find((p) => p.sku === S.sel) : null, transito: base().transito || [], periodos: base().periodos,
+      excepciones: EXCEPCIONES.map((e) => [e.nombre, productos.filter(e.cumple).length]), formulas: [...publicadas()].map(([codigo, f]) => [codigo, f.expresion]),
+      estados: PLAN.ESTADOS, riesgos: PLAN.RIESGOS,
+    };
+  }
+  if (window.UICHAT) window.UICHAT.iniciar(datosChat);
+
   window.APP = {
     irSeccion, filtrar, limpiar, verExcepcion, setPeriodo, actualizar, completar, excel, csv, descargarSerie, abrirConfig, cerrarConfig, verPanel,
     elegirVista, guardarVista, borrarVista, columna, moverColumna,
