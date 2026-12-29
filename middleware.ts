@@ -364,11 +364,6 @@ export default async function middleware(req) {
   // Mis notas (public/notas.html, lib/notas.js): notas personales, privadas del dueño con la misma regla que las páginas de arriba.
   if (pathname === '/notas.html' && !esDuenoProyeccion(sesion.email)) return Response.redirect(new URL('/home.html', req.url), 302);
   if (pathname === '/notas.html') return;
-  // Prueba temporal de conexión de WhatsApp (public/whatsapp-registro-prueba.html): solo administradores, fuera de los perfiles.
-  if (pathname === '/whatsapp-registro-prueba.html') {
-    if (sesion.rol !== 'admin') return Response.redirect(new URL('/home.html', req.url), 302);
-    return;
-  }
   const duenos = duenosDePagina(pathname);
   if (duenos) {
     if (!duenos.includes(normalizarCorreo(sesion.email))) return Response.redirect(new URL('/home.html', req.url), 302);
