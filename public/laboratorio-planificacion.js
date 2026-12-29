@@ -15,6 +15,7 @@
     abcA: 80, abcB: 95,      // % acumulado de la venta neta
     xyzX: 0.5, xyzY: 1.0,    // variabilidad semanal (desviación / promedio)
     coberturaExceso: 180,    // días de cobertura sobre los que hay sobrestock
+    demandaPlan: 'promedio', // demanda para planificar: 'promedio' (corregido por quiebres) o 'pronostico'
   };
   const HORIZONTE = 400;
 
@@ -32,6 +33,7 @@
       servicioA: entre('servicioA', 50, 99.9), servicioB: entre('servicioB', 50, 99.9), servicioC: entre('servicioC', 50, 99.9),
       abcA: entre('abcA', 10, 99), abcB: entre('abcB', 10, 100), xyzX: entre('xyzX', 0.1, 5), xyzY: entre('xyzY', 0.1, 10),
       coberturaExceso: Math.round(entre('coberturaExceso', 30, 1000)),
+      demandaPlan: e.demandaPlan === 'pronostico' ? 'pronostico' : 'promedio',
     };
     if (r.abcB < r.abcA) r.abcB = r.abcA;
     if (r.xyzY < r.xyzX) r.xyzY = r.xyzX;
@@ -120,8 +122,10 @@
   // Demanda, stock de seguridad, reposición, estado y riesgo de un producto (abc ya asignado).
   function planear(p, base, periodos, par, lineas, hoy, ajuste = {}) {
     const d = demanda(p, periodos, par.semanasDemanda);
+    // Si se planifica con pronóstico (y el producto tiene), la demanda y su variación salen de él; si no, del promedio corregido.
+    const fc = par.demandaPlan === 'pronostico' && p.pron && p.pron.ok ? p.pron : null;
     // Se calcula con la demanda y la seguridad tal como se muestran, para que a mano (y en las fórmulas del Excel) dé lo mismo.
-    const demSem = redondear(d.semana * (ajuste.factor != null ? ajuste.factor : 1), 2);
+    const demSem = redondear((fc ? fc.semana : d.semana) * (ajuste.factor != null ? ajuste.factor : 1), 2);
     const porDia = demSem / 7;
     const origen = origenDe(p);
     const plazo = plazoDe(p, origen, lineas, par);
@@ -131,7 +135,8 @@
     if (ajuste.pedido > 0) llegadas.push({ origen: 'simulado', referencia: 'Pedido simulado', cantidad: ajuste.pedido, llega: sumarDias(hoy, lead) });
     const transito = llegadas.reduce((s, e) => s + num(e.cantidad), 0);
     const stock = num(p.stock);
-    const sigma = d.sigma * (ajuste.factor != null ? ajuste.factor : 1); // si la demanda se simula más alta, su variación crece igual
+    const sigmaBase = fc ? fc.rmse : d.sigma;
+    const sigma = sigmaBase * (ajuste.factor != null ? ajuste.factor : 1); // si la demanda se simula más alta, su variación crece igual
     const seguridad = porDia > 0 ? Math.ceil(zDe(servicio) * sigma * Math.sqrt((lead + par.revision) / 7) - 1e-9) : 0;
     const puntoReposicion = porDia > 0 ? porDia * lead + seguridad : 0;
     const objetivo = porDia > 0 ? porDia * (lead + par.revision) + seguridad : 0;
@@ -152,7 +157,7 @@
     const ultima = num(p.v[idx[idx.length - 1]]);
     const antes4 = idx.slice(-30, -4).reduce((s, i) => s + num(p.v[i]), 0) / 26;
     return {
-      demSem, demBruta: redondear(d.bruta, 2), sigma: redondear(d.sigma, 2), pocosDatos: d.pocosDatos,
+      demSem, demBruta: redondear(d.bruta, 2), sigma: redondear(sigmaBase, 2), pocosDatos: d.pocosDatos, conPronostico: !!fc,
       origen, lead, leadFuente: ajuste.lead != null ? 'simulado' : plazo.fuente, servicio, z: redondear(zDe(servicio), 2),
       transito: redondear(transito), llegadas, atrasadas: llegadas.filter((e) => e.atrasado).length,
       seguridad: porDia > 0 ? seguridad : null, puntoReposicion: porDia > 0 ? Math.ceil(puntoReposicion - 1e-9) : null,

@@ -1,5 +1,6 @@
 // Laboratorio de inventario: la pantalla. Carga los datos una vez y todo (tabla, filtros, gráficos, excepciones) se calcula en el navegador.
-// Cálculos: laboratorio-calculo.js (LAB), laboratorio-planificacion.js (PLAN), laboratorio-tabla.js (TABLA). Gráficos: laboratorio-graficos.js (GRAF).
+// Cálculos: laboratorio-calculo.js (LAB), laboratorio-planificacion.js (PLAN), laboratorio-tabla.js (TABLA), laboratorio-formulas.js (FORM) y
+// laboratorio-pronostico.js (PRON). Gráficos: laboratorio-graficos.js (GRAF). Secciones propias: laboratorio-ui-formulas.js (UIFORM) y laboratorio-paneles.js (UIPAN).
 (function () {
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -48,7 +49,67 @@
     txt('agota', 'Se agota', 84, (p) => p.a.fechaAgota, { html: (p) => (p.a.fechaAgota ? fmtFecha(p.a.fechaAgota) : nd) }),
     txt('ultimaCompra', 'Última compra', 90, (p) => p.ultimaCompra, { html: (p) => (p.ultimaCompra ? fmtFecha(p.ultimaCompra) : nd) }),
   ];
+  // ── Pronóstico: se calcula solo cuando se pide y queda guardado en el producto ──
+  const pronosticoDe = (p) => p.pron || (p.pron = PRON.pronosticar(p, datos.semana.periodos));
+  const fc = (p) => { const f = pronosticoDe(p); return f.ok ? f : null; };
+  const dif = (p) => { const f = fc(p); return f && p.a.demSem > 0 ? Math.round(((f.semana - promedioDe(p)) / Math.max(0.01, promedioDe(p))) * 100) || 0 : null; };
+  const promedioDe = (p) => p.a.demPromedio ?? p.a.demSem; // el promedio corregido, aunque se esté planificando con el pronóstico
+  COLUMNAS.push(
+    num('demProm', 'Promedio corregido', 86, (p) => promedioDe(p), { suma: true, ayuda: 'Promedio semanal corregido por los días sin stock', html: (p) => fmt(promedioDe(p), 2) }),
+    num('pronSem', 'Pronóstico/sem', 86, (p) => (fc(p) ? fc(p).semana : null), { suma: true, ayuda: 'Pronóstico semanal (promedio de las próximas 4 semanas)', html: (p) => (fc(p) ? `<b>${fmt(fc(p).semana, 2)}</b>` : `<span class="nd" title="${esc(pronosticoDe(p).motivo)}">—</span>`) }),
+    num('pronDif', 'Pronóst. vs prom.', 82, dif, { ayuda: 'Diferencia del pronóstico contra el promedio corregido', html: (p) => (dif(p) == null ? nd : `<span class="${Math.abs(dif(p)) >= 50 ? 'alerta' : ''}">${dif(p) > 0 ? '+' : ''}${fmt(dif(p))}%</span>`) }),
+    txt('pronMetodo', 'Método', 150, (p) => (fc(p) ? fc(p).metodo.nombre : ''), { titular: (p) => (fc(p) ? fc(p).metodo.parametros : pronosticoDe(p).motivo) }),
+    num('pronError', 'Error medio', 72, (p) => (fc(p) ? fc(p).mae : null), { ayuda: 'Cuántas unidades por semana se equivocó, en promedio, en las semanas de prueba' }),
+    num('pronWape', 'Error %', 66, (p) => (fc(p) ? fc(p).wape : null), { ayuda: 'Error total sobre la venta total de las semanas de prueba', html: (p) => (fc(p) && fc(p).wape != null ? fmt(fc(p).wape) + '%' : nd) }),
+    num('pronSesgo', 'Sesgo', 62, (p) => (fc(p) ? fc(p).sesgo : null), { ayuda: 'Positivo: pronostica de más. Negativo: de menos.', html: (p) => (fc(p) ? (fc(p).sesgo > 0 ? '+' : '') + fmt(fc(p).sesgo, 2) : nd) }),
+  );
   const POR_ID = new Map(COLUMNAS.map((c) => [c.id, c]));
+  const FIJAS = COLUMNAS.length; // de aquí en adelante van las columnas de fórmulas propias
+
+  // ── Fórmulas propias: cada publicada es una columna «f:codigo» ──
+  let formulas = [], editorFormulas = false, entornoActual = null, calculadas = new WeakMap();
+  const publicadas = () => new Map(formulas.filter((f) => f.publicada).map((f) => [f.codigo, f.publicada]));
+  const entorno = () => entornoActual || (entornoActual = FORM.entorno(datos.semana.periodos, S.parametros, pronosticoDe));
+  const semanal = (p) => (datos.semana.porSku || (datos.semana.porSku = new Map(datos.semana.productos.map((x) => [x.sku, x])))).get(p.sku);
+
+  function columnaFormula(codigo, def, compilada) {
+    const valorDe = (prod) => {
+      const p = semanal(prod) || prod;
+      let m = calculadas.get(p);
+      if (!m) calculadas.set(p, m = new Map());
+      if (!m.has(codigo)) m.set(codigo, compilada.evaluar(p, entorno()));
+      return m.get(codigo);
+    };
+    const mostrar = (v) => (v == null ? '' : typeof v === 'boolean' ? (v ? 'Sí' : 'No') : typeof v === 'number' ? Math.round(v * 10 ** def.decimales) / 10 ** def.decimales : v);
+    return {
+      id: 'f:' + codigo, codigo, titulo: def.titulo, ancho: compilada.tipo === 'texto' ? 120 : 96, tipo: compilada.tipo === 'num' ? 'num' : 'texto', suma: false, decimales: def.decimales, unidad: def.unidad, formula: true,
+      ayuda: 'Fórmula propia: ' + def.expresion, valor: (p) => { const v = valorDe(p).valor; return typeof v === 'boolean' ? (v ? 'Sí' : 'No') : v; },
+      exportar: (p) => mostrar(valorDe(p).valor),
+      html: (p) => { const r = valorDe(p); return r.valor == null ? `<span class="nd" title="${esc(r.motivo)}">—</span>` : typeof r.valor === 'number' ? fmt(r.valor, def.decimales) : esc(mostrar(r.valor)); },
+    };
+  }
+  function registrarFormulas() {
+    for (const c of COLUMNAS.splice(FIJAS)) POR_ID.delete(c.id);
+    calculadas = new WeakMap(); entornoActual = null;
+    const defs = publicadas();
+    for (const [codigo, def] of defs) {
+      const c = FORM.compilar(def, { codigo, formulas: defs });
+      if (!c.ok) continue;
+      const col = columnaFormula(codigo, def, c);
+      COLUMNAS.push(col); POR_ID.set(col.id, col);
+    }
+  }
+  async function cargarFormulas() {
+    try {
+      const d = await (await fetch('/api/negocio?recurso=laboratorio-formulas')).json();
+      formulas = d.formulas || []; editorFormulas = !!d.editor;
+    } catch { formulas = []; }
+    if (datos.semana) registrarFormulas();
+  }
+
+  // Las excepciones de planificación más la del pronóstico (que necesita calcularlo).
+  const EXCEPCIONES = [...PLAN.EXCEPCIONES, { id: 'pronostico', nombre: 'Pronósticos por revisar', tono: 'ambar', detalle: 'Se aleja 50 % o más de la demanda usada, o viene corrido hacia un lado',
+    cumple: (p) => p.a.v52 > 0 && PRON.porRevisar(fc(p), promedioDe(p)) }];
 
   // ── Secciones ───────────────────────────────────────────────────────────
   const BASE = ['sku', 'nombre'];
@@ -62,9 +123,9 @@
     compra: { nombre: 'Compra sugerida', tab: 'abastecimiento', cols: ['sugerida', 'stock', 'transito', 'demSem', 'puntoReposicion', 'lead', 'proveedor', 'origen', 'clase', 'riesgo', 'estado'], orden: [{ col: 'riesgo', dir: 1 }, { col: 'sugerida', dir: -1 }], metrica: 'v', mostrar: 'todos', filtro: (p) => p.a.sugerida > 0 },
     proveedores: { nombre: 'Proveedores', ancha: true },
     simulaciones: { nombre: 'Simulaciones', atajo: true },
-    forecast: { nombre: 'Forecast', proxima: true },
-    formulas: { nombre: 'Fórmulas', proxima: true },
-    paneles: { nombre: 'Mis paneles', proxima: true },
+    forecast: { nombre: 'Forecast', tab: 'forecast', cols: ['categoria', 'stock', 'demProm', 'pronSem', 'pronDif', 'pronMetodo', 'pronError', 'pronWape', 'pronSesgo', 'clase', 'estado'], orden: [{ col: 'v52', dir: -1 }], periodos: false, metrica: 'v' },
+    formulas: { nombre: 'Fórmulas', ancha: true, propia: true },
+    paneles: { nombre: 'Mis paneles', ancha: true, propia: true },
   };
   const FILTROS_VACIOS = { busca: '', categoria: '', marca: '', proveedor: '', abc: '', xyz: '', estado: '', riesgo: '', origen: '', mostrar: 'ventas', excepcion: '' };
 
@@ -72,7 +133,7 @@
   const S = {
     seccion: 'demanda', periodo: 'semana', rango: 52, filtros: { ...FILTROS_VACIOS }, filtrosCol: {}, ordenes: [...SECCIONES.demanda.orden], agrupar: '',
     cerrados: new Set(), porPeriodo: true, metrica: 'v', columnas: {}, anchos: {}, parametros: { ...PLAN.PARAMETROS }, proporcion: 55, panel: 'ambos',
-    sel: null, marcados: new Set(), tab: 'demanda', zoom: null, horizonte: 13, ocultas: new Set(), sim: { factor: 100, lead: null, servicio: null, pedido: 0 },
+    sel: null, marcados: new Set(), tab: 'demanda', metodo: null, zoom: null, horizonte: 13, ocultas: new Set(), sim: { factor: 100, lead: null, servicio: null, pedido: 0 },
   };
   const datos = {}; // { semana, mes } tal como llegan del servidor
   let filas = [], lista = [], columnasVisibles = [], vistas = [], vistaActual = '', rolActual = null, completando = false;
@@ -101,9 +162,14 @@
   }
 
   function analizar() {
-    const d = base();
+    const d = base(), conPron = S.parametros.demandaPlan === 'pronostico';
+    if (conPron) for (const p of d.productos) pronosticoDe(p);
     PLAN.analizar(d.productos, d.periodos, S.parametros, d.lineas, d.hoy);
-    for (const p of d.productos) p.res = LAB.resumir(p, d.periodos);
+    for (const p of d.productos) {
+      p.res = LAB.resumir(p, d.periodos);
+      p.a.demPromedio = p.a.conPronostico ? Math.round(PLAN.demanda(p, d.periodos, S.parametros.semanasDemanda).semana * 100) / 100 : p.a.demSem;
+    }
+    calculadas = new WeakMap(); entornoActual = null;
     if (datos.mes) enlazarMes();
   }
   // Las cifras de planificación siempre salen de las semanas; la vista mensual solo cambia columnas y gráficos.
@@ -118,6 +184,7 @@
     try {
       datos.semana = await traer('semana');
       datos.mes = S.periodo === 'mes' ? await traer('mes') : null;
+      registrarFormulas();
       analizar();
       $('labEstado').style.display = 'none';
       $('labSimulado').innerHTML = datos.semana.simulado ? '<div class="simulado">DATOS SIMULADOS — vista previa de diseño. Ningún producto ni cifra es real.</div>' : '';
@@ -273,7 +340,7 @@
   }
 
   function calcularFilas() {
-    const sec = seccion(), exc = PLAN.EXCEPCIONES.find((e) => e.id === S.filtros.excepcion);
+    const sec = seccion(), exc = EXCEPCIONES.find((e) => e.id === S.filtros.excepcion);
     let l = filtradosGlobal(!!exc);
     if (exc) l = l.filter(exc.cumple);
     else if (sec.filtro) l = l.filter(sec.filtro);
@@ -392,7 +459,7 @@
   }
 
   function pintarChips() {
-    const exc = PLAN.EXCEPCIONES.find((e) => e.id === S.filtros.excepcion);
+    const exc = EXCEPCIONES.find((e) => e.id === S.filtros.excepcion);
     $('chips').innerHTML = exc ? `<span class="chip-filtro">Excepción: ${esc(exc.nombre)} <button onclick="APP.filtrar('excepcion','')" title="Quitar">×</button></span>` : '';
     for (const [id, k] of [['fCategoria', 'categoria'], ['fMarca', 'marca'], ['fProveedor', 'proveedor'], ['fAbc', 'abc'], ['fXyz', 'xyz'], ['fEstado', 'estado'], ['fRiesgo', 'riesgo'], ['fOrigen', 'origen'], ['fBusca', 'busca']]) $(id).classList.toggle('puesto', !!S.filtros[k]);
   }
@@ -403,7 +470,7 @@
   }
 
   function elegir(sku, desplazar) {
-    S.sel = sku; S.sim = { factor: 100, lead: null, servicio: null, pedido: 0 };
+    S.sel = sku; S.metodo = null; S.sim = { factor: 100, lead: null, servicio: null, pedido: 0 };
     $('labTabla').querySelectorAll('tbody tr[data-sku]').forEach((tr) => tr.classList.toggle('elegido', tr.dataset.sku === sku));
     ficha();
     if (desplazar && window.innerWidth <= 1100) document.querySelector('.panel-ficha').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -517,7 +584,7 @@
     }
     const disponibles = p ? TABS : TABS.filter(([k]) => ['demanda', 'inventario', 'historial'].includes(k));
     if (!disponibles.some(([k]) => k === S.tab)) S.tab = 'demanda';
-    h += `<div class="pestanas">${disponibles.map(([k, t]) => `<button class="${k === S.tab ? 'activo' : ''} ${k === 'forecast' || k === 'formulas' ? 'proxima' : ''}" onclick="APP.setTab('${k}')">${t}</button>`).join('')}</div><div id="tabCuerpo"></div>`;
+    h += `<div class="pestanas">${disponibles.map(([k, t]) => `<button class="${k === S.tab ? 'activo' : ''}" onclick="APP.setTab('${k}')">${t}</button>`).join('')}</div><div id="tabCuerpo"></div>`;
     caja.innerHTML = h;
     ({ demanda: tabDemanda, inventario: tabInventario, forecast: tabForecast, abastecimiento: tabAbastecimiento, formulas: tabFormulas, simulacion: tabSimulacion, historial: tabHistorial })[S.tab](p, grupo);
     // Los botones de descarga que se dibujan después de leer la sesión también quedan bloqueados para el rol «usuario».
@@ -661,14 +728,66 @@
     pintarGrafico('gEntradas', { largo: e.puntos.length, corte: e.corte, alto: 100, etiqueta: (k) => etiqueta(e.puntos[k].per), titulo: (k) => rangoTexto(e.puntos[k].per), series: [{ nombre: 'Entradas', tipo: 'barra', color: AZUL, valores: e.puntos.map((x) => (x.futuro ? null : ser.e[x.i])) }] });
   }
 
-  function tabForecast() {
-    $('tabCuerpo').innerHTML = '<div class="sin-dato"><b>Próxima etapa.</b><br>Aquí irán los algoritmos (promedio móvil, suavizamiento exponencial y demanda intermitente), su error sobre el historial y la comparación entre ellos. Hoy no se calcula ningún pronóstico.</div>';
+  const METODO_COLOR = { media: OSCURO, exponencial: '#7C3AED', tendencia: '#B45309', croston: '#BE185D' };
+  function tabForecast(p) {
+    graficos = [];
+    const c = $('tabCuerpo'), d = base();
+    const f = PRON.pronosticar(p, d.periodos, { detalle: true, horizonte: S.horizonte });
+    if (!f.ok) { c.innerHTML = `<div class="sin-dato"><b>Sin pronóstico.</b><br>${esc(f.motivo)}.</div>`; return; }
+    const m = f.metodos.find((x) => x.id === S.metodo) || f.metodos.find((x) => x.elegido);
+    const total = (l) => l.slice(0, Math.min(l.length, 4)).reduce((s, v) => s + v, 0);
+    c.innerHTML = '<div class="controles"><span class="campo">Horizonte</span>' + [4, 8, 13, 26].map((v) => `<button class="btn mini${v === S.horizonte ? ' activo' : ''}" onclick="APP.setHorizonte(${v})">${v} sem</button>`).join('') + '</div>' +
+      '<div class="datos">' + dato('Pronóstico / semana', fmt(f.semana, 2), 'Del método elegido: promedio de las próximas 4 semanas') + dato('Promedio corregido', fmt(promedioDe(p), 2)) +
+      dato('Próximas 4 semanas', fmt(total(m.futuro))) + dato('Error medio', fmt(m.mae, 2) + ' u./sem', 'En las semanas de prueba') + dato('Error %', m.wape == null ? '—' : fmt(m.wape) + '%') +
+      dato('Sesgo', (m.sesgo > 0 ? '+' : '') + fmt(m.sesgo, 2), 'Positivo: pronostica de más') + '</div>' +
+      leyenda([{ clave: 'ventas', nombre: 'Ventas reales', color: AZUL }, { clave: 'corr', nombre: 'Corregida por quiebre', color: AMBAR }, { clave: 'ajuste', nombre: m.nombre + ' (lo que habría dicho)', color: METODO_COLOR[m.id] },
+        { clave: 'pron', nombre: 'Pronóstico e intervalo 80 %', color: TEAL }, { clave: 'quiebre', nombre: 'Semana con quiebre', color: '#F2A5A5' }]) +
+      '<div class="graf" id="gPron"></div>' +
+      '<div class="titulo-graf">Métodos comparados</div><table class="tabla-mini" data-sin-orden><thead><tr><th>Método</th><th>Ajuste</th><th class="num">Error medio</th><th class="num">Error %</th><th class="num">Sesgo</th><th class="num">Pron./sem</th></tr></thead><tbody>' +
+      f.metodos.map((x) => `<tr class="pron-metodo${x.id === m.id ? ' elegido' : ''}" onclick="APP.verMetodo('${x.id}')" title="Ver en el gráfico"><td>${esc(x.nombre)} ${x.elegido ? '<span class="chip verde">menor error</span>' : ''}</td><td>${esc(x.parametros)}</td><td class="num">${fmt(x.mae, 2)}</td><td class="num">${x.wape == null ? '—' : fmt(x.wape) + '%'}</td><td class="num">${(x.sesgo > 0 ? '+' : '') + fmt(x.sesgo, 2)}</td><td class="num">${fmt(x.futuro.slice(0, 4).reduce((s, v) => s + v, 0) / Math.min(4, x.futuro.length), 2)}</td></tr>`).join('') +
+      '</tbody></table>' +
+      `<div class="nota">Error medido pronosticando, semana por semana, las últimas ${f.probadas} con dato, usando solo lo anterior a cada una. Gana el de menor error cuadrático. ${f.intermitente ? `Este producto tiene demanda intermitente (una venta cada ${fmt(f.adi)} semanas): el error % suele ser alto. ` : ''}` +
+      'La franja es el intervalo del 80 % según el error a una semana. Las semanas con más de 4 días sin stock no se usan; las de quiebre parcial se corrigen. Con 52 semanas de historia no se mide estacionalidad anual.</div>' +
+      (S.parametros.demandaPlan === 'pronostico' ? '<div class="nota">La planificación (cobertura, reposición y compra sugerida) está usando el pronóstico.</div>' : '<div class="nota">La planificación usa hoy el promedio corregido. Se puede cambiar a pronóstico en «Configurar panel».</div>');
+
+    const idx = indicesRangoSemanal(), futuro = m.futuro.length;
+    let ini = d.periodos[d.periodos.length - 1].ini;
+    const puntos = idx.map((i) => ({ i, ini: d.periodos[i].ini, enCurso: d.periodos[i].enCurso }));
+    for (let k = 0; k < futuro; k++) { puntos.push({ futuro: k, ini }); ini = PLAN.sumarDias(ini, 7); }
+    // El período en curso se reemplaza por la primera semana pronosticada: está incompleto.
+    const vistos = puntos.filter((x) => !x.enCurso);
+    const corto = (x) => x.ini.slice(8, 10) + '-' + x.ini.slice(5, 7);
+    const col = (hist, fut) => vistos.map((x) => (x.futuro != null ? (fut ? fut[x.futuro] : null) : hist ? hist(x.i) : null));
+    // Sin zoom: el gráfico del pronóstico tiene su propio eje (historia + horizonte).
+    GRAF.dibujar($('gPron'), {
+      largo: vistos.length, corte: vistos.findIndex((x) => x.futuro != null), alto: 230,
+      etiqueta: (k) => corto(vistos[k]), titulo: (k) => 'Semana del ' + fmtFecha(vistos[k].ini) + (vistos[k].futuro != null ? ' (pronóstico)' : ''),
+      series: [
+        { clave: 'ventas', nombre: 'Ventas reales', tipo: 'barra', color: AZUL, valores: col((i) => (p.q[i] == null && !p.v[i] ? null : p.v[i])) },
+        { clave: 'corr', nombre: 'Corregida por quiebre', tipo: 'punteada', color: AMBAR, valores: col((i) => (p.q[i] > 0 ? f.demanda[i] : null)) },
+        { clave: 'ajuste', nombre: m.nombre + ' (lo que habría dicho)', tipo: 'linea', color: METODO_COLOR[m.id], valores: col((i) => m.ajustado[i]) },
+        { clave: 'pron', nombre: 'Pronóstico', tipo: 'linea', color: TEAL, valores: col(null, m.futuro) },
+      ].filter((s) => !S.ocultas.has(s.clave)),
+      intervalo: S.ocultas.has('pron') ? null : { nombre: 'Intervalo 80 %', color: TEAL, bajo: col(null, m.bajo), alto: col(null, m.alto) },
+      bandas: S.ocultas.has('quiebre') ? [] : vistos.map((x) => (x.futuro != null ? 0 : (p.q[x.i] || 0) / 7)),
+    });
   }
+  // Semanas completas del rango elegido (aunque la pantalla esté en meses).
+  function indicesRangoSemanal() {
+    const n = base().periodos.length;
+    return Array.from({ length: Math.min(n, S.rango + 1) }, (_, i) => n - Math.min(n, S.rango + 1) + i);
+  }
+
   function tabFormulas(p) {
-    const a = p.a;
-    const variables = [['stock', p.stock], ['en_transito', a.transito], ['demanda_semana', a.demSem], ['desviacion_semana', a.sigma], ['ventas_4s', a.v4], ['ventas_13s', a.v13], ['ventas_52s', a.v52], ['dias_sin_stock', a.diasSin], ['plazo_dias', a.lead], ['nivel_servicio', a.servicio]];
-    $('tabCuerpo').innerHTML = '<div class="sin-dato"><b>Próxima etapa: editor de fórmulas.</b><br>Con biblioteca, vista previa por SKU, versiones y publicación. Las fórmulas se guardarán como configuración; nunca se ejecuta código ni SQL.</div>' +
-      `<div class="titulo-graf">Variables que ya estarían disponibles para este SKU</div><table class="tabla-mini" data-sin-orden><tbody>${variables.map(([k, v]) => `<tr><td><code>${k}</code></td><td class="num">${fmt(v, 2)}</td></tr>`).join('')}</tbody></table>`;
+    const c = $('tabCuerpo'), mias = COLUMNAS.slice(FIJAS);
+    const variables = FORM.VARIABLES.filter((v) => ['stock', 'transito', 'demanda_semana', 'sigma', 'ventas_4', 'ventas_13', 'ventas_52', 'dias_sin_stock', 'cobertura', 'plazo', 'nivel_servicio'].includes(v.nombre));
+    const e = entorno(), prod = semanal(p) || p;
+    c.innerHTML = (mias.length ? '<table class="tabla-mini" data-sin-orden><thead><tr><th>Fórmula</th><th class="num">Resultado</th></tr></thead><tbody>' +
+        mias.map((col) => `<tr title="${esc(col.ayuda)}"><td>${esc(col.titulo)} <code class="nd">${esc(col.codigo)}</code></td><td class="num"><b>${col.html(p)}</b>${col.unidad ? ' ' + esc(col.unidad) : ''}</td></tr>`).join('') + '</tbody></table>'
+      : `<div class="sin-dato">Todavía no hay fórmulas publicadas.${editorFormulas ? ' Se crean en la sección «Fórmulas».' : ''}</div>`) +
+      '<div class="titulo-graf">Datos de este producto que se pueden usar</div><table class="tabla-mini" data-sin-orden><tbody>' +
+      variables.map((v) => { const x = FORM.compilar({ expresion: v.nombre }).evaluar(prod, e).valor; return `<tr title="${esc(v.ayuda)}"><td><code>${v.nombre}</code></td><td class="num">${fmt(x, 2)}</td></tr>`; }).join('') + '</tbody></table>' +
+      '<div class="controles" style="margin-top:8px;"><button class="btn mini" onclick="APP.irSeccion(\'formulas\')">Abrir el editor de fórmulas</button></div>';
   }
 
   function desglose(p, a) {
@@ -739,12 +858,12 @@
       dato('Ventas 52 semanas', fmt(s(todos, (p) => p.a.v52))) + dato('Disponibilidad media', conDisp.length ? fmt(s(conDisp, (p) => p.a.disponibilidad) / conDisp.length) + '%' : '—', 'Promedio del tiempo con stock de los productos con ventas') +
       dato('Cobertura general', demandaDia > 0 ? fmt(s(todos, (p) => Math.max(0, p.stock)) / demandaDia, 0) + ' días' : '—') + dato('Compra sugerida', fmt(s(todos, (p) => p.a.sugerida)) + ' u.') +
       '</div><div class="excepciones">';
-    for (const e of PLAN.EXCEPCIONES) {
+    for (const e of EXCEPCIONES) {
       const l = todos.filter(e.cumple).sort((x, y) => y.a.neto52 - x.a.neto52 || y.stock - x.stock);
       h += `<div class="exc ${e.tono}"><div class="exc-cab"><b>${fmt(l.length)}</b><span>${esc(e.nombre)}</span>${l.length ? `<button class="btn mini" onclick="APP.verExcepcion('${e.id}')">Ver todos</button>` : ''}</div><div class="detalle">${esc(e.detalle)}</div>` +
         (l.length ? `<table class="tabla-mini" data-sin-orden><colgroup><col><col style="width:58px"><col style="width:58px"></colgroup><thead><tr><th>Producto (mayor venta primero)</th><th class="num">Stock</th><th class="num">Dem./s</th></tr></thead><tbody>${l.slice(0, 5).map((p) => `<tr data-ir="${esc(p.sku)}" title="${esc(p.sku + ' · ' + p.nombre)}"><td>${esc(p.nombre)}</td><td class="num">${fmt(p.stock)}</td><td class="num">${fmt(p.a.demSem)}</td></tr>`).join('')}</tbody></table>` : '') + '</div>';
     }
-    h += '<div class="exc gris"><div class="exc-cab"><b class="nd">—</b><span>Pronósticos por revisar</span></div><div class="detalle">Disponible cuando exista el módulo de forecast.</div></div></div>';
+    h += '</div>';
     $('vistaAncha').innerHTML = h;
   }
 
@@ -793,7 +912,7 @@
 
   // ── Secciones y navegación ──────────────────────────────────────────────
   function pintarSecciones() {
-    $('secciones').innerHTML = Object.entries(SECCIONES).map(([k, s]) => `<button type="button" class="${k === S.seccion ? 'active' : ''} ${s.proxima ? 'proxima' : ''}" ${s.proxima ? 'disabled title="Etapa siguiente"' : ''} onclick="APP.irSeccion('${k}')">${s.nombre}</button>`).join('');
+    $('secciones').innerHTML = Object.entries(SECCIONES).map(([k, s]) => `<button type="button" class="${k === S.seccion ? 'active' : ''}" onclick="APP.irSeccion('${k}')">${s.nombre}</button>`).join('');
   }
 
   function mostrarSeccion() {
@@ -803,7 +922,9 @@
     $('fMostrar').style.display = ancha ? 'none' : ''; // el resumen y los proveedores miran todos los productos
     $('paneles').style.display = ancha ? 'none' : '';
     $('vistaAncha').style.display = ancha || sec.matriz ? '' : 'none';
-    if (S.seccion === 'resumen') resumen();
+    if (S.seccion === 'formulas') UIFORM.render($('vistaAncha'), contexto());
+    else if (S.seccion === 'paneles') UIPAN.render($('vistaAncha'), contexto());
+    else if (S.seccion === 'resumen') resumen();
     else if (S.seccion === 'proveedores') proveedores();
     else if (sec.matriz) matriz();
     if (ancha) { $('labCuenta').textContent = `${fmt(filtradosGlobal(true).length)} de ${fmt(base().productos.length)} productos`; pintarChips(); return; }
@@ -815,7 +936,7 @@
 
   function irSeccion(k) {
     const s = SECCIONES[k];
-    if (!s || s.proxima) return;
+    if (!s) return;
     if (s.atajo) {
       // «Simulaciones» es un atajo a la pestaña Simulación del producto elegido.
       if (seccion().ancha) irSeccion('demanda');
@@ -831,6 +952,8 @@
     }
     $('labTabla').scrollTop = 0;
     mostrarSeccion();
+    // El pronóstico es por producto: si no hay uno elegido, se abre el primero de la lista.
+    if (k === 'forecast' && !S.sel && filas.length) { S.sel = filas[0].sku; S.tab = 'forecast'; pintarFilas(true); ficha(); }
   }
 
   function refrescarTodo() {
@@ -854,7 +977,7 @@
     refrescarTodo();
   }
   function verExcepcion(id) {
-    irSeccion(id === 'exceso' || id === 'sin_movimiento' ? 'inventario' : id === 'quiebre' ? 'demanda' : 'compra');
+    irSeccion(id === 'exceso' || id === 'sin_movimiento' ? 'inventario' : id === 'quiebre' ? 'demanda' : id === 'pronostico' ? 'forecast' : 'compra');
     S.filtros.excepcion = id;
     refrescarTodo();
   }
@@ -866,6 +989,24 @@
     const i = lista.findIndex((f) => f.p && f.p.sku === sku);
     if (i >= 0) $('labTabla').scrollTop = Math.max(0, (i - 3) * ALTO_FILA);
     pintarFilas(true); ficha();
+  }
+
+  // Lo que las secciones «Fórmulas» y «Mis paneles» necesitan de la pantalla.
+  function contexto() {
+    return {
+      productos: () => base().productos, filtrados: () => filtradosGlobal(true), periodos: () => base().periodos, entorno, elegido: () => S.sel,
+      formulas: () => formulas, publicadas, editor: editorFormulas,
+      recargarFormulas: async () => { await cargarFormulas(); if (!seccion().ancha) armarTabla(); },
+      columnas: () => COLUMNAS, columna: (id) => POR_ID.get(id), fmt, fmtPesos,
+      grupoDe: (p, k) => (k === 'clase' ? p.a.clase : k === 'estado' ? PLAN.ESTADOS[p.a.estado].nombre : k === 'origen' ? p.a.origen : p[k]),
+      cajon: (titulo, html, preparar) => {
+        const cuerpo = $('cajonCuerpo');
+        cuerpo.onchange = cuerpo.oninput = cuerpo.onclick = null;
+        $('cajonTitulo').textContent = titulo; cuerpo.innerHTML = html; preparar(cuerpo);
+        $('cajon').classList.add('abierto'); $('fondoCajon').classList.add('abierto');
+      },
+      cerrarCajon: () => cerrarConfig(),
+    };
   }
 
   // ── Paneles ─────────────────────────────────────────────────────────────
@@ -903,12 +1044,17 @@
     const item = (id, on) => `<div class="item"><label><input type="checkbox" ${on ? 'checked' : ''} onchange="APP.columna('${id}', this.checked)"> ${esc(POR_ID.get(id).titulo)}</label>${on ? `<button class="btn mini" onclick="APP.moverColumna('${id}',-1)" title="Subir">↑</button><button class="btn mini" onclick="APP.moverColumna('${id}',1)" title="Bajar">↓</button>` : ''}</div>`;
     $('cajonCuerpo').innerHTML =
       (seccion().ancha ? '' : `<h3>Columnas de «${esc(seccion().nombre)}»</h3><div class="nota">SKU y Producto quedan fijos. También puedes arrastrar los encabezados y sus bordes.</div><div class="lista-col">${puestas.map((id) => item(id, true)).join('')}${resto.map((id) => item(id, false)).join('')}</div><button class="btn mini" onclick="APP.columnasPorDefecto()">Restaurar columnas</button>`) +
-      `<h3>Parámetros de cálculo</h3><div class="par">${CAMPOS_PAR.map(([k, t]) => `<label for="par_${k}">${t}</label><input type="number" id="par_${k}" step="any" value="${S.parametros[k]}" onchange="APP.parametro('${k}', this.value)">`).join('')}</div><button class="btn mini" onclick="APP.parametrosPorDefecto()" style="margin-top:8px;">Restaurar parámetros</button>` +
+      `<h3>Parámetros de cálculo</h3><div class="par"><label for="par_demandaPlan">Demanda para planificar</label><select id="par_demandaPlan" onchange="APP.parametro('demandaPlan', this.value)"><option value="promedio"${S.parametros.demandaPlan === 'promedio' ? ' selected' : ''}>Promedio corregido</option><option value="pronostico"${S.parametros.demandaPlan === 'pronostico' ? ' selected' : ''}>Pronóstico</option></select>${CAMPOS_PAR.map(([k, t]) => `<label for="par_${k}">${t}</label><input type="number" id="par_${k}" step="any" value="${S.parametros[k]}" onchange="APP.parametro('${k}', this.value)">`).join('')}</div><button class="btn mini" onclick="APP.parametrosPorDefecto()" style="margin-top:8px;">Restaurar parámetros</button>` +
       '<h3>Cómo leerlo</h3><div class="nota">La venta es la de boletas y facturas menos notas de crédito (sin notas de venta ni pedidos). Un <b>día sin stock</b> cerró en 0 y sin ventas; el stock pasado se reconstruye desde el de hoy, así que es una estimación. ' +
       'La <b>demanda por semana</b> divide las ventas por los días con stock (tope: el doble del promedio simple). <b>Stock de seguridad</b> = z del nivel de servicio × variación semanal × √((plazo + revisión) ÷ 7). ' +
       '<b>Punto de reposición</b> = demanda diaria × plazo + seguridad. El período en curso se muestra pero no entra en los cálculos. Sin costos ni márgenes.</div>';
   }
-  const abrirConfig = () => { pintarConfig(); $('cajon').classList.add('abierto'); $('fondoCajon').classList.add('abierto'); };
+  const abrirConfig = () => {
+    const cuerpo = $('cajonCuerpo');
+    cuerpo.onchange = cuerpo.oninput = cuerpo.onclick = null; // lo que haya dejado el editor de bloques
+    $('cajonTitulo').textContent = 'Configurar panel';
+    pintarConfig(); $('cajon').classList.add('abierto'); $('fondoCajon').classList.add('abierto');
+  };
   const cerrarConfig = () => { $('cajon').classList.remove('abierto'); $('fondoCajon').classList.remove('abierto'); };
   const idsColumnas = () => columnasDeSeccion().map((c) => c.id).filter((id) => !BASE.includes(id));
   function aplicarColumnas(ids) { if (ids) S.columnas[S.seccion] = ids; else delete S.columnas[S.seccion]; guardarPrefs(); armarTabla(); pintarConfig(); }
@@ -939,7 +1085,7 @@
     if (!c) { S.columnas = {}; S.anchos = {}; S.agrupar = ''; S.proporcion = 55; S.filtros = { ...FILTROS_VACIOS }; S.parametros = { ...PLAN.PARAMETROS }; analizar(); llenarListas(); irSeccion('demanda'); guardarPrefs(); return; }
     S.columnas = c.columnas || {}; S.anchos = c.anchos || {}; S.parametros = PLAN.normalizarParametros(c.parametros); S.proporcion = c.proporcion || 55; S.rango = c.rango || 52; S.horizonte = c.horizonte || 13;
     analizar();
-    irSeccion(SECCIONES[c.seccion] && !SECCIONES[c.seccion].proxima ? c.seccion : 'demanda');
+    irSeccion(SECCIONES[c.seccion] ? c.seccion : 'demanda');
     S.filtros = { ...FILTROS_VACIOS, ...c.filtros }; S.filtrosCol = { ...c.filtrosCol }; S.ordenes = c.ordenes || S.ordenes; S.agrupar = c.agrupar || ''; S.porPeriodo = !!c.porPeriodo; S.metrica = c.metrica || 'v';
     llenarListas(); mostrarSeccion(); guardarPrefs();
   }
@@ -967,6 +1113,12 @@
   const paraExportar = () => (S.marcados.size ? base().productos.filter((p) => S.marcados.has(p.sku)) : seccion().ancha ? filtradosGlobal(true) : filas);
   const textoFiltros = () => Object.entries(S.filtros).filter(([k, v]) => v && !(k === 'mostrar' && v === 'todos')).map(([k, v]) => `${k}: ${v}`).concat(Object.entries(S.filtrosCol).map(([k, v]) => `${k} ${v}`)).join(' · ') + (S.marcados.size ? ` · solo ${S.marcados.size} marcados` : '');
 
+  // Columnas que se agregan a las descargas: el pronóstico y cada fórmula publicada (valores ya calculados).
+  const extras = () => [
+    ...['pronSem', 'pronMetodo', 'pronError'].map((id) => ({ titulo: POR_ID.get(id).titulo, valor: (p) => POR_ID.get(id).valor(semanal(p) || p) })),
+    ...COLUMNAS.slice(FIJAS).map((c) => ({ titulo: c.titulo + (c.unidad ? ` (${c.unidad})` : ''), valor: (p) => c.exportar(p) })),
+  ];
+
   const cargarScript = (src) => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('no se pudo cargar el generador de Excel')); document.head.appendChild(s); });
   async function excel() {
     if (!base() || rolActual === 'usuario') return;
@@ -979,7 +1131,7 @@
         const s = S.periodo === 'mes' ? d.porSku.get(p.sku) || p : p;
         return { ...s, a: { ...p.a, estadoNombre: PLAN.ESTADOS[p.a.estado].nombre, riesgoNombre: p.a.riesgo ? PLAN.RIESGOS[p.a.riesgo].nombre : '' } };
       });
-      const hojas = TABLA.hojasExcel({ filas: filasX, periodos: d.periodos, parametros: S.parametros, hoy: d.hoy, filtrosTexto: textoFiltros(), simulado: !!base().simulado });
+      const hojas = TABLA.hojasExcel({ filas: filasX, periodos: d.periodos, parametros: S.parametros, hoy: d.hoy, filtrosTexto: textoFiltros(), simulado: !!base().simulado, extras: extras() });
       XLSX.writeFile(TABLA.libro(XLSX, hojas), `laboratorio-inventario_${d.hoy}.xlsx`, { compression: true });
     } catch (err) { alert('No se pudo exportar: ' + err.message); }
   }
@@ -993,7 +1145,7 @@
     if (!base() || rolActual === 'usuario') return;
     const d = actual(), lista = paraExportar().map((p) => (S.periodo === 'mes' ? d.porSku.get(p.sku) : p)).filter(Boolean);
     if (!lista.length) { alert('No hay productos para descargar.'); return; }
-    bajar(`laboratorio-${S.periodo}-${METRICAS[S.metrica].toLowerCase().replace(/ /g, '-')}-${d.hoy}.csv`, LAB.csv(lista, d.periodos, S.metrica, METRICAS[S.metrica]));
+    bajar(`laboratorio-${S.periodo}-${METRICAS[S.metrica].toLowerCase().replace(/ /g, '-')}-${d.hoy}.csv`, LAB.csv(lista, d.periodos, S.metrica, METRICAS[S.metrica], extras()));
   }
   function descargarSerie() {
     if (rolActual === 'usuario') return;
@@ -1032,6 +1184,7 @@
     desmarcar: () => { S.marcados.clear(); refrescarTabla(); ficha(); },
     quitarSeleccion: () => { S.sel = null; pintarFilas(true); ficha(); },
     setTab: (t) => { S.tab = t; ficha(); },
+    verMetodo: (id) => { S.metodo = id; ficha(); },
     setHorizonte: (v) => { S.horizonte = Number(v); S.zoom = null; guardarPrefs(); ficha(); },
     zoomTodo: () => { S.zoom = null; ficha(); },
     zoomUltimos: (semanas) => {
@@ -1068,6 +1221,7 @@
   });
 
   let espera = null;
+  window.addEventListener('beforeunload', (ev) => { if (window.UIFORM && (UIFORM.sucio() || UIPAN.sucio())) { ev.preventDefault(); ev.returnValue = ''; } });
   window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { if (base() && !seccion().ancha) { armarTabla(); ajustarAlto(); pintarFilas(true); ficha(); } }, 150); });
 
   (async () => {
@@ -1076,6 +1230,7 @@
     prepararDivisor();
     pintarSecciones();
     await sesion();
+    await cargarFormulas();
     await cargar();
     if (!base()) return;
     cargarVistas();

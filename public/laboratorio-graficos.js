@@ -1,7 +1,7 @@
 // Laboratorio de inventario: gráficos en SVG (barras y líneas sobre el mismo eje, bandas de quiebre, líneas de referencia, marcas, zoom y cursor sincronizado).
 // window.GRAF.dibujar(caja, opciones) → { cursor(i) }. Las posiciones son índices del eje: todos los gráficos que comparten eje se sincronizan.
 // opciones: { largo, etiqueta(i), titulo(i), series: [{ nombre, tipo: 'barra'|'linea'|'punteada', color, valores: [número|null] }], bandas: [0..1], marcas: [{ i, texto, color }],
-//             referencias: [{ valor, nombre, color }], corte (índice donde empieza la proyección), alto, onCursor(i|null), onZoom(i0, i1), onReset(), notaDe(i) }
+//             referencias: [{ valor, nombre, color }], intervalo: { nombre, color, bajo: [], alto: [] }, corte (índice donde empieza la proyección), alto, onCursor(i|null), onZoom(i0, i1), onReset(), notaDe(i) }
 (function () {
   const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const fmt = (n) => (n == null ? 'sin dato' : new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 }).format(n));
@@ -24,7 +24,8 @@
     const n = o.largo;
     const W = Math.max(280, Math.round(caja.clientWidth || 560)), H = o.alto || 150;
     if (!n) { caja.innerHTML = '<div class="sin-dato">Sin datos para graficar.</div>'; return { cursor() {} }; }
-    const valores = o.series.flatMap((s) => s.valores).concat((o.referencias || []).map((r) => r.valor)).filter((v) => v != null);
+    const rango = o.intervalo;
+    const valores = o.series.flatMap((s) => s.valores).concat((o.referencias || []).map((r) => r.valor), rango ? rango.alto : []).filter((v) => v != null);
     const max = tope(Math.max(1, ...valores)), min = Math.min(0, ...valores);
     const ancho = (W - IZQ - DER) / n;
     const x = (i) => IZQ + ancho * i, cx = (i) => x(i) + ancho / 2;
@@ -35,6 +36,14 @@
     for (const g of [...new Set([min, max / 2, max])]) s += `<line x1="${IZQ}" x2="${W - DER}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}" stroke="#E5E7EB"/><text x="${IZQ - 5}" y="${(y(g) + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#6B7280">${fmt(Math.round(g))}</text>`;
     const cada = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - IZQ) / 46))));
     for (let i = 0; i < n; i += cada) s += `<text x="${cx(i).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="9.5" fill="#6B7280">${esc(o.etiqueta(i))}</text>`;
+    if (rango) { // franja entre el límite bajo y el alto, un polígono por tramo continuo
+      const tramos = [[]];
+      rango.alto.forEach((v, i) => { if (v == null || rango.bajo[i] == null) { if (tramos[tramos.length - 1].length) tramos.push([]); } else tramos[tramos.length - 1].push(i); });
+      for (const t of tramos) if (t.length) {
+        const arriba = t.map((i) => `${cx(i).toFixed(1)} ${y(rango.alto[i]).toFixed(1)}`), abajo = [...t].reverse().map((i) => `${cx(i).toFixed(1)} ${y(rango.bajo[i]).toFixed(1)}`);
+        s += `<path d="M${arriba.concat(abajo).join('L')}Z" fill="${rango.color}" opacity="0.14" stroke="${rango.color}" stroke-width="${t.length === 1 ? 4 : 0}" stroke-opacity="0.3"/>`;
+      }
+    }
     const barras = o.series.filter((q) => q.tipo === 'barra');
     barras.forEach((q) => q.valores.forEach((v, i) => {
       if (!v) return;
@@ -74,6 +83,7 @@
       const t = tip();
       const marcas = (o.marcas || []).filter((m) => m.i === i).map((m) => `<div>${esc(m.texto)}</div>`).join('');
       t.innerHTML = `<b>${esc(o.titulo(i))}</b>` + o.series.map((q) => `<div><i style="background:${q.color}"></i>${esc(q.nombre)}: <b>${fmt(q.valores[i])}</b></div>`).join('') +
+        (rango && rango.alto[i] != null ? `<div><i style="background:${rango.color};opacity:.35"></i>${esc(rango.nombre)}: <b>${fmt(rango.bajo[i])} a ${fmt(rango.alto[i])}</b></div>` : '') +
         (o.notaDe && o.notaDe(i) ? `<div class="nota-tip">${esc(o.notaDe(i))}</div>` : '') + marcas;
       t.style.display = 'block';
       t.style.left = Math.max(8, Math.min(ev.clientX + 14, window.innerWidth - t.offsetWidth - 8)) + 'px';

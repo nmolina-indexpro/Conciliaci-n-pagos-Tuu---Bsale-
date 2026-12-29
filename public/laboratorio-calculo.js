@@ -66,7 +66,7 @@
   }
 
   // CSV para Excel en español (separador ;). Una fila por producto con las columnas de resumen y una por período.
-  function csv(filas, periodos, metrica, nombreMetrica) {
+  function csv(filas, periodos, metrica, nombreMetrica, extras = []) {
     const celda = (v) => {
       if (v == null) return '';
       if (typeof v === 'number') return String(v).replace('.', ',');
@@ -75,8 +75,8 @@
       return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
     };
     const cab = ['SKU', 'Producto', 'Categoría', 'Marca', 'Proveedor', 'Stock hoy', 'En camino', 'Activo desde', 'Total vendido', 'Promedio por período', 'Días sin stock', '% del tiempo sin stock', 'Veces que se quedó sin stock', 'Venta neta',
-      ...periodos.map((p) => `${nombreMetrica} ${p.ini}${p.enCurso ? ' (en curso)' : ''}`)];
-    const lineas = filas.map((p) => [p.sku, p.nombre, p.categoria, p.marca, p.proveedor, p.stock, p.enCamino, p.activoDesde, p.res.total, p.res.promedio, p.res.diasQuiebre, p.res.pctQuiebre, p.quiebres, p.res.neto, ...p[metrica]]);
+      ...extras.map((x) => x.titulo), ...periodos.map((p) => `${nombreMetrica} ${p.ini}${p.enCurso ? ' (en curso)' : ''}`)];
+    const lineas = filas.map((p) => [p.sku, p.nombre, p.categoria, p.marca, p.proveedor, p.stock, p.enCamino, p.activoDesde, p.res.total, p.res.promedio, p.res.diasQuiebre, p.res.pctQuiebre, p.quiebres, p.res.neto, ...extras.map((x) => x.valor(p)), ...p[metrica]]);
     return '﻿' + [cab, ...lineas].map((l) => l.map(celda).join(';')).join('\r\n');
   }
 

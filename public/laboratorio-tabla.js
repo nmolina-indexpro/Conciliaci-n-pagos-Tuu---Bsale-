@@ -85,9 +85,11 @@
   const formula = (f, v) => (vacio(v) ? { t: 's', v: '', f } : { t: 'n', v, f });
 
   // Hojas: «Productos» (con cobertura y compra sugerida como fórmulas), «Series» (una fila por producto y período) y «Parámetros».
-  function hojasExcel({ filas, periodos, parametros, hoy, filtrosTexto, simulado }) {
+  // extras: columnas adicionales con su valor ya calculado (fórmulas propias y pronóstico): [{ titulo, valor(producto) }].
+  function hojasExcel({ filas, periodos, parametros, hoy, filtrosTexto, simulado, extras = [] }) {
     const cab = ['SKU', 'Producto', 'Categoría', 'Marca', 'Proveedor', 'Origen', 'Stock disponible', 'Stock en tránsito', 'Demanda por semana', 'Ventas 4 semanas', 'Ventas 52 semanas',
       'Días sin stock', 'Eventos de quiebre', 'ABC', 'XYZ', 'Plazo de reposición (días)', 'Stock de seguridad', 'Días de cobertura', 'Punto de reposición', 'Compra sugerida', 'Estado', 'Riesgo', 'Fecha probable de agotamiento'];
+    cab.push(...extras.map((x) => x.titulo));
     const col = (nombre) => letra(cab.indexOf(nombre));
     const [ST, TR, DS, LT, SS] = ['Stock disponible', 'Stock en tránsito', 'Demanda por semana', 'Plazo de reposición (días)', 'Stock de seguridad'].map(col);
     const productos = [cab.map(texto)];
@@ -101,6 +103,7 @@
         formula(`IF(${DS}${n}>0,ROUNDUP(${DS}${n}/7*${LT}${n}+${SS}${n},0),"")`, a.puntoReposicion),
         formula(`IF(${DS}${n}>0,MAX(0,ROUNDUP(${DS}${n}/7*(${LT}${n}+Parámetros!$B$2)+${SS}${n}-MAX(0,${ST}${n})-${TR}${n},0)),0)`, a.sugerida),
         texto(a.estadoNombre || a.estado), texto(a.riesgoNombre || a.riesgo || ''), texto(a.fechaAgota || ''),
+        ...extras.map((x) => celda(x.valor(p))),
       ]);
     });
     const series = [['SKU', 'Producto', 'Desde', 'Hasta', 'En curso', 'Unidades vendidas', 'Días sin stock', 'Stock al cierre', 'Entradas', 'Venta neta'].map(texto)];
@@ -113,6 +116,7 @@
       [texto('Corte ABC (% de la venta neta)'), texto(`${parametros.abcA} / ${parametros.abcB}`)],
       [texto('Corte XYZ (variabilidad)'), texto(`${parametros.xyzX} / ${parametros.xyzY}`)],
       [texto('Sobrestock sobre (días)'), celda(parametros.coberturaExceso)],
+      [texto('Demanda usada para planificar'), texto(parametros.demandaPlan === 'pronostico' ? 'pronóstico (promedio corregido donde no hay)' : 'promedio corregido por quiebres')],
       [texto('Datos al'), texto(hoy)],
       [texto('Filtros aplicados'), texto(filtrosTexto || 'ninguno')],
       ...(simulado ? [[texto('AVISO'), texto('DATOS SIMULADOS (vista previa): no usar para decidir compras')]] : []),

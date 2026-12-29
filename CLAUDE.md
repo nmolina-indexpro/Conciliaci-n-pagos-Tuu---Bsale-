@@ -207,9 +207,12 @@ cierre y entradas salen del mismo cálculo del Stock histórico. Solo lectura de
 La respuesta va comprimida (Vercel corta sobre 4,5 MB). Pantalla densa de planificación: tabla maestra virtualizada + ficha del producto (dos paneles redimensionables), filtros comunes, secciones, excepciones y vistas
 guardadas por persona (`lib/laboratorio-vistas.js`, `?recurso=laboratorio-vistas`, tabla `lab_vistas`). Todo se calcula en el navegador con módulos UMD: `laboratorio-calculo.js` (series), `laboratorio-planificacion.js`
 (demanda, cobertura, compra sugerida, ABC/XYZ, excepciones; los parámetros se guardan en la vista), `laboratorio-tabla.js` (filtros, orden y Excel con fórmulas), `laboratorio-graficos.js` (SVG) y `laboratorio-app.js` (pantalla).
-La «proyección» es la demanda promedio sostenida, NO un pronóstico; un dato faltante se muestra como faltante, nunca como cero. Pruebas: `tests/laboratorio/`.
-Pendiente (acordado): editor de fórmulas (configuración guardada en la base; nunca ejecutar código ni SQL del usuario), constructor de paneles y algoritmos de pronóstico (promedio móvil, suavizamiento, demanda
-intermitente) con su error.
+La «proyección» de los gráficos de Demanda e Inventario es la demanda promedio sostenida; el pronóstico está aparte. Un dato faltante se muestra como faltante, nunca como cero. Pruebas: `tests/laboratorio/`.
+**Fórmulas** (`laboratorio-formulas.js` = analizador propio, `laboratorio-ui-formulas.js` = editor, `lib/laboratorio-formulas.js`, `?recurso=laboratorio-formulas`, tablas `lab_formulas*`): solo admin crea y publica; borrador,
+versiones y restaurar. Nunca `eval`/`Function` ni SQL del usuario (la CSP tampoco lo permite). Una publicada es la columna `f:<codigo>` y sirve en paneles, Excel y CSV. Para sumar una variable: `VARIABLES` y `entorno` en el mismo módulo.
+**Pronóstico** (`laboratorio-pronostico.js`): media móvil, suavizamiento, tendencia amortiguada y Croston (SBA) con el error medido semana a semana sobre las últimas 13 con dato; gana el menor RMSE (con MAE un cero «ganaría» en demanda
+salteada). Sin estacionalidad anual (solo hay 52 semanas). La planificación usa el promedio salvo que la vista tenga `demandaPlan: 'pronostico'`.
+**Mis paneles** (`laboratorio-paneles.js`, `lib/laboratorio-paneles.js`, `?recurso=laboratorio-paneles`, tabla `lab_paneles`): bloques por persona, compartibles (los ajenos son de solo lectura); la condición de un bloque es una fórmula sí/no.
 
 ## Notificaciones por correo (diseño estándar)
 

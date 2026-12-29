@@ -47,6 +47,8 @@ import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib
 import { manejarAsistente, MODELO_ASISTENTE, paginasDeSesion } from '../lib/asistente.js';
 import { leerLaboratorio } from '../lib/laboratorio-inventario.js';
 import { listarVistas, guardarVista, borrarVista } from '../lib/laboratorio-vistas.js';
+import { listarFormulas, guardarFormula, publicarFormula, versionesFormula, restaurarVersion, archivarFormula } from '../lib/laboratorio-formulas.js';
+import { listarPaneles, guardarPanel, borrarPanel } from '../lib/laboratorio-paneles.js';
 import { gzipSync } from 'node:zlib';
 import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
 import { desgloseOrigenConversaciones } from '../lib/whatsapp-origen-conversaciones.js';
@@ -556,7 +558,7 @@ export default async function handler(req, res) {
   if (recurso === 'comparativo-ventas') return manejarComparativoVentas(req, res, sesion);
   if (recurso === 'comparativo-ventas-sync') return manejarComparativoVentasSync(req, res, sesion);
   if (recurso === 'stock-historico' || recurso === 'stock-historico-sync') return manejarStockHistorico(req, res, sesion);
-  if (recurso === 'laboratorio-inventario' || recurso === 'laboratorio-vistas') return manejarLaboratorioInventario(req, res, sesion);
+  if (['laboratorio-inventario', 'laboratorio-vistas', 'laboratorio-formulas', 'laboratorio-paneles'].includes(recurso)) return manejarLaboratorioInventario(req, res, sesion);
   if (recurso === 'plazos-compra') return manejarPlazosCompra(req, res, sesion);
   if (recurso === 'ventas-detalle') return manejarVentasDetalle(req, res, sesion);
   if (recurso === 'ventas-detalle-sync') return manejarVentasDetalleSync(req, res, sesion);
@@ -3142,16 +3144,35 @@ async function manejarStockHistorico(req, res, sesion) {
 // ---------- Compras > Laboratorio de inventario (lib/laboratorio-inventario.js) ----------
 // GET ?recurso=laboratorio-inventario&periodo=semana|mes -> ventas, quiebres, stock al cierre y entradas de cada producto por período (solo lectura, sin costos).
 // GET/POST/DELETE ?recurso=laboratorio-vistas -> vistas guardadas de cada persona (lib/laboratorio-vistas.js).
+// GET/POST ?recurso=laboratorio-formulas -> fórmulas propias (lib/laboratorio-formulas.js): todos ven las publicadas, solo un administrador las edita y publica.
+// GET/POST/DELETE ?recurso=laboratorio-paneles -> paneles de cada persona (lib/laboratorio-paneles.js).
 // Los datos que falten se traen con ventas-detalle-sync y stock-historico-sync (la página los llama con su avance en %).
 async function manejarLaboratorioInventario(req, res, sesion) {
-  const vistas = req.query.recurso === 'laboratorio-vistas';
-  if (!vistas && req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const { recurso } = req.query;
+  if (recurso === 'laboratorio-inventario' && req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const sql = await getSql();
     const paginas = await paginasDeSesion(sql, sesion);
     if (paginas !== null && !paginas.includes('laboratorio-inventario.html')) return res.status(403).json({ error: 'Tu perfil no tiene acceso al Laboratorio de inventario' });
-    if (vistas) {
-      const usuario = String(sesion.uid ?? sesion.email ?? '');
+    const usuario = String(sesion.uid ?? sesion.email ?? '');
+    if (recurso === 'laboratorio-formulas') {
+      const editor = sesion.rol === 'admin', quien = sesion.nombre || usuario;
+      if (req.method === 'GET' && req.query.versiones) return editor ? res.status(200).json({ versiones: await versionesFormula(sql, req.query.id) }) : res.status(403).json({ error: 'Solo un administrador ve las versiones' });
+      if (req.method === 'GET') return res.status(200).json({ editor, formulas: await listarFormulas(sql, { editor }) });
+      if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+      if (!editor) return res.status(403).json({ error: 'Solo un administrador puede cambiar las fórmulas' });
+      const c = req.body || {};
+      const r = c.accion === 'guardar' ? await guardarFormula(sql, quien, c) : c.accion === 'publicar' ? await publicarFormula(sql, quien, c.id)
+        : c.accion === 'restaurar' ? await restaurarVersion(sql, quien, c.id, c.version) : c.accion === 'archivar' ? await archivarFormula(sql, quien, c.id) : { error: 'Acción desconocida' };
+      return res.status(r.error ? 400 : 200).json(r);
+    }
+    if (recurso === 'laboratorio-paneles') {
+      if (req.method === 'GET') return res.status(200).json({ paneles: await listarPaneles(sql, usuario) });
+      if (req.method === 'POST') { const r = await guardarPanel(sql, usuario, sesion.nombre, req.body || {}); return res.status(r.error ? 400 : 200).json(r); }
+      if (req.method === 'DELETE') return res.status(200).json({ borrado: await borrarPanel(sql, usuario, req.query.id) });
+      return res.status(405).json({ error: 'Method not allowed' });
+    }
+    if (recurso === 'laboratorio-vistas') {
       if (req.method === 'GET') return res.status(200).json({ vistas: await listarVistas(sql, usuario) });
       if (req.method === 'POST') { const r = await guardarVista(sql, usuario, req.body || {}); return res.status(r.error ? 400 : 200).json(r); }
       if (req.method === 'DELETE') return res.status(200).json({ borrada: await borrarVista(sql, usuario, req.query.id) });
