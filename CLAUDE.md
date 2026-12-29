@@ -201,10 +201,14 @@ sin movimiento. Quien recibe ese correo (y el dueño del ERP) NO recibe el aviso
 Postventa no cambian, y si el semanal se apaga los avisos vuelven. Pruebas: `tests/tickets/st-semanal.test.js`.
 
 ## Laboratorio de inventario
-`public/laboratorio-inventario.html` (+ `public/laboratorio-calculo.js`) y `?recurso=laboratorio-inventario&periodo=semana|mes` (`lib/laboratorio-inventario.js`), en Compras (perfil propio). Ventas y quiebres por
-producto en 52 semanas o 12 meses completos, más el período en curso (no entra en totales), con tabla y gráfico. La venta es `ventas_detalle` (boletas y facturas menos notas de crédito); días sin stock, stock al
-cierre y entradas salen del mismo cálculo del Stock histórico. Solo lectura, sin costos ni márgenes, sin llamadas a Bsale (lo que falte se trae con `ventas-detalle-sync` y `stock-historico-sync`).
-Pruebas: `tests/laboratorio/`. Pendiente (acordado): columnas con fórmulas propias y vistas guardadas en la base (sin ejecutar código), y algoritmos de pronóstico (promedio móvil, suavizamiento, demanda
+`public/laboratorio-inventario.html` y `?recurso=laboratorio-inventario&periodo=semana|mes` (`lib/laboratorio-inventario.js`), en Compras (perfil propio). Ventas y quiebres por
+producto en 52 semanas o 12 meses completos, más el período en curso (no entra en totales). La venta es `ventas_detalle` (boletas y facturas menos notas de crédito); días sin stock, stock al
+cierre y entradas salen del mismo cálculo del Stock histórico. Solo lectura de Bsale, sin costos ni márgenes, sin llamadas a Bsale (lo que falte se trae con `ventas-detalle-sync` y `stock-historico-sync`).
+La respuesta va comprimida (Vercel corta sobre 4,5 MB). Pantalla densa de planificación: tabla maestra virtualizada + ficha del producto (dos paneles redimensionables), filtros comunes, secciones, excepciones y vistas
+guardadas por persona (`lib/laboratorio-vistas.js`, `?recurso=laboratorio-vistas`, tabla `lab_vistas`). Todo se calcula en el navegador con módulos UMD: `laboratorio-calculo.js` (series), `laboratorio-planificacion.js`
+(demanda, cobertura, compra sugerida, ABC/XYZ, excepciones; los parámetros se guardan en la vista), `laboratorio-tabla.js` (filtros, orden y Excel con fórmulas), `laboratorio-graficos.js` (SVG) y `laboratorio-app.js` (pantalla).
+La «proyección» es la demanda promedio sostenida, NO un pronóstico; un dato faltante se muestra como faltante, nunca como cero. Pruebas: `tests/laboratorio/`.
+Pendiente (acordado): editor de fórmulas (configuración guardada en la base; nunca ejecutar código ni SQL del usuario), constructor de paneles y algoritmos de pronóstico (promedio móvil, suavizamiento, demanda
 intermitente) con su error.
 
 ## Notificaciones por correo (diseño estándar)

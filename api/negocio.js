@@ -46,6 +46,8 @@ import { manejarEnviosExpress, manejarEnviosExpressCron } from '../lib/envios-ex
 import { manejarChatPublico, manejarChatAdmin, asegurarTablasChat } from '../lib/chat.js';
 import { manejarAsistente, MODELO_ASISTENTE, paginasDeSesion } from '../lib/asistente.js';
 import { leerLaboratorio } from '../lib/laboratorio-inventario.js';
+import { listarVistas, guardarVista, borrarVista } from '../lib/laboratorio-vistas.js';
+import { gzipSync } from 'node:zlib';
 import { diagnosticoToquesAds } from '../lib/wa-toques-diagnostico.js';
 import { desgloseOrigenConversaciones } from '../lib/whatsapp-origen-conversaciones.js';
 import { quitarCodigoReferencia } from '../lib/codigo-referencia.js';
@@ -554,7 +556,7 @@ export default async function handler(req, res) {
   if (recurso === 'comparativo-ventas') return manejarComparativoVentas(req, res, sesion);
   if (recurso === 'comparativo-ventas-sync') return manejarComparativoVentasSync(req, res, sesion);
   if (recurso === 'stock-historico' || recurso === 'stock-historico-sync') return manejarStockHistorico(req, res, sesion);
-  if (recurso === 'laboratorio-inventario') return manejarLaboratorioInventario(req, res, sesion);
+  if (recurso === 'laboratorio-inventario' || recurso === 'laboratorio-vistas') return manejarLaboratorioInventario(req, res, sesion);
   if (recurso === 'plazos-compra') return manejarPlazosCompra(req, res, sesion);
   if (recurso === 'ventas-detalle') return manejarVentasDetalle(req, res, sesion);
   if (recurso === 'ventas-detalle-sync') return manejarVentasDetalleSync(req, res, sesion);
@@ -3139,14 +3141,28 @@ async function manejarStockHistorico(req, res, sesion) {
 
 // ---------- Compras > Laboratorio de inventario (lib/laboratorio-inventario.js) ----------
 // GET ?recurso=laboratorio-inventario&periodo=semana|mes -> ventas, quiebres, stock al cierre y entradas de cada producto por período (solo lectura, sin costos).
+// GET/POST/DELETE ?recurso=laboratorio-vistas -> vistas guardadas de cada persona (lib/laboratorio-vistas.js).
 // Los datos que falten se traen con ventas-detalle-sync y stock-historico-sync (la página los llama con su avance en %).
 async function manejarLaboratorioInventario(req, res, sesion) {
-  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const vistas = req.query.recurso === 'laboratorio-vistas';
+  if (!vistas && req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const sql = await getSql();
     const paginas = await paginasDeSesion(sql, sesion);
     if (paginas !== null && !paginas.includes('laboratorio-inventario.html')) return res.status(403).json({ error: 'Tu perfil no tiene acceso al Laboratorio de inventario' });
-    return res.status(200).json(await leerLaboratorio(sql, { hoy: fechaChileHoy(), periodo: req.query.periodo === 'mes' ? 'mes' : 'semana' }));
+    if (vistas) {
+      const usuario = String(sesion.uid ?? sesion.email ?? '');
+      if (req.method === 'GET') return res.status(200).json({ vistas: await listarVistas(sql, usuario) });
+      if (req.method === 'POST') { const r = await guardarVista(sql, usuario, req.body || {}); return res.status(r.error ? 400 : 200).json(r); }
+      if (req.method === 'DELETE') return res.status(200).json({ borrada: await borrarVista(sql, usuario, req.query.id) });
+      return res.status(405).json({ error: 'Method not allowed' });
+    }
+    const datos = await leerLaboratorio(sql, { hoy: fechaChileHoy(), periodo: req.query.periodo === 'mes' ? 'mes' : 'semana' });
+    // Miles de productos con 53 períodos pesan varios MB (Vercel corta las respuestas sobre 4,5 MB): se envían comprimidos.
+    if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return res.status(200).json(datos);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    return res.status(200).send(gzipSync(JSON.stringify(datos)));
   } catch (err) {
     return res.status(200).json({ error: 'No se pudieron armar los datos del laboratorio', detail: String(err.message || err).slice(0, 300) });
   }
