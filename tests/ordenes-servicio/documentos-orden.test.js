@@ -1,4 +1,4 @@
-// Boletas y facturas de las órdenes de servicio: no se entrega ni se cierra sin documento o sin motivo "sin cobro". Con Postgres en memoria (PGlite) y Bsale simulado.
+// Boletas y facturas de las órdenes de servicio: son opcionales para entregar o cerrar. Con Postgres en memoria (PGlite) y Bsale simulado.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
@@ -32,21 +32,14 @@ async function llamar(sql, cuerpo, buscarDocumento) {
 const BSALE = { '100': { id: '9001', numero: '100', fecha: '2026-01-15', total: 1000, anulado: false, url: 'https://ejemplo.invalid/doc' }, '200': { id: '9002', numero: '200', anulado: true } };
 const buscar = async (numero, prefijo) => (prefijo === 'BO' ? BSALE[numero] || null : null);
 
-test('entregar o cerrar una orden exige documento o motivo "sin cobro"', async () => {
+test('entregar o cerrar una orden no exige boleta, factura ni motivo', async () => {
   const { sql } = await crearBase();
   const a = await orden(sql);
-  for (const estado of ['entregado', 'cerrado']) {
-    assert.match((await T.cambiarEstado(sql, a, estado, autor)).error, /boleta o factura/);
-    assert.match((await T.editarTicket(sql, a, { asunto: 'No debe guardarse', estado }, autor)).error, /boleta o factura/);
-  }
-  assert.notEqual((await T.leerTicket(sql, a)).asunto, 'No debe guardarse');
-  assert.ok((await T.cambiarEstado(sql, a, 'por_retirar', autor)).ok); // los demás estados no piden nada
-  assert.match((await T.cambiarEstado(sql, a, 'entregado', autor, { sinCobro: 'inventado' })).error, /boleta o factura/);
-  assert.ok((await T.cambiarEstado(sql, a, 'entregado', autor, { sinCobro: 'garantia' })).ok);
-  assert.equal((await T.leerTicket(sql, a)).orden.sin_cobro, 'garantia');
+  for (const estado of ['entregado', 'cerrado']) assert.ok((await T.cambiarEstado(sql, a, estado, autor)).ok);
+  assert.equal((await T.leerTicket(sql, a)).orden.sin_cobro, null);
 
   const b = await orden(sql);
-  assert.ok((await T.editarTicket(sql, b, { estado: 'cerrado', sin_cobro: 'cortesia' }, autor)).ok);
+  assert.ok((await T.editarTicket(sql, b, { estado: 'cerrado', sin_cobro: 'cortesia' }, autor)).ok); // si se indica, se guarda
   const tb = await T.leerTicket(sql, b);
   assert.equal(tb.estado, 'cerrado'); assert.equal(tb.orden.sin_cobro, 'cortesia');
 });
@@ -68,7 +61,7 @@ test('documentos de la orden: se verifican en Bsale, se avisa si se repiten y se
   assert.deepEqual([doc.tipo, doc.numero, doc.total, doc.verificado, doc.bsale_id], ['boleta', '100', 1000, true, '9001']);
   assert.ok(ok.datos.ticket.eventos.some((e) => /Boleta N° 100 agregada/.test(e.contenido || '')));
   assert.equal((await agregar(a, '100')).codigo, 409);
-  assert.ok((await T.cambiarEstado(sql, a, 'entregado', autor)).ok); // ya tiene documento
+  assert.ok((await T.cambiarEstado(sql, a, 'entregado', autor)).ok);
 
   const b = await orden(sql);
   const repetido = await agregar(b, '100');

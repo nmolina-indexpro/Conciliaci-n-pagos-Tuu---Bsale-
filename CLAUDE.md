@@ -191,8 +191,8 @@ Panel «Devolución» del ticket de postventa, causa obligatoria al cerrar e inf
 
 ## Documentos de cobro de las órdenes de servicio
 `lib/tickets-os-documentos.js` + acciones `os_documento_agregar|os_documento_quitar` de `?recurso=tickets`: cada orden guarda sus boletas y facturas (`tk_ordenes_servicio.documentos`, varias por orden),
-verificadas en Bsale al agregarlas (si Bsale no responde quedan «Sin verificar»). Para pasar a «Entregado» o «Cerrado» hace falta al menos una, o un motivo en `sin_cobro`; la regla se aplica en
-`cambiarEstado` y `editarTicket`, así que cualquier vía nueva de cierre debe usar esas funciones. Pendiente: informe de órdenes contra ventas. Pruebas: `tests/ordenes-servicio/documentos-orden.test.js`.
+verificadas en Bsale al agregarlas (si Bsale no responde quedan «Sin verificar»). Son un registro OPCIONAL: entregar o cerrar una orden no los exige (el usuario pidió
+quitar esa pregunta, dic-2026). Pendiente: informe de órdenes contra ventas. Pruebas: `tests/ordenes-servicio/documentos-orden.test.js`.
 
 ## Notificaciones por correo (diseño estándar)
 
