@@ -93,6 +93,7 @@
   .pie-msg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);}
   .pie-msg button{background:none;color:var(--muted);padding:3px 8px;font-size:11.5px;border:1px solid var(--line);border-radius:7px;font-family:'Plus Jakarta Sans',sans-serif;font-weight:600;}
   .pie-msg button:hover{color:var(--primary);border-color:var(--primary);}
+  .vacio .btn-inv-excel{background:none;color:var(--primary);border:1px solid var(--primary);border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:700;margin:0 0 10px 12px;cursor:pointer;}
   .chips-uso{display:flex;gap:6px;flex-wrap:wrap;}
   .chip-uso{font-size:11.5px;font-weight:600;color:var(--primary-dark);background:var(--primary-dim);padding:3px 10px;border-radius:999px;}
   .chip-uso.vivo::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--primary);margin-right:6px;animation:pulso 1s ease-in-out infinite;}
@@ -119,6 +120,9 @@
   .entrada .btn-primary{height:44px;padding:0 20px;}
   .btn-mic{flex:none;min-width:44px;height:44px;gap:6px;padding:0 12px;font:inherit;font-size:13px;font-weight:600;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--primary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
   @media (max-width:520px){.mic-txt{display:none;} .btn-mic{padding:0;width:44px;}}
+  .btn-mic.cargando,.btn-mic.cargando:disabled{opacity:1;cursor:progress;}.btn-mic.cargando svg{display:none;}
+  .btn-mic.cargando::before{content:"";flex:none;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--primary-dim);border-top-color:var(--primary);animation:girar .7s linear infinite;}
+  @keyframes girar{to{transform:rotate(360deg);}}
   .btn-mic[hidden],.voz-estado[hidden]{display:none;} .btn-mic:hover{border-color:var(--primary);background:var(--primary-dim);}
   .btn-mic.escuchando{background:var(--red);border-color:var(--red);color:#fff;animation:latido 1.1s ease-in-out infinite;} .btn-mic:disabled{opacity:.45;cursor:default;}
   @keyframes latido{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.45)}50%{box-shadow:0 0 0 9px rgba(220,38,38,0)}}
@@ -306,6 +310,7 @@ async function cargarSesionUsuario(){
     const u = await res.json();
     $('userBox').innerHTML = `<span>Hola, <b>${esc(u.nombre || u.email)}</b></span>`;
     if(u.rol === 'admin'){ const nav = $('navUsuarios'); if(nav) nav.style.display = ''; }
+    rolSesion = u.rol;
     aplicarRestriccionesUsuario(u.rol);
     aplicarRestriccionPaginas(u.paginas);
   }catch(err){ /* silencioso */ }
@@ -526,6 +531,7 @@ function pantallaVacia(temaAbierto){
     $('msgsIn').innerHTML = html + '</div>';
     $('msgsIn').querySelectorAll('.ejemplo').forEach(b => b.addEventListener('click', () => enviar(b.dataset.q)));
     $('temaVolver').addEventListener('click', () => pantallaVacia());
+    if(tema.id === 'stock') $('temaVolver').after(' ', botonInventarioExcel());
     return;
   }
   const ej = []; const vistas = new Set();
@@ -562,8 +568,37 @@ function ponerPie(d, texto, herramientas){
   const b = document.createElement('button'); b.textContent = 'Copiar';
   b.addEventListener('click', async () => { try{ await navigator.clipboard.writeText(texto); b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1400); }catch(e){} });
   pie.appendChild(b);
+  if((herramientas || []).some(h => h.nombre === 'inventario_analisis')) pie.appendChild(botonInventarioExcel());
 }
-const ETIQ = { ventas_resumen: 'ventas', stock_buscar: 'stock', stock_historico: 'stock histórico', bsale_stock_vivo: 'Bsale en vivo', producto_buscar: 'catálogo', tickets_resumen: 'tickets', tickets_buscar: 'tickets', ticket_detalle: 'tickets', precios_proponer: 'precios', cotizaciones_vinculo: 'cotizaciones' };
+
+// ── Descargar a Excel el análisis de inventario completo (todos los productos, con fórmulas) ──
+let rolSesion = null;
+function cargarScript(src){
+  return new Promise((ok, mal) => {
+    if(document.querySelector(`script[src="${src}"]`)) return ok();
+    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); mal(new Error('No se pudo cargar la librería de Excel. Revisa la conexión y vuelve a intentar.')); };
+    document.head.appendChild(s);
+  });
+}
+function bloquearSiUsuario(b){ if(rolSesion === 'usuario'){ b.disabled = true; b.title = 'Tu perfil no tiene permiso para descargar información.'; b.style.opacity = '0.5'; b.style.cursor = 'not-allowed'; } }
+function botonInventarioExcel(){
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-exportar btn-inv-excel'; b.textContent = 'Descargar inventario en Excel';
+  b.title = 'Todos los productos, con las columnas calculadas como fórmulas para que puedas cambiarlas';
+  bloquearSiUsuario(b);
+  b.addEventListener('click', async () => {
+    b.disabled = true; b.textContent = 'Preparando…';
+    try{
+      const r = await fetch(API + '&accion=inventario-excel'); const j = await r.json().catch(() => ({}));
+      if(!r.ok || j.error) throw new Error(j.error || `El servidor respondió ${r.status}.`);
+      await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+      await cargarScript('inventario-excel.js');
+      XLSX.writeFile(INV_EXCEL.construirLibro(XLSX, j), `inventario_${j.hoy}.xlsx`);
+    }catch(e){ alert(e.message); }
+    finally{ b.disabled = false; b.textContent = 'Descargar inventario en Excel'; }
+  });
+  return b;
+}
+const ETIQ ={ ventas_resumen: 'ventas', stock_buscar: 'stock', stock_historico: 'stock histórico', bsale_stock_vivo: 'Bsale en vivo', producto_buscar: 'catálogo', tickets_resumen: 'tickets', tickets_buscar: 'tickets', ticket_detalle: 'tickets', precios_proponer: 'precios', cotizaciones_vinculo: 'cotizaciones' };
 const etiquetaHerramienta = n => ETIQ[n] || n;
 
 function limpiarVacio(){ const v = $('msgsIn').querySelector('.vacio'); if(v) $('msgsIn').innerHTML = ''; }
@@ -683,8 +718,13 @@ $('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey
     try{ grabador.start(1000); }catch(e){ grabador = null; }
   }
   const aBase64 = (blob) => new Promise((ok, mal) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1] || ''); f.onerror = () => mal(f.error); f.readAsDataURL(blob); });
+  // Rueda de «cargando» en el botón del micrófono: se ve apenas se toca, aunque Chrome tarde un momento en cerrar el dictado.
+  function cargando(si, rotulo){
+    btn.classList.toggle('cargando', si); btn.disabled = si || enCurso; btn.setAttribute('aria-busy', si ? 'true' : 'false');
+    if(txtBtn) txtBtn.textContent = si ? (rotulo || 'Cargando…') : (escuchando ? 'Detener' : 'Hablar');
+  }
   async function transcribir(blob){
-    btn.disabled = true; aviso('Transcribiendo tu audio…');
+    cargando(true, 'Cargando…'); aviso('Transcribiendo tu audio…');
     try{
       const r = await fetch(API + '&accion=transcribir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audio: await aBase64(blob), mime: blob.type || 'audio/webm' }) });
       const j = await r.json().catch(() => ({}));
@@ -693,9 +733,9 @@ $('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey
       caja.value = unir(caja.value, j.texto).slice(0, 2000); autoAltura(); caja.focus(); aviso('Revisa el texto y toca Enviar.');
       cierre = setTimeout(() => { if(!escuchando && est.textContent === 'Revisa el texto y toca Enviar.') aviso(''); }, 4000);
     }catch(e){ aviso(String(e.message || e), true); }
-    finally{ btn.disabled = enCurso; }
+    finally{ cargando(false); }
   }
-  const aviso = (t, error) => { est.textContent = t || ''; est.hidden = !t; est.classList.toggle('error', !!error); };
+  const aviso =(t, error) => { est.textContent = t || ''; est.hidden = !t; est.classList.toggle('error', !!error); };
   const unir = (a, b) => (a && b ? a.replace(/\s+$/, '') + ' ' : a) + b;
 
   // ── Onda de voz: nivel (RMS) del micrófono, una barra cada ~40 ms que va corriendo hacia la izquierda ──
@@ -736,13 +776,15 @@ $('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey
     querer = false; escuchando = false; rec = null; grabador = null; clearInterval(diag); clearTimeout(cierre);
     if(g && g.state !== 'inactive'){ g.onstop = () => { const blob = new Blob(trozos, { type: tipoGrab || 'audio/webm' }); trozos = []; if(necesitaRespaldo && blob.size > 1500) transcribir(blob); }; try{ g.stop(); }catch(e){} }
     cerrarAudio();
-    btn.classList.remove('escuchando'); btn.setAttribute('aria-label', 'Preguntar por voz'); if(txtBtn) txtBtn.textContent = 'Hablar'; btn.title = 'Toca y habla: el asistente escribe tu pregunta';
+    cargando(false);
+    btn.classList.remove('escuchando'); btn.setAttribute('aria-label', 'Preguntar por voz'); btn.title = 'Toca y habla: el asistente escribe tu pregunta';
     if(huboTexto){ aviso('Revisa el texto y toca Enviar.'); cierre = setTimeout(() => { if(!escuchando && est.textContent === 'Revisa el texto y toca Enviar.') aviso(''); }, 4000); }
     else if(necesitaRespaldo) aviso('Transcribiendo tu audio…');
     else if(!est.classList.contains('error')) aviso('');
   }
   function parar(){
     querer = false;
+    if(escuchando){ btn.classList.remove('escuchando'); onda.classList.remove('on'); cargando(true, 'Cargando…'); aviso('Terminando de escribir lo que dijiste…'); }
     if(rec){ try{ rec.stop(); }catch(e){} cierre = setTimeout(() => { if(escuchando) finalizar(); }, 2500); }   // por si Chrome no avisa el cierre
     else if(escuchando) finalizar();
   }
@@ -771,10 +813,10 @@ $('caja').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey
   }
   async function empezar(){
     if(enCurso || escuchando) return;
-    aviso('Activando el micrófono…'); btn.disabled = true;
+    aviso('Activando el micrófono…'); cargando(true, 'Cargando…');
     try{ flujo = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch(e){ btn.disabled = enCurso; aviso(msgAudio(e), true); return; }
-    btn.disabled = enCurso; if(enCurso){ cerrarAudio(); aviso(''); return; }
+    catch(e){ cargando(false); aviso(msgAudio(e), true); return; }
+    cargando(false); if(enCurso){ cerrarAudio(); aviso(''); return; }
     escuchando = true; querer = true; huboTexto = false; sono = false; reinicios = []; t0 = Date.now();
     btn.classList.add('escuchando'); btn.setAttribute('aria-label', 'Dejar de escuchar'); if(txtBtn) txtBtn.textContent = 'Detener'; btn.title = 'Toca para dejar de escuchar';
     aviso('Escuchando… habla ahora'); iniciarOnda(); iniciarGrabacion();
