@@ -213,6 +213,19 @@ function agregarEnlacePlazos(){
 }
 agregarEnlacePlazos();
 
+// Enlace "Laboratorio de inventario" en el desplegable Compras (después de Stock histórico), agregado aquí por el mismo motivo que Plazos de compra.
+function agregarEnlaceLaboratorio(){
+  document.querySelectorAll('.page-nav a[href="stock-historico.html"]').forEach(ref => {
+    if(ref.parentElement.querySelector('a[href="laboratorio-inventario.html"]')) return;
+    const a = document.createElement('a');
+    a.href = 'laboratorio-inventario.html';
+    a.textContent = 'Laboratorio de inventario';
+    if(/laboratorio-inventario\.html$/.test(location.pathname)){ ref.parentElement.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
+    ref.insertAdjacentElement('afterend', a);
+  });
+}
+agregarEnlaceLaboratorio();
+
 // "Actualizaciones ERP" (resumen de hoy y cambios) es solo para administradores,
 // igual que el acceso a Usuarios: cada página muestra #navUsuarios cuando la
 // sesión es admin, y este enlace lo acompaña sin tocar el código de cada página.

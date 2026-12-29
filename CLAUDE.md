@@ -200,6 +200,13 @@ quitar esa pregunta, dic-2026). Pendiente: informe de órdenes contra ventas. Pr
 sin movimiento. Quien recibe ese correo (y el dueño del ERP) NO recibe el aviso al instante por cada respuesta de cliente en órdenes de servicio (`notificarTicketTI` en `lib/tickets-aviso.js`); Soporte TI y
 Postventa no cambian, y si el semanal se apaga los avisos vuelven. Pruebas: `tests/tickets/st-semanal.test.js`.
 
+## Laboratorio de inventario
+`public/laboratorio-inventario.html` (+ `public/laboratorio-calculo.js`) y `?recurso=laboratorio-inventario&periodo=semana|mes` (`lib/laboratorio-inventario.js`), en Compras (perfil propio). Ventas y quiebres por
+producto en 52 semanas o 12 meses completos, más el período en curso (no entra en totales), con tabla y gráfico. La venta es `ventas_detalle` (boletas y facturas menos notas de crédito); días sin stock, stock al
+cierre y entradas salen del mismo cálculo del Stock histórico. Solo lectura, sin costos ni márgenes, sin llamadas a Bsale (lo que falte se trae con `ventas-detalle-sync` y `stock-historico-sync`).
+Pruebas: `tests/laboratorio/`. Pendiente (acordado): columnas con fórmulas propias y vistas guardadas en la base (sin ejecutar código), y algoritmos de pronóstico (promedio móvil, suavizamiento, demanda
+intermitente) con su error.
+
 ## Notificaciones por correo (diseño estándar)
 
 Todo correo de Usuarios > Notificaciones se arma con `lib/correo-base.js` (encabezado azul `IndexStore · Área`, tarjetas de cifras, avisos "Requiere atención" /

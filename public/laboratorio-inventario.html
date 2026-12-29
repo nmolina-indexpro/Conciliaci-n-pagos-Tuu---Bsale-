@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Laboratorio de inventario — IndexStore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
+    --text:#1F2A24; --muted:#6B7568;
+    --primary:#0F766E; --primary-dark:#0B5C55; --primary-dim:#E3F2F0;
+    --amber:#D97706; --amber-dim:#FDF0DC;
+    --green:#15803D; --green-bg:#E3F6E8;
+    --red:#DC2626; --red-bg:#FCE8E8;
+    --blue:#2563EB; --blue-bg:#E4ECFD;
+    --shadow:0 1px 2px rgba(31,42,36,.05), 0 4px 12px rgba(31,42,36,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans', sans-serif;padding:24px 32px 50px 32px;}
+  .wrap{max-width:none;margin:0;}
+  header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px;gap:16px;}
+  .logo{height:42px;display:block;justify-self:start;}
+  .header-left{display:flex;align-items:center;gap:12px;position:relative;}
+  .page-nav{display:flex;gap:2px;background:var(--surface-2);padding:4px;border-radius:10px;justify-self:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;}
+  .page-nav::-webkit-scrollbar{display:none;}
+  .page-nav a{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:0.1px;color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:7px;transition:all .15s;white-space:nowrap;flex-shrink:0;}
+  .page-nav a.active{background:var(--primary);color:#fff;box-shadow:var(--shadow);}
+  .page-nav a:hover:not(.active){color:var(--text);background:rgba(0,0,0,.04);}
+  .user-box{justify-self:end;display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);}
+  .user-box b{color:var(--text);}
+  h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:23px;margin:0 0 6px;}
+  h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 3px;}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px;line-height:1.5;}
+  button{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;border:none;border-radius:9px;padding:10px 18px;cursor:pointer;}
+  button:disabled{opacity:0.5;cursor:not-allowed;}
+  .btn-ghost{background:var(--surface);color:var(--muted);border:1.5px solid var(--line);font-size:12px;padding:7px 13px;}
+  .btn-ghost:hover{border-color:var(--primary);color:var(--primary);}
+  .btn-ghost.active{background:var(--primary-dim);color:var(--primary);border-color:var(--primary);}
+  .filtros{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+  .segmento{display:flex;gap:4px;}
+  select,input[type=search]{background:var(--surface);border:1.5px solid var(--line);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;padding:7px 11px;border-radius:9px;font-size:12.5px;max-width:230px;}
+  label.campo{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;font-weight:600;}
+  .aviso{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--amber-dim);border:1px solid #F3D9A8;font-size:12.5px;line-height:1.5;}
+  .aviso button{margin-left:8px;}
+  .error{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--red-bg);border:1px solid #F4C5C5;color:var(--red);font-size:12.5px;}
+  .vacio{color:var(--muted);font-size:12.5px;padding:10px 0;}
+  .barra{display:inline-block;width:160px;height:8px;border-radius:5px;background:var(--surface);vertical-align:middle;margin:0 7px;overflow:hidden;}
+  .barra i{display:block;height:100%;background:var(--primary);border-radius:5px;}
+
+  .lab{display:grid;grid-template-columns:minmax(0,3fr) minmax(360px,2fr);gap:16px;align-items:start;}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow);min-width:0;}
+  .panel-graf{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;}
+  @media (max-width:1200px){
+    .lab{grid-template-columns:minmax(0,1fr);}
+    .panel-graf{position:static;max-height:none;order:-1;}
+  }
+
+  .tabla-wrap{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:10px;}
+  table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;}
+  th{text-align:left;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;font-size:10px;padding:8px 9px;border-bottom:2px solid var(--line);background:var(--surface-2);white-space:nowrap;position:sticky;top:0;z-index:2;}
+  td{padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:middle;background:var(--surface);}
+  .num{text-align:right;font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  th.num{font-family:'Plus Jakarta Sans',sans-serif;}
+  .col-prod{position:sticky;left:0;z-index:1;min-width:230px;max-width:280px;border-right:1px solid var(--line);}
+  th.col-prod{z-index:3;}
+  .col-prod .sku{display:block;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);}
+  tbody tr{cursor:pointer;}
+  tbody tr:hover td{background:var(--surface-2);}
+  tbody tr.elegido td{background:var(--primary-dim);}
+  td.quiebre,tbody tr:hover td.quiebre,tbody tr.elegido td.quiebre{background:var(--red-bg);}
+  td.quiebre-fuerte,tbody tr:hover td.quiebre-fuerte,tbody tr.elegido td.quiebre-fuerte{background:#F6C4C4;}
+  .cero{color:#A8B0A4;}
+  .peor{color:var(--red);font-weight:700;}
+  .pie-tabla{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted);}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:12px 0;}
+  .kpi{background:var(--surface-2);border-radius:10px;padding:10px 12px;}
+  .kpi .lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.4px;font-weight:600;}
+  .kpi .big{font-family:'IBM Plex Mono',monospace;font-size:19px;font-weight:600;}
+  .graf-titulo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:12.5px;margin:14px 0 2px;}
+  .graf svg{display:block;width:100%;height:auto;}
+  .graf-tip{position:fixed;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12px;box-shadow:var(--shadow);pointer-events:none;z-index:50;line-height:1.5;white-space:nowrap;display:none;}
+  .tabla-serie{max-height:320px;margin-top:8px;}
+  .tabla-serie tbody tr{cursor:default;}
+  .nota{font-size:11.5px;color:var(--muted);margin-top:14px;line-height:1.55;}
+  @media (max-width:900px){
+    .panel{padding:12px;}
+    .lab td.col-prod,.lab th.col-prod{min-width:140px;max-width:150px;font-size:11px;white-space:normal;overflow-wrap:anywhere;}
+    .aviso button{margin:8px 0 0;}
+  }
+</style>
+<meta name="theme-color" content="#0F766E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="responsive.css">
+<script src="indicador-carga.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="header-left">
+      <button class="btn-settings" onclick="toggleMenuHerramientas(event)" title="Configuración">⚙️</button>
+      <div class="menu-herramientas" id="menuHerramientas">
+        <a href="usuarios.html" id="navUsuarios" style="display:none;">👤 Usuarios</a>
+        <a href="actualizaciones-erp.html" id="navActualizaciones" style="display:none;">🔄 Actualizaciones ERP</a>
+        <a href="mercadolibre.html" id="navMercadoLibre" style="display:none;">🛒 Mercado Libre</a>
+        <a href="reportar-error.html">🆘 Ayuda</a>
+        <a href="guia-uso.html">📘 Guía de uso</a>
+        <a href="#" onclick="cerrarSesion(); return false;">🚪 Cerrar sesión</a>
+      </div>
+      <img src="https://cdn.shopify.com/s/files/1/0522/7436/4595/files/logo_y_slogan_-_bco_Mesa_de_trabajo_2.png?v=1768595366" alt="IndexStore" class="logo">
+    </div>
+    <nav class="page-nav">
+      <a href="home.html">Home</a>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navFinanzas')">Finanzas ▾</button>
+        <div class="nav-dropdown-menu" id="navFinanzas">
+          <a href="index.html">Flujo de Caja</a>
+          <a href="conciliacion.html">Conciliación</a>
+          <a href="contabilidad.html">Contabilidad</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn active" onclick="toggleNavDropdown(event,'navCompras')">Compras ▾</button>
+        <div class="nav-dropdown-menu" id="navCompras">
+          <a href="compras.html#resumen">Resumen</a>
+          <a href="compras.html#catalogo" data-requiere="compras.html#catalogo">Catálogo completo</a>
+          <a href="compras.html#recomendacion" data-requiere="compras.html#recomendacion">Recomendación con presupuesto</a>
+          <a href="compras.html#daxis" data-requiere="compras.html#daxis">Importación Daxis</a>
+          <a href="compras.html#dm" data-requiere="compras.html#dm">Compras DM</a>
+          <a href="compras.html#intcomex" data-requiere="compras.html#intcomex">Compras Intcomex</a>
+          <a href="compras.html#insumos" data-requiere="insumos-servicio-tecnico.html">Insumos servicio técnico</a>
+          <a href="compras.html#comparador" data-requiere="compras.html#comparador">Comparativa de cotizaciones</a>
+          <a href="alertas-stock.html">Alertas de Stock</a>
+          <a href="stock-historico.html">Stock histórico</a>
+          <a href="productos-en-transito.html">Productos en tránsito</a>
+          <a href="pedidos-pantallas.html">Productos a pedido</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navComercial')">Comercial ▾</button>
+        <div class="nav-dropdown-menu" id="navComercial">
+          <a href="oportunidades-comerciales.html">Ventas</a>
+          <a href="detalle-ventas.html">Detalle de ventas</a>
+          <a href="clientes-recurrentes.html">Clientes recurrentes</a>
+          <a href="cotizaciones-clientes.html">Cotizaciones</a>
+          <a href="compra-agil.html">Compra Ágil</a>
+          <a href="metas-de-venta.html">Metas de venta</a>
+          <a href="clientes-whatsapp.html">WhatsApp</a>
+          <a href="llamadas.html">Llamadas</a>
+          <a href="indexscale.html">IndexScale</a>
+          <a href="modelos-compatibles.html">Modelos compatibles</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSoporte')">Soporte ▾</button>
+        <div class="nav-dropdown-menu" id="navSoporte">
+          <a href="tickets.html">Tickets ERP (ex Zoho Desk)</a>
+          <a href="chat-en-vivo.html">Chat en vivo (ex SalesIQ)</a>
+          <a href="formularios.html">Formularios (ex Zoho Forms)</a>
+          <a href="mailing.html">Mailing (ex Zoho Campaigns)</a>
+          <a href="soporte-indexpro.html">IndexPro</a>
+          <a href="reportar-error.html">Reportar error</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navServicioTecnico')">Servicio Técnico ▾</button>
+        <div class="nav-dropdown-menu" id="navServicioTecnico">
+          <a href="servicio-tecnico.html">Servicio Técnico</a>
+          <a href="agenda-servicio.html">Agenda de visitas</a>
+          <a href="identificacion-modelos.html">Identificación de Modelos</a>
+          <a href="electronica.html">Electrónica</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navSitioWeb')">Sitio Web ▾</button>
+        <div class="nav-dropdown-menu" id="navSitioWeb">
+          <a href="sitio-web.html#resumen">Resumen</a>
+          <a href="sitio-web.html#stock">Stock oculto</a>
+          <a href="sitio-web.html#precios">Precios</a>
+          <a href="sitio-web.html#skus">SKU de referencia</a>
+          <a href="sitio-web.html#envio">Cotizador de envío</a>
+          <a href="sitio-web.html#filtros">Filtros por marca</a>
+          <a href="sitio-web.html#compat">Compatibilidad</a>
+          <a href="sitio-web.html#modelos">Modelos detectados</a>
+          <a href="sitio-web.html#buscador" data-requiere="buscador-ia.html">Buscador IA</a>
+          <a href="sitio-web.html#descuentos" data-requiere="descuentos-web.html">Descuentos web</a>
+        </div>
+      </div>
+      <div class="nav-dropdown">
+        <button type="button" class="nav-dropdown-btn" onclick="toggleNavDropdown(event,'navAnalisis')">Análisis ▾</button>
+        <div class="nav-dropdown-menu" id="navAnalisis">
+          <a href="analisis.html">Análisis</a>
+          <a href="productos-estancados.html">Productos estancados</a>
+          <a href="frecuencia-precio.html">Frecuencia y precio</a>
+          <a href="google-analytics.html">Google Analytics</a>
+          <a href="google-ads.html">Google Ads</a>
+          <a href="search-console.html">Search Console</a>
+          <a href="instagram.html">Instagram</a>
+          <a href="comparativo-ventas.html">Comparativo de ventas</a>
+          <a href="ventas-vs-ads.html">Ventas vs Google Ads</a>
+          <a href="widget-whatsapp.html">Widget WhatsApp</a>
+          <a href="productos-nuevos.html">Productos Nuevos</a>
+          <a href="ejecutivos-whatsapp.html">Ejecutivos WhatsApp</a>
+        </div>
+      </div>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+  </header>
+
+  <h1>Laboratorio de inventario</h1>
+  <div class="sub">Ventas y quiebres de cada producto, por semana (últimas 52) o por mes (últimos 12), con datos de Bsale. Haz clic en un producto para verlo en el gráfico; sin selección, el gráfico suma todo lo filtrado.</div>
+
+  <div class="filtros">
+    <div class="segmento">
+      <button class="btn-ghost active" id="btnSemana" onclick="setPeriodo('semana')">Semanas</button>
+      <button class="btn-ghost" id="btnMes" onclick="setPeriodo('mes')">Meses</button>
+    </div>
+    <label class="campo">Columnas
+      <select id="fMetrica" onchange="redibujar()">
+        <option value="v">Unidades vendidas</option>
+        <option value="q">Días sin stock</option>
+        <option value="st">Stock al cierre</option>
+        <option value="e">Entradas a bodega</option>
+        <option value="n">Venta neta ($)</option>
+      </select>
+    </label>
+    <input type="search" id="fBusca" placeholder="Buscar SKU o producto…" oninput="filtrarProductos()">
+    <select id="fCategoria" onchange="filtrarProductos()"></select>
+    <select id="fMarca" onchange="filtrarProductos()"></select>
+    <select id="fProveedor" onchange="filtrarProductos()"></select>
+    <select id="fEstado" onchange="filtrarProductos()">
+      <option value="ventas">Con ventas en el período</option>
+      <option value="">Todos (con ventas o con stock)</option>
+      <option value="quiebre">Con ventas y días sin stock</option>
+      <option value="sin">Sin stock hoy</option>
+    </select>
+    <button class="btn-ghost btn-exportar" onclick="exportar()" title="Todos los productos filtrados, con la columna elegida en cada período">Descargar CSV</button>
+  </div>
+
+  <div id="labAviso"></div>
+  <div id="labEstado" class="vacio">Cargando…</div>
+
+  <div class="lab" id="labContenido" style="display:none;">
+    <section class="panel">
+      <div class="tabla-wrap" id="labTabla"></div>
+      <div class="pie-tabla"><span id="labCuenta"></span><button class="btn-ghost" id="btnMas" onclick="mostrarMas()" style="display:none;"></button></div>
+      <div class="nota">
+        <b>Cómo leerlo.</b> La venta es la de boletas y facturas menos notas de crédito (sin notas de venta ni pedidos). Un <b>día sin stock</b> es un día que cerró en 0 y sin ventas;
+        el stock pasado se reconstruye desde el de hoy (Bsale no lo guarda), así que es una estimación. Las celdas en rojo tienen días sin stock. El período en curso se muestra
+        pero no entra en totales ni promedios. «Entradas» incluye compras, devoluciones y traslados. Sin costos ni márgenes.
+      </div>
+    </section>
+    <aside class="panel panel-graf" id="labPanel"></aside>
+  </div>
+</div>
+<div class="graf-tip" id="tip"></div>
+
+<script src="restriccion-usuario.js"></script>
+<script src="etiquetas-botones.js"></script>
+<script src="menu-herramientas.js"></script>
+<script src="tablas-ordenables.js"></script>
+<script src="laboratorio-calculo.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const escapeHtml = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const fmt = n => n == null ? '—' : new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 }).format(n);
+const fmtPesos = n => n == null ? '—' : '$' + new Intl.NumberFormat('es-CL').format(Math.round(n));
+const fmtFecha = f => f ? f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(0, 4) : '—';
+const fmtMomento = v => v ? new Date(v).toLocaleString('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const METRICAS = { v: 'Vendidas', q: 'Días sin stock', st: 'Stock al cierre', e: 'Entradas', n: 'Venta neta' };
+const PAGINA = 50;
+
+let rolActual = null, periodo = 'semana', datos = null, filtrados = [], limite = PAGINA, elegido = null, completando = false;
+let orden = { col: 'res.total', dir: -1 };
+const cache = {};
+
+const etiqueta = p => periodo === 'mes' ? MESES[Number(p.ini.slice(5, 7)) - 1] + ' ' + p.ini.slice(2, 4) : p.ini.slice(8, 10) + '-' + p.ini.slice(5, 7);
+const rangoTexto = p => (periodo === 'mes' ? etiqueta(p) : `semana del ${fmtFecha(p.ini)} al ${fmtFecha(p.fin)}`) + (p.enCurso ? ' (en curso)' : '');
+
+async function cargarSesionUsuario(){
+  try{
+    const res = await fetch('/api/auth-session');
+    if(!res.ok) return;
+    const u = await res.json();
+    $('userBox').innerHTML = `<span>Hola, <b>${escapeHtml(u.nombre || u.email)}</b></span>`;
+    rolActual = u.rol;
+    aplicarRestriccionesUsuario(u.rol);
+    aplicarRestriccionPaginas(u.paginas);
+    if(u.rol === 'admin') ['navUsuarios', 'navActualizaciones', 'navMercadoLibre'].forEach(id => { const n = $(id); if(n) n.style.display = ''; });
+  }catch(err){ /* silencioso */ }
+}
+async function cerrarSesion(){
+  await fetch('/api/auth-session', { method: 'DELETE' });
+  location.href = '/login.html';
+}
+
+// ---------- Carga ----------
+async function cargar(silencioso){
+  const pedido = periodo;
+  if(!silencioso && !cache[pedido]){ $('labEstado').style.display = ''; $('labEstado').className = 'vacio'; $('labEstado').textContent = 'Cargando ventas y stock… puede tardar unos segundos.'; $('labContenido').style.display = 'none'; }
+  try{
+    if(!cache[pedido] || silencioso){
+      const res = await fetch('/api/negocio?recurso=laboratorio-inventario&periodo=' + pedido);
+      const d = await res.json();
+      if(d.error) throw new Error(d.error + (d.detail ? ' — ' + d.detail : ''));
+      d.productos.forEach(p => { p.res = LAB.resumir(p, d.periodos); });
+      cache[pedido] = d;
+    }
+    if(pedido !== periodo) return; // cambió de vista mientras cargaba
+    datos = cache[pedido];
+    $('labEstado').style.display = 'none';
+    $('labContenido').style.display = '';
+    pintarAviso();
+    llenarListas();
+    filtrarProductos(true);
+  }catch(err){
+    if(silencioso) return;
+    $('labEstado').style.display = ''; $('labEstado').className = 'error'; $('labEstado').textContent = 'No se pudo cargar: ' + err.message;
+  }
+}
+
+function setPeriodo(p){
+  if(p === periodo) return;
+  periodo = p;
+  $('btnSemana').classList.toggle('active', p === 'semana');
+  $('btnMes').classList.toggle('active', p === 'mes');
+  if(orden.col.startsWith('p:')) orden = { col: 'res.total', dir: -1 };
+  limite = PAGINA;
+  cargar();
+}
+
+function llenarListas(){
+  const poner = (id, clave, todos) => {
+    const actual = $(id).value;
+    const valores = [...new Set(datos.productos.map(p => p[clave]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+    $(id).innerHTML = `<option value="">${todos}</option>` + valores.map(v => `<option>${escapeHtml(v)}</option>`).join('');
+    $(id).value = valores.includes(actual) ? actual : '';
+    $(id).style.display = valores.length ? '' : 'none';
+  };
+  poner('fCategoria', 'categoria', 'Todas las categorías');
+  poner('fMarca', 'marca', 'Todas las marcas');
+  poner('fProveedor', 'proveedor', 'Todos los proveedores');
+}
+
+// ---------- Datos que faltan ----------
+function pintarAviso(){
+  if(completando) return;
+  const est = datos.estado, caja = $('labAviso');
+  const leido = `<div class="vacio" style="padding-top:0;">Ventas leídas de Bsale: ${fmtMomento(est.ventasLeidasEn)} · stock leído: ${fmtMomento(est.stockLeidoEn)}</div>`;
+  if(est.completo){ caja.innerHTML = leido; return; }
+  const falta = [];
+  if(est.ventasMesesFaltan.length) falta.push(`las ventas de ${est.ventasMesesFaltan.length} ${est.ventasMesesFaltan.length === 1 ? 'mes' : 'meses'} (${est.ventasMesesFaltan.join(', ')})`);
+  falta.push(...est.stockFalta);
+  caja.innerHTML = `<div class="aviso">Los datos están <b>incompletos</b>: falta traer ${escapeHtml(falta.join(', '))}. Mientras tanto las ventas o los días sin stock pueden salir errados.` +
+    (rolActual === 'admin' ? '<button class="btn-ghost" onclick="completarDatos()">Completar desde Bsale</button>' : ' Pídele a un administrador que los complete.') + '</div>';
+}
+
+const pedir = async url => {
+  const res = await fetch(url, { method: 'POST' });
+  const d = await res.json();
+  if(d.error) throw new Error(d.error + (d.detail ? ' — ' + d.detail : ''));
+  return d;
+};
+
+// Trae de Bsale lo que falte, por tandas, con el avance en %.
+async function completarDatos(){
+  if(completando) return;
+  completando = true;
+  const caja = $('labAviso'), est = datos.estado;
+  const avance = (pct, texto) => { caja.innerHTML = `<div class="aviso"><b>${pct}%</b><span class="barra"><i style="width:${pct}%"></i></span>${escapeHtml(texto)}. Deja la página abierta.</div>`; };
+  const meses = est.ventasMesesFaltan;
+  const pasos = meses.length + (est.stockFalta.length ? 1 : 0);
+  try{
+    for(let m = 0; m < meses.length; m++){
+      for(let i = 0; i < 400; i++){
+        const d = await pedir('/api/negocio?recurso=ventas-detalle-sync&mes=' + meses[m]);
+        avance(Math.min(99, Math.round(((m + d.porcentaje / 100) / pasos) * 100)), 'Trayendo las ventas de ' + meses[m]);
+        if(d.completo || (d.docs && d.docs.completo)) break; // los costos no se usan aquí
+      }
+    }
+    if(est.stockFalta.length){
+      for(let i = 0; i < 600; i++){
+        const d = await pedir('/api/negocio?recurso=stock-historico-sync' + (i === 0 ? '&abrir=1&forzar=1' : ''));
+        avance(Math.min(99, Math.round(((meses.length + d.porcentaje / 100) / pasos) * 100)), 'Stock histórico: leyendo ' + d.fase);
+        if(d.completo) break;
+      }
+    }
+  }catch(err){
+    completando = false;
+    caja.innerHTML = `<div class="error">Se cortó la lectura: ${escapeHtml(err.message)}. <button class="btn-ghost" onclick="completarDatos()">Continuar</button></div>`;
+    return;
+  }
+  completando = false;
+  delete cache.semana; delete cache.mes;
+  cargar();
+}
+
+// Pone al día las ventas de hoy en segundo plano (lo mismo que hace Detalle de ventas) y vuelve a leer.
+async function ponerAlDiaHoy(){
+  try{
+    for(let i = 0; i < 8; i++){
+      const d = await pedir('/api/negocio?recurso=ventas-detalle-hoy');
+      if(d.necesitaMes) return;
+      if(d.listo){ if(completando) return; delete cache.semana; delete cache.mes; await cargar(true); return; }
+    }
+  }catch(err){ /* se muestran las ventas ya leídas */ }
+}
+
+// ---------- Tabla ----------
+function filtrarProductos(mantener){
+  if(!datos) return;
+  if(mantener !== true) limite = PAGINA;
+  filtrados = LAB.filtrar(datos.productos, { busca: $('fBusca').value, categoria: $('fCategoria').value, marca: $('fMarca').value, proveedor: $('fProveedor').value, estado: $('fEstado').value });
+  if(elegido && !filtrados.some(p => p.sku === elegido)) elegido = null;
+  redibujar();
+}
+function redibujar(){
+  if(!datos) return;
+  filtrados = LAB.ordenar(filtrados, orden.col, orden.dir, $('fMetrica').value);
+  dibujarTabla();
+  dibujarPanel();
+}
+function ordenarPor(col){
+  orden = { col, dir: orden.col === col ? -orden.dir : (['sku', 'nombre', 'categoria'].includes(col) ? 1 : -1) };
+  redibujar();
+}
+function mostrarMas(){ limite += PAGINA * 2; dibujarTabla(); }
+function elegir(i){
+  const p = filtrados[i];
+  elegido = elegido === p.sku ? null : p.sku;
+  document.querySelectorAll('#labTabla tbody tr').forEach((tr, j) => tr.classList.toggle('elegido', filtrados[j] && filtrados[j].sku === elegido));
+  dibujarPanel();
+  if(elegido && window.innerWidth <= 1200) $('labPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function celdaPeriodo(p, i, metrica){
+  const v = p[metrica][i], q = p.q[i];
+  const dias = datos.periodos[i].dias;
+  const clase = q > 0 ? (q >= dias / 2 ? ' quiebre-fuerte' : ' quiebre') : '';
+  const texto = v == null ? '—' : metrica === 'n' ? fmtPesos(v) : fmt(v);
+  return `<td class="num${clase}${!v ? ' cero' : ''}"${q > 0 ? ` title="${q} ${q === 1 ? 'día' : 'días'} sin stock"` : ''}>${texto}</td>`;
+}
+
+function dibujarTabla(){
+  const metrica = $('fMetrica').value;
+  const cuantos = datos.periodos.filter(p => !p.enCurso).length;
+  const flecha = c => orden.col === c ? (orden.dir > 0 ? ' ▲' : ' ▼') : '';
+  const th = (col, texto, titulo, clase = 'num') => `<th class="${clase}" style="cursor:pointer;" onclick="ordenarPor('${col}')" title="${titulo || 'Ordenar por esta columna'}">${texto}${flecha(col)}</th>`;
+  const recientes = datos.periodos.map((p, i) => i).reverse(); // lo más nuevo primero
+  const cab = th('nombre', 'Producto', '', 'col-prod') +
+    th('stock', 'Stock hoy') + th('enCamino', 'En camino') +
+    th('res.total', `Vendidas ${cuantos} ${periodo === 'mes' ? 'meses' : 'sem.'}`) +
+    th('res.promedio', periodo === 'mes' ? 'Prom. mes' : 'Prom. sem.', 'Promedio desde que el producto existe') +
+    th('res.diasQuiebre', 'Días sin stock') + th('res.pctQuiebre', '% sin stock') + th('quiebres', 'Quiebres', 'Veces que se quedó sin stock') +
+    recientes.map(i => th('p:' + i, etiqueta(datos.periodos[i]) + (datos.periodos[i].enCurso ? ' *' : ''), METRICAS[metrica] + ' — ' + rangoTexto(datos.periodos[i]))).join('');
+  const filas = filtrados.slice(0, limite).map((p, j) =>
+    `<tr class="${p.sku === elegido ? 'elegido' : ''}" onclick="elegir(${j})">` +
+    `<td class="col-prod"><span class="sku">${escapeHtml(p.sku)}</span>${escapeHtml(p.nombre)}</td>` +
+    `<td class="num"><b>${fmt(p.stock)}</b></td><td class="num${p.enCamino ? '' : ' cero'}">${fmt(p.enCamino)}</td>` +
+    `<td class="num"><b>${fmt(p.res.total)}</b></td><td class="num">${fmt(p.res.promedio)}</td>` +
+    `<td class="num${p.res.pctQuiebre > 20 ? ' peor' : ''}">${fmt(p.res.diasQuiebre)}</td><td class="num${p.res.pctQuiebre > 20 ? ' peor' : ''}">${fmt(p.res.pctQuiebre)}%</td><td class="num">${fmt(p.quiebres)}</td>` +
+    recientes.map(i => celdaPeriodo(p, i, metrica)).join('') + '</tr>').join('');
+  const caja = $('labTabla'), x = caja.scrollLeft;
+  caja.innerHTML = `<table data-sin-orden><thead><tr>${cab}</tr></thead><tbody>${filas || '<tr><td class="vacio" colspan="9">No hay productos que calcen con el filtro.</td></tr>'}</tbody></table>`;
+  caja.scrollLeft = x;
+  $('labCuenta').textContent = `${fmt(filtrados.length)} de ${fmt(datos.productos.length)} productos · columnas: ${METRICAS[metrica].toLowerCase()}, de la más nueva a la más antigua (* en curso)`;
+  const falta = filtrados.length - limite;
+  $('btnMas').style.display = falta > 0 ? '' : 'none';
+  $('btnMas').textContent = `Mostrar ${fmt(Math.min(PAGINA * 2, falta))} más`;
+}
+
+// ---------- Panel del gráfico ----------
+function dibujarPanel(){
+  const uno = elegido ? datos.productos.find(p => p.sku === elegido) : null;
+  const n = datos.periodos.length;
+  const serie = uno || LAB.totalizar(filtrados, n);
+  const panel = $('labPanel');
+  const res = uno ? uno.res : LAB.resumir(serie, datos.periodos);
+  const kpi = (lbl, big) => `<div class="kpi"><div class="lbl">${lbl}</div><div class="big">${big}</div></div>`;
+  const cual = periodo === 'mes' ? 'mes' : 'semana';
+  panel.innerHTML =
+    `<h2>${uno ? escapeHtml(uno.nombre) : `Total de ${fmt(filtrados.length)} productos filtrados`}</h2>` +
+    `<div class="vacio" style="padding:0;">${uno ? `${escapeHtml(uno.sku)} · ${escapeHtml(uno.categoria)}${uno.marca ? ' · ' + escapeHtml(uno.marca) : ''}${uno.proveedor ? ' · última compra a ' + escapeHtml(uno.proveedor) + (uno.ultimaCompra ? ' el ' + fmtFecha(uno.ultimaCompra) : '') : ''} · activo desde ${fmtFecha(uno.activoDesde)}` : 'Haz clic en un producto de la tabla para verlo solo.'}</div>` +
+    '<div class="kpis">' +
+      kpi('Vendidas', fmt(res.total)) + kpi('Promedio por ' + cual, fmt(uno ? res.promedio : res.total / Math.max(1, n - 1))) +
+      (uno ? kpi('Stock hoy', fmt(uno.stock)) + kpi('Días sin stock', fmt(res.diasQuiebre)) : kpi('Venta neta', fmtPesos(res.neto))) +
+    '</div>' +
+    (uno ? `<button class="btn-ghost" onclick="quitarSeleccion()">Ver el total filtrado</button>` : '') +
+    `<div class="graf-titulo">Unidades vendidas por ${cual}</div><div class="graf" id="gVentas"></div>` +
+    `<div class="graf-titulo">${uno ? 'Días sin stock' : 'Días sin stock sumados entre productos'} por ${cual}</div><div class="graf" id="gQuiebre"></div>` +
+    `<div class="graf-titulo">Stock al cierre de cada ${cual}</div><div class="graf" id="gStock"></div>` +
+    `<div class="graf-titulo">Los mismos datos en tabla</div><div class="tabla-wrap tabla-serie"><table><thead><tr><th>${periodo === 'mes' ? 'Mes' : 'Semana desde'}</th><th class="num">Vendidas</th><th class="num">Días sin stock</th><th class="num">Stock cierre</th><th class="num">Entradas</th><th class="num">Venta neta</th></tr></thead><tbody>` +
+      datos.periodos.map((p, i) => ({ p, i })).reverse().map(({ p, i }) =>
+        `<tr><td data-valor="${p.ini}">${periodo === 'mes' ? etiqueta(p) : fmtFecha(p.ini)}${p.enCurso ? ' *' : ''}</td><td class="num">${fmt(serie.v[i])}</td><td class="num${serie.q[i] > 0 ? ' peor' : ''}">${fmt(serie.q[i])}</td><td class="num">${fmt(serie.st[i])}</td><td class="num">${fmt(serie.e[i])}</td><td class="num">${fmtPesos(serie.n[i])}</td></tr>`).join('') +
+    '</tbody></table></div>';
+  grafico($('gVentas'), serie.v, '#0F766E', 'barras', 'vendidas');
+  grafico($('gQuiebre'), serie.q, '#DC2626', 'barras', 'días sin stock');
+  grafico($('gStock'), serie.st, '#2563EB', 'linea', 'en stock');
+}
+function quitarSeleccion(){ elegido = null; redibujar(); }
+
+// Un gráfico de una sola serie (barras o línea) en SVG, con el valor al pasar el mouse.
+function grafico(caja, valores, color, tipo, unidad){
+  const W = 560, H = 130, IZQ = 38, DER = 6, ARR = 8, ABA = 18;
+  const nums = valores.map(v => v == null ? 0 : v);
+  const max = Math.max(1, ...nums), min = Math.min(0, ...nums);
+  const paso = Math.pow(10, Math.floor(Math.log10(max - min))), tope = Math.ceil(max / paso) * paso;
+  const ancho = (W - IZQ - DER) / valores.length;
+  const y = v => ARR + (H - ARR - ABA) * (1 - (v - min) / (tope - min));
+  const x = i => IZQ + ancho * i;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(unidad)} por período">`;
+  for(const g of [...new Set([min, tope / 2, tope])]) svg += `<line x1="${IZQ}" x2="${W - DER}" y1="${y(g)}" y2="${y(g)}" stroke="#E3E7DC" stroke-width="1"/><text x="${IZQ - 5}" y="${y(g) + 3}" text-anchor="end" font-size="9" fill="#6B7568">${fmt(Math.round(g))}</text>`;
+  const cada = periodo === 'mes' ? 2 : 8;
+  datos.periodos.forEach((p, i) => { if((valores.length - 1 - i) % cada === 0) svg += `<text x="${x(i) + ancho / 2}" y="${H - 5}" text-anchor="middle" font-size="9" fill="#6B7568">${etiqueta(p)}</text>`; });
+  if(tipo === 'barras'){
+    valores.forEach((v, i) => {
+      if(!v) return;
+      const a = y(Math.max(v, 0)), b = y(Math.min(v, 0));
+      svg += `<rect x="${x(i) + 1}" y="${a}" width="${Math.max(1, ancho - 2)}" height="${Math.max(1, b - a)}" rx="2" fill="${color}"${datos.periodos[i].enCurso ? ' opacity="0.45"' : ''}/>`;
+    });
+  } else {
+    let trazo = '', arriba = false;
+    valores.forEach((v, i) => { if(v == null){ arriba = false; return; } trazo += `${arriba ? 'L' : 'M'}${(x(i) + ancho / 2).toFixed(1)} ${y(v).toFixed(1)} `; arriba = true; });
+    svg += `<path d="${trazo}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  valores.forEach((v, i) => { svg += `<rect x="${x(i)}" y="0" width="${ancho}" height="${H - ABA}" fill="transparent" data-i="${i}"/>`; });
+  caja.innerHTML = svg + '</svg>';
+  const tip = $('tip');
+  caja.onmousemove = ev => {
+    const i = ev.target.dataset && ev.target.dataset.i;
+    if(i == null){ tip.style.display = 'none'; return; }
+    tip.innerHTML = `${escapeHtml(rangoTexto(datos.periodos[i]))}<br><b>${fmt(valores[i])}</b> ${escapeHtml(unidad)}`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(ev.clientX + 12, window.innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = (ev.clientY - tip.offsetHeight - 10) + 'px';
+  };
+  caja.onmouseleave = () => { tip.style.display = 'none'; };
+}
+
+// ---------- Descarga ----------
+function exportar(){
+  if(!datos || !filtrados.length){ alert('No hay productos para descargar.'); return; }
+  const metrica = $('fMetrica').value;
+  const blob = new Blob([LAB.csv(filtrados, datos.periodos, metrica, METRICAS[metrica])], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `laboratorio-${periodo}-${METRICAS[metrica].toLowerCase().replace(/ /g, '-')}-${datos.hoy}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+(async () => {
+  await cargarSesionUsuario();
+  await cargar();
+  if(datos) ponerAlDiaHoy();
+})();
+</script>
+</body>
+</html>
