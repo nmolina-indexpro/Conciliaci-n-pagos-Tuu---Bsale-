@@ -19,6 +19,7 @@ test('el resumen lleva el producto elegido, el mencionado por SKU y lo que viene
   assert.match(r, /PRODUCTO ELEGIDO EN LA TABLA:\nSKU ABCD-01/);
   assert.match(r, /PRODUCTO MENCIONADO:\nSKU ZZZZ-99/);
   assert.match(r, /demanda\/sem 2 /);
+  assert.match(r, /cuenta de la compra sugerida: demanda diaria 2 ÷ 7 = 0,29; × \(15 \+ 7 días\)/);
   assert.match(r, /ENVIO 1: llega 2027-01-02, 13 unidades en 2 líneas, sin cruzar: OTRO \(3\)/);
   assert.match(r, /SE AGOTAN ANTES DE QUE LLEGUE LO QUE VIENE \(1/);
   assert.ok(r.length <= UICHAT.MAXIMO);

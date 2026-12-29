@@ -12,6 +12,15 @@
   const llegada = (p) => (p.a.llegadas || []).reduce((m, l) => (!m || l.llega < m.llega ? l : m), null);
   const diasHasta = (hoy, f) => Math.round((Date.parse(f) - Date.parse(hoy)) / 86400000);
 
+  // La cuenta de la compra sugerida ya hecha, con los decimales: así la explicación cuadra con la cifra de la tabla y no redondea por el camino.
+  function cuenta(p, d) {
+    const a = p.a;
+    if (!(a.demSem > 0)) return null;
+    const dia = a.demSem / 7, dias = a.lead + d.parametros.revision, necesario = dia * dias + a.seguridad, resto = necesario - Math.max(0, p.stock) - a.transito;
+    return `cuenta de la compra sugerida: demanda diaria ${n2(a.demSem)} ÷ 7 = ${n2(dia)}; × (${a.lead} + ${d.parametros.revision} días) = ${n2(dia * dias)}; + seguridad ${a.seguridad} = ${n2(necesario)}; − stock ${n2(Math.max(0, p.stock))} − en tránsito ${n2(a.transito)} = ${n2(resto)} → ` +
+      (a.sugerida > 0 ? `redondeado hacia arriba: ${a.sugerida}` : 'no hay que comprar (0)');
+  }
+
   function detalle(p, d) {
     const a = p.a, completas = d.periodos.map((x, i) => (x.enCurso ? -1 : i)).filter((i) => i >= 0).slice(-Math.max(26, d.parametros.semanasDemanda));
     return [
@@ -19,6 +28,7 @@
       `stock ${n2(p.stock)} · en tránsito ${n2(a.transito)} · demanda/sem ${n2(a.demSem)}${a.pocosDatos ? ' (poco confiable: menos de 28 días con stock)' : ''} · promedio simple ${n2(a.demBruta)} · sigma ${n2(a.sigma)} · usa pronóstico: ${a.conPronostico ? 'sí' : 'no'}`,
       `plazo ${n2(a.lead)} días (${a.leadFuente}) · revisión ${d.parametros.revision} · nivel de servicio ${n2(a.servicio)} % (z ${n2(a.z)}) · stock de seguridad ${n2(a.seguridad)} · punto de reposición ${n2(a.puntoReposicion)}`,
       `compra sugerida ${n2(a.sugerida)} · falta sin tránsito ${n2(a.necesidad)} · cobertura ${n2(a.cobertura)} días · se agota ${a.fechaAgota || 'no en el horizonte'} · estado ${d.estados[a.estado]?.nombre || a.estado} · riesgo ${d.riesgos[a.riesgo]?.nombre || 'sin dato'} · clase ${a.clase || 'sin dato'} · CV ${n2(a.cv)}`,
+      cuenta(p, d),
       `vendido 4/13/52 semanas: ${n2(a.v4)} / ${n2(a.v13)} / ${n2(a.v52)} · días sin stock ${n2(a.diasSin)} · disponibilidad ${n2(a.disponibilidad)} % · quiebres ${n2(a.eventos)}`,
       (a.llegadas || []).length ? 'llegadas: ' + a.llegadas.map((l) => `${n2(l.cantidad)} el ${l.llega} (${corto(l.referencia || l.origen, 40)}${l.atrasado ? ', atrasada' : ''})`).join('; ') : 'llegadas: ninguna',
       p.pron && p.pron.ok ? `pronóstico/sem ${n2(p.pron.semana)} · ${p.pron.metodo.nombre} (${p.pron.metodo.parametros}) · RMSE ${n2(p.pron.rmse)} · WAPE ${n2(p.pron.wape)} % · sesgo ${n2(p.pron.sesgo)}` : null,
