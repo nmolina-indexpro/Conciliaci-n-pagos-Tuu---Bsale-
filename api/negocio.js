@@ -6783,8 +6783,8 @@ async function manejarFormulariosResumenSemanal(req, res) {
 }
 
 // Traspaso de stock entre modelos de pantalla (notificación 'traspaso-stock-modelos', ver lib/traspaso-stock.js): cuando un modelo que NO es el principal de su grupo
-// llega a 0 en Bsale, se avisa por correo para traspasarle stock desde el principal. Se revisa varias veces al día (cron); se avisa apenas se agota y se recuerda cada
-// 24 horas mientras siga sin resolverse (tabla traspaso_stock_estado). Sin cambios, no manda nada. ?probar=1&para=... manda el estado actual completo solo a esa persona;
+// llega a 0 en Bsale, se avisa por correo para traspasarle stock desde el principal. Se revisa los lunes, miércoles y viernes (cron); lo que siga sin resolverse se repite
+// en la revisión siguiente (tabla traspaso_stock_estado). Sin cambios, no manda nada. ?probar=1&para=... manda el estado actual completo solo a esa persona;
 // ?solo_ver=1 devuelve el correo armado sin enviarlo.
 async function stockBsaleDeSkus(skus) {
   return new Map(await Promise.all(skus.map(async s => [s, await stockBsaleDeSku(s)])));
@@ -6926,7 +6926,7 @@ async function manejarTraspasoStockNotificar(req, res) {
     // Un modelo se da por resuelto solo si hoy se lee con stock; si no se pudo leer, se conserva su estado para no avisar dos veces.
     const resueltosSeguros = resueltos.filter(s => (stock.get(s) ?? 0) > 0);
     if (resueltosSeguros.length) await sql`DELETE FROM traspaso_stock_estado WHERE sku = ANY(${resueltosSeguros}::text[]);`;
-    if (!avisar.length) return res.status(200).json({ ok: true, enviado: false, motivo: resumen.pendientes.length ? 'ya se avisó de los modelos agotados (se recuerda cada 24 h)' : 'ningún modelo no principal está agotado', pendientes: resumen.pendientes.length });
+    if (!avisar.length) return res.status(200).json({ ok: true, enviado: false, motivo: resumen.pendientes.length ? 'ya se avisó hoy de los modelos agotados (se repite en la próxima revisión)' : 'ningún modelo no principal está agotado', pendientes: resumen.pendientes.length });
 
     const { asunto, html } = armarCorreoTraspasoStock({ evaluados, tipos: new Map(avisar.map(a => [a.sku, a.tipo])), urlBase: URL_BASE_APP });
     const envios = await enviar(asunto, html);
@@ -16406,7 +16406,7 @@ async function consultarHandlerInterno(handler, query) {
   return cap.cuerpo;
 }
 
-// Correo diario (ver vercel.json): ejecutivos de ayer + 10 análisis de los últimos 7 días (los de la pestaña Analítica de Clientes WhatsApp),
+// Correo semanal de los viernes (ver vercel.json): ejecutivos y 10 análisis de los últimos 7 días hasta ayer (los de la pestaña Analítica de Clientes WhatsApp),
 // con el diseño de los demás correos (lib/whatsapp-resumen-correo.js). Destinatarios: ver TIPOS_NOTIFICACION['whatsapp-ejecutivos-diario'] / página Usuarios.
 // Reusa los mismos cálculos de la página (calcularWhatsappAnaliticaEjecutivos y manejarWhatsappAnalitica). Si la analítica falla, el correo sale igual con
 // los ejecutivos y lo avisa. ?solo_ver=1 (con CRON_SECRET) devuelve el correo armado sin enviarlo.
@@ -16425,24 +16425,25 @@ async function manejarWhatsappEjecutivosNotificarDiario(req, res) {
     }
     await asegurarTablaWhatsapp(sql);
 
+    // El período son los 7 días que terminan ayer (al salir el viernes: de viernes a jueves).
     const ayerStr = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
     const { rows: rangoRows } = await sql.query(
       `SELECT
-         ($1::date)::timestamp AT TIME ZONE 'America/Santiago' AS desde_ts,
-         (($1::date + 1))::timestamp AT TIME ZONE 'America/Santiago' AS hasta_ts;`,
+         (($1::date - 6))::timestamp AT TIME ZONE 'America/Santiago' AS desde_ts,
+         (($1::date + 1))::timestamp AT TIME ZONE 'America/Santiago' AS hasta_ts,
+         (($1::date - 13))::timestamp AT TIME ZONE 'America/Santiago' AS previa_ts;`,
       [ayerStr]
     );
     const { ejecutivos, sinAsignar, reasignadasPorFirma, asistente: asistenteFila } = await calcularWhatsappAnaliticaEjecutivos(sql, rangoRows[0].desde_ts, rangoRows[0].hasta_ts);
 
-    // El asistente IA (el bot) como un ejecutivo más: su fila en la tabla y su bloque de indicadores (ayer y últimos 7 días). Si falla, el correo sale igual sin él.
+    // El asistente IA (el bot) como un ejecutivo más: su fila en la tabla y su bloque de indicadores (esta semana y la anterior). Si falla, el correo sale igual sin él.
     let asistente = null;
     try {
-      const { rows: r7 } = await sql.query(`SELECT (($1::date - 6))::timestamp AT TIME ZONE 'America/Santiago' AS desde7_ts;`, [ayerStr]);
-      const [indAyer, indSemana] = await Promise.all([
+      const [indAnterior, indSemana] = await Promise.all([
+        calcularIndicadoresAsistente(sql, rangoRows[0].previa_ts, rangoRows[0].desde_ts),
         calcularIndicadoresAsistente(sql, rangoRows[0].desde_ts, rangoRows[0].hasta_ts),
-        calcularIndicadoresAsistente(sql, r7[0].desde7_ts, rangoRows[0].hasta_ts),
       ]);
-      asistente = resumirAsistente({ ayer: indAyer, semana: indSemana, modo: indSemana.modo });
+      asistente = resumirAsistente({ anterior: indAnterior, semana: indSemana, modo: indSemana.modo });
     } catch (e) {
       console.error('[whatsapp-ejecutivos-diario] no se pudieron calcular los indicadores del asistente IA', e);
     }
@@ -16478,7 +16479,7 @@ async function manejarWhatsappEjecutivosNotificarDiario(req, res) {
     if (envios.length > 0 && !esPruebaNotif(req)) await marcarNotificacionEnviada(sql, 'whatsapp-ejecutivos-diario', { asunto, html });
     return res.status(200).json({ ok: true, enviado: envios.length > 0, envios, ejecutivos, sinAsignar, seguimientos, avisoAnalitica });
   } catch (err) {
-    return res.status(500).json({ error: 'Error generando o enviando el resumen diario de ejecutivos de WhatsApp', detail: String(err) });
+    return res.status(500).json({ error: 'Error generando o enviando el resumen semanal de WhatsApp', detail: String(err) });
   }
 }
 

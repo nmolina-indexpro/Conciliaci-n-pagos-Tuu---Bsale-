@@ -151,7 +151,7 @@ crashing) rather than throwing — follow this pattern for new integrations.
 ## Asistente IA de WhatsApp = un ejecutivo más
 El bot (mensajes con `origen = 'bot'` en `whatsapp_mensajes`) cuenta como un ejecutivo más, con clave `bot` y nombre "Asistente IA" (`lib/whatsapp-asistente-ia.js`):
 sus mensajes nunca se atribuyen a una persona (ni por usuario ni por firma) ni quedan en "Autor no verificado". Tiene su fila en el Control de ejecutivos, en el correo
-diario de WhatsApp y en la analítica, más indicadores propios (`consultarIndicadoresAsistente`: conversaciones, tiempo de respuesta, solo con el asistente / pasaron a
+semanal de WhatsApp (viernes) y en la analítica, más indicadores propios (`consultarIndicadoresAsistente`: conversaciones, tiempo de respuesta, solo con el asistente / pasaron a
 ejecutivo, enlaces, ventas, noche, borradores). Clientes reales y pruebas internas (números de la lista de prueba) se cuentan por separado. Todo cambio de cálculo de
 ejecutivos de WhatsApp debe tratar `origen = 'bot'` como del asistente.
 

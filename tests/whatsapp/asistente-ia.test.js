@@ -124,13 +124,13 @@ test('si no hubo clientes reales, el resumen muestra las pruebas internas y lo r
   // el 12-nov solo hubo un cliente real; el 10-nov hubo reales y pruebas
   const semana = await consultarIndicadoresAsistente(sql, DESDE, HASTA, ['56911111111', '56922222222', '56933333333', '56944444444']);
   assert.equal(semana.reales.conversaciones, 0);
-  const ayer = semana;
-  const r = resumirAsistente({ ayer, semana, modo: 'prueba' });
+  const anterior = semana;
+  const r = resumirAsistente({ anterior, semana, modo: 'prueba' });
   assert.equal(r.alcance, 'pruebas');
   assert.equal(r.hayReales, false);
   assert.ok(r.textoModo.includes('Modo prueba'));
   const vacio = await consultarIndicadoresAsistente(sql, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', []);
-  const rv = resumirAsistente({ ayer: vacio, semana: vacio, modo: 'sombra' });
+  const rv = resumirAsistente({ anterior: vacio, semana: vacio, modo: 'sombra' });
   assert.equal(rv.hayDatos, false);
   assert.equal(resumirAsistentePeriodo({ periodo: vacio, modo: 'activo' }).hayDatos, false);
 });
@@ -172,16 +172,18 @@ test('utilidades: mediana y textos de duración', () => {
   assert.equal(CLAVE_ASISTENTE, 'bot');
 });
 
-test('el correo diario muestra al asistente IA como un ejecutivo más, con su bloque de indicadores y sin montos', async () => {
+test('el correo semanal muestra al asistente IA como un ejecutivo más, con su bloque de indicadores y sin montos', async () => {
   const { sql } = await escenario();
   const periodo = await consultarIndicadoresAsistente(sql, DESDE, HASTA, []);
-  const asistente = resumirAsistente({ ayer: periodo, semana: periodo, modo: 'activo' });
+  const asistente = resumirAsistente({ anterior: periodo, semana: periodo, modo: 'activo' });
   const ejecutivos = [{ nombre: 'Nathalia', nombreCorto: 'Nathalia', total: 4, inicia: 1, nuevas: 2, clienteVuelveAHablar: 2, recontactaProactivo: 0, seguimientos: 1 }];
   const { asunto, html, resumen } = armarCorreoWhatsapp({
     dia: '2026-11-10', ejecutivos, sinAsignar: { total: 1, inicia: 0, nuevas: 1, clienteVuelveAHablar: 0, recontactaProactivo: 0 },
     asistente, asistenteFila: filaAsistente({ total: 2, nuevas: 2, clienteVuelveAHablar: 0 }), urlBase: 'https://erp.example.test',
   });
-  assert.ok(asunto.includes('WhatsApp 2026-11-10'));
+  assert.ok(asunto.includes('WhatsApp, semana del 4 nov al 10 nov'), asunto);
+  assert.ok(html.includes('Resumen semanal de WhatsApp') && html.includes('Semana anterior'));
+  assert.ok(!/\bayer\b/i.test(html.replace(/hasta ayer/g, '')), 'el correo semanal no habla de "ayer"');
   assert.ok(html.includes('Asistente IA'));
   assert.ok(html.includes('indicadores propios'));
   assert.ok(html.includes('Quedaron solo con el asistente'));
@@ -194,13 +196,13 @@ test('el correo diario muestra al asistente IA como un ejecutivo más, con su bl
   assert.ok(resumen.destaca.some(d => d.texto.includes('asistente IA')));
 });
 
-test('el correo diario sigue saliendo igual si no hay datos del asistente o si falló su cálculo', () => {
+test('el correo semanal sigue saliendo igual si no hay datos del asistente o si falló su cálculo', () => {
   const base = { dia: '2026-11-10', ejecutivos: [{ nombre: 'David', nombreCorto: 'David', total: 1, inicia: 0, nuevas: 1, clienteVuelveAHablar: 0, recontactaProactivo: 0, seguimientos: 0 }], urlBase: 'https://erp.example.test' };
   const sin = armarCorreoWhatsapp(base);
   assert.ok(!sin.html.includes('indicadores propios'));
   assert.ok(!sin.html.includes('Asistente IA</b>'));
   const vacio = agregarAsistente({});
-  const conVacio = armarCorreoWhatsapp({ ...base, asistente: resumirAsistente({ ayer: vacio, semana: vacio, modo: 'sombra' }), asistenteFila: filaAsistente() });
+  const conVacio = armarCorreoWhatsapp({ ...base, asistente: resumirAsistente({ anterior: vacio, semana: vacio, modo: 'sombra' }), asistenteFila: filaAsistente() });
   assert.ok(conVacio.html.includes('no respondió ni preparó borradores'));
   assert.ok(!/undefined|NaN/.test(conVacio.html));
 });

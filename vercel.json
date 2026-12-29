@@ -93,7 +93,7 @@
     },
     {
       "path": "/api/negocio?recurso=cotizaciones-seguimiento-diario",
-      "schedule": "0 13 * * 1-5"
+      "schedule": "0 13 * * 1,4"
     },
     {
       "path": "/api/negocio?recurso=productos-estancados-flags-notificar",
@@ -125,7 +125,7 @@
     },
     {
       "path": "/api/negocio?recurso=whatsapp-ejecutivos-notificar-diario",
-      "schedule": "0 11 * * *"
+      "schedule": "0 11 * * 5"
     },
     {
       "path": "/api/negocio?recurso=resumen-cambios-enviar",
@@ -141,19 +141,7 @@
     },
     {
       "path": "/api/negocio?recurso=traspaso-stock-notificar",
-      "schedule": "0 12 * * *"
-    },
-    {
-      "path": "/api/negocio?recurso=traspaso-stock-notificar",
-      "schedule": "0 15 * * *"
-    },
-    {
-      "path": "/api/negocio?recurso=traspaso-stock-notificar",
-      "schedule": "0 18 * * *"
-    },
-    {
-      "path": "/api/negocio?recurso=traspaso-stock-notificar",
-      "schedule": "0 21 * * *"
+      "schedule": "0 12 * * 1,3,5"
     },
     {
       "path": "/api/negocio?recurso=recepciones-stock-notificar",
