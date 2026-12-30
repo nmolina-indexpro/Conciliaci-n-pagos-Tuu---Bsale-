@@ -131,7 +131,8 @@ test('con la IA encendida responde con ficha verificada, guarda la solicitud y r
   const r = await enviar(sql, ia, t, 'Necesito una batería para mi Asus X571GD');
   assert.equal(ia.llamadas.length, 1);
   assert.equal(r.o.estado, 'bot'); assert.equal(r.o.paso, 'ia'); assert.equal(r.o.cerrado, false);
-  const m = ultimoBot(r); assert.match(m.texto, /Precio: \$39\.990/); assert.match(m.texto, /utm_source=chat/);
+  const m = r.o.mensajes.find((x) => x.autor === 'bot' && /Precio/.test(x.texto)); assert.match(m.texto, /Precio: \$39\.990/); assert.match(m.texto, /utm_source=chat/);
+  assert.match(ultimoBot(r).texto, /déjame tu \*(nombre y )?WhatsApp\*/, 'tras la primera respuesta se ofrece dejar el WhatsApp');
   const { rows: [s] } = await sql.query(`SELECT datos FROM ch_sesiones WHERE token = $1`, [t]);
   assert.equal(s.datos.ia, true); assert.equal(s.datos.modelo, 'Asus X571GD'); assert.equal(s.datos.tipo, 'bateria'); assert.equal(s.datos.etapa, 'producto_disponible'); assert.equal(s.datos.solicitud.marca, 'Asus');
   const { rows: [reg] } = await sql.query(`SELECT * FROM ch_ia_registro`);

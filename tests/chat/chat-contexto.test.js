@@ -87,26 +87,21 @@ test('la IA recibe la página que mira el cliente', async () => {
   assert.match(llamadas[0].system, /Sigue la línea de la página/);
 });
 
-test('hacia el final se ofrece UNA vez mandar la información por WhatsApp; al dejarlo se anota con el nombre y queda como lead', async () => {
+test('con la primera respuesta se ofrece UNA vez dejar el WhatsApp; al dejarlo se anota con el nombre y queda como lead', async () => {
   const sql = await crearBase();
   await C.guardarAjustesIA(sql, { activa: true }, 'Prueba');
   const ia = iaFalsa();
   const ini = await publico(sql, ia, 'iniciar', { t: 5000, ctx_tipo: 'bateria', pagina: 'https://www.indexstore.cl/collections/baterias' });
   const t = ini.o.token;
   let r = await publico(sql, ia, 'enviar', { token: t, texto: 'Es un Asus X571GD', desde: 0 });
-  assert.equal(botTextos(r).filter((x) => /déjame tu/.test(x)).length, 0, 'con 1 mensaje todavía no');
-  r = await publico(sql, ia, 'enviar', { token: t, texto: 'Cuánto cuesta?', desde: 0 });
-  assert.equal(botTextos(r).filter((x) => /déjame tu/.test(x)).length, 0, 'con 2 mensajes y sin productos ni despedida todavía no');
-  r = await publico(sql, ia, 'enviar', { token: t, texto: 'Tienen stock?', desde: 0 });
-  const pedidos = botTextos(r).filter((x) => /déjame tu \*nombre y WhatsApp\*/.test(x));
-  assert.equal(pedidos.length, 1, 'con 3 mensajes del cliente se ofrece');
+  assert.equal(botTextos(r).filter((x) => /déjame tu \*nombre y WhatsApp\*/.test(x)).length, 1, 'con la primera respuesta se ofrece');
   let { rows } = await sql.query('SELECT datos FROM ch_sesiones WHERE token = $1', [t]);
   assert.equal(rows[0].datos.contacto_suave, 'pedido');
-  r = await publico(sql, ia, 'enviar', { token: t, texto: 'Y los envíos cuánto demoran?', desde: 0 });
+  r = await publico(sql, ia, 'enviar', { token: t, texto: 'Cuánto cuesta?', desde: 0 });
   assert.equal(botTextos(r).filter((x) => /déjame tu/.test(x)).length, 1, 'no se vuelve a ofrecer');
   // deja su contacto
   r = await publico(sql, ia, 'enviar', { token: t, texto: 'Juan Pérez +56 9 1234 5678', desde: 0 });
-  assert.match(botTextos(r).at(-1), /Gracias, Juan 🙌 Dejo tus datos anotados.*por WhatsApp/);
+  assert.match(botTextos(r).at(-1), /Gracias, Juan 🙌 Dejo tus datos anotados.*por WhatsApp\. Seguimos/);
   ({ rows } = await sql.query('SELECT nombre, telefono, datos, estado FROM ch_sesiones WHERE token = $1', [t]));
   assert.equal(rows[0].nombre, 'Juan Pérez');
   assert.ok(rows[0].telefono);
@@ -114,14 +109,32 @@ test('hacia el final se ofrece UNA vez mandar la información por WhatsApp; al d
   assert.equal(rows[0].estado, 'bot', 'la conversación sigue');
 });
 
-test('si ya dejó su contacto o se despide con poco avance, el momento se calcula bien', () => {
-  const msgs = (...t) => t.map((x, i) => ({ id: i + 1, autor: 'visitante', tipo: 'texto', texto: x }));
-  assert.equal(C.debePedirContactoSuave({ datos: {} }, msgs('hola', 'precio'), {}), false);
-  assert.equal(C.debePedirContactoSuave({ datos: {} }, msgs('hola', 'precio', 'stock'), {}), true);
-  assert.equal(C.debePedirContactoSuave({ datos: {} }, msgs('hola', 'ok, gracias'), {}), true, 'se despide');
-  assert.equal(C.debePedirContactoSuave({ datos: {} }, msgs('hola', 'precio'), { productos: [{}] }), true, 'ya recibió productos');
-  assert.equal(C.debePedirContactoSuave({ datos: {}, telefono: '+56912345678' }, msgs('a', 'b', 'c'), {}), false, 'ya tiene contacto');
-  assert.equal(C.debePedirContactoSuave({ datos: { contacto_suave: 'pedido' } }, msgs('a', 'b', 'c'), {}), false, 'ya se ofreció');
+test('si manda el WhatsApp junto con su consulta, se anota y además se le responde', async () => {
+  const sql = await crearBase();
+  await C.guardarAjustesIA(sql, { activa: true }, 'Prueba');
+  const llamadas = [];
+  const ia = iaFalsa(); const original = ia.correr; ia.correr = async (a) => { llamadas.push(a); return original(a); };
+  const ini = await publico(sql, ia, 'iniciar', { t: 5000, ctx_tipo: 'bateria' });
+  const t = ini.o.token;
+  await publico(sql, ia, 'enviar', { token: t, opcion: 'bateria', desde: 0 });
+  const antes = llamadas.length;
+  const r = await publico(sql, ia, 'enviar', { token: t, texto: '+56 9 1234 5678, mi notebook es un Asus X571GD', desde: 0 });
+  assert.equal(llamadas.length, antes + 1, 'la consulta la responde la IA');
+  const textos = botTextos(r);
+  assert.match(textos.at(-2), /Dejo tus datos anotados/);
+  assert.doesNotMatch(textos.at(-2), /Seguimos conversando/);
+  const { rows } = await sql.query('SELECT nombre, telefono, datos FROM ch_sesiones WHERE token = $1', [t]);
+  assert.ok(rows[0].telefono);
+  assert.equal(rows[0].nombre, null, 'no se toma la consulta como nombre');
+  assert.equal(rows[0].datos.contacto_suave, 'ok');
+});
+
+test('el contacto se ofrece solo si no lo ha dado ni se le ha ofrecido', () => {
+  const msgs = (...x) => x.map((texto, i) => ({ id: i + 1, autor: 'visitante', tipo: 'texto', texto }));
+  assert.equal(C.debePedirContactoSuave({ datos: {} }, msgs('hola')), true);
+  assert.equal(C.debePedirContactoSuave({ datos: {} }, []), false);
+  assert.equal(C.debePedirContactoSuave({ datos: {}, telefono: '+56912345678' }, msgs('a')), false, 'ya tiene contacto');
+  assert.equal(C.debePedirContactoSuave({ datos: { contacto_suave: 'pedido' } }, msgs('a')), false, 'ya se ofreció');
 });
 
 test('el flujo guiado también respeta la pregunta de la página', () => {
