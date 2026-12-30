@@ -18,6 +18,8 @@
 //
 // Las credenciales viven SOLO en el servidor, nunca en el navegador.
 
+import { exigirPagina } from '../lib/seguridad.js';
+
 const TIMEOUT_MS = 12000;
 const API_VERSION = '2024-10';
 
@@ -118,6 +120,7 @@ function credencialesShopify() {
 }
 
 export default async function handler(req, res) {
+  if (!(await exigirPagina(req, res, ['conciliacion.html']))) return;
   return manejarOrdenes(req, res);
 }
 

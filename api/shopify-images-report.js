@@ -4,6 +4,8 @@
 // página de Compras. Usa las mismas credenciales (Client Credentials Grant)
 // que ya usa shopify-report.js.
 
+import { exigirPagina } from '../lib/seguridad.js';
+
 const TIMEOUT_MS = 20000;
 const API_VERSION = '2024-10';
 
@@ -42,6 +44,7 @@ async function obtenerAccessToken(dominioLimpio, clientId, clientSecret) {
 }
 
 export default async function handler(req, res) {
+  if (!(await exigirPagina(req, res, ['compras.html']))) return;
   const domain = (process.env.SHOPIFY_STORE_DOMAIN || '').trim();
   const clientId = (process.env.SHOPIFY_CLIENT_ID || '').trim();
   const clientSecret = (process.env.SHOPIFY_CLIENT_SECRET || '').trim();

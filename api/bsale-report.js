@@ -11,6 +11,8 @@
 //
 // El access_token vive SOLO en el servidor (variable de entorno BSALE_ACCESS_TOKEN).
 
+import { exigirPagina } from '../lib/seguridad.js';
+
 const BSALE_BASE = 'https://api.bsale.io/v1';
 const TIMEOUT_MS = 15000;
 
@@ -83,6 +85,7 @@ function officeInfo(doc) {
 }
 
 export default async function handler(req, res) {
+  if (!(await exigirPagina(req, res, ['index.html', 'conciliacion.html']))) return;
   const { date, debug, officeId, startDate: qStart, endDate: qEnd } = req.query;
   const startDate = qStart || date;
   const endDate = qEnd || date;

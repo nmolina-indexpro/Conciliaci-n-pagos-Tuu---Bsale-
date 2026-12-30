@@ -23,6 +23,7 @@ const RUTAS_PUBLICAS = new Set([
   '/login.html',
   '/api/auth-login',
   '/api/auth-bootstrap',
+  '/captcha-acceso.js', // casilla «No soy un robot» del login y de recuperar contraseña
   '/recuperar-password.html',
   '/reset-password.html',
   '/cotizar-tienda.js',
@@ -265,28 +266,47 @@ async function verificarSesionEdge(token, secret) {
   }
 }
 
-// Estado ACTUAL del usuario (activo / vencimiento). El token dura 7 días: sin esto, una cuenta desactivada o vencida seguiría entrando hasta
-// que expire el token. Caché corta por instancia para no consultar la base en cada llamada; si la consulta falla se deja pasar (mismo
-// criterio que el perfil de páginas más abajo: una caída de la base no debe dejar a todos afuera).
+// Estado ACTUAL del usuario (activo, vencimiento y sesiones cerradas por cambio de contraseña). El token dura 7 días: sin esto, una cuenta
+// desactivada o con la clave cambiada seguiría entrando hasta que expire. Caché corta por instancia para no consultar la base en cada
+// llamada; si la consulta falla se deja pasar (mismo criterio que el perfil de páginas más abajo: una caída de la base no deja a todos afuera).
 const estadoUsuarios = new Map();
-async function usuarioSigueVigente(uid) {
+async function usuarioSigueVigente(sesion) {
+  const uid = sesion.uid;
   if (!uid) return true;
   const ahora = Date.now();
-  const c = estadoUsuarios.get(uid);
-  if (c && ahora < c.vence) return c.vigente;
-  let vigente = true;
-  let ok = true;
-  try {
-    const sql = await getSql();
-    const { rows } = await sql`SELECT activo, expira_en FROM usuarios WHERE id = ${uid};`;
-    const f = rows[0];
-    vigente = Boolean(f && f.activo && !(f.expira_en && new Date(f.expira_en).getTime() <= ahora));
-  } catch {
-    ok = false;
+  let c = estadoUsuarios.get(uid);
+  if (!c || ahora >= c.vence) {
+    c = { vigente: true, sesionesDesde: 0, vence: ahora + 10000 };
+    try {
+      const sql = await getSql();
+      // SELECT * a propósito: la columna sesiones_desde puede no existir todavía justo después de desplegar.
+      const { rows } = await sql`SELECT * FROM usuarios WHERE id = ${uid};`;
+      const f = rows[0];
+      c = {
+        vigente: Boolean(f && f.activo && !(f.expira_en && new Date(f.expira_en).getTime() <= ahora)),
+        sesionesDesde: f && f.sesiones_desde ? new Date(f.sesiones_desde).getTime() : 0,
+        vence: ahora + 60000,
+      };
+    } catch {
+      // Se usa el valor por defecto de arriba, por 10 segundos.
+    }
+    if (estadoUsuarios.size > 500) estadoUsuarios.clear();
+    estadoUsuarios.set(uid, c);
   }
-  if (estadoUsuarios.size > 500) estadoUsuarios.clear();
-  estadoUsuarios.set(uid, { vigente, vence: ahora + (ok ? 60000 : 10000) });
-  return vigente;
+  return c.vigente && !(c.sesionesDesde && (sesion.iat || 0) < c.sesionesDesde);
+}
+
+// Una petición que cambia datos y viene de OTRO origen (p. ej. otro subdominio de indexstore.cl, que comparte la cookie por ser el mismo
+// «sitio») se rechaza: así una página ajena no puede actuar con la sesión de quien la visita.
+function vieneDeOtroOrigen(req, url) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
+  const origen = req.headers.get('origin');
+  if (!origen) return false;
+  try {
+    return new URL(origen).host !== (req.headers.get('host') || url.host);
+  } catch {
+    return true;
+  }
 }
 
 export default async function middleware(req) {
@@ -347,9 +367,12 @@ export default async function middleware(req) {
     destino.searchParams.set('next', pathname);
     return Response.redirect(destino, 302);
   }
-  if (!(await usuarioSigueVigente(sesion.uid))) {
+  if (pathname.startsWith('/api/') && vieneDeOtroOrigen(req, url)) {
+    return new Response(JSON.stringify({ error: 'Origen no permitido' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+  }
+  if (!(await usuarioSigueVigente(sesion))) {
     if (pathname.startsWith('/api/')) {
-      return new Response(JSON.stringify({ error: 'La cuenta está desactivada o venció' }), {
+      return new Response(JSON.stringify({ error: 'La sesión ya no es válida. Vuelve a iniciar sesión.' }), {
         status: 401,
         headers: { 'Content-Type': 'application/json', 'Set-Cookie': 'session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' },
       });

@@ -3,6 +3,8 @@
 // El API Key vive SOLO en el servidor (variable de entorno TUU_API_KEY), nunca en el navegador.
 // Doc: https://developers.tuu.cl/docs/generación-de-reporte-sucursal
 
+import { exigirPagina } from '../lib/seguridad.js';
+
 const TIMEOUT_MS = 25000;
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = TIMEOUT_MS) {
@@ -19,6 +21,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = TIMEOUT_MS) {
 }
 
 export default async function handler(req, res) {
+  if (!(await exigirPagina(req, res, ['index.html', 'conciliacion.html']))) return;
   const { date, startDate: qStart, endDate: qEnd, debug } = req.query;
   const startDate = qStart || date;
   const endDate = qEnd || date;

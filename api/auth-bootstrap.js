@@ -14,6 +14,13 @@ import { hashPassword, firmarSesion, cookieSesion } from '../lib/auth-node.js';
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
+  // Apagado salvo que en Vercel exista BOOTSTRAP_KEY y la petición la traiga en x-bootstrap-key: solo se usa para crear el primer
+  // administrador en una base nueva (p. ej. al reconstruir el sistema). Después de usarlo, borrar la variable.
+  const claveArranque = String(process.env.BOOTSTRAP_KEY || '');
+  if (claveArranque.length < 16 || req.headers['x-bootstrap-key'] !== claveArranque) {
+    return res.status(403).json({ error: 'La creación del primer usuario está desactivada' });
+  }
+
   const { email, password, nombre } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Falta email o contraseña' });
   if (password.length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
@@ -45,7 +52,8 @@ export default async function handler(req, res) {
     res.setHeader('Set-Cookie', cookieSesion(token));
     return res.status(200).json({ ok: true, nombre: usuario.nombre, rol: usuario.rol });
   } catch (err) {
-    return res.status(500).json({ error: 'Error creando el primer usuario', detail: String(err) });
+    console.error('[auth-bootstrap]', err);
+    return res.status(500).json({ error: 'Error creando el primer usuario' });
   }
 }
 

@@ -24,7 +24,8 @@ import { validarEmojiReaccion, citaDeMensaje, armarCuerpoMensaje, armarCuerpoRea
 import { getSql, asegurarTablaProductosCriticos, asegurarTablaReportesError, asegurarTablaFacturasCompra, asegurarTablaBsalePuntos, asegurarTablaCotizaciones, asegurarTablaCotizacionesHistorialEstado, asegurarTablaCotizacionesCorreos, asegurarTablaCotizacionesContactos, asegurarTablaLlamadasFonoip, asegurarTablaCalendarioPagos, asegurarTablaSaldoBci, asegurarTablaIndexpro, asegurarTablaAnalisis, asegurarTablaWhatsapp, asegurarTablaCompatibilidadNotebook, asegurarTablaIdentificacionModelosPantalla, asegurarTablaProductosNuevos, asegurarTablaAlertasSitioWebCache, asegurarTablaModelosNotebookCache, asegurarTablaServiciosMensual, asegurarTablaVentasSku, asegurarTablaVentasSkuEstado, asegurarTablaComentariosLog, migrarComentariosVentasSkuLegacy, migrarComentariosClientesLegacy, asegurarTablaCompraAgil, asegurarTablaComprasDMExcluidos, asegurarTablaComparadorCompras, asegurarTablaRecomendacionCompraExcluidos, asegurarTablaProductosTransito, asegurarTablaPreferenciasUsuario, asegurarTablaComprasIntcomexExcluidos, asegurarTablaIndexscale, asegurarTablaIndexscaleLeadsWeb, asegurarTablaUsuarios, asegurarTablaNotificaciones, asegurarTablaWhatsappBot, asegurarTablaBuscadorIa, asegurarTablaEnvioConsultas, asegurarTablaEnvioEmbudo, asegurarTablaDescuentosWeb, asegurarTablaSenaleticaTv, BUSCADOR_IA_RETENCION_DIAS } from '../lib/db.js';
 import { validarRegistro as validarRegistroBuscadorIa, validarEvento as validarEventoBuscadorIa, validarEnvio as validarEnvioBuscadorIa, validarEmbudo as validarEmbudoBuscadorIa, validarDescuentoEvento as validarDescuentoEventoBuscadorIa, REGIONES_ENVIO, claveValida as claveBuscadorIaValida, clasificarVisitante, ORIGEN_ETIQUETA, UMBRAL_RAFAGA } from '../lib/buscador-ia.js';
 import { hashPassword } from '../lib/auth-node.js';
-import { sesionVigente, controlarAcceso, controlarPublicoPorIp, respuestaLimite, limitarMemoria } from '../lib/seguridad.js';
+import { sesionVigente, controlarAcceso, controlarPublicoPorIp, respuestaLimite, limitarMemoria, ipCliente } from '../lib/seguridad.js';
+import { verificarCaptcha } from '../lib/captcha.js';
 import { normalizarConfig as normalizarConfigDW, analizarProducto as analizarProductoDW, permisosShopify as permisosShopifyDW, listarProductos as listarProductosDW, aplicarEtiquetas as aplicarEtiquetasDW, estadoWebhook as estadoWebhookDW, registrarWebhook as registrarWebhookDW, costosBsale as costosBsaleDW, resultadosPedidos as resultadosPedidosDW, rangoResultados as rangoResultadosDW, claveAviso as claveAvisoDW, tieneCambios as tieneCambiosDW, estadoDescuentos as estadoDescuentosDW, crearDescuentoFuncion as crearDescuentoFuncionDW, productosAlCarro as productosAlCarroDW } from '../lib/descuentos-web.js';
 import { enviarCorreo, enviarCorreoIndexpro, enviarCorreoIndexscale } from '../lib/mailer.js';
 import { manejarOrdenServicioPublico } from '../lib/orden-servicio-ficha.js';
@@ -9429,8 +9430,7 @@ async function manejarWhatsappWebhook(req, res) {
   // Verificación de firma de Meta: usa req.rawBody (los bytes EXACTOS que
   // mandó Meta, capturados en handler() antes de parsear JSON) -> ahora sí
   // calza byte a byte y se puede rechazar de verdad, no solo avisar. Si no
-  // hay WHATSAPP_APP_SECRET configurado todavía, se deja pasar sin
-  // verificar (fase de conexión inicial) pero queda registrado en logs.
+  // hay WHATSAPP_APP_SECRET configurada, se rechaza.
   // WHATSAPP_APP_SECRET puede traer varias claves separadas por coma (una por
   // cada app de Meta que entrega mensajes, p. ej. IndexStore-ERP-WSP y
   // "clude 2026 - OK"): la firma vale si calza con cualquiera.
@@ -9458,7 +9458,9 @@ async function manejarWhatsappWebhook(req, res) {
       return res.status(401).json({ error: 'Error validando firma' });
     }
   } else {
-    console.warn('[whatsapp-webhook] WHATSAPP_APP_SECRET no configurado -- evento aceptado SIN verificar firma');
+    // Sin clave no hay forma de saber que el aviso viene de Meta: se rechaza (antes se aceptaba).
+    console.error('[whatsapp-webhook] rechazado: WHATSAPP_APP_SECRET no está configurada');
+    return res.status(503).json({ error: 'Webhook sin configurar' });
   }
 
   try {
@@ -14294,11 +14296,12 @@ async function manejarAlertasStockShopify(req, res, sesion) {
 // endpoint para enumerar cuentas válidas probando emails al voleo.
 async function manejarAuthRecuperarPassword(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  const { email } = req.body || {};
+  const { email, captcha } = req.body || {};
   if (!email) return res.status(400).json({ error: 'Falta el email' });
   const emailNorm = String(email).toLowerCase().trim();
   const respuestaGenerica = { ok: true, mensaje: 'Si el correo está registrado, te enviamos un enlace para recuperar tu contraseña.' };
   try {
+    if (!(await verificarCaptcha(captcha, ipCliente(req))).ok) return res.status(400).json({ error: 'Marca la casilla «No soy un robot» e inténtalo de nuevo.' });
     const sql = await getSql();
     await asegurarTablaUsuarios(sql);
     const { rows } = await sql`SELECT id, nombre, activo, reset_token_creado_en FROM usuarios WHERE email = ${emailNorm} LIMIT 1;`;
@@ -14333,7 +14336,8 @@ async function manejarAuthRecuperarPassword(req, res) {
 
     return res.status(200).json(respuestaGenerica);
   } catch (err) {
-    return res.status(500).json({ error: 'Error al solicitar la recuperación de contraseña', detail: String(err) });
+    console.error('[auth-recuperar-password]', err);
+    return res.status(500).json({ error: 'Error al solicitar la recuperación de contraseña' });
   }
 }
 
@@ -14357,12 +14361,13 @@ async function manejarAuthResetearPassword(req, res) {
     }
     const nuevoHash = hashPassword(password);
     await sql`
-      UPDATE usuarios SET password_hash = ${nuevoHash}, reset_token_hash = NULL, reset_token_expira = NULL
+      UPDATE usuarios SET password_hash = ${nuevoHash}, reset_token_hash = NULL, reset_token_expira = NULL, sesiones_desde = ${new Date()}
       WHERE id = ${usuario.id};
     `;
     return res.status(200).json({ ok: true });
   } catch (err) {
-    return res.status(500).json({ error: 'Error al restablecer la contraseña', detail: String(err) });
+    console.error('[auth-resetear-password]', err);
+    return res.status(500).json({ error: 'Error al restablecer la contraseña' });
   }
 }
 

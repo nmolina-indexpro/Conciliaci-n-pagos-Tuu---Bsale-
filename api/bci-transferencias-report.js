@@ -9,7 +9,10 @@
 // módulo hace que la función completa se caiga con un error crudo de Vercel
 // (no un JSON controlado) cuando la variable de entorno todavía no existe.
 
+import { exigirPagina } from '../lib/seguridad.js';
+
 export default async function handler(req, res) {
+  if (!(await exigirPagina(req, res, ['conciliacion.html']))) return;
   const { date, startDate: qStart, endDate: qEnd } = req.query;
   const startDate = qStart || date;
   const endDate = qEnd || date;

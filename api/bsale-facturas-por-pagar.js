@@ -3,6 +3,8 @@
 // proveedores próximas a vencer, para usar en el Flujo de Caja. Reutiliza la
 // misma lógica de identificación de proveedor y plazo que bsale-sku-report.js.
 
+import { exigirPagina } from '../lib/seguridad.js';
+
 const BSALE_BASE = 'https://api.bsale.io/v1';
 const TIMEOUT_MS = 20000;
 
@@ -66,6 +68,7 @@ function identificarProveedor(rec) {
 }
 
 export default async function handler(req, res) {
+  if (!(await exigirPagina(req, res, ['index.html']))) return;
   const token = process.env.BSALE_ACCESS_TOKEN;
   if (!token) {
     return res.status(200).json({ error: 'BSALE_ACCESS_TOKEN no configurada', facturas: [] });

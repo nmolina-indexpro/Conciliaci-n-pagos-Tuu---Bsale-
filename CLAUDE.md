@@ -39,6 +39,18 @@ Deployment is via Vercel on git push (no manual deploy command in this repo).
   env var** — if you change one verification scheme, check the other.
 - Passwords: Node `scrypt`, no external deps.
 
+### Seguridad del acceso (mantener al tocar rutas, recursos o el login)
+
+- **Permiso por página también en la API:** `middleware.ts` solo restringe páginas `.html`. Los recursos sensibles de `api/negocio.js` están en `PAGINAS_POR_RECURSO`
+  (`lib/seguridad.js`) y las demás funciones de `/api` usan `exigirPagina()`. Si una página nueva usa uno de esos recursos, agregarla a la lista; un recurso nuevo con
+  datos de dinero, clientes o envíos debe quedar ahí (o exigir admin). `?debug=` con datos crudos: solo admin.
+- **Login** (`api/auth-login.js`): topes por IP, cuenta+IP y cuenta, contados en la base antes de comprobar la clave. Casilla «No soy un robot» (`lib/captcha.js`,
+  `public/captcha-acceso.js`) activa solo si existen `RECAPTCHA_SITE_KEY` y `RECAPTCHA_SECRET_KEY`; también en recuperar contraseña.
+- **Sesiones:** cambiar o restablecer una contraseña marca `usuarios.sesiones_desde` y deja sin efecto las sesiones anteriores (token con `iat`).
+- **Origen:** el middleware rechaza POST/PUT/DELETE a `/api` que vengan de otro origen. Un recurso que deba recibir llamadas externas va como público, con su propia clave o firma.
+- **Webhooks y crons:** sin su variable de entorno deben rechazar, nunca aceptar. `api/auth-bootstrap.js` está apagado salvo que exista `BOOTSTRAP_KEY`.
+- El repositorio es público: no escribir aquí ni en el código detalles de fallas abiertas, cifras ni datos personales. Pruebas: `tests/seguridad/`.
+
 ### `/api` — serverless functions
 
 Every file in `/api` is a standalone Vercel function (`export default function handler(req, res)`).

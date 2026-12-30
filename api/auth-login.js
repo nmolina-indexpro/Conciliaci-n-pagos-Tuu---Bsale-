@@ -1,62 +1,65 @@
 // /api/auth-login.js
-import { getSql, asegurarTablaUsuarios, asegurarTablaPerfiles, asegurarTablaIntentosLogin } from '../lib/db.js';
-import { verificarPassword, firmarSesion, cookieSesion } from '../lib/auth-node.js';
+// GET  -> configuración pública de la pantalla de acceso (clave del sitio del captcha, si está activo).
+// POST -> inicia sesión.
+import { getSql, asegurarTablaUsuarios, asegurarTablaPerfiles } from '../lib/db.js';
+import { verificarPassword, hashPassword, firmarSesion, cookieSesion } from '../lib/auth-node.js';
 import { paginasEfectivas } from '../lib/paginas-perfil.js';
+import { limitarDb, limpiarLimite, ipCliente, respuestaLimite } from '../lib/seguridad.js';
+import { claveSitioCaptcha, verificarCaptcha } from '../lib/captcha.js';
 
-// Protección contra fuerza bruta / credential stuffing: 5 intentos fallidos
-// seguidos (dentro de VENTANA_MIN) bloquean ESE email por
-// BLOQUEO_MIN — corto y acotado, no permanente (ver comentario en
-// asegurarTablaIntentosLogin). Por email, no por IP, porque en Vercel no
-// hay una IP de cliente 100% confiable sin config adicional, y lo que
-// importa acá es no dejar que alguien pruebe miles de contraseñas contra
-// UNA cuenta puntual.
-const INTENTOS_MAX = 5;
-const VENTANA_MIN = 15;
-const BLOQUEO_MIN = 5;
+// Topes contra fuerza bruta, contados en la base ANTES de comprobar la contraseña (así una ráfaga de peticiones simultáneas no los salta).
+// [intentos, ventana en segundos]. El estricto es por cuenta + IP, para que un tercero no pueda dejar fuera al dueño con unos pocos intentos.
+const TOPE_IP = [30, 900];
+const TOPE_CUENTA_IP = [5, 900];
+const TOPE_CUENTA = [20, 900];
+const MENSAJE_BLOQUEO = 'Demasiados intentos fallidos. Espera unos minutos antes de volver a intentar.';
+
+// Para que una cuenta inexistente tarde lo mismo que una real y no se puedan adivinar usuarios midiendo el tiempo.
+const HASH_FICTICIO = hashPassword('cuenta-inexistente');
 
 export default async function handler(req, res) {
+  if (req.method === 'GET') return res.status(200).json({ captcha: claveSitioCaptcha() });
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { email, password } = req.body || {};
-  if (!email || !password) return res.status(400).json({ error: 'Falta email o contraseña' });
+  const { email, password, captcha } = req.body || {};
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password || email.length > 200 || password.length > 200) {
+    return res.status(400).json({ error: 'Falta email o contraseña' });
+  }
   const emailNorm = email.toLowerCase().trim();
 
   try {
     const sql = await getSql();
     await asegurarTablaPerfiles(sql);
     await asegurarTablaUsuarios(sql);
-    await asegurarTablaIntentosLogin(sql);
 
-    const { rows: intentoRows } = await sql`SELECT * FROM intentos_login WHERE email = ${emailNorm};`;
-    const intentoActual = intentoRows[0];
-    if (intentoActual?.bloqueado_hasta && new Date(intentoActual.bloqueado_hasta).getTime() > Date.now()) {
-      return res.status(429).json({ error: `Demasiados intentos fallidos. Espera unos minutos antes de volver a intentar.` });
+    const ip = ipCliente(req);
+    const porIp = await limitarDb(sql, `login-ip:${ip}`, ...TOPE_IP);
+    if (!porIp.permitido) return respuestaLimite(res, porIp, MENSAJE_BLOQUEO);
+
+    // El captcha va antes de los contadores por cuenta: un robot sin comprobante no puede bloquearle la cuenta a nadie.
+    if (!(await verificarCaptcha(captcha, ip)).ok) {
+      return res.status(400).json({ error: 'Marca la casilla «No soy un robot» e inténtalo de nuevo.' });
+    }
+
+    const claveCuentaIp = `login-cuenta-ip:${emailNorm}|${ip}`;
+    const claveCuenta = `login-cuenta:${emailNorm}`;
+    for (const [clave, tope] of [[claveCuentaIp, TOPE_CUENTA_IP], [claveCuenta, TOPE_CUENTA]]) {
+      const limite = await limitarDb(sql, clave, ...tope);
+      if (!limite.permitido) return respuestaLimite(res, limite, MENSAJE_BLOQUEO);
     }
 
     const { rows } = await sql`SELECT * FROM usuarios WHERE email = ${emailNorm} LIMIT 1;`;
     const usuario = rows[0];
+    const claveCorrecta = verificarPassword(password, usuario ? usuario.password_hash : HASH_FICTICIO);
 
-    if (!usuario || !usuario.activo || !verificarPassword(password, usuario.password_hash)) {
-      // Ventana deslizante: si el último intento fallido fue hace más de
-      // VENTANA_MIN, se vuelve a partir de 1 en vez de seguir acumulando
-      // intentos viejos que ya no reflejan un ataque en curso.
-      const dentroDeVentana = intentoActual?.ultimo_intento &&
-        (Date.now() - new Date(intentoActual.ultimo_intento).getTime()) < VENTANA_MIN * 60 * 1000;
-      const intentosNuevos = (dentroDeVentana ? (intentoActual.intentos || 0) : 0) + 1;
-      const bloqueadoHasta = intentosNuevos >= INTENTOS_MAX ? new Date(Date.now() + BLOQUEO_MIN * 60 * 1000) : null;
-      await sql`
-        INSERT INTO intentos_login (email, intentos, ultimo_intento, bloqueado_hasta)
-        VALUES (${emailNorm}, ${intentosNuevos}, now(), ${bloqueadoHasta})
-        ON CONFLICT (email) DO UPDATE SET intentos = EXCLUDED.intentos, ultimo_intento = EXCLUDED.ultimo_intento, bloqueado_hasta = EXCLUDED.bloqueado_hasta;
-      `;
-      // Mensaje genérico a propósito: no revelamos si el email existe, si
-      // está desactivado, o si ya expiró — todo cae en el mismo 401.
+    // Mensaje genérico a propósito: no revelamos si el email existe, si está desactivado, o si ya expiró.
+    if (!usuario || !usuario.activo || !claveCorrecta) {
       return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     }
 
-    // Login exitoso -> se limpia cualquier historial de intentos fallidos
-    // de este email.
-    if (intentoActual) await sql`DELETE FROM intentos_login WHERE email = ${emailNorm};`;
+    // Login correcto: se limpian los contadores de esta cuenta.
+    await limpiarLimite(sql, claveCuentaIp);
+    await limpiarLimite(sql, claveCuenta);
 
     let expiraEn = usuario.expira_en ? new Date(usuario.expira_en) : null;
 
@@ -109,6 +112,7 @@ export default async function handler(req, res) {
     const landing = (Array.isArray(paginas) && paginas.length > 0) ? `/${paginas[0]}` : (paginas ? '/reportar-error.html' : '/index.html');
     return res.status(200).json({ ok: true, nombre: usuario.nombre, rol: usuario.rol, paginas, landing });
   } catch (err) {
-    return res.status(500).json({ error: 'Error al iniciar sesión', detail: String(err) });
+    console.error('[auth-login]', err);
+    return res.status(500).json({ error: 'Error al iniciar sesión' });
   }
 }

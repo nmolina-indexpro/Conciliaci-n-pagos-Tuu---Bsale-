@@ -4,8 +4,8 @@
 
 import crypto from 'crypto';
 import { getSql, asegurarTablaUsuarios, asegurarTablaPerfiles, asegurarTablaNotificaciones } from '../lib/db.js';
-import { hashPassword, usuarioDesdeRequest } from '../lib/auth-node.js';
-import { sesionVigente } from '../lib/seguridad.js';
+import { hashPassword, usuarioDesdeRequest, firmarSesion, cookieSesion } from '../lib/auth-node.js';
+import { sesionVigente, olvidarEstadoUsuario } from '../lib/seguridad.js';
 import { enviarCorreo, consultarEventosBrevo, resumirEntregaBrevo } from '../lib/mailer.js';
 import { TIPOS_NOTIFICACION, CATEGORIAS_NOTIFICACION, asegurarConfigYSuscriptoresPorDefecto, programacionDe, validarFrecuencia, advertenciaConfig } from '../lib/notificaciones.js';
 import { TIPO_RESUMEN_CAMBIOS, fechaHoyChile, enviarResumenCambios, sanitizarHtmlResumen, armarCorreoResumen, armarContenidoCambios } from '../lib/resumen-cambios.js';
@@ -155,7 +155,8 @@ export default async function handler(req, res) {
         if (!existente.length) return res.status(404).json({ error: 'Usuario no encontrado' });
         const usuario = existente[0];
         const nuevaPassword = crypto.randomBytes(9).toString('base64url');
-        await sql`UPDATE usuarios SET password_hash = ${hashPassword(nuevaPassword)} WHERE id = ${id};`;
+        await sql`UPDATE usuarios SET password_hash = ${hashPassword(nuevaPassword)}, sesiones_desde = ${new Date()} WHERE id = ${id};`;
+        olvidarEstadoUsuario(Number(id));
 
         const host = req.headers['x-forwarded-host'] || req.headers.host;
         const loginUrl = host ? `https://${host}/login.html` : null;
@@ -200,7 +201,14 @@ export default async function handler(req, res) {
       if (password) {
         if (password.length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
         const passwordHash = hashPassword(password);
-        await sql`UPDATE usuarios SET nombre = COALESCE(${nombre}, nombre), rol = COALESCE(${rol}, rol), activo = COALESCE(${activo}, activo), password_hash = ${passwordHash} WHERE id = ${id};`;
+        // Cambiar la contraseña cierra las sesiones que ese usuario tenga abiertas en cualquier equipo.
+        await sql`UPDATE usuarios SET nombre = COALESCE(${nombre}, nombre), rol = COALESCE(${rol}, rol), activo = COALESCE(${activo}, activo), password_hash = ${passwordHash}, sesiones_desde = ${new Date()} WHERE id = ${id};`;
+        olvidarEstadoUsuario(Number(id));
+        // Si es la cuenta propia, se entrega una sesión nueva para no sacar a quien está haciendo el cambio.
+        if (Number(id) === sesion.uid) {
+          const { iat, exp, ...datos } = sesion;
+          res.setHeader('Set-Cookie', cookieSesion(firmarSesion(datos)));
+        }
       } else {
         await sql`UPDATE usuarios SET nombre = COALESCE(${nombre}, nombre), rol = COALESCE(${rol}, rol), activo = COALESCE(${activo}, activo) WHERE id = ${id};`;
       }
