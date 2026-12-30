@@ -124,6 +124,13 @@
   .adj-total.excede{color:var(--red);font-weight:700;}
   .adj-va{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 10px;background:var(--surface);}
   .adj-va button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:13px;padding:0 4px;}
+  .adj-va.con-foto{border-radius:10px;padding-left:5px;}
+  .adj-va img{height:44px;max-width:130px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;}
+  .comp-guardado{font-size:11.5px;color:var(--muted);align-self:center;}
+  .campo .zona-pend{display:block;cursor:pointer;border:1px dashed var(--line);border-radius:9px;padding:10px 12px;font-size:12.5px;font-weight:400;color:var(--muted);}
+  .campo .zona-pend:hover{border-color:var(--primary);color:var(--primary);}
+  .pend-lista{margin:8px 0 0;}
+  .pend-lista:empty{display:none;}
   /* Cotización desde el ticket */
   .cot-linea{display:grid;grid-template-columns:minmax(0,1fr) 64px 110px 92px 28px;gap:6px;align-items:center;margin-bottom:6px;}
   .cot-linea input{width:100%;min-width:0;}
@@ -205,11 +212,16 @@
   .adj-mini{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:34px;padding:3px 11px 3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--primary);font-weight:600;text-decoration:none;}
   .adj-mini:hover{border-color:var(--primary);}
   .adj-mini img{width:26px;height:26px;object-fit:cover;border-radius:5px;border:1px solid var(--line);}
+  /* Imágenes: se ven completas (sin recortar), para que una captura se reconozca sin abrirla */
+  .adj-mini.foto{flex-direction:column;align-items:flex-start;gap:4px;padding:6px 8px;}
+  .adj-mini.foto img{width:auto;height:auto;min-width:40px;min-height:24px;max-width:240px;max-height:130px;object-fit:contain;background:#fff;}
+  .adj-mini.foto .pie-foto{display:flex;gap:7px;align-items:center;max-width:240px;}
+  .adj-mini.foto .nom{max-width:180px;}
   .adj-mini .nom{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .adj-mini .peso,.conv-adjuntos .cuando{font-size:11.5px;font-weight:400;color:var(--muted);white-space:nowrap;}
   .adj-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;}
   .adj-item:first-child{border-top:none;}
-  .adj-item img{width:46px;height:46px;object-fit:cover;border-radius:7px;border:1px solid var(--line);}
+  .adj-item img{width:110px;height:72px;object-fit:contain;background:#fff;border-radius:7px;border:1px solid var(--line);}
   .adj-item .ico{width:46px;height:46px;border-radius:7px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:20px;}
   .adj-item a{color:var(--primary);text-decoration:none;font-weight:600;word-break:break-all;}
   .adj-item .peso{font-size:11.5px;color:var(--muted);}
@@ -683,6 +695,7 @@
     <div class="campo"><label for="nAsunto">Asunto</label><input id="nAsunto" maxlength="200"></div>
     <div id="camposTipo"></div>
     <div class="campo"><label for="nDesc">Descripción</label><textarea id="nDesc" rows="4"></textarea></div>
+    <div class="campo"><label class="zona-pend">📎 Capturas y archivos: pégalos con Ctrl+V, arrástralos aquí o haz clic<input type="file" multiple style="display:none" onchange="agregarPendientes('nuevo', this.files); this.value=''"></label><div class="adj-correo pend-lista" id="pendNuevo"></div></div>
     <div class="dos">
       <div class="campo"><label for="nAgente">Propietario</label><select id="nAgente"></select></div>
       <div class="campo"><label for="nPrioridad">Prioridad</label><select id="nPrioridad"></select></div>
@@ -749,6 +762,7 @@
     </div>
     <div class="campo"><label for="osAccesorios">Accesorios recibidos</label><input id="osAccesorios" maxlength="500" placeholder="Ej.: cargador, bolso"></div>
     <div class="campo"><label for="osMotivo">Motivo de ingreso</label><textarea id="osMotivo" rows="3"></textarea></div>
+    <div class="campo"><label class="zona-pend">📎 Capturas y archivos: pégalos con Ctrl+V, arrástralos aquí o haz clic<input type="file" multiple style="display:none" onchange="agregarPendientes('os', this.files); this.value=''"></label><div class="adj-correo pend-lista" id="pendOS"></div></div>
     <div class="dos">
       <div class="campo"><label for="osServicio">Servicio del catálogo</label><select id="osServicio" onchange="servicioElegido()"></select></div>
       <div class="campo"><label for="osPresupuesto">Presupuesto ($)</label><input id="osPresupuesto" type="number" min="0" step="1"></div>
@@ -1075,7 +1089,7 @@ function renderLista(){
 
 // ---------- Detalle ----------
 async function abrirTicket(id){
-  E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = E.ccAbierto = null; // lo escrito para otro ticket no se arrastra
+  E.sel = id; E.tab = 'conv'; E.compOpen = false; E.borrador = null; E.adjNota = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = E.ccAbierto = null; // lo escrito para otro ticket no se arrastra
   if(E.modoTabla){ E.modoTabla = false; $('app').classList.remove('modo-tabla'); renderLista(); } // de la tabla al detalle de 3 columnas
   $('app').classList.remove('sin-lista', 'sin-props'); // cada ticket se abre con las 3 columnas
   document.querySelectorAll('.tk-card').forEach(el => el.classList.toggle('sel', Number(el.dataset.id) === id));
@@ -1495,6 +1509,8 @@ function conversaciones(d){
   }
   return items;
 }
+const esImagenAdj = a => /^image\//.test(a.mime);
+const miniaturaAdj = a => esImagenAdj(a) ? `<a href="${API}&adjunto=${a.id}" target="_blank" rel="noopener" title="Ver ${esc(a.nombre)}"><img src="${API}&adjunto=${a.id}" alt="${esc(a.nombre)}"></a>` : '📎';
 function htmlAdjunto(a){
   if(!a) return '';
   const url = `${API}&adjunto=${a.id}`;
@@ -1692,7 +1708,9 @@ function htmlAdjuntosLinea(grupo){
   if(!conArchivo.length) return '';
   const fichas = conArchivo.map(({ adjunto: a }) => {
     const url = `${API}&adjunto=${a.id}`, peso = Math.max(1, Math.round(a.bytes / 1024)) + ' KB';
-    return `<a class="adj-mini" href="${url}" target="_blank" rel="noopener" title="${esc(a.nombre)} · ${peso}">${/^image\//.test(a.mime) ? `<img src="${url}" alt="" loading="lazy">` : '<span aria-hidden="true">📄</span>'}<span class="nom">${esc(a.nombre)}</span><span class="peso">${peso}</span></a>`;
+    const titulo = `${esc(a.nombre)} · ${peso}`;
+    if(/^image\//.test(a.mime)) return `<a class="adj-mini foto" href="${url}" target="_blank" rel="noopener" title="${titulo}"><img src="${url}" alt="${esc(a.nombre)}" loading="lazy"><span class="pie-foto"><span class="nom">${esc(a.nombre)}</span><span class="peso">${peso}</span></span></a>`;
+    return `<a class="adj-mini" href="${url}" target="_blank" rel="noopener" title="${titulo}"><span aria-hidden="true">📄</span><span class="nom">${esc(a.nombre)}</span><span class="peso">${peso}</span></a>`;
   }).join('');
   const autores = [...new Set(conArchivo.map(c => c.quien || 'Sistema'))].join(', ');
   const cuando = conArchivo[conArchivo.length - 1].cuando;
@@ -1717,7 +1735,10 @@ function vistaConversacion(d, conv){
   const yaEscribio = (d.salidas || []).some(s => d.eventos.some(e => e.id === s.evento_id && e.tipo === 'contacto_cliente'));
   if(!E.adjCorreo || E.adjCorreoTicket !== d.id){ E.adjCorreoTicket = d.id; E.adjCorreo = (d.tipo === 'servicio_tecnico' && !yaEscribio) ? (d.adjuntos || []).filter(a => /^Orden de Servicio N°\d+\.pdf$/.test(a.nombre)).map(a => a.id) : []; }
   const porEnviar = (d.adjuntos || []).filter(a => E.adjCorreo.includes(a.id));
-  const listaAdjCorreo = !porEnviar.length ? '' : `<div class="adj-correo">${porEnviar.map(a => `<span class="adj-va">📎 ${esc(a.nombre)} <span class="sub">${Math.max(1, Math.round(a.bytes / 1024))} KB</span><button type="button" title="No enviar este archivo" aria-label="Quitar ${esc(a.nombre)} del correo" onclick="quitarAdjCorreo(${a.id}, this)">✕</button></span>`).join('')}</div><div class="adj-total${excesoCorreo(porEnviar) ? ' excede' : ''}" id="adjTotal">${resumenAdjCorreo(porEnviar)}</div>`;
+  const listaAdjCorreo = !porEnviar.length ? '' : `<div class="adj-correo">${porEnviar.map(a => `<span class="adj-va${esImagenAdj(a) ? ' con-foto' : ''}">${miniaturaAdj(a)} ${esc(a.nombre)} <span class="sub">${Math.max(1, Math.round(a.bytes / 1024))} KB</span><button type="button" title="No enviar este archivo" aria-label="Quitar ${esc(a.nombre)} del correo" onclick="quitarAdjCorreo(${a.id}, this)">✕</button></span>`).join('')}</div><div class="adj-total${excesoCorreo(porEnviar) ? ' excede' : ''}" id="adjTotal">${resumenAdjCorreo(porEnviar)}</div>`;
+  // En una nota o registro de contacto no hay correo: igual se muestra lo que se pegó o adjuntó mientras se escribía, para que se vea que quedó.
+  const enNota = E.modo === 'correo' || !E.adjNota || E.adjNotaTicket !== d.id ? [] : (d.adjuntos || []).filter(a => E.adjNota.includes(a.id));
+  const listaAdjNota = !enNota.length ? '' : `<div class="adj-correo"><span class="comp-guardado">Ya guardado en el ticket:</span>${enNota.map(a => `<span class="adj-va${esImagenAdj(a) ? ' con-foto' : ''}">${miniaturaAdj(a)} ${esc(a.nombre)} <span class="sub">${Math.max(1, Math.round(a.bytes / 1024))} KB</span></span>`).join('')}</div>`;
   // "Con copia": se abre con su botón. Si ya había personas en copia en la conversación aparece abierto con ellas (sin quien va en "Para"); se puede editar o quitar.
   const copiaPropuesta = String(d.correo_cc || '').split(/[,;\s]+/).filter(x => x && x !== emailCliente.toLowerCase()).join(', ');
   const copia = E.correoCc != null ? E.correoCc : copiaPropuesta;
@@ -1739,7 +1760,7 @@ function vistaConversacion(d, conv){
         <button class="modo${E.modo === 'correo' ? ' activo' : ''}" onclick="setModo('correo')">✉ Responder por correo</button>
         ${esTI ? '' : `<button class="modo${E.modo === 'contacto' ? ' activo' : ''}" onclick="setModo('contacto')">💬 Contacto con cliente</button>`}
         ${E.modo !== 'correo' ? '' : `<button type="button" class="modo${conCopia ? ' activo' : ''}" id="btnCopia" aria-pressed="${conCopia}" title="${conCopia ? 'Quitar las copias de este correo' : 'Agregar otro correo en copia'}" onclick="alternarCopia()">${conCopia ? '✕ Quitar copia' : '＋ Con copia'}</button>`}
-      </div>${campoCorreo}
+      </div>${campoCorreo}${listaAdjNota}
       <textarea id="txtRespuesta" rows="10" spellcheck="true" lang="es" oninput="E.borrador=this.value" placeholder="${E.modo === 'privada' ? 'Escribe una nota interna (solo la ve el equipo)…' : E.modo === 'correo' ? 'Escribe la respuesta para el cliente… (puedes pegar capturas con Ctrl+V o arrastrar archivos aquí)' : 'Registra qué se habló con el cliente…'}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){enviarRespuesta();}" onpaste="pegarEnRespuesta(event)" ondragover="event.preventDefault()" ondrop="soltarEnRespuesta(event)">${esc(E.borrador || '')}</textarea>
       <div class="acciones">
         <span class="nota">${nota}</span>
@@ -1775,10 +1796,11 @@ function vistaConversacion(d, conv){
 function estadoCierre(d){ return (E.cfg.estados[d.tipo] || []).find(e => e.cierra && !e.sinResolucion) || { clave: 'cerrado', etiqueta: 'Cerrado' }; }
 function cerrarTicket(){ cambiarEstado(estadoCierre(E.d).clave); }
 function abrirComposer(modo){
+  if(!E.compOpen) E.adjNota = null;
   E.tab = 'conv'; E.modo = modo || E.modo; E.compOpen = true; renderMain();
   const x = $('txtRespuesta'); if(x){ x.focus(); const sc = $('scrollMain'); if(sc) sc.scrollTop = sc.scrollHeight; }
 }
-function cerrarComposer(){ E.compOpen = false; E.borrador = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = E.ccAbierto = null; renderMain(); }
+function cerrarComposer(){ E.compOpen = false; E.borrador = null; E.adjNota = null; E.adjCorreo = null; E.correoPara = E.correoCc = E.correoAsunto = E.ccAbierto = null; renderMain(); }
 // Capturas de pantalla y archivos pegados (Ctrl+V) o arrastrados sobre el editor: se suben como adjuntos del ticket y, al responder por correo, quedan marcados para ir con el mensaje.
 // Pegar texto normal no se toca. El texto ya escrito se conserva.
 async function pegarEnRespuesta(ev){
@@ -1793,15 +1815,17 @@ async function soltarEnRespuesta(ev){
   ev.preventDefault();
   await adjuntarDesdeEditor(archivos);
 }
+// El portapapeles entrega todas las capturas como "image.png": se les da un nombre con la hora para distinguirlas.
+function nombrarCapturas(archivos){
+  const ahora = new Date(), p = n => String(n).padStart(2, '0');
+  const sello = `${ahora.getFullYear()}-${p(ahora.getMonth() + 1)}-${p(ahora.getDate())} ${p(ahora.getHours())}-${p(ahora.getMinutes())}-${p(ahora.getSeconds())}`;
+  return archivos.map((f, i) => /^image.(png|jpe?g|webp|gif)$/i.test(f.name)
+    ? new File([f], 'Captura ' + sello + (archivos.length > 1 ? ' (' + (i + 1) + ')' : '') + '.' + f.name.split('.').pop().toLowerCase(), { type: f.type }) : f);
+}
 async function adjuntarDesdeEditor(archivos){
   const x = $('txtRespuesta'); if(x) E.borrador = x.value;
   const idTicket = E.sel;
-  const ahora = new Date(), p = n => String(n).padStart(2, '0');
-  const sello = `${ahora.getFullYear()}-${p(ahora.getMonth() + 1)}-${p(ahora.getDate())} ${p(ahora.getHours())}-${p(ahora.getMinutes())}-${p(ahora.getSeconds())}`;
-  // El portapapeles entrega todas las capturas como "image.png": se les da un nombre con la hora para distinguirlas.
-  const lista = archivos.map((f, i) => /^image.(png|jpe?g|webp|gif)$/i.test(f.name)
-    ? new File([f], 'Captura ' + sello + (archivos.length > 1 ? ' (' + (i + 1) + ')' : '') + '.' + f.name.split('.').pop().toLowerCase(), { type: f.type }) : f);
-  await subirArchivos(lista);
+  await subirArchivos(nombrarCapturas(archivos));
   if(E.sel !== idTicket) return;
   renderMain();
   const t = $('txtRespuesta'); if(t){ t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
@@ -2210,7 +2234,7 @@ async function reducirImagen(file){
     const max = 1600, escala = Math.min(1, max / Math.max(img.width, img.height));
     if(escala === 1 && file.size < 900 * 1024) return { blob:file, mime:file.type };
     const c = document.createElement('canvas'); c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
     const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
     return blob ? { blob, mime:'image/jpeg' } : { blob:file, mime:file.type };
   }catch(err){
@@ -2219,6 +2243,50 @@ async function reducirImagen(file){
   }finally{ if(url) URL.revokeObjectURL(url); }
 }
 function leerComoDataUrl(blob){ return new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = mal; r.readAsDataURL(blob); }); }
+// Devuelve null si el archivo pesa demasiado (las fotos se reducen antes).
+async function subirUno(idTicket, f){
+  const { blob, mime } = await reducirImagen(f);
+  if(blob.size > 3 * 1024 * 1024) return null;
+  const nombre = mime === 'image/jpeg' && !/\.jpe?g$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') + '.jpg' : f.name;
+  return post({ id: idTicket, accion:'adjunto', nombre, mime, datos: await leerComoBase64(blob) });
+}
+
+// ---------- Capturas y archivos de un ticket que todavía no existe ----------
+// En "Nuevo ticket" y "Nueva orden de servicio": se juntan aquí (pegando, arrastrando o con el botón) y se suben apenas se crea.
+const PEND = { nuevo: [], os: [] };
+function pintarPendientes(k){
+  const caja = $(k === 'os' ? 'pendOS' : 'pendNuevo');
+  caja.innerHTML = PEND[k].map((x, i) => `<span class="adj-va${x.vista ? ' con-foto' : ''}">${x.vista ? `<img src="${x.vista}" alt="${esc(x.f.name)}">` : '📎'} ${esc(x.f.name)} <span class="sub">${Math.max(1, Math.round(x.f.size / 1024))} KB</span><button type="button" title="Quitar" aria-label="Quitar ${esc(x.f.name)}" onclick="quitarPendiente('${k}', ${i})">✕</button></span>`).join('');
+}
+function limpiarPendientes(k){ PEND[k] = []; pintarPendientes(k); }
+function quitarPendiente(k, i){ PEND[k].splice(i, 1); pintarPendientes(k); }
+function agregarPendientes(k, archivos){
+  for(const f of nombrarCapturas([...archivos])){
+    const x = { f, vista: '' };
+    PEND[k].push(x);
+    if(/^image\/(jpeg|png|webp|gif)$/.test(f.type)) leerComoDataUrl(f).then(u => { x.vista = u; pintarPendientes(k); }, () => {});
+  }
+  pintarPendientes(k);
+}
+async function subirPendientes(k, idTicket){
+  const lista = PEND[k].map(x => x.f), fallos = [];
+  PEND[k] = [];
+  for(let i = 0; i < lista.length; i++){
+    toast(`Subiendo archivo ${i + 1} de ${lista.length} — ${Math.round(i / lista.length * 100)} %`); clearTimeout(toast._t);
+    try{ if(!await subirUno(idTicket, lista[i])) fallos.push(`"${lista[i].name}" pesa más de 3 MB`); }
+    catch(err){ fallos.push(`"${lista[i].name}": ${err.message}`); }
+  }
+  return fallos;
+}
+// Ctrl+V con una captura en cualquier parte del formulario abierto. Pegar texto no se toca.
+document.addEventListener('paste', (ev) => {
+  const k = $('modalNuevo').classList.contains('abierto') ? 'nuevo' : $('modalOS').classList.contains('abierto') ? 'os' : null;
+  const archivos = [...(((ev.clipboardData || {}).files) || [])];
+  if(!k || !archivos.length) return;
+  ev.preventDefault();
+  agregarPendientes(k, archivos);
+});
+
 async function subirArchivos(files){
   if(!files || !files.length) return;
   // Lo que se adjunta en la conversación va con el próximo correo; no si es desde la pestaña Adjuntos o mientras se escribe una nota o un registro de contacto.
@@ -2232,14 +2300,13 @@ async function subirArchivos(files){
       const f = lista[i];
       if(lista.length > 1){ toast(`Subiendo ${i + 1} de ${lista.length} — ${Math.round(i / lista.length * 100)} %`); clearTimeout(toast._t); }
       try{
-        const { blob, mime } = await reducirImagen(f);
-        if(blob.size > 3 * 1024 * 1024){ fallos.push(`"${f.name}" pesa más de 3 MB`); continue; }
-        const nombre = mime === 'image/jpeg' && !/\.jpe?g$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') + '.jpg' : f.name;
-        const j = await post({ id: idTicket, accion:'adjunto', nombre, mime, datos: await leerComoBase64(blob) });
+        const j = await subirUno(idTicket, f);
+        if(!j){ fallos.push(`"${f.name}" pesa más de 3 MB`); continue; }
         subidos++;
         if(E.sel !== idTicket) continue; // mientras subía se abrió otro ticket
         E.d = j.ticket;
         if(paraCorreo && j.adjunto_id){ E.adjCorreo = E.adjCorreoTicket === idTicket ? (E.adjCorreo || []) : []; E.adjCorreoTicket = idTicket; E.adjCorreo.push(j.adjunto_id); }
+        else if(E.compOpen && E.modo !== 'correo' && j.adjunto_id){ E.adjNota = E.adjNotaTicket === idTicket ? (E.adjNota || []) : []; E.adjNotaTicket = idTicket; E.adjNota.push(j.adjunto_id); }
       }catch(err){ fallos.push(`"${f.name}": ${err.message}`); }
     }
   }finally{ E.subiendo--; }
@@ -2270,6 +2337,7 @@ function abrirNuevo(){
   $('nAgente').innerHTML = '<option value="">Sin asignar</option>' + E.agentes.map(a => `<option value="${a.id}"${a.id === E.yo ? ' selected' : ''}>${esc(a.nombre)}</option>`).join('');
   $('nPrioridad').innerHTML = E.cfg.prioridades.map(p => `<option value="${p}"${p === 'media' ? ' selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('');
   ['nNombre','nTelefono','nEmail','nAsunto','nDesc'].forEach(i => $(i).value = '');
+  limpiarPendientes('nuevo');
   $('nError').textContent = '';
   renderCamposTipo();
   $('modalNuevo').classList.add('abierto');
@@ -2295,7 +2363,9 @@ async function crearTicket(){
   $('btnCrear').disabled = true; $('nError').textContent = '';
   try{
     const j = await post(cuerpo);
-    cerrarNuevo(); toast(`Ticket #${j.ticket.numero} creado`);
+    cerrarNuevo();
+    const fallos = await subirPendientes('nuevo', j.ticket.id);
+    toast(`Ticket #${j.ticket.numero} creado` + (fallos.length ? `, pero no se pudo subir ${fallos.join(' · ')}` : ''), !!fallos.length);
     $('selVista').value = 'abiertos'; $('selTipo').value = ''; $('selEstado').value = ''; $('inpBuscar').value = '';
     await cargarLista();
     await abrirTicket(j.ticket.id);
@@ -2307,6 +2377,7 @@ async function crearTicket(){
 let _clientesOS = [], _bco = null;
 function abrirNuevaOS(){
   ['osBuscar','osNombre','osRut','osTelefono','osEmail','osMarca','osModelo','osSerie','osAccesorios','osMotivo','osPresupuesto','osFechaEst'].forEach(i => $(i).value = '');
+  limpiarPendientes('os');
   $('osRetiro').checked = false; $('osTipo').selectedIndex = 0; $('osResultados').innerHTML = ''; $('osError').textContent = '';
   $('osServicio').innerHTML = '<option value="">— Sin servicio definido —</option>' + (E.cfg.servicios || []).filter(s => s.activo).map(s => `<option value="${esc(s.codigo)}">${esc(s.codigo)} · ${esc(s.nombre)}${s.precio_clp ? ' · $' + Number(s.precio_clp).toLocaleString('es-CL') : ''}</option>`).join('');
   $('osAgente').innerHTML = '<option value="">Sin asignar</option>' + E.agentes.map(a => `<option value="${a.id}"${a.id === E.yo ? ' selected' : ''}>${esc(a.nombre)}</option>`).join('');
@@ -2348,7 +2419,9 @@ async function crearOS(){
   $('btnCrearOS').disabled = true; $('osError').textContent = '';
   try{
     const j = await post(cuerpo);
-    cerrarOS(); toast(`Orden N° ${j.ticket.numero_os} creada`);
+    cerrarOS();
+    const fallos = await subirPendientes('os', j.ticket.id);
+    toast(`Orden N° ${j.ticket.numero_os} creada` + (fallos.length ? `, pero no se pudo subir ${fallos.join(' · ')}` : ''), !!fallos.length);
     $('selVista').value = 'abiertos'; $('selTipo').value = ''; $('selEstado').value = ''; $('inpBuscar').value = '';
     await cargarLista(); await abrirTicket(j.ticket.id);
     if(confirm(`¿Imprimir ahora la orden N° ${j.ticket.numero_os}?`)) imprimirOrden();

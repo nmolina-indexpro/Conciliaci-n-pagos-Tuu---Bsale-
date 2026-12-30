@@ -273,3 +273,18 @@ test('un correo lleva hasta 30 archivos; la cola de soporteti@ reparte por peso 
   } finally { if (clave === undefined) delete process.env.TICKETS_CORREO_KEY; else process.env.TICKETS_CORREO_KEY = clave; }
   assert.equal((await db.query(`SELECT count(*)::int AS n FROM tk_salida WHERE estado = 'enviando'`)).rows[0].n, 2);
 });
+
+test('una captura pegada dentro del correo llega al ticket y no se repite en las respuestas siguientes', async () => {
+  const { sql } = await crearBase();
+  const captura = { nombre: 'image.png', tipo: 'image/png', base64: PNG.toString('base64') };
+  const enviar = (m) => C.manejarTicketsCorreo(
+    { method: 'POST', headers: { 'x-api-key': 'clave' }, body: { mensajes: [m] } },
+    { status() { return this; }, json(j) { this.cuerpo = j; return this; }, setHeader() {} },
+    { getSql: async () => sql, notificar: async () => {} });
+  process.env.TICKETS_CORREO_KEY = 'clave';
+  await enviar(correo('m1', 'No enciende', { adjuntos: [captura] }));
+  const { rows: [t] } = await sql.query('SELECT id, numero FROM tickets ORDER BY id DESC LIMIT 1');
+  await enviar(correo('m2', `Re: No enciende [#${t.numero}]`, { hilo: 'H-m1', adjuntos: [captura, { nombre: 'nota.txt', tipo: 'text/plain', base64: Buffer.from('hola').toString('base64') }] }));
+  const { rows } = await sql.query('SELECT nombre FROM tk_adjuntos WHERE ticket_id = $1 ORDER BY id', [t.id]);
+  assert.deepEqual(rows.map((r) => r.nombre), ['image.png', 'nota.txt']);
+});

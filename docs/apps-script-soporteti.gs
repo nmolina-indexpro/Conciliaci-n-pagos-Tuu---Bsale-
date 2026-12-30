@@ -16,6 +16,7 @@ var DIRECCION = 'soporteti@indexpro.cl'; // se reemplaza según la propiedad BUZ
 var BUZON = 'soporteti';
 var MAX_ADJUNTO_BYTES = 2 * 1024 * 1024;       // un adjunto más grande no se envía (queda anotado su nombre en el ticket)
 var MAX_TOTAL_ADJUNTOS_BYTES = 2.8 * 1024 * 1024; // el ERP recibe como máximo ~4,5 MB por envío
+var MIN_IMAGEN_EN_LINEA_BYTES = 8 * 1024;      // imágenes pegadas dentro del mensaje: las más chicas son íconos de firmas y no se envían
 var SOLAPE_MS = 10 * 60 * 1000;                // se revisa 10 minutos hacia atrás por seguridad; el ERP ignora lo que ya recibió
 
 function procesarSoporteTI() {
@@ -113,7 +114,10 @@ function armarMensaje(m, hilo) {
   var auto = (autoSubmitted !== '' && autoSubmitted !== 'no') || /bulk|junk|auto_reply/.test(precedence);
 
   var adjuntos = [], omitidos = [], total = 0;
-  m.getAttachments({ includeInlineImages: false, includeAttachments: true }).forEach(function (a) {
+  // Los archivos adjuntos y, además, las capturas pegadas dentro del mensaje (imágenes "en línea").
+  var archivos = m.getAttachments({ includeInlineImages: false, includeAttachments: true });
+  var enLinea = m.getAttachments({ includeInlineImages: true, includeAttachments: false }).filter(function (a) { return a.getSize() >= MIN_IMAGEN_EN_LINEA_BYTES; });
+  archivos.concat(enLinea).forEach(function (a) {
     var peso = a.getSize();
     if (peso <= MAX_ADJUNTO_BYTES && total + peso <= MAX_TOTAL_ADJUNTOS_BYTES) {
       adjuntos.push({ nombre: a.getName(), tipo: a.getContentType(), base64: Utilities.base64Encode(a.getBytes()) });
