@@ -40,7 +40,7 @@ import { asignacionesPorVendedor, primerNombreCoincide } from '../lib/vendedores
 import { armarComunicacionZoho, filasCorreosDesdeZoho, guardarFilasZoho, ticketEnVentana, CASILLA_ZOHO } from '../lib/zoho-cotizaciones.js';
 import { calcularMetricasTickets } from '../lib/zoho-metricas.js';
 import { manejarTickets } from '../lib/tickets.js';
-import { manejarTicketsCotizacion } from '../lib/tickets-cotizacion.js';
+import { manejarTicketsCotizacion, productosPorSku } from '../lib/tickets-cotizacion.js';
 import { manejarMailingPublico, manejarMailingAdmin, RECURSOS_MAILING_PUBLICOS, esRecursoMailing } from '../lib/mailing/manejar.js';
 import { manejarTicketsPublico, sincronizarCarritos } from '../lib/tickets-entrada.js';
 import { manejarEnviosExpress, manejarEnviosExpressCron } from '../lib/envios-express.js';
@@ -416,7 +416,7 @@ export default async function handler(req, res) {
     const token = (process.env.BSALE_ACCESS_TOKEN || '').trim();
     if (!token) return res.status(200).json({ error: 'BSALE_ACCESS_TOKEN no está configurada en el servidor' });
     return manejarTicketsCotizacion(req, res, sesion, {
-      getSql, buscarProductos: buscarProductosBot,
+      getSql, buscarProductos: buscarProductosCotizacion,
       bsale: (ruta, init = {}) => fetchConTimeout(BSALE_BASE + ruta, { ...init, headers: { access_token: token, ...(init.headers || {}) } }, 25000),
     });
   }
@@ -10973,6 +10973,22 @@ async function stockBsaleDeSku(sku) {
 }
 
 // Herramienta buscar_productos: catálogo de Shopify (título, precio, enlace) + stock de Bsale por SKU.
+// La cotización del ticket se busca también por SKU (el buscador del bot solo mira palabras del título).
+async function buscarProductosCotizacion(consulta) {
+  const codigo = String(consulta || '').trim();
+  if (/^[A-Za-z0-9._-]{3,60}$/.test(codigo)) {
+    try {
+      const acceso = await obtenerAccesoShopify();
+      if (acceso) {
+        const body = await shopifyGraphQLConReintento(acceso.domain, acceso.accessToken, `query($q: String!) { products(first: 10, query: $q) { edges { node { title variants(first: 20) { edges { node { sku price title } } } } } } }`, { q: `sku:${codigo}*` });
+        const productos = productosPorSku((body.data?.products?.edges || []).map(e => e.node), codigo);
+        if (productos.length) return { productos };
+      }
+    } catch { /* si la búsqueda por código falla, se intenta por palabras */ }
+  }
+  return buscarProductosBot(consulta);
+}
+
 async function buscarProductosBot(consulta) {
   // De lo más estricto a lo más amplio (ver lib/whatsapp-catalogo.js): «limpiezas de notebook» termina encontrando «Limpieza interna ...».
   const consultas = construirConsultasCatalogo(String(consulta || '').slice(0, 120));

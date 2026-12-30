@@ -132,7 +132,9 @@
   .pend-lista{margin:8px 0 0;}
   .pend-lista:empty{display:none;}
   /* Cotización desde el ticket */
-  .cot-linea{display:grid;grid-template-columns:minmax(0,1fr) 64px 110px 92px 28px;gap:6px;align-items:center;margin-bottom:6px;}
+  .cot-linea{display:grid;grid-template-columns:120px minmax(0,1fr) 56px 100px 86px 24px;gap:6px;align-items:center;margin-bottom:6px;}
+  .cot-linea .cot-res-linea{grid-column:1 / -1;margin:0;}
+  .cot-linea .cot-res-linea:empty{display:none;}
   .cot-linea input{width:100%;min-width:0;}
   .cot-linea .sub-t{text-align:right;font-family:'IBM Plex Mono',monospace;font-size:12.5px;}
   .cot-linea.cab{font-size:11px;color:var(--muted);font-weight:700;margin-bottom:4px;}
@@ -141,7 +143,7 @@
   .cot-res button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:var(--surface);cursor:pointer;padding:7px 10px;text-align:left;font-size:12.5px;color:inherit;}
   .cot-res button:hover{background:var(--primary-dim);}
   /* Vista previa: la misma hoja del PDF (567 x 709), escalada para verse completa en una pantalla */
-  #modalCotizar .modal{width:720px;}
+  #modalCotizar .modal{width:780px;}
   .cot-caja{margin:0 auto;overflow:hidden;border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.08);box-sizing:content-box;}
   .cot-hoja{width:567px;min-height:709px;display:flex;flex-direction:column;transform-origin:0 0;background:#fff;color:#000;font:9px/1.25 Helvetica,Arial,sans-serif;padding:14px 11px 70px;box-sizing:border-box;}
   .cot-hoja .cp-cab{display:flex;justify-content:space-between;align-items:flex-start;min-height:40px;padding-left:17px;}
@@ -180,7 +182,7 @@
   }
   .cot-previas{margin-bottom:12px;font-size:12.5px;}
   .cot-previas div{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line);}
-  @media (max-width:700px){ .cot-linea{grid-template-columns:1fr 56px 96px 28px;} .cot-linea .sub-t,.cot-linea.cab{display:none;} .cot-linea input:first-child{grid-column:1 / -1;} }
+  @media (max-width:700px){ .cot-linea{grid-template-columns:72px minmax(0,1fr) 28px;} .cot-linea .sub-t,.cot-linea.cab{display:none;} .cot-linea .l-sku,.cot-linea .l-desc{grid-column:1 / -1;} }
   .chip-tiempo{font-family:'IBM Plex Mono',monospace;font-size:12px;border:1px solid var(--line);border-radius:7px;padding:2px 8px;background:var(--surface);}
   .cinta{position:absolute;top:0;right:0;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;letter-spacing:.6px;text-transform:uppercase;padding:6px 14px 6px 18px;clip-path:polygon(12px 0,100% 0,100% 100%,12px 100%,0 50%);}
   .tabs{display:flex;gap:22px;margin-top:14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;}
@@ -3052,14 +3054,51 @@ function pintarCotizar(){
   }
 }
 function cotPintarLineas(){
-  $('cotLineas').innerHTML = `<div class="cot-linea cab"><span>Descripción</span><span>Cant.</span><span>Precio c/u</span><span style="text-align:right">Total</span><span></span></div>` + E.cot.lineas.map((l, i) => `
-    <div class="cot-linea">
-      <input aria-label="Descripción" maxlength="200" value="${esc(l.descripcion)}" oninput="E.cot.lineas[${i}].descripcion=this.value" placeholder="Producto o servicio">
+  $('cotLineas').innerHTML = `<div class="cot-linea cab"><span>SKU</span><span>Descripción</span><span>Cant.</span><span>Precio c/u</span><span style="text-align:right">Total</span><span></span></div>` + E.cot.lineas.map((l, i) => `
+    <div class="cot-linea" onfocusout="cotCerrarSugerencias(this, event)" onkeydown="if(event.key==='Escape'){event.stopPropagation();cotCerrarSugerencias(this)}">
+      <input class="l-sku" aria-label="SKU" maxlength="60" value="${esc(l.sku || '')}" oninput="E.cot.lineas[${i}].sku=this.value.trim();cotBuscarLinea(${i},this)" placeholder="SKU" autocomplete="off">
+      <input class="l-desc" aria-label="Descripción" maxlength="200" value="${esc(l.descripcion)}" oninput="E.cot.lineas[${i}].descripcion=this.value;cotBuscarLinea(${i},this)" placeholder="Busca o escribe el producto o servicio" autocomplete="off">
       <input aria-label="Cantidad" type="number" min="1" step="1" value="${esc(l.cantidad)}" oninput="cotCambiar(${i},'cantidad',this)">
       <input aria-label="Precio con IVA" type="number" min="1" step="1" value="${esc(l.precio)}" oninput="cotCambiar(${i},'precio',this)" placeholder="con IVA">
       <span class="sub-t">${clp((l.precio || 0) * (l.cantidad || 0))}</span>
       <button type="button" class="cot-quitar" title="Quitar línea" aria-label="Quitar línea" onclick="E.cot.lineas.splice(${i},1);cotPintarLineas();cotPintarTotal()">✕</button>
+      <div class="cot-res cot-res-linea" onmousedown="event.preventDefault()"></div>
     </div>`).join('');
+}
+// Búsqueda dentro de la línea (por SKU o por nombre): primero los servicios del catálogo, después la tienda.
+function cotCerrarSugerencias(fila, ev){
+  if(ev && ev.relatedTarget && fila.contains(ev.relatedTarget)) return;
+  clearTimeout(E.cotEsperaLinea); E.cotLineaPedida = null;
+  const caja = fila.querySelector('.cot-res-linea'); if(caja) caja.innerHTML = '';
+}
+function cotBuscarLinea(i, input){
+  clearTimeout(E.cotEsperaLinea);
+  const fila = input.closest('.cot-linea'), caja = fila.querySelector('.cot-res-linea'), q = input.value.trim();
+  if(q.length < 3){ caja.innerHTML = ''; E.cotLineaPedida = null; return; }
+  const pedido = E.cotLineaPedida = { i, q };
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const servicios = (E.cot.servicios || []).filter(s => norm(s.codigo + ' ' + s.nombre).includes(norm(q))).slice(0, 5).map(s => ({ sku: s.codigo, descripcion: s.nombre, precio: s.precio || 0 }));
+  const pintar = (productos, nota) => {
+    E.cotSugeridos = [...servicios, ...productos.filter(p => !servicios.some(s => s.sku && s.sku === p.sku))];
+    caja.innerHTML = E.cotSugeridos.map((p, k) => `<button type="button" onclick="cotElegirLinea(${i}, ${k})"><span>${p.sku ? `<b>${esc(p.sku)}</b> ` : ''}${esc(p.descripcion)}</span><b>${p.precio ? clp(p.precio) : 'sin precio'}</b></button>`).join('') + (nota ? `<div class="sub">${esc(nota)}</div>` : '');
+  };
+  pintar([], 'Buscando en la tienda…');
+  E.cotEsperaLinea = setTimeout(async () => {
+    try{
+      const j = await api(COT_API + '&buscar=' + encodeURIComponent(q));
+      if(E.cotLineaPedida !== pedido || !caja.isConnected) return;
+      pintar(j.productos, j.productos.length || servicios.length ? '' : 'Sin resultados: puedes escribir la línea a mano.');
+    }catch(err){ if(E.cotLineaPedida === pedido && caja.isConnected) pintar([], err.message); }
+  }, 450);
+}
+function cotElegirLinea(i, k){
+  const p = E.cotSugeridos[k], l = E.cot.lineas[i];
+  if(!p || !l) return;
+  clearTimeout(E.cotEsperaLinea); E.cotLineaPedida = null;
+  Object.assign(l, { sku: p.sku || '', descripcion: p.descripcion, precio: p.precio || '' });
+  cotPintarLineas(); cotPintarTotal();
+  const campo = $('cotLineas').querySelectorAll('.cot-linea:not(.cab)')[i];
+  if(campo) campo.querySelector(p.precio ? 'input[aria-label="Cantidad"]' : 'input[aria-label="Precio con IVA"]').focus();
 }
 function cotPintarTotal(){ const t = $('cotTotalForm'); if(t) t.textContent = 'Total ' + clp(cotTotal()); }
 function cotCambiar(i, k, input){
@@ -3068,7 +3107,7 @@ function cotCambiar(i, k, input){
   cotPintarTotal();
 }
 function cotAgregar(l){
-  const vacia = E.cot.lineas.findIndex(x => !x.descripcion && !x.precio);
+  const vacia = E.cot.lineas.findIndex(x => !x.sku && !x.descripcion && !Number(x.precio));
   if(l.descripcion && vacia >= 0) E.cot.lineas.splice(vacia, 1);
   E.cot.lineas.push({ sku:'', ...l }); cotPintarLineas(); cotPintarTotal();
 }
