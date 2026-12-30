@@ -1,8 +1,8 @@
 // Pruebas del acceso: topes de intentos, captcha, cierre de sesiones al cambiar la clave, permisos por página y protección de origen.
-// Base en memoria (PGlite) en lugar de @vercel/postgres. Ejecutar:
-//   node --experimental-test-module-mocks --test tests/seguridad/acceso.test.js
-import { test, mock, before } from 'node:test';
+// Base en memoria (PGlite) en lugar de @vercel/postgres. Corre con `npm test`, sin opciones especiales de Node.
+import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { PGlite } from '@electric-sql/pglite';
 
 process.env.AUTH_SECRET = 'secreto-de-prueba-suficientemente-largo';
@@ -17,7 +17,12 @@ async function sql(trozos, ...valores) {
   const r = await db.query(texto, valores);
   return { rows: r.rows, rowCount: r.affectedRows };
 }
-mock.module('@vercel/postgres', { namedExports: { sql } });
+// Cualquier import de @vercel/postgres dentro de esta prueba recibe la base en memoria.
+globalThis.sqlDePrueba = sql;
+const sustituto = 'data:text/javascript,export const sql = (...a) => globalThis.sqlDePrueba(...a);';
+registerHooks({
+  resolve: (nombre, contexto, siguiente) => (nombre === '@vercel/postgres' ? { url: sustituto, shortCircuit: true } : siguiente(nombre, contexto)),
+});
 
 const { asegurarTablaUsuarios, asegurarTablaPerfiles } = await import('../../lib/db.js');
 const { hashPassword, firmarSesion } = await import('../../lib/auth-node.js');
