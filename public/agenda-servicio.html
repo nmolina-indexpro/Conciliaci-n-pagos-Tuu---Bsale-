@@ -64,6 +64,14 @@
   .acciones button.principal{background:var(--primary);border-color:var(--primary);color:#fff;}
   .muted{color:var(--muted);font-size:12.5px;}
   .vacio{color:var(--muted);padding:26px;text-align:center;}
+  .nombre-ficha{background:none;border:0;padding:0;font:700 13px 'Plus Jakarta Sans',sans-serif;color:var(--primary);text-align:left;cursor:pointer;text-decoration:underline;}
+  dialog{border:1px solid var(--line);border-radius:14px;padding:0;width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.25);}
+  dialog::backdrop{background:rgba(31,42,36,.45);}
+  .ficha{padding:20px 22px;}
+  .ficha h2{font-family:'Space Grotesk',sans-serif;font-size:19px;margin:0 0 12px;}
+  .ficha dl{display:grid;grid-template-columns:120px 1fr;gap:8px 12px;margin:0 0 16px;font-size:13.5px;}
+  .ficha dt{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px;}
+  .ficha dd{margin:0;overflow-wrap:anywhere;}
 </style>
 <meta name="theme-color" content="#0F766E">
 <link rel="stylesheet" href="responsive.css">
@@ -197,6 +205,7 @@
   </div>
   <div class="panel"><div id="tabla"><div class="vacio">Cargando…</div></div></div>
 </div>
+<dialog id="ficha" aria-labelledby="fichaTitulo" onclick="if(event.target===this)this.close()"><div class="ficha" id="fichaCuerpo"></div></dialog>
 
 <script src="restriccion-usuario.js"></script>
 <script src="menu-herramientas.js"></script>
@@ -221,6 +230,33 @@ async function cargar() {
   } catch (e) { estado(e.message || 'No se pudo cargar la agenda', true); }
 }
 
+const ticketTxt = (v) => 'Ticket N° ' + (v.ticket_numero || v.ticket_id) + (v.numero_os ? ' (OS ' + v.numero_os + ')' : '');
+const enlaceTicket = (v) => `<a href="tickets.html#t=${Number(v.ticket_id)}">${esc(ticketTxt(v))}</a>`;
+
+function abrirFicha(id) {
+  const v = datos.visitas.find((x) => x.id === id);
+  if (!v) return;
+  const tel = String(v.telefono).replace(/\D/g, '');
+  const creada = v.creado_en ? new Date(v.creado_en).toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const filas = [
+    ['Nombre', esc(v.nombre)],
+    ['Teléfono', `<a href="tel:+${tel}">${esc(v.telefono)}</a> · <a href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a>`],
+    ['Correo', `<a href="mailto:${esc(v.email)}">${esc(v.email)}</a>`],
+    ['Servicio', esc(v.servicio_nombre)],
+    ['Día y hora', esc(fechaTxt(v.fecha) + ', de ' + v.desde + ' a ' + v.hasta)],
+    ['Equipo', esc([v.equipo, v.modelo].filter(Boolean).join(' '))],
+    ['Qué le pasa', esc(v.sintomas.join(', ') || '—')],
+    ['Comentario', esc(v.nota || '—')],
+    ['Estado', esc(v.ticket_id ? 'Ya vino' : ESTADO[v.estado])],
+    ['Ticket', v.ticket_id ? enlaceTicket(v) + (v.vinculo && v.vinculo !== 'boton' ? ` <span class="muted">vinculado por ${esc(v.vinculo)}</span>` : '') : 'Todavía no se crea'],
+    ['Técnico', esc(v.tecnico_nombre || '—')],
+    ['Agendó el', esc(creada)],
+  ];
+  $('fichaCuerpo').innerHTML = `<h2 id="fichaTitulo">Ficha de la visita</h2><dl>${filas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>
+    <div class="acciones">${v.ticket_id && v.vinculo && v.vinculo !== 'boton' ? `<button type="button" onclick="accion(${v.id},'desvincular')">No es este ticket</button>` : ''}<button type="button" onclick="$('ficha').close()">Cerrar</button></div>`;
+  $('ficha').showModal();
+}
+
 function fila(v) {
   const abierta = v.estado === 'nueva' || v.estado === 'confirmada';
   const atrasada = abierta && (v.fecha < datos.hoy || (v.fecha === datos.hoy && v.hasta < datos.ahora));
@@ -228,13 +264,13 @@ function fila(v) {
   const wa = 'https://wa.me/' + tel + '?text=' + encodeURIComponent('Hola ' + v.nombre.split(' ')[0] + ', te escribimos de IndexStore por tu visita del ' + fechaTxt(v.fecha) + ' entre ' + v.desde + ' y ' + v.hasta + '.');
   return `<tr>
     <td data-valor="${v.fecha}${v.desde.replace(':', '')}"><b>${esc(fechaTxt(v.fecha))}${v.fecha === datos.hoy ? ' · hoy' : ''}</b><br><span class="muted">${v.desde} a ${v.hasta}</span></td>
-    <td><b>${esc(v.nombre)}</b><br><span class="muted">${esc(v.telefono)}</span></td>
+    <td><button type="button" class="nombre-ficha" onclick="abrirFicha(${v.id})" title="Ver ficha">${esc(v.nombre)}</button><br><span class="muted">${esc(v.telefono)}<br>${esc(v.email)}</span></td>
     <td><b>${esc(v.servicio_nombre)}</b><br><span class="muted">${esc([v.equipo, v.modelo].filter(Boolean).join(' '))}</span>${v.sintomas.length ? `<br>${esc(v.sintomas.join(', '))}` : ''}${v.nota ? `<br><span class="muted">“${esc(v.nota)}”</span>` : ''}</td>
-    <td><span class="badge ${atrasada ? 'atrasada' : v.estado}">${atrasada ? 'Pasó la hora' : ESTADO[v.estado]}</span>${v.tecnico_nombre ? `<br><span class="muted">${esc(v.tecnico_nombre)}</span>` : ''}</td>
+    <td><span class="badge ${atrasada ? 'atrasada' : v.estado}">${atrasada ? 'Pasó la hora' : v.ticket_id ? 'Ya vino' : ESTADO[v.estado]}</span>${v.ticket_id ? `<br>Se creó el ${enlaceTicket(v)}` : ''}${v.tecnico_nombre ? `<br><span class="muted">${esc(v.tecnico_nombre)}</span>` : ''}</td>
     <td><div class="acciones">
       ${v.estado === 'nueva' ? `<button type="button" class="principal" onclick="accion(${v.id},'tomar')">La tomo yo</button>` : ''}
       ${abierta ? `<button type="button" onclick="accion(${v.id},'llego')">Llegó: crear orden</button><button type="button" onclick="accion(${v.id},'no_llego')">No llegó</button><button type="button" onclick="accion(${v.id},'cancelar')">Anular</button><a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
-      ${v.ticket_id ? `<a href="tickets.html#t=${Number(v.ticket_id)}">Ver orden</a>` : ''}
+      <button type="button" onclick="abrirFicha(${v.id})">Ver ficha</button>
     </div></td></tr>`;
 }
 
@@ -250,9 +286,10 @@ function cambiarVista(v) {
   cargar();
 }
 
-const CONFIRMAR = { llego: '¿Crear la orden de servicio con los datos de esta visita?', no_llego: '¿Marcar que el cliente no llegó?', cancelar: '¿Anular esta visita? Avísale al cliente, este botón no le envía correo.' };
+const CONFIRMAR = { llego: '¿Crear la orden de servicio con los datos de esta visita?', no_llego: '¿Marcar que el cliente no llegó?', cancelar: '¿Anular esta visita? Avísale al cliente, este botón no le envía correo.', desvincular: '¿Quitar el vínculo con este ticket? La visita vuelve a quedar por atender.' };
 async function accion(id, cual) {
   if (CONFIRMAR[cual] && !confirm(CONFIRMAR[cual])) return;
+  $('ficha').close();
   estado('Guardando…');
   try {
     const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, accion: cual }) });

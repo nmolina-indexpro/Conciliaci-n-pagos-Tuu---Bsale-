@@ -7,6 +7,7 @@ import { reiniciarUnaVez } from '../../lib/una-vez.js';
 import { asegurarTablaPerfiles, asegurarTablaUsuarios } from '../../lib/db.js';
 import { paginasEfectivas } from '../../lib/paginas-perfil.js';
 import * as A from '../../lib/agenda-servicio.js';
+import { crearTicket, asegurarTablasTickets } from '../../lib/tickets.js';
 
 const LUNES_10H = Date.parse('2026-12-28T13:00:00Z'); // 10:00 en Chile
 
@@ -85,4 +86,29 @@ test('el cliente agenda, cambia y el técnico crea la orden', async () => {
   assert.ok(llego.o.numero_os);
   assert.equal((await erp({ body: { id: lista.o.visitas[0].id, accion: 'llego' } })).c, 409);
   assert.equal((await publico({ body: { accion: 'cancelar', c: r.o.token } })).c, 409);
+});
+
+test('una orden creada en la ticketera cierra la visita; el nombre de una sola palabra no basta; se puede desvincular', async () => {
+  const sql = await crearBase();
+  const deps = { getSql: async () => sql, urlBase: 'https://erp.prueba.test', enviarCorreo: async () => ({ enviado: true }) };
+  const dia = A.diasDisponibles()[1];
+  const correo = (n) => [n, 'ejemplo.test'].join('@');
+  const agendar = (extra) => llamar((q, s) => A.manejarAgendaServicioPublico(q, s, deps), { body: { accion: 'agendar', servicio: 'bisagra', fecha: dia.fecha, desde: dia.rangos[0].desde, equipo: 'Notebook', t: 9000, ...extra } });
+  await agendar({ nombre: 'Ana Pérez Soto', telefono: '+56 9 1111 1111', email: correo('ana') });
+  await agendar({ nombre: 'ignacio', telefono: '+56 9 2222 2222', email: correo('ignacio') });
+  const erp = (o) => llamar((q, s) => A.manejarAgendaServicio(q, s, { uid: null, nombre: 'T' }, { getSql: deps.getSql }), o);
+  await asegurarTablasTickets(sql);
+  const orden = (cliente) => crearTicket(sql, { tipo: 'servicio_tecnico', cliente, orden: { modelo: 'X' } });
+  await orden({ nombre: 'ignacio', telefono: '+56 9 3333 3333' });
+  assert.ok((await erp({ method: 'GET' })).o.visitas.every((v) => !v.ticket_id));
+  const r = await orden({ nombre: 'Ana Perez Soto', telefono: '+56 9 4444 4444' });
+  let ana = (await erp({ method: 'GET' })).o.visitas.find((v) => v.nombre.startsWith('Ana'));
+  assert.equal(ana.ticket_id, r.ticket.id);
+  assert.equal(ana.estado, 'llego');
+  assert.equal(ana.vinculo, 'nombre');
+  assert.ok(ana.ticket_numero && ana.numero_os);
+  assert.equal((await erp({ body: { id: ana.id, accion: 'desvincular' } })).c, 200);
+  ana = (await erp({ method: 'GET' })).o.visitas.find((v) => v.nombre.startsWith('Ana'));
+  assert.equal(ana.ticket_id, null);
+  assert.equal(ana.estado, 'nueva');
 });
