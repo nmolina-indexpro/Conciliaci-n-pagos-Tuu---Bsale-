@@ -57,3 +57,25 @@ test('catálogo: cargador lee marca, voltaje y punta de sus fichas', async () =>
   assert.equal(i.nombre, 'Cargador Original');
   assert.deepEqual([i.filtros.marca, i.filtros.volt, i.filtros.amp, i.filtros.watt, i.filtros.punta], [['hp'], '19.5', '2.31', '45', '4-5-x-3-0-mm']);
 });
+
+test('catálogo: si no llegan los metaobjetos, los filtros salen del título y el montaje del id', async () => {
+  const vacia = (id = '1') => ({ value: `gid://shopify/Metaobject/${id}`, reference: null });
+  const leer = async (tipo, ...nodos) => {
+    limpiarCacheCatalogo();
+    const gql = async () => ({ data: { collections: { nodes: [{ products: { nodes: nodos, pageInfo: { hasNextPage: false } } }] } }, errors: [{ message: 'sin acceso a metaobjetos' }] });
+    return (await catalogo(tipo, gql, 1000)).items.map((i) => i.filtros);
+  };
+  const campos = { marca: vacia(), va: vacia(), watt: vacia(), punta: vacia() };
+  const c = await leer('cargador',
+    producto('C1', 'Cargador HP 19.5V 2.31A 45W Plug 4.5X3.0mm - Original', campos),
+    producto('C2', 'Cargador Lenovo 20V 3.25A 65W Plug USB - Original', campos),
+    producto('C3', 'Cargador Acer 19V 3.42A 65W Plug USB-C - Original', campos),
+    producto('C4', 'Cargador Hp, Dell, Asus, Lenovo de 20V 3.25A Plug 65W Plug USB-C - Daxis', campos));
+  assert.deepEqual(c.map((f) => [f.marca.join(), f.volt, f.amp, f.watt, f.punta]), [
+    ['hp', '19.5', '2.31', '45', '4-5-x-3-0-mm'], ['lenovo', '20', '3.25', '65', 'usb-rectangular-amarilla'], ['acer', '19', '3.42', '65', 'usb-c'], ['hp,dell,asus,lenovo', '20', '3.25', '65', 'usb-c'],
+  ]);
+  const b = await leer('bateria',
+    producto('B1', 'Batería Hp AB123 - Original', { marca: vacia(), montaje: vacia('186245742771') }),
+    producto('B2', 'Batería Dell CD456 - Alternativa', { marca: vacia(), montaje: vacia('186245808307') }));
+  assert.deepEqual(b.map((f) => [f.marca.join(), f.codigo, f.montaje]), [['hp', 'AB123', 'extraible'], ['dell', 'CD456', 'interna']]);
+});

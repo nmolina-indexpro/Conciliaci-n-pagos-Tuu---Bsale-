@@ -257,6 +257,8 @@ cuando la misma persona propuso cargador, batería y pantalla en `compat_propues
 **Dos caminos:** por modelo del equipo, o **por características** (`public/atencion-catalogo.js` + `public/atencion-filtros.js`, cálculo puro; `lib/atencion-catalogo.js`, `accion=catalogo`): los filtros de las
 colecciones de cargadores, baterías y pantallas de la tienda, con las fotos de las puntas (mismos archivos que la tienda; si allá cambian, cambiar `FOTO_PLANA`). Stock y precio de las tarjetas son los de la tienda web.
 Ambos caminos comparten la caja «Esta atención». Si cambia cómo filtra una colección en el tema, revisar `atencion-filtros.js`.
+La app de la tienda del ERP no está leyendo los metaobjetos (permiso `read_metaobjects`): marca, voltaje, amperaje, potencia y punta salen entonces del título, así que los títulos deben seguir su formato
+(«Cargador HP 19.5V 2.31A 45W Plug 4.5X3.0mm - Original»).
 **Emisión** (`lib/atencion-emision.js`, `public/atencion-emision.js`, tabla `meson_emisiones`): boleta, factura o cotización en Bsale desde la atención. Boleta y factura quedan declaradas al SII, rebajan stock
 (`dispatch`) y solo salen con el interruptor de Configurar encendido (arranca APAGADO, `meson_config` clave `emision`); la cotización funciona siempre y no cuenta como venta. Cada documento viaja con `salesId`
 (la clave del formulario), así Bsale no lo duplica al reintentar; un corte queda «incierto» y se reenvía idéntico. No se modifica un cliente que ya existe en Bsale. **Las pruebas usan un Bsale simulado: nunca emitir
