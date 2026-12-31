@@ -132,6 +132,13 @@
     '.globo .g-si:hover{background:#EA580C}',
     '.globo .g-no{background:none;border:none;color:#6b7280;font-size:13px;padding:8px 4px;cursor:pointer}',
     '.globo .x{position:absolute;top:8px;right:8px;border:none;background:none;font-size:22px;color:#fff;padding:2px 8px;line-height:1;opacity:.9;cursor:pointer}',
+    // Para no tapar filtros ni texto de la página: «angosta» cuando el margen libre es menor que la ventana y «mini» (una línea junto al botón) cuando no hay margen.
+    '.globo.angosta .g-cab{padding:9px 32px 9px 10px;gap:7px}.globo.angosta .g-av{width:28px;height:28px;font-size:11px}.globo.angosta .g-n{font-size:12.5px}.globo.angosta .g-st{font-size:11px}',
+    '.globo.angosta .gt{padding:10px 11px 5px;font-size:13px;line-height:1.4}.globo.angosta .g-acc{padding:4px 11px 11px;gap:6px}.globo.angosta .g-si{padding:9px 6px;font-size:13px}.globo.angosta .g-no{font-size:12px}',
+    '.globo.mini{bottom:0;width:max-content;height:40px;border-radius:20px;animation:globoEntra .55s cubic-bezier(.2,1.5,.4,1) both}',
+    '.globo.mini:not([hidden]){display:flex;align-items:center}.globo.mini .g-cab,.globo.mini .g-acc{display:none}',
+    '.globo.mini .gt{padding:0 0 0 15px;font-size:13.5px;font-weight:600;line-height:40px;white-space:nowrap}',
+    '.globo.mini .x{position:static;order:2;color:#6b7280;font-size:20px;padding:4px 12px 4px 8px}',
     '.burbuja.llama{animation:anillo 1.6s infinite}',
     '@keyframes globoEntra{from{opacity:0;transform:translateY(26px) scale(.82)}to{opacity:1;transform:none}}',
     '@keyframes globoRebota{0%,100%{transform:translateY(0)}30%{transform:translateY(-9px)}60%{transform:translateY(0)}80%{transform:translateY(-3px)}}',
@@ -516,7 +523,42 @@
     SS.set('erp_chat_ev_' + evento + '_' + tipo, '1'); // una vez por visita al sitio y tipo de página; el servidor además deduplica por visitante y día
     try { llamar('evento', { evento: evento, humano: '1', visitante: idVisitante(), variante: enPrueba(tipo) ? varianteAB() : '-', tipo_pagina: tipo, pagina: location.pathname.slice(0, 300) }, 8000).catch(function () {}); } catch (e) { /* sin red: no importa */ }
   }
-  function verGlobo(si) { el.globo.hidden = !si; el.burbuja.classList.toggle('llama', !!si); }
+  function verGlobo(si) { el.globo.hidden = !si; el.burbuja.classList.toggle('llama', !!si); if (si) colocarGlobo(); }
+  // La ventana del aviso usa solo el margen libre junto al contenido de la página, para no tapar filtros ni texto. Si ese margen no alcanza, queda en una línea junto al botón.
+  var VENTANA_MIN = 215, VENTANA_MAX = 320;
+  var MENSAJES_CORTOS = { cargador: '¿Te ayudo con tu cargador? 👋', bateria: '¿Te ayudo con tu batería? 👋', pantalla: '¿Te ayudo con tu pantalla? 👋', repuesto: '¿Buscas un repuesto? 👋',
+    servicio: '¿Tu equipo necesita arreglo? 👋', producto: '¿Dudas con este producto? 👋' };
+  // Píxeles libres entre el borde de la pantalla (del lado del chat) y el primer texto o campo de la página.
+  function margenLibre() {
+    var izq = CFG.lado === 'izq', ancho = document.documentElement.clientWidth, min = ancho;
+    var base = document.querySelector('main') || document.body;
+    function medir(r, nodo) {
+      if (r.width < 8 || r.height < 8 || r.right <= 0 || r.left >= ancho) return;
+      var d = izq ? r.left : ancho - r.right;
+      if (d >= 0 && d < min && (!nodo.checkVisibility || nodo.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) min = d;
+    }
+    var campos = base.querySelectorAll('input:not([type=hidden]),select,textarea');
+    for (var i = 0; i < campos.length; i++) medir(campos[i].getBoundingClientRect(), campos[i]);
+    var paseo = document.createTreeWalker(base, 4 /* solo texto */), rango = document.createRange(), n, vistos = 0;
+    while ((n = paseo.nextNode()) && vistos < 4000) {
+      var p = n.parentNode;
+      if (!n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT|OPTION|TEMPLATE)$/i.test(p.nodeName) || p.offsetWidth <= 2) continue; // lo oculto solo para lectores de pantalla no cuenta
+      vistos++; rango.selectNodeContents(n); medir(rango.getBoundingClientRect(), p);
+    }
+    return min;
+  }
+  function colocarGlobo() {
+    if (el.globo.hidden) return;
+    var g = el.globo, tipo = g.getAttribute('data-tipo') || '', b = el.burbuja.getBoundingClientRect(), izq = CFG.lado === 'izq';
+    var libre = 0;
+    try { libre = margenLibre() - (izq ? b.left : document.documentElement.clientWidth - b.right) - 10; } catch (e) { libre = 0; }
+    var mini = libre < VENTANA_MIN, lado = izq ? 'left' : 'right';
+    g.classList.toggle('mini', mini); g.classList.toggle('angosta', !mini && libre < 290);
+    g.style.width = mini ? '' : Math.floor(Math.min(VENTANA_MAX, libre)) + 'px';
+    g.style[lado] = mini ? Math.ceil(b.width) + 8 + 'px' : '0px';
+    el.gt.textContent = mini ? MENSAJES_CORTOS[tipo] || '¿Te ayudo en algo? 👋' : MENSAJES_DISPARADOR[tipo] || CFG.globo;
+  }
+  window.addEventListener('resize', colocarGlobo);
   function descartarGlobo() { verGlobo(false); var ed = estadoDisparador(); ed.cerrado = true; SS.set('erp_chat_disp', JSON.stringify(ed)); }
   function programarDisparador() {
     if (!CFG.disparador) return;
@@ -528,7 +570,7 @@
       if (document.visibilityState === 'hidden') { setTimeout(esperar, 2000); return; } // solo cuenta el tiempo con la pestaña a la vista
       var e = estadoDisparador(); e.vistos = e.vistos || [];
       if (S.abierto || S.token || e.abierto || e.cerrado || e.vistos.length >= 3 || e.vistos.indexOf(tipo) >= 0) return;
-      el.gt.textContent = MENSAJES_DISPARADOR[tipo] || CFG.globo; verGlobo(true); el.globo.setAttribute('data-tipo', tipo);
+      el.globo.setAttribute('data-tipo', tipo); verGlobo(true); // verGlobo lo ubica y pone el texto según el espacio libre
       e.vistos.push(tipo); SS.set('erp_chat_disp', JSON.stringify(e));
       dl('erp_chat_disparador', { chat_tipo_pagina: tipo, chat_variante: variante, chat_segundos: segundos });
       eventoAB('visto', tipo);
