@@ -64,6 +64,7 @@
 
   .equipo{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;border-left:6px solid var(--primary);padding:4px 0 4px 14px;margin:6px 0 14px;}
   .equipo h2{font-size:28px;}
+  .equipo-botones{display:flex;gap:8px;flex-wrap:wrap;}
   .anio{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:var(--muted);}
   .anio input{width:90px;padding:5px 8px;}
   .anio button{padding:6px 12px;}
@@ -219,6 +220,13 @@
   dialog#hoja::backdrop{background:rgba(31,42,36,.45);}
   .hoja-botones{display:flex;gap:12px;align-items:center;}
   #hojaImpresion{display:none;}
+  .hoja-correo{margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;}
+  .hoja-correo label{display:block;font-weight:700;font-size:13px;margin-bottom:6px;}
+  .hoja-correo > div{display:flex;gap:8px;flex-wrap:wrap;}
+  .hoja-correo input{flex:1;min-width:180px;}
+  .hoja-correo p{margin:6px 0 0;font-size:12px;color:var(--muted);}
+  .hoja-correo p.ok{color:#1f6b35;font-weight:700;}
+  .hoja-correo p.err{color:#b3261e;font-weight:700;}
   .hoja{color:#14201b;background:#fff;font-size:13px;line-height:1.4;text-align:left;}
   .hoja-cab{display:flex;gap:14px;align-items:center;background:#0b2a5b;color:#fff;border-radius:10px;padding:12px 16px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .hoja-cab img{width:120px;height:auto;flex:none;}
@@ -429,6 +437,11 @@
 
   <dialog id="hoja" aria-labelledby="hojaTitulo">
     <div class="em-cabeza"><h3 id="hojaTitulo">Hoja para el cliente</h3><div class="hoja-botones"><button type="button" class="btn-primary" data-hoja-imprimir="1">Imprimir</button><button type="button" class="btn-link" data-hoja-cerrar="1">Cerrar</button></div></div>
+    <form id="hojaCorreo" class="hoja-correo" novalidate>
+      <label for="hojaEmail">Enviársela al correo del cliente</label>
+      <div><input type="email" id="hojaEmail" maxlength="120" placeholder="nombre@correo.cl" autocomplete="off" autocapitalize="off"><button type="submit" class="btn-primary" id="hojaEnviar">Enviar</button></div>
+      <p id="hojaEnvio" role="status">Se usa solo para mandarle esta información.</p>
+    </form>
     <div id="hojaCuerpo"></div>
   </dialog>
 </div>

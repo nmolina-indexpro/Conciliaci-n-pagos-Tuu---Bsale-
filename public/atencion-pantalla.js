@@ -43,8 +43,16 @@
     };
   }
 
-  // equipo = respuesta de la búsqueda; lista = lo agregado; catalogo = lo filtrado «por características» (solo si es lo que mira el vendedor).
-  function vista({ equipo = null, vino = '', lista = [], catalogo = null } = {}) {
+  // Una opción de la hoja como tarjeta: la mantención lleva su foto a todo el recuadro y la funda, su nombre de la tienda.
+  function opcion(clave, o, marca) {
+    if (clave === 'mantencion') return { ...tarjeta({ titulo: o.nombre, precio: o.precio, imagen: o.imagen, elegido: o.elegido }), nombre: o.nombre, llena: true };
+    if (clave === 'fundas') return tarjeta({ titulo: o.nombre, precio: o.precio, stock: o.stock, imagen: o.imagen, elegido: o.elegido });
+    return tarjeta({ titulo: o.detalle || o.nombre, marcas: [marca], calidad: clave === 'pantalla' ? '' : o.calidad, detalles: datosDeTitulo(o.detalle), precio: o.precio, stock: o.stock, imagen: o.imagen, elegido: o.elegido });
+  }
+
+  // equipo = respuesta de la búsqueda; lista = lo agregado; catalogo = lo filtrado «por características» (solo si es lo que mira el vendedor);
+  // correo = ya se le envió esta información.
+  function vista({ equipo = null, vino = '', lista = [], catalogo = null, correo = false } = {}) {
     const base = { lista: lista.map((x) => ({ nombre: x.nombre, precio: x.precio })), total: lista.reduce((a, x) => a + x.precio, 0) };
     const elegidos = new Set(lista.map((x) => x.id));
     if (catalogo) {
@@ -63,11 +71,9 @@
       const marca = String(A.marcaDe(equipo.modelo) || '').toLowerCase();
       const secciones = H.armar(equipo, lista).secciones.map((s) => ({
         clave: s.clave, titulo: s.titulo, porque: s.porque, nota: s.nota, pedida: s.clave === pedida,
-        opciones: s.opciones.slice(0, MAX_OPCIONES).map((o) => (s.clave === 'mantencion'
-          ? { ...tarjeta({ titulo: o.nombre, precio: o.precio, elegido: o.elegido }), nombre: o.nombre }
-          : tarjeta({ titulo: o.detalle || o.nombre, marcas: [marca], calidad: s.clave === 'pantalla' ? '' : o.calidad, detalles: datosDeTitulo(o.detalle), precio: o.precio, stock: o.stock, imagen: o.imagen, elegido: o.elegido }))),
+        opciones: s.opciones.slice(0, MAX_OPCIONES).map((o) => opcion(s.clave, o, marca)),
       })).sort((a, b) => Number(b.pedida) - Number(a.pedida));
-      return { ...base, modo: 'equipo', equipo: equipo.modelo, secciones };
+      return { ...base, modo: 'equipo', equipo: equipo.modelo, secciones, correo: !!correo };
     }
     return { ...base, modo: 'bienvenida' };
   }
@@ -79,7 +85,7 @@
   function producto(p) {
     const marca = p.marcas.length > 1 ? `<span class="cl-multi">${esc(p.marcas.map((m) => m.toUpperCase()).join(' · '))}</span>` : logoMarca(p.marcas[0]);
     const calidad = BADGE[p.calidad] ? `<span class="cl-badge cl-badge--${BADGE[p.calidad]}">${esc(A.NOMBRE_CALIDAD[p.calidad])}</span>` : '';
-    return `<article class="cl-card ${p.elegido ? 'cl-elegida' : ''}">${p.imagen ? `<div class="cl-foto">${img(p.imagen)}</div>` : ''}<div class="cl-info">
+    return `<article class="cl-card ${p.elegido ? 'cl-elegida' : ''}">${p.imagen ? `<div class="cl-foto ${p.llena ? 'cl-foto--llena' : ''}">${img(p.imagen)}</div>` : ''}<div class="cl-info">
       ${marca || calidad ? `<div class="cl-tags">${marca}${calidad}</div>` : ''}<div class="cl-nombre">${esc(p.nombre)}</div>
       ${p.datos.length || p.punta ? `<div class="cl-spec">${p.datos.map((d) => `<span>${esc(d)}</span>`).join('')}${p.punta ? `<em>Punta ${esc(p.punta)}</em>` : ''}</div>` : ''}
       <div class="cl-compra"><div><div class="cl-precios"><b class="cl-precio">${A.pesos(p.precio)}</b>${p.antes ? `<s>${A.pesos(p.antes)}</s>` : ''}</div>${p.stock ? `<div class="cl-stock ${p.poco ? 'cl-poco' : ''}">${esc(p.stock)}</div>` : ''}</div>
@@ -104,9 +110,14 @@
 
   function cuerpo(v) {
     if (v.modo === 'equipo') {
-      const secciones = v.secciones.map((s) => `<section class="cl-seccion"><div class="cl-cabeza"><h2>${esc(s.titulo)}</h2><p>${esc(s.porque)}</p></div>
-        <div class="cl-lista">${s.opciones.map(producto).join('')}</div>${s.nota ? `<p class="cl-nota">${esc(s.nota)}</p>` : ''}</section>`).join('');
+      const seccion = (s) => `<section class="cl-seccion"><div class="cl-cabeza"><h2>${esc(s.titulo)}</h2><p>${esc(s.porque)}</p></div>
+        <div class="cl-lista">${s.opciones.map(producto).join('')}</div>${s.nota ? `<p class="cl-nota">${esc(s.nota)}</p>` : ''}</section>`;
+      // Para no alargar la pantalla, la funda va al lado de la mantención (salvo que la mantención sea lo que vino a buscar y vaya arriba).
+      const mant = v.secciones.find((s) => s.clave === 'mantencion' && !s.pedida), fundas = v.secciones.find((s) => s.clave === 'fundas');
+      const juntas = mant && fundas ? [mant, fundas] : [];
+      const secciones = v.secciones.filter((s) => !juntas.includes(s)).map(seccion).join('') + (juntas.length ? `<div class="cl-doble">${juntas.map(seccion).join('')}</div>` : '');
       return `<div class="cl-titulo"><h1>Para tu ${esc(v.equipo)}</h1><span>Trabajamos los repuestos de tu equipo y también su mantención</span></div>
+        ${v.correo ? '<p class="cl-enviado">Te enviamos esta información a tu correo para que la guardes.</p>' : ''}
         ${secciones || '<p class="cl-nota">Pregúntanos por los repuestos de este modelo.</p>'}`;
     }
     if (v.modo === 'catalogo') {

@@ -26,14 +26,21 @@
           id: `${c}|${i.sku}`, sku: i.sku, precio: i.precio, detalle: sinSigla(i.repuesto),
           nombre: c === 'pantalla' ? 'Pantalla compatible' : A.NOMBRE_CALIDAD[i.calidad],
           carro: c === 'pantalla' ? 'Pantalla' : `${A.NOMBRE_CATEGORIA[c]} ${A.NOMBRE_CALIDAD[i.calidad]}`,
-          elegido: elegidos.has(`${c}|${i.sku}`), imagen: i.imagen || null, calidad: i.calidad, stock: i.stock, // los usa la vista del cliente
+          elegido: elegidos.has(`${c}|${i.sku}`), imagen: i.imagen || null, calidad: i.calidad, stock: i.stock, url: i.url || null, // los usan la vista del cliente y el correo
         })),
     })).filter((s) => s.opciones.length);
 
     const mac = A.palabras(modelo).includes('macbook');
     const mantencion = (servicios || []).filter((s) => MANTENCION.includes(s.clave) && s.precio && !(mac && s.clave === 'formateo'))
-      .map((s) => ({ id: `servicio|${s.sku}`, sku: s.sku, precio: s.precio, detalle: '', nombre: s.nombre, carro: s.nombre, elegido: elegidos.has(`servicio|${s.sku}`) }));
+      .map((s) => ({ id: `servicio|${s.sku}`, sku: s.sku, precio: s.precio, detalle: '', nombre: s.nombre, carro: s.nombre, elegido: elegidos.has(`servicio|${s.sku}`), imagen: s.imagen || null }));
     if (mantencion.length) secciones.push({ clave: 'mantencion', titulo: 'Mantención', porque: A.POR_QUE.mantencion, nota: '', opciones: mantencion });
+
+    // Van al final: son un agregado. El servidor ya mandó como máximo dos, de la medida del equipo y con stock.
+    const fundas = A.conStock(equipo.fundas).filter((f) => f.precio).map((f) => ({
+      id: `funda|${f.sku}`, sku: f.sku, precio: f.precio, detalle: '', nombre: f.nombre, carro: `Funda ${f.pulgadas}"`,
+      elegido: elegidos.has(`funda|${f.sku}`), imagen: f.imagen || null, stock: f.stock, url: f.url || null,
+    }));
+    if (fundas.length) secciones.push({ clave: 'fundas', titulo: 'Funda para tu equipo', porque: `Para pantalla de ${equipo.pulgadas} pulgadas: lo protege al llevarlo.`, nota: '', opciones: fundas });
     return { modelo, secciones };
   }
 

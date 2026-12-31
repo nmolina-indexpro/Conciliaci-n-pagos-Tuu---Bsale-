@@ -529,6 +529,7 @@ export default async function handler(req, res) {
       bsale: tokenMeson ? (ruta, init = {}) => fetchConTimeout(BSALE_BASE + ruta, { ...init, headers: { access_token: tokenMeson, ...(init.headers || {}) } }, 25000) : null,
       emisionContexto: () => configSombraBsale(tokenMeson), // sucursal Casa Matriz y lista de precios base
       leerImagen: leerImagenConGemini,
+      enviarCorreo, // lo compatible con su equipo, al correo del cliente
     });
   }
   if (recurso === 'cotizacion-resumen-clientes') return manejarCotizacionResumenClientes(req, res, sesion);

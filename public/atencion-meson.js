@@ -41,7 +41,7 @@
     if (n !== E.pedido) return; // ya se buscó otra cosa
     if (r.error) { E.datos = null; estado(r.error, true); return; }
     // Cambiar de equipo saca lo agregado por el equipo anterior; lo elegido por sus características se conserva.
-    if (r.modelo && E.modelo && E.modelo !== r.modelo) { E.lista = E.lista.filter((x) => x.catalogo); E.cliente = false; }
+    if (r.modelo && E.modelo && E.modelo !== r.modelo) { E.lista = E.lista.filter((x) => x.catalogo); E.cliente = false; limpiarCorreo(); }
     if (r.modelo) E.modelo = r.modelo;
     E.datos = r; E.estimando = false; E.ofrecer = true;
     if (!r.modelo && r.modelos.length) estado('Hay varios modelos parecidos. ¿Cuál es exactamente? Confírmalo en la etiqueta del equipo.');
@@ -97,6 +97,15 @@
     return `<div class="panel cat ${E.vino === cat ? 'pedida' : ''}"><h3><span>${A.NOMBRE_CATEGORIA[cat]}</span>${E.vino === cat ? '<span class="tag">Lo que pide</span>' : ''}</h3>${filas || nada}</div>`;
   }
 
+  // Las dos fundas que sugiere el servidor, de la medida del equipo.
+  function tarjetaFundas() {
+    const fundas = E.datos.fundas || [];
+    if (!fundas.length) return '';
+    const filas = fundas.map((f) => `<div class="item"><div><b>${esc(f.nombre)}</b><div class="det"><span class="sku">${esc(f.sku)}</span></div>${badge(f)}</div>
+        <div class="der"><span class="precio">${A.pesos(f.precio)}</span>${boton('funda|' + f.sku, `Funda ${f.pulgadas}"`, f.precio, f.stock === 0)}</div></div>`).join('');
+    return `<div class="panel cat"><h3><span>Funda ${esc(E.datos.pulgadas)}"</span></h3>${filas}</div>`;
+  }
+
   function tarjetaServicios(servicios = E.datos.servicios, modelo = E.datos.modelo) {
     const marca = A.marcaDe(modelo);
     const filas = servicios.map((s) => `<div class="item"><div><b>${esc(s.nombre)}</b><div class="det"><span class="sku">${esc(s.sku)}</span></div></div>
@@ -108,11 +117,42 @@
     const d = E.datos, anio = d.anio?.anio || '';
     const origen = E.estimando ? 'estimando el año…' : d.anio?.origen === 'manual' ? 'confirmado' : anio ? 'estimado por IA, confírmalo' : 'sin dato';
     const interno = E.cliente ? '' : `<div class="anio"><label for="anioEquipo">Año del equipo</label><input type="number" id="anioEquipo" min="2005" max="${new Date().getFullYear()}" value="${anio}"><button type="button" class="btn-ghost" data-anio="1">Guardar</button><span>${origen}${edad() != null ? ` · ${edad()} años` : ''}</span></div>`;
-    return `<div class="equipo"><div><h2>${esc(d.modelo)}</h2>${interno}</div><button type="button" class="btn-ghost" data-cliente="1">${E.cliente ? 'Volver a la vista vendedor' : 'Vista cliente'}</button></div>`;
+    const correo = E.cliente ? '' : `<button type="button" class="btn-ghost" data-correo="1">${E.enviado === d.modelo ? 'Correo enviado · reenviar' : 'Enviar al correo'}</button>`;
+    return `<div class="equipo"><div><h2>${esc(d.modelo)}</h2>${interno}</div><div class="equipo-botones">${correo}<button type="button" class="btn-ghost" data-cliente="1">${E.cliente ? 'Volver a la vista vendedor' : 'Vista cliente'}</button></div></div>`;
+  }
+
+  // ---- Correo al cliente (el servidor arma el contenido; de aquí va el modelo, la dirección y lo elegido) ----
+  function avisoCorreo(texto, clase = '') { $('hojaEnvio').textContent = texto; $('hojaEnvio').className = clase; }
+  function limpiarCorreo() {
+    E.enviado = null; $('hojaEmail').value = ''; $('hojaEnviar').disabled = false;
+    avisoCorreo('Se usa solo para mandarle esta información.');
+  }
+  function abrirCorreo() {
+    H.abrir(E.datos, () => E.lista);
+    $('hojaEmail').focus();
+  }
+  async function enviarCorreo(e) {
+    e.preventDefault();
+    const d = E.datos;
+    if (!d?.ficha) return;
+    const email = $('hojaEmail').value.trim();
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(email)) { avisoCorreo('Revisa el correo: no parece válido.', 'err'); return; }
+    const n = E.pedido;
+    $('hojaEnviar').disabled = true;
+    avisoCorreo('Enviando…');
+    let r;
+    try { r = await api('correo-equipo', { cuerpo: { modelo: d.modelo, email, elegidos: E.lista.map((x) => x.id) } }); } catch { r = { error: 'No hay conexión. Intenta de nuevo.' }; }
+    if (n !== E.pedido) return; // ya es otra atención
+    $('hojaEnviar').disabled = false;
+    if (r.error) { avisoCorreo(r.error, 'err'); return; }
+    E.enviado = d.modelo;
+    avisoCorreo(`Enviado a ${email}.`, 'ok');
+    pintar();
   }
 
   // «Vista cliente» en esta misma pantalla: la misma que sale en el segundo monitor.
-  const vistaCliente = () => `<div class="cliente">${P.html(P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista }))}</div>`;
+  const yaEnviado = () => !!E.enviado && E.enviado === E.datos?.modelo;
+  const vistaCliente = () => `<div class="cliente">${P.html(P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, correo: yaEnviado() }))}</div>`;
 
   // Segundo monitor (atencion-cliente.html): cada vez que se repinta se le manda lo que el cliente puede ver.
   const canal = window.BroadcastChannel ? new BroadcastChannel(P.CANAL) : null;
@@ -120,7 +160,7 @@
     if (!canal) return;
     // El catálogo se muestra mientras el vendedor está filtrando; al volver a ofrecer lo compatible, se muestra el equipo.
     const filtrando = E.camino === 'caracteristicas' && C.viendo().buscando && !(E.datos?.ficha && E.ofrecer);
-    canal.postMessage({ tipo: 'vista', vista: P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, catalogo: filtrando ? C.paraCliente() : null }) });
+    canal.postMessage({ tipo: 'vista', vista: P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, catalogo: filtrando ? C.paraCliente() : null, correo: yaEnviado() }) });
   }
   if (canal) canal.onmessage = (e) => { if (e.data?.tipo === 'hola') publicar(); };
   window.addEventListener('pagehide', () => canal?.postMessage({ tipo: 'vista', vista: P.vista() }));
@@ -168,7 +208,7 @@
       + (avisos.length ? `<div class="avisos">${avisos.map((a) => `<div>${esc(a)}</div>`).join('')}</div>` : '')
       + tarjetasTips(tips);
   }
-  const tarjetasEquipo = () => `<div class="cats">${A.CATEGORIAS.filter((c) => !(c === 'pantalla' && A.reglasCatalogo(E.datos.modelo).sinPantalla)).map(tarjetaRepuesto).join('')}${tarjetaServicios()}</div>`;
+  const tarjetasEquipo = () => `<div class="cats">${A.CATEGORIAS.filter((c) => !(c === 'pantalla' && A.reglasCatalogo(E.datos.modelo).sinPantalla)).map(tarjetaRepuesto).join('')}${tarjetaServicios()}${tarjetaFundas()}</div>`;
 
   // Los repuestos en juego: lo agregado y, si los filtros ya dejaron pocos, lo que se está viendo.
   function skusEnJuego() {
@@ -252,6 +292,7 @@
     }
     if (b.dataset.emitir) D.abrir({ lista: E.lista, pidio: E.vino, equipo: E.datos?.modelo, hoja: E.datos?.ficha ? { equipo: E.datos, lista: E.lista.slice() } : null });
     else if (b.dataset.hoja) H.abrir(E.datos, () => E.lista);
+    else if (b.dataset.correo) abrirCorreo();
     else if (b.dataset.cliente) { E.cliente = !E.cliente; pintar(); }
     else if (b.dataset.anio) guardarAnio().catch(() => estado('No se pudo guardar el año.', true));
     else if (b.dataset.agregar) alternar(b.dataset.agregar, b.dataset.nombre, Number(b.dataset.precio), !!b.closest('.prods'));
@@ -277,7 +318,7 @@
 
   function nueva(mensaje) {
     E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true;
-    M.limpiarDocumento(); C.reiniciar(); D.reiniciar(); Q.limpiar();
+    M.limpiarDocumento(); C.reiniciar(); D.reiniciar(); Q.limpiar(); limpiarCorreo();
     $('modelo').value = ''; estado(mensaje); pintar();
     if (E.camino === 'modelo') $('modelo').focus();
   }
@@ -316,6 +357,7 @@
   $('tiposCatalogo').addEventListener('click', plegar);
   C.iniciar(pintar);
   H.iniciar(alternar);
+  $('hojaCorreo').addEventListener('submit', enviarCorreo);
   const sugModelo = B.sugeridor($('modelo'), { opciones: (t) => sugerirModelos(t), elegir: (v) => buscar(v.modelo) });
   $('formBuscar').addEventListener('submit', sugModelo.cerrar);
   // Por características se muestran productos y, si lo escrito parece un equipo, también modelos.

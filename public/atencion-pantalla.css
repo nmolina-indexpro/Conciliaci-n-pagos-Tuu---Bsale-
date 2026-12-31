@@ -70,6 +70,10 @@
 .cl-cabeza h2{font-size:1rem;font-weight:700;}
 .cl-cabeza p{font-size:.8rem;color:#5b6b86;}
 .cl-nota{font-size:.8rem;color:#5b6b86;margin-top:.35rem;}
+.cl-foto--llena img{object-fit:cover;border-radius:.5rem;}
+.cl-doble{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.25rem;align-items:start;}
+.cl-doble .cl-lista{grid-template-columns:repeat(2,minmax(0,1fr));}
+.cl-enviado{font-size:.85rem;font-weight:700;color:#1f6b35;background:#e9f6ee;border-radius:.5rem;padding:.5rem .75rem;margin-bottom:.6rem;}
 .cl-bienvenida{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-top:.5rem;}
 .cl-bienvenida .cl-card{padding:1.4rem 1.1rem;}
 .cl-bienvenida h2{font-size:1.2rem;color:#0b2a6b;margin-bottom:.4rem;}
@@ -83,5 +87,5 @@
 .cl-total{display:flex;justify-content:space-between;font-size:1.45rem;font-weight:700;margin:.7rem 0 .15rem;}
 .cl-carro small{font-size:.75rem;color:#5b6b86;}
 
-@media (max-width:1100px){.cl-lista{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-bienvenida{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-coleccion{grid-template-columns:12rem minmax(0,1fr);}.cl-carro{width:13rem;}}
-@media (max-width:760px){.cl-cuerpo{flex-direction:column;align-items:stretch;}.cl-carro{width:auto;}.cl-coleccion{grid-template-columns:minmax(0,1fr);}.cl-lista,.cl-bienvenida{grid-template-columns:minmax(0,1fr);}.cl-encabezado div{display:none;}.cl-menu span{font-size:.72rem;padding:.5rem .2rem;}}
+@media (max-width:1100px){.cl-lista{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-bienvenida{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-coleccion{grid-template-columns:12rem minmax(0,1fr);}.cl-carro{width:13rem;}.cl-doble{grid-template-columns:minmax(0,1fr);}}
+@media (max-width:760px){.cl-cuerpo{flex-direction:column;align-items:stretch;}.cl-carro{width:auto;}.cl-coleccion{grid-template-columns:minmax(0,1fr);}.cl-lista,.cl-doble .cl-lista,.cl-bienvenida{grid-template-columns:minmax(0,1fr);}.cl-encabezado div{display:none;}.cl-menu span{font-size:.72rem;padding:.5rem .2rem;}}
