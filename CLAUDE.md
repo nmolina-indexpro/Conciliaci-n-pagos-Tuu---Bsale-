@@ -268,6 +268,9 @@ imprime sola (`#hojaImpresion` + `@media print`), también después de emitir. N
 **Ofrecer en los dos caminos:** la misma lógica, solo cambia cómo se busca. Por características, el bloque «Ofrécele también» (entre filtros y productos) sale apenas se filtra o se agrega algo y muestra las mismas sugerencias, repuestos y mantención; sin el equipo no se ofrecen repuestos: se sugiere qué preguntar (`sugerenciasSinEquipo`) y se pide el modelo
 (proponiendo los que usan el SKU visto o elegido) y si lo elegido no está entre sus compatibles se avisa. Al seguir filtrando se pliegan solo las tarjetas de repuestos; las sugerencias quedan a la vista.
 **Previsualización** (`public/atencion-buscador.js`, `puntaje` puro y probado; `accion=modelos`): las 5 opciones más parecidas bajo cada buscador. La lista de modelos sale de `modelos_notebook_cache` (se renueva a diario) y de `notebook_compatibilidad`.
+**Leer etiqueta** (`public/atencion-etiqueta.js` + `lib/atencion-etiqueta.js`, `accion=etiqueta`): foto de la etiqueta del notebook o del cargador con la cámara de la tablet (`<input capture>`, reducida a 1600 px), leída con
+Gemini (`leerImagenConGemini` en `api/negocio.js`). El vendedor confirma antes de buscar: por modelo, o los cargadores de ese voltaje («Por características», `FILTROS.porEtiqueta`: el voltaje se respeta siempre; marca y
+amperaje se sueltan si no hay stock, avisando). La punta no sale en la etiqueta. La foto no se guarda ni se registra y el prompt pide no transcribir números de serie: mantenerlo así.
 
 ## Mis notas (página privada del dueño)
 `public/notas.html` (+ `public/notas-calculo.js`) y `?recurso=notas` (`lib/notas.js`, tablas `notas` y `notas_config`): notas y pendientes personales con checklist, categorías, prioridad,

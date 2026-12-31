@@ -46,6 +46,14 @@
   .buscar{display:flex;gap:8px;}
   .buscar .con-sug{flex:1;min-width:0;}
   .buscar input{width:100%;font-size:18px;border-color:var(--primary);}
+  /* Lectura de la etiqueta con la cámara (atencion-etiqueta.js). */
+  .etiqueta{border:2px solid var(--primary);border-radius:14px;padding:12px 14px;margin-top:10px;font-size:13px;}
+  .etiqueta p{margin-bottom:6px;}
+  .etq-leido{font-size:16px;font-weight:700;}
+  .etq-acciones{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;}
+  .etiqueta .chips{margin-bottom:8px;}
+  .etq-pie{display:flex;gap:14px;justify-content:flex-end;}
+  .etq-error{color:var(--red);}
   .fila{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-top:14px;}
   .chips{display:flex;gap:6px;flex-wrap:wrap;}
   .chip{background:var(--surface);border:1.5px solid var(--line);color:var(--text);border-radius:999px;padding:8px 16px;font-size:13px;}
@@ -171,7 +179,7 @@
   .ofrecer .mant{margin-top:10px;}
   .ofrecer .mant summary{cursor:pointer;color:var(--primary);font-weight:700;}
   .ofrecer .mant .panel{margin-top:10px;}
-  .filtros{margin-bottom:14px;}
+  .filtros{margin-bottom:14px;scroll-margin-top:66px;} /* que la barra fija del celular no tape el título */
   .grupo + .grupo{margin-top:12px;}
   .opciones{display:flex;gap:6px;flex-wrap:wrap;}
   .opcion{background:var(--surface);border:1.5px solid var(--line);color:var(--text);padding:7px 12px;display:inline-flex;align-items:center;gap:7px;}
@@ -237,6 +245,7 @@
 
   @media (max-width:1000px){.cuerpo{grid-template-columns:1fr;}.ficha{position:static;}.ir-carro{display:block;width:100%;position:sticky;bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);}}
   @media (max-width:640px){body{padding:16px 14px 40px;}.cats,.prods{grid-template-columns:1fr;}.equipo h2{font-size:23px;}.cliente h2{font-size:26px;}
+    .buscar{flex-wrap:wrap;}#leerEtiqueta{flex:1 0 100%;}.etq-acciones button{flex:1 0 100%;}
     .prod{grid-template-columns:64px minmax(0,1fr);}.prod > img,.sin-foto{width:64px;height:64px;}.prod .der{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:10px;}.prod .der .precio{margin:0;}
     .em-linea{grid-template-columns:1fr 1fr;}.em-linea > div{grid-column:1/-1;}.em-bloque .doc{flex-wrap:wrap;}.em-bloque .doc select{flex:1 0 100%;width:100%;}
     .camino{display:flex;}.camino button{flex:1;}
@@ -387,7 +396,10 @@
       <form class="buscar" id="formBuscar">
         <div class="con-sug"><input type="text" id="modelo" autocomplete="off" maxlength="80" placeholder="Marca y modelo, por ejemplo HP 240 G6"></div>
         <button type="submit" class="btn-primary">Buscar</button>
+        <button type="button" class="btn-ghost" id="leerEtiqueta">Leer etiqueta</button>
+        <input type="file" id="fotoEtiqueta" accept="image/*" capture="environment" hidden data-sin-arrastre>
       </form>
+      <div id="etiqueta" role="status"></div>
     </div>
     <div class="fila">
       <div>
@@ -432,6 +444,7 @@
 <script src="atencion-metas.js"></script>
 <script src="atencion-catalogo.js"></script>
 <script src="atencion-emision.js"></script>
+<script src="atencion-etiqueta.js"></script>
 <script src="atencion-meson.js"></script>
 <script src="tablas-ordenables.js"></script>
 </body>

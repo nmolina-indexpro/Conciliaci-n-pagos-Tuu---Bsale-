@@ -13,6 +13,7 @@
   const urlSegura = (u) => (/^https:\/\//i.test(String(u || '')) ? u : null);
   const VINO = [['cargador', 'Cargador'], ['bateria', 'Batería'], ['pantalla', 'Pantalla'], ['servicio', 'Mantención']];
   const B = window.BUSCADOR;
+  const Q = window.ETIQUETA; // «Leer etiqueta» con la cámara (atencion-etiqueta.js)
   const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], cliente: false, pedido: 0, estimando: false, ofrecer: true, indice: { modelos: [], servicios: [] } };
   try { const u = Number(localStorage.getItem('atencionUmbral')); if (u >= 3 && u <= 6) E.umbral = u; } catch { /* almacenamiento bloqueado */ }
 
@@ -29,6 +30,7 @@
     const q = String(texto || '').trim();
     if (!q) return;
     const n = ++E.pedido;
+    Q.limpiar();
     $('modelo').value = q;
     estado('Buscando lo compatible con ese equipo…');
     $('modelos').innerHTML = '';
@@ -267,7 +269,7 @@
 
   function nueva(mensaje) {
     E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true;
-    M.limpiarDocumento(); C.reiniciar(); D.reiniciar();
+    M.limpiarDocumento(); C.reiniciar(); D.reiniciar(); Q.limpiar();
     $('modelo').value = ''; estado(mensaje); pintar();
     if (E.camino === 'modelo') $('modelo').focus();
   }
@@ -314,6 +316,18 @@
     elegir: (v) => { if (v.sku) { plegar(); return C.ver(v.sku); } C.reiniciar(); buscar(v.modelo); pintar(); },
   });
   cargarIndice();
+  Q.iniciar({
+    api,
+    buscar,
+    parecidos: (t) => B.mejores(t, E.indice.modelos, { texto: (m) => m.n, n: 3 }).map((m) => m.n),
+    // Con el voltaje de la etiqueta se pasa a «Por características» con los cargadores que calzan.
+    verCargadores: async (leido) => {
+      E.camino = 'caracteristicas'; E.cliente = false; plegar(); pintar();
+      const sin = await C.porEtiqueta(leido);
+      if (!sin?.length) document.querySelector('#resultado .filtros')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return sin;
+    },
+  });
   D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); });
   pintar();
   M.iniciar(pintar);

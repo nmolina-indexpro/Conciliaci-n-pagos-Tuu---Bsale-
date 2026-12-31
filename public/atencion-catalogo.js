@@ -75,6 +75,17 @@
   }
   function ver(sku) { S.sel = {}; S.buscado = sku; S.limite = PASO; $('buscarCatalogo').value = sku; cambiar(); }
 
+  // Muestra los cargadores que calzan con lo leído en una etiqueta. Devuelve lo que no se pudo respetar (o null si no hay catálogo).
+  async function porEtiqueta(leido) {
+    S.tipo = 'cargador'; S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = '';
+    await cargar('cargador');
+    for (let i = 0; i < 100 && S.cargando.cargador; i++) await new Promise((r) => setTimeout(r, 100));
+    if (!S.datos.cargador) { cambiar(); return null; }
+    const { sel, sin } = F.porEtiqueta(S.datos.cargador.items, leido);
+    S.sel = sel; cambiar();
+    return sin;
+  }
+
   // Qué se está viendo, para saber qué ofrecer además.
   function viendo() {
     const buscando = Object.keys(S.sel).length > 0 || !!S.buscado.trim();
@@ -124,5 +135,5 @@
     $('resultado').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
   }
 
-  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, viendo, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
+  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, viendo, porEtiqueta, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
 })();

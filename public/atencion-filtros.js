@@ -109,5 +109,23 @@
     return [...hallados.filter((i) => i.stock > 0), ...hallados.filter((i) => !(i.stock > 0))];
   }
 
-  return { GRUPOS, MARCAS, CALIDADES, punta, texto, calza, opciones, elegir, resultados };
+  // Filtros de cargador a partir de lo leído en una etiqueta. El voltaje se respeta siempre (otro voltaje no sirve: mejor «Sin resultados»);
+  // el amperaje y la marca se sueltan si no dejan nada con stock, y se avisa cuáles.
+  function porEtiqueta(items, leido) {
+    const sel = {}, sin = [];
+    for (const f of ['volt', 'marca', 'amp']) {
+      const x = leido[f];
+      if (!x) continue;
+      const igual = (v) => (f === 'marca' ? v === String(x).toLowerCase() : Number(v) === Number(x));
+      const v = items.flatMap((i) => valoresDe(i, f)).find(igual);
+      if (v && hayStock(items, { ...sel, [f]: v })) sel[f] = v;
+      else {
+        if (f === 'volt') sel.volt = String(x);
+        sin.push(f);
+      }
+    }
+    return { sel, sin };
+  }
+
+  return { GRUPOS, MARCAS, CALIDADES, punta, texto, calza, opciones, elegir, resultados, porEtiqueta };
 });

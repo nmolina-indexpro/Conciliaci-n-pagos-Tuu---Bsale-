@@ -528,6 +528,7 @@ export default async function handler(req, res) {
       getSql, gql: descuentosWebGql, stockDeSku: stockBsaleDeSku, generar: (sistema, texto) => llamarGeminiTexto(sistema, texto, { maxTokens: 1024, timeoutMs: 15000 }), bsaleGet: lectorBsaleTickets(),
       bsale: tokenMeson ? (ruta, init = {}) => fetchConTimeout(BSALE_BASE + ruta, { ...init, headers: { access_token: tokenMeson, ...(init.headers || {}) } }, 25000) : null,
       emisionContexto: () => configSombraBsale(tokenMeson), // sucursal Casa Matriz y lista de precios base
+      leerImagen: leerImagenConGemini,
     });
   }
   if (recurso === 'cotizacion-resumen-clientes') return manejarCotizacionResumenClientes(req, res, sesion);
@@ -18142,6 +18143,31 @@ async function llamarGeminiModeloPantalla(contenido) {
   const dataIA = await respuesta.json();
   const partes = dataIA.candidates?.[0]?.content?.parts || [];
   const llamada = partes.find(p => p.functionCall);
+  if (!llamada) throw new Error('Gemini no devolvió un resultado estructurado');
+  return llamada.functionCall.args || {};
+}
+
+// Lee una foto y devuelve los campos de `herramienta` (la usa «Leer etiqueta» de Atención en mesón).
+async function leerImagenConGemini({ sistema, herramienta, mediaType, datos }) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error('sin_gemini_api_key');
+  const respuesta = await fetchConTimeout(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL_ANALISIS}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: sistema }] },
+        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mediaType, data: datos } }, { text: 'Lee la etiqueta de la foto.' }] }],
+        tools: [{ function_declarations: [{ name: herramienta.name, description: herramienta.description, parameters: convertirSchemaAGemini(herramienta.input_schema) }] }],
+        tool_config: { function_calling_config: { mode: 'ANY', allowed_function_names: [herramienta.name] } },
+        generationConfig: { maxOutputTokens: 512 },
+      }),
+    },
+    25000
+  );
+  if (!respuesta.ok) throw errorGemini(respuesta.status, await respuesta.text().catch(() => ''));
+  const llamada = (await respuesta.json()).candidates?.[0]?.content?.parts?.find((p) => p.functionCall);
   if (!llamada) throw new Error('Gemini no devolvió un resultado estructurado');
   return llamada.functionCall.args || {};
 }
