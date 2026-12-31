@@ -146,6 +146,38 @@ test('importar: por tandas con cursor sin repetir ni saltar, y repetirlo no dupl
   await cerrar();
 });
 
+test('importar: el segundo correo de la ficha (atributo) sirve cuando el estándar falta, también para las notas de crédito', async () => {
+  const { sql, cerrar } = await crearBase();
+  const atributos = {
+    101: [{ name: 'Correo electrónico', value: ' Ficha@Ejemplo.cl ' }],
+    102: [{ name: 'Correo electrónico', value: 'otro@ejemplo.cl' }],
+    103: [{ name: 'Teléfono', value: 'x@ejemplo.cl' }],
+    105: [{ name: 'Email', value: 'ncficha@ejemplo.cl' }],
+  };
+  const { fetchFn: documentos } = bsaleFalso([
+    doc(1, '2026-02-01', ''),                     // solo tiene correo en la ficha
+    doc(2, '2026-02-02', 'estandar@ejemplo.cl'),  // tiene correo estándar: no se consulta la ficha
+    doc(3, '2026-02-03', ''),                     // la ficha no tiene un atributo de correo
+    doc(4, '2026-02-04', 'no-es-correo'),   // la ficha no responde
+    doc(5, '2026-03-01', '', { document_type: { name: 'NOTA DE CRÉDITO ELECTRÓNICA', isCreditNote: 1 } }),
+  ]);
+  const fichas = [];
+  const fetchFn = async url => {
+    const m = /clients\/(\d+)\/attributes\.json/.exec(url);
+    if (!m) return documentos(url);
+    fichas.push(Number(m[1]));
+    if (m[1] === '104') return { ok: false, status: 404, text: async () => 'no', json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ items: atributos[m[1]] || [] }) };
+  };
+  const r = await importarClientesBsale(sql, { desde: '2026-01-01', hasta: '2026-12-31' }, { env: ENV, fetchFn, esperar: async () => {} });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(fichas.sort(), [101, 103, 104, 105]);
+  assert.equal(r.correos_de_la_ficha, 2); assert.equal(r.fichas_no_leidas, 1); assert.equal(r.sin_correo, 2); assert.equal(r.correos_con_nota_credito, 1);
+  assert.deepEqual((await sql.query(`SELECT c.email::text AS e FROM mk_list_members m JOIN mk_contacts c ON c.id = m.contact_id WHERE m.list_id = $1 ORDER BY 1`, [r.lista_id])).rows.map(x => x.e), ['estandar@ejemplo.cl', 'ficha@ejemplo.cl']);
+  assert.equal(await escalar(sql, `SELECT detail FROM mk_suppressions WHERE email = 'ncficha@ejemplo.cl'`), NOTA_CREDITO_DETALLE);
+  await cerrar();
+});
+
 test('importar: errores claros (sin token, fechas, lista inexistente, Bsale caído)', async () => {
   const { sql, cerrar } = await crearBase();
   const { fetchFn } = bsaleFalso([]);
