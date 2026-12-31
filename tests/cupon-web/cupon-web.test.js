@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { asegurarTablaCuponWeb, normalizarCorreo, pedirCupon, enviarRecordatorios, datosCodigo, correoCupon } from '../../lib/cupon-web.js';
+import { asegurarTablaCuponWeb, normalizarCorreo, pedirCupon, enviarRecordatorios, datosCodigo, correoCupon, momentoRecordatorio } from '../../lib/cupon-web.js';
 
 const db = new PGlite();
 const sql = (partes, ...v) => db.query(partes.reduce((t, p, i) => t + (i ? '$' + i : '') + p, ''), v);
@@ -9,7 +9,7 @@ const enviados = [];
 const enviarCorreo = async (m) => { enviados.push(m); return { enviado: true }; };
 let usado = false;
 const shopify = { crear: async () => 'gid://shopify/DiscountCodeNode/1', usado: async () => usado };
-const T0 = Date.parse('2026-12-27T15:00:00Z');
+const T0 = Date.parse('2026-12-27T12:00:00Z'); // 09:00 en Chile: las 12 horas caen de día
 const H = 3600_000;
 const dir = (nombre) => `${nombre}@example.com`;
 
@@ -54,6 +54,27 @@ test('si Shopify falla se puede reintentar', async () => {
   const roto = { crear: async () => { throw new Error('no'); } };
   await assert.rejects(pedirCupon(sql, dir('tres'), { enviarCorreo, shopify: roto, ahora: T0 }));
   assert.equal((await pedirCupon(sql, dir('tres'), { enviarCorreo, shopify, ahora: T0 })).estado, 'ok');
+});
+
+test('el recordatorio nunca llega de noche y sale antes de que venza', async () => {
+  const chile = (hhmm, dia = 27) => Date.parse(`2026-12-${dia}T${hhmm}:00-03:00`);
+  assert.equal(momentoRecordatorio(chile('09:00')), chile('21:00'));      // de día: a las 12 horas
+  assert.equal(momentoRecordatorio(chile('13:09')), chile('09:00', 28)); // caía a la 1:09
+  assert.equal(momentoRecordatorio(chile('20:00')), chile('09:00', 28));
+  assert.equal(momentoRecordatorio(chile('10:30')), chile('21:00'));      // a las 9:00 quedaría muy poco: se adelanta
+  assert.equal(momentoRecordatorio(chile('01:00')), chile('13:00'));
+  for (let m = 0; m < 24 * 60; m += 15) {
+    const creado = chile('00:00') + m * 60_000;
+    const momento = momentoRecordatorio(creado);
+    const hora = ((momento - chile('00:00')) / H) % 24;
+    assert.ok(hora >= 9 && hora < 22, `de noche: minuto ${m}`);
+    assert.ok(momento > creado + 8 * H && creado + 24 * H - momento >= 3 * H, `fuera de plazo: minuto ${m}`);
+  }
+  await db.exec('DELETE FROM cupon_web');
+  usado = false;
+  await pedirCupon(sql, dir('noche'), { enviarCorreo, shopify, ahora: chile('13:00') });
+  assert.equal((await enviarRecordatorios(sql, { enviarCorreo, shopify, ahora: chile('01:00', 28) })).enviados, 0);
+  assert.equal((await enviarRecordatorios(sql, { enviarCorreo, shopify, ahora: chile('09:00', 28) })).enviados, 1);
 });
 
 test('el recordatorio no ofrece baja de recordatorio', () => {
