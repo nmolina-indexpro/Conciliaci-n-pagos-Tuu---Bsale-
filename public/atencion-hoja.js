@@ -26,7 +26,7 @@
           id: `${c}|${i.sku}`, sku: i.sku, precio: i.precio, detalle: sinSigla(i.repuesto),
           nombre: c === 'pantalla' ? 'Pantalla compatible' : A.NOMBRE_CALIDAD[i.calidad],
           carro: c === 'pantalla' ? 'Pantalla' : `${A.NOMBRE_CATEGORIA[c]} ${A.NOMBRE_CALIDAD[i.calidad]}`,
-          elegido: elegidos.has(`${c}|${i.sku}`),
+          elegido: elegidos.has(`${c}|${i.sku}`), imagen: i.imagen || null,
         })),
     })).filter((s) => s.opciones.length);
 
@@ -80,5 +80,5 @@
     });
   }
 
-  return { armar, html, abrir, imprimir, iniciar };
+  return { armar, html, abrir, imprimir, iniciar, sinSigla, LOGO, CONTACTO };
 });

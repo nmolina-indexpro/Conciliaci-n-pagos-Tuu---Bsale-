@@ -271,6 +271,10 @@ imprime sola (`#hojaImpresion` + `@media print`), también después de emitir. N
 **Leer etiqueta** (`public/atencion-etiqueta.js` + `lib/atencion-etiqueta.js`, `accion=etiqueta`): foto de la etiqueta del notebook o del cargador con la cámara de la tablet (`<input capture>`, reducida a 1600 px), leída con
 Gemini (`leerImagenConGemini` en `api/negocio.js`). El vendedor confirma antes de buscar: por modelo, o los cargadores de ese voltaje («Por características», `FILTROS.porEtiqueta`: el voltaje se respeta siempre; marca y
 amperaje se sueltan si no hay stock, avisando). La punta no sale en la etiqueta. La foto no se guarda ni se registra y el prompt pide no transcribir números de serie: mantenerlo así.
+En el computador del mesón muestra en vivo la cámara web (se elige cuál y queda guardada); en tablet o celular abre la cámara del equipo. La cámara solo está permitida en `atencion-meson.html`: en `vercel.json` esa página
+tiene su propio bloque de cabeceras (copia de la regla general salvo `camera=(self)`); si cambia la regla general, cambiar las dos.
+**Pantalla del cliente** (`public/atencion-cliente.html`, botón en la página del vendedor): segundo monitor en modo «extender». No llama a la API: la página del vendedor le manda por `BroadcastChannel` solo lo que el cliente puede
+ver (`public/atencion-pantalla.js`, `vista`, probada): equipo con repuestos en stock, o lo que se está filtrando con las puntas, y «Tu selección». Nunca agregar ahí stock, metas, comisiones ni frases para el vendedor.
 
 ## Mis notas (página privada del dueño)
 `public/notas.html` (+ `public/notas-calculo.js`) y `?recurso=notas` (`lib/notas.js`, tablas `notas` y `notas_config`): notas y pendientes personales con checklist, categorías, prioridad,

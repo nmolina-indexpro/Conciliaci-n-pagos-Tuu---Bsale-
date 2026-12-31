@@ -14,6 +14,7 @@
   const VINO = [['cargador', 'Cargador'], ['bateria', 'Batería'], ['pantalla', 'Pantalla'], ['servicio', 'Mantención']];
   const B = window.BUSCADOR;
   const Q = window.ETIQUETA; // «Leer etiqueta» con la cámara (atencion-etiqueta.js)
+  const P = window.PANTALLA; // lo que ve el cliente en el segundo monitor (atencion-pantalla.js)
   const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], cliente: false, pedido: 0, estimando: false, ofrecer: true, indice: { modelos: [], servicios: [] } };
   try { const u = Number(localStorage.getItem('atencionUmbral')); if (u >= 3 && u <= 6) E.umbral = u; } catch { /* almacenamiento bloqueado */ }
 
@@ -122,7 +123,23 @@
     return `<div class="cliente"><h2>Para tu ${esc(d.modelo)}</h2><p>Trabajamos los repuestos de tu equipo y también su mantención.</p><div class="tarjetas">${tarjetas.join('')}</div></div>`;
   }
 
-  function pintar() {
+  // Segundo monitor (atencion-cliente.html): cada vez que se repinta se le manda lo que el cliente puede ver.
+  const canal = window.BroadcastChannel ? new BroadcastChannel(P.CANAL) : null;
+  function publicar() {
+    if (!canal) return;
+    // El catálogo se muestra mientras el vendedor está filtrando; al volver a ofrecer lo compatible, se muestra el equipo.
+    const filtrando = E.camino === 'caracteristicas' && C.viendo().buscando && !(E.datos?.ficha && E.ofrecer);
+    canal.postMessage({ tipo: 'vista', vista: P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, catalogo: filtrando ? C.paraCliente() : null }) });
+  }
+  if (canal) canal.onmessage = (e) => { if (e.data?.tipo === 'hola') publicar(); };
+  window.addEventListener('pagehide', () => canal?.postMessage({ tipo: 'vista', vista: P.vista() }));
+  $('abrirCliente').addEventListener('click', () => {
+    if (!window.open('atencion-cliente.html', 'pantallaCliente', 'popup,width=1280,height=720')) estado('El navegador bloqueó la ventana. Permite las ventanas emergentes de esta página.', true);
+  });
+
+  function pintar() { pintarPagina(); publicar(); }
+
+  function pintarPagina() {
     $('vino').innerHTML = VINO.map(([k, v]) => `<button type="button" class="chip" data-vino="${k}" aria-pressed="${E.vino === k}">${v}</button>`).join('');
     const d = E.datos;
     $('panelBusqueda').hidden = E.cliente;

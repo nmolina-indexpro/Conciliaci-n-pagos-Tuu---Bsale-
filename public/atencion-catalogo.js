@@ -92,6 +92,18 @@
     return { tipo: S.tipo, buscando, visibles: buscando && S.datos[S.tipo] ? F.resultados(S.datos[S.tipo].items, S.sel, S.buscado) : [] };
   }
 
+  // Lo que puede ver el cliente en su pantalla (atencion-pantalla.js): lo filtrado y, en cargadores, las puntas para que señale la suya.
+  function paraCliente() {
+    const items = S.datos[S.tipo]?.items || [];
+    const punta = F.opciones(S.tipo, items, S.sel, S.buscado).find((g) => g.f === 'punta');
+    return {
+      tipo: S.tipo,
+      filtros: Object.entries(S.sel).map(([f, v]) => F.texto(f, v)),
+      puntas: (punta?.opciones || []).filter((o) => o.hay || o.activo).map((o) => ({ texto: o.texto, nota: o.nota, imagen: fotoPunta(o.v), activa: o.activo })),
+      productos: viendo().visibles,
+    };
+  }
+
   // Contenido de #resultado en este camino. caja = la caja «Esta atención»; sugerencia = lo que se le puede ofrecer además (va entre filtros y productos,
   // para que se vea junto a lo encontrado sin mover los botones de filtro).
   function html(lista, caja, sugerencia = '') {
@@ -135,5 +147,5 @@
     $('resultado').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
   }
 
-  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, viendo, porEtiqueta, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
+  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, viendo, paraCliente, porEtiqueta, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
 })();
