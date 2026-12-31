@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import A from '../../public/atencion-calculo.js';
 import { armarFichaEquipo, manejarAtencionMeson, Q_FICHAS } from '../../lib/atencion-meson.js';
 import { reiniciarUnaVez } from '../../lib/una-vez.js';
+import { DUENOS_PROYECCION, duenosDePagina } from '../../lib/acceso-privado.js';
 
 const ficha = (title, categoria, sku) => ({
   title, onlineStoreUrl: 'https://tienda.example/x', variants: { nodes: [{ sku: null, price: '1000' }] },
@@ -104,7 +105,7 @@ test('año del equipo: se estima una vez y la corrección manual queda', async (
   const deps = { getSql: async () => sql, gql: async () => gql, stockDeSku, generar: async () => { llamadas++; return '{"anio": 2018}'; } };
   const pedir = async (method, accion, { query, body } = {}) => {
     const res = respuesta();
-    await manejarAtencionMeson({ method, query: { accion, ...query }, body }, res, { uid: 1, nombre: 'Vendedor' }, deps);
+    await manejarAtencionMeson({ method, query: { accion, ...query }, body }, res, { uid: 1, nombre: 'Vendedor', email: DUENOS_PROYECCION[0] }, deps);
     return res;
   };
   const modelo = 'Acme 240 G6';

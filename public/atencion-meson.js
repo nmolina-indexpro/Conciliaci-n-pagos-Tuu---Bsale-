@@ -1,8 +1,9 @@
 // /public/atencion-meson.js
 // Pantalla "Atención en mesón": busca el equipo del cliente (?recurso=atencion-meson), muestra lo compatible y las sugerencias (atencion-calculo.js).
-// La lista de la atención vive solo en la pantalla: no emite documentos ni guarda datos del cliente.
+// La venta se cierra y se registra para las metas en atencion-metas.js (window.METAS_UI). No emite documentos ni guarda datos del cliente.
 (function () {
   const A = window.ATENCION;
+  const M = window.METAS_UI;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const urlSegura = (u) => (/^https:\/\//i.test(String(u || '')) ? u : null);
@@ -33,7 +34,7 @@
     if (E.datos?.modelo !== r.modelo) { E.lista = []; E.cliente = false; }
     E.datos = r; E.estimando = false;
     if (!r.modelo && r.modelos.length) estado('Hay varios modelos parecidos. ¿Cuál es exactamente? Confírmalo en la etiqueta del equipo.');
-    else if (!r.modelo) estado('No hay fichas para ese modelo en la tienda. Prueba con menos palabras o revisa el número de parte.', true);
+    else if (!r.modelo) { estado('No hay fichas para ese modelo en la tienda. Prueba con menos palabras o revisa el número de parte.', true); $('modelos').innerHTML = `<button type="button" class="chip" data-nuevo-modelo="${esc(q)}">Enlazar este modelo</button>`; }
     else estado(r.incompleta ? 'La búsqueda es muy amplia: puede faltar información. Escribe el modelo más completo.' : '');
     pintar();
     if (r.modelo && !r.anio) estimarAnio(r.modelo, n);
@@ -91,17 +92,6 @@
     return `<div class="panel cat ${E.vino === 'servicio' ? 'pedida' : ''}"><h3><span>Mantención ${esc(marca || 'del equipo')}</span>${E.vino === 'servicio' ? '<span class="tag">Lo que pide</span>' : ''}</h3>${filas || '<div class="vacio">No se pudieron leer los precios de servicios.</div>'}</div>`;
   }
 
-  function cajaLista() {
-    const total = E.lista.reduce((a, x) => a + x.precio, 0);
-    const lineas = E.lista.map((x) => `<div class="linea"><span>${esc(x.nombre)}</span><span>${A.pesos(x.precio)}</span></div>`).join('');
-    const notas = [E.lista.some((x) => x.id.startsWith('pantalla|')) && 'La instalación de la pantalla es gratis.', E.lista.some((x) => x.id.startsWith('bateria|')) && 'Instalación de batería: confirmar el precio.'].filter(Boolean);
-    return `<div class="panel ficha"><h3>Esta atención</h3>${lineas || '<div class="nota-ficha">Todavía no hay productos. Usa «Agregar».</div>'}
-      <div class="total"><span>Total</span><span>${A.pesos(total)}</span></div>
-      ${notas.map((t) => `<div class="nota-ficha">${esc(t)}</div>`).join('')}
-      <div class="nota-ficha">La boleta o factura se emite en Bsale.</div>
-      <button type="button" class="btn-ghost" data-nueva="1">Nueva atención</button></div>`;
-  }
-
   function cabecera() {
     const d = E.datos, anio = d.anio?.anio || '';
     const origen = E.estimando ? 'estimando el año…' : d.anio?.origen === 'manual' ? 'confirmado' : anio ? 'estimado por IA, confírmalo' : 'sin dato';
@@ -125,9 +115,11 @@
     $('vino').innerHTML = VINO.map(([k, v]) => `<button type="button" class="chip" data-vino="${k}" aria-pressed="${E.vino === k}">${v}</button>`).join('');
     const d = E.datos;
     $('panelBusqueda').hidden = E.cliente;
+    $('tabs').hidden = E.cliente; // las metas no van en la pantalla que ve el cliente
     document.querySelector('.sub').hidden = E.cliente; // habla del cliente en tercera persona: no va en la vista que ve él
     $('estado').hidden = E.cliente;
     $('modelos').hidden = E.cliente;
+    if (d && !d.modelo && !d.modelos.length) return; // queda el botón «Enlazar este modelo»
     $('modelos').innerHTML = d && d.modelos.length > 1 ? d.modelos.map((m) => `<button type="button" class="chip" data-modelo="${esc(m)}" aria-pressed="${m === d.modelo}">${esc(m)}</button>`).join('') : '';
     if (!d || !d.modelo || !d.ficha) { $('resultado').innerHTML = ''; return; }
     if (E.cliente) { $('resultado').innerHTML = cabecera() + vistaCliente(); return; }
@@ -136,7 +128,7 @@
     $('resultado').innerHTML = cabecera()
       + (d.avisos.length ? `<div class="avisos">${d.avisos.map((a) => `<div>${esc(a)}</div>`).join('')}</div>` : '')
       + `<div class="tips">${tips.map((t) => `<div class="tip ${t.nota ? 'nota' : ''}"><h3>${esc(t.titulo)}</h3><div class="frase">${t.nota ? esc(t.frase) : '«' + esc(t.frase) + '»'}</div>${t.porque ? `<div class="porque">${esc(t.porque)}</div>` : ''}</div>`).join('')}</div>`
-      + `<div class="cuerpo"><div class="cats">${A.CATEGORIAS.filter((c) => !(c === 'pantalla' && A.reglasCatalogo(d.modelo).sinPantalla)).map(tarjetaRepuesto).join('')}${tarjetaServicios()}</div>${cajaLista()}</div>`;
+      + `<div class="cuerpo"><div class="cats">${A.CATEGORIAS.filter((c) => !(c === 'pantalla' && A.reglasCatalogo(d.modelo).sinPantalla)).map(tarjetaRepuesto).join('')}${tarjetaServicios()}</div>${M.cajaLista(E)}</div>`;
     if (escribiendo != null) { const campo = $('anioEquipo'); if (campo) { campo.value = escribiendo; campo.focus(); } }
   }
 
@@ -148,7 +140,10 @@
     pintar();
   });
   $('vino').addEventListener('click', (e) => { const b = e.target.closest('[data-vino]'); if (b) { E.vino = E.vino === b.dataset.vino ? '' : b.dataset.vino; pintar(); } });
-  $('modelos').addEventListener('click', (e) => { const b = e.target.closest('[data-modelo]'); if (b) buscar(b.dataset.modelo); });
+  $('modelos').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-modelo], [data-nuevo-modelo]');
+    if (b?.dataset.nuevoModelo) M.prepararModelo(b.dataset.nuevoModelo); else if (b) buscar(b.dataset.modelo);
+  });
   $('resultado').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -158,11 +153,21 @@
       const id = b.dataset.agregar;
       E.lista = E.lista.some((x) => x.id === id) ? E.lista.filter((x) => x.id !== id) : E.lista.concat([{ id, nombre: b.dataset.nombre, precio: Number(b.dataset.precio) }]);
       pintar();
-    } else if (b.dataset.nueva) {
-      E.pedido++; E.datos = null; E.lista = []; E.vino = ''; E.cliente = false;
-      $('modelo').value = ''; estado(''); pintar(); $('modelo').focus();
-    }
+    } else if (b.dataset.venta || b.dataset.nocompro) cerrar(!!b.dataset.nocompro);
+    else if (b.dataset.nueva) nueva('');
   });
+
+  function nueva(mensaje) {
+    E.pedido++; E.datos = null; E.lista = []; E.vino = ''; E.cliente = false;
+    M.limpiarDocumento();
+    $('modelo').value = ''; estado(mensaje); pintar(); $('modelo').focus();
+  }
+  async function cerrar(sinCompra) {
+    estado(sinCompra ? 'Registrando…' : 'Registrando y revisando en Bsale…');
+    const r = await M.registrar(E, sinCompra);
+    if (r.error) estado(r.error, true); else nueva(r.mensaje);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   async function cargarSesionUsuario() {
     try {
@@ -181,6 +186,7 @@
   };
 
   pintar();
+  M.iniciar(pintar);
   cargarSesionUsuario();
   $('modelo').focus();
 })();

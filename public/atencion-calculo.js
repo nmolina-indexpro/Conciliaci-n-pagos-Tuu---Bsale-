@@ -124,5 +124,115 @@
     return salida.slice(0, 2).concat(notas);
   }
 
-  return { CATEGORIAS, NOMBRE_CATEGORIA, NOMBRE_CALIDAD, ORDEN_CALIDAD, POR_QUE, palabras, claveModelo, palabrasDeBusqueda, coincideModelo, nombreModelo, esVarios, marcaDe, calidadDe, reglasCatalogo, sugerencias, conStock, precioDesde, pesos };
+  // ── Metas por agregados (modelo B) ──────────────────────────────
+  // Cada agregado confirmado en una boleta o factura paga un porcentaje de lo que se cobró por él; además hay un bono según cuántos se junten en el mes
+  // (no se acumulan: se paga el del nivel alcanzado). Los montos de arranque son de ejemplo y se cambian en la pestaña Configurar.
+  const CONFIG_METAS = {
+    porcentaje: 3, metaDia: 3,
+    niveles: [{ n: 'Bronce', min: 10, bono: 10000, ben: 'Salir 1 hora antes un viernes' }, { n: 'Plata', min: 25, bono: 25000, ben: 'Medio día libre' }, { n: 'Oro', min: 40, bono: 50000, ben: 'Un día libre' }],
+    modelos: { meta: 30, bono: 20000 }, // modelos nuevos con cargador, batería y pantalla enlazados y aprobados en el mes
+  };
+
+  const mesChile = (fecha) => new Date(fecha).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }).slice(0, 7);
+
+  // Modelos que cada persona enlazó en el mes, a partir de sus propuestas de «Modelos compatibles». Uno está completo cuando ESA persona enlazó las tres
+  // categorías y las tres están aprobadas; cuenta en el mes en que propuso la última. Las rechazadas no cuentan.
+  function modelosDelMes(propuestas, mes) {
+    const grupos = new Map();
+    for (const p of propuestas || []) {
+      if (p.estado === 'rechazada' || !CATEGORIAS.includes(p.tipo)) continue;
+      const clave = JSON.stringify([p.creado_por, p.marca_norm, p.modelo_norm]);
+      const g = grupos.get(clave) || { quien: p.creado_por, modelo: `${p.marca} ${p.modelo}`, tipos: new Map() };
+      const t = g.tipos.get(p.tipo);
+      const nuevo = { aprobada: p.estado === 'aprobada', creado: new Date(p.creado_en).getTime() };
+      // De una categoría con varias propuestas vale la aprobada más antigua.
+      if (!t || (nuevo.aprobada && !t.aprobada) || (nuevo.aprobada === t.aprobada && nuevo.creado < t.creado)) g.tipos.set(p.tipo, nuevo);
+      grupos.set(clave, g);
+    }
+    const salida = new Map();
+    for (const g of grupos.values()) {
+      const tipos = [...g.tipos.values()];
+      if (mesChile(Math.max(...tipos.map((t) => t.creado))) !== mes) continue;
+      const m = salida.get(g.quien) || { completos: [], porAprobar: [], aMedias: [] };
+      const faltan = CATEGORIAS.filter((c) => !g.tipos.has(c));
+      if (faltan.length) m.aMedias.push({ modelo: g.modelo, faltan });
+      else if (tipos.every((t) => t.aprobada)) m.completos.push({ modelo: g.modelo });
+      else m.porAprobar.push({ modelo: g.modelo });
+      salida.set(g.quien, m);
+    }
+    return salida;
+  }
+  const bonoModelos = (completos, config) => { const m = (config || CONFIG_METAS).modelos || CONFIG_METAS.modelos; return completos >= m.meta ? m.bono : 0; };
+
+  // Lo que el cliente vino a buscar no cuenta: es el primer producto de ese tipo (o, si no lo llevó, el primero de la venta).
+  function marcarPedido(items, pidio) {
+    const base = items.findIndex((i) => i.tipo === pidio);
+    return items.map((i, n) => ({ ...i, base: n === (base >= 0 ? base : 0) }));
+  }
+  const comision = (monto, porcentaje) => Math.round((Number(monto) || 0) * (Number(porcentaje) || 0) / 100);
+  const ordenados = (niveles) => [...(niveles || [])].sort((a, b) => a.min - b.min);
+  const nivelDe = (niveles, cantidad) => ordenados(niveles).filter((n) => cantidad >= n.min).pop() || null;
+  const siguienteNivel = (niveles, cantidad) => ordenados(niveles).find((n) => cantidad < n.min) || null;
+
+  // Unidades y monto (con IVA) que trae el documento por código.
+  function porCodigo(lineas) {
+    const m = new Map();
+    for (const l of lineas || []) {
+      const sku = String(l.sku || '').toUpperCase(), cantidad = Number(l.cantidad) || 0;
+      if (!sku || cantidad <= 0) continue;
+      const a = m.get(sku) || { cantidad: 0, monto: 0 };
+      m.set(sku, { cantidad: a.cantidad + cantidad, monto: a.monto + (Number(l.monto) || 0) });
+    }
+    return m;
+  }
+
+  // Cruza lo agregado en la atención con las líneas de la boleta o factura. Lo pedido por el cliente consume su unidad primero.
+  function cruzarBoleta(items, lineas) {
+    const hay = porCodigo(lineas), usadas = new Map();
+    const orden = [...items.keys()].sort((a, b) => Number(!!items[b].base) - Number(!!items[a].base) || a - b);
+    const salida = items.map((i) => ({ ...i }));
+    for (const n of orden) {
+      const it = salida[n], sku = String(it.sku || '').toUpperCase();
+      const l = hay.get(sku), u = usadas.get(sku) || 0;
+      if (l && u < l.cantidad) { usadas.set(sku, u + 1); it.estado = 'confirmado'; it.monto = Math.round(l.monto / l.cantidad); }
+      else { it.estado = 'no_esta'; it.monto = 0; }
+    }
+    return salida;
+  }
+
+  // Devoluciones (líneas de las notas de crédito del documento): cada unidad devuelta anula un confirmado de ese código, primero los agregados.
+  function aplicarDevoluciones(items, lineasNC) {
+    const hay = porCodigo(lineasNC);
+    const salida = items.map((i) => ({ ...i }));
+    for (const [sku, l] of hay) {
+      let quedan = l.cantidad;
+      const candidatos = salida.filter((i) => String(i.sku).toUpperCase() === sku && i.estado === 'devuelto');
+      quedan -= candidatos.length; // ya marcados en una revisión anterior
+      for (const i of [...salida].sort((a, b) => Number(!!a.base) - Number(!!b.base))) {
+        if (quedan <= 0) break;
+        if (String(i.sku).toUpperCase() === sku && i.estado === 'confirmado') { i.estado = 'devuelto'; quedan--; }
+      }
+    }
+    return salida;
+  }
+
+  // Cifras del mes de UNA persona a partir de sus atenciones (cada una: { estado, items: [{ base, estado, monto }] }).
+  function resumenMetas(atenciones, config) {
+    const cfg = config || CONFIG_METAS;
+    let confirmados = 0, porConfirmar = 0, porAgregado = 0, conAgregado = 0, venta = 0;
+    for (const a of atenciones || []) {
+      const extras = (a.items || []).filter((i) => !i.base);
+      let cuenta = false;
+      for (const i of extras) {
+        if (i.estado === 'confirmado') { confirmados++; venta += i.monto || 0; porAgregado += comision(i.monto, cfg.porcentaje); cuenta = true; }
+        else if (i.estado === 'por_confirmar') porConfirmar++;
+      }
+      if (cuenta) conAgregado++;
+    }
+    const nivel = nivelDe(cfg.niveles, confirmados), siguiente = siguienteNivel(cfg.niveles, confirmados);
+    const bono = nivel ? nivel.bono : 0;
+    return { atenciones: (atenciones || []).length, conAgregado, confirmados, porConfirmar, venta, porAgregado, bono, total: porAgregado + bono, nivel, siguiente };
+  }
+
+  return { CONFIG_METAS, modelosDelMes, bonoModelos, marcarPedido,comision, nivelDe, siguienteNivel, cruzarBoleta, aplicarDevoluciones, resumenMetas, CATEGORIAS,NOMBRE_CATEGORIA, NOMBRE_CALIDAD, ORDEN_CALIDAD, POR_QUE, palabras, claveModelo, palabrasDeBusqueda, coincideModelo, nombreModelo, esVarios, marcaDe, calidadDe, reglasCatalogo, sugerencias, conStock, precioDesde, pesos };
 });

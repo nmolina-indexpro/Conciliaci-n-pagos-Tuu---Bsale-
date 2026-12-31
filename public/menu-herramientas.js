@@ -77,13 +77,17 @@ document.addEventListener('DOMContentLoaded', () => {
 function agregarEnlaceAtencionMeson(){
   const comercial = document.getElementById('navComercial');
   if(!comercial || comercial.querySelector('a[href="atencion-meson.html"]')) return;
-  const a = document.createElement('a');
-  a.href = 'atencion-meson.html';
-  a.textContent = 'Atención en mesón';
-  if(/atencion-meson\.html$/.test(location.pathname)){ comercial.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
-  comercial.prepend(a);
+  // Privada del dueño mientras se prueba (lib/acceso-privado.js): el enlace solo existe para esa persona.
+  fetch('/api/auth-session').then(r => r.ok ? r.json() : null).then(u => {
+    if(!u || !u.proyeccion || comercial.querySelector('a[href="atencion-meson.html"]')) return;
+    const a = document.createElement('a');
+    a.href = 'atencion-meson.html';
+    a.textContent = 'Atención en mesón';
+    if(/atencion-meson\.html$/.test(location.pathname)){ comercial.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
+    comercial.prepend(a);
+  }).catch(() => {});
 }
-agregarEnlaceAtencionMeson();
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceAtencionMeson); else agregarEnlaceAtencionMeson();
 
 // Enlace "Bot WhatsApp" (entrenamiento y pruebas) en el desplegable Comercial, junto a WhatsApp. Se agrega acá, una sola vez, y no en el nav de
 // cada página. Corre antes de que la página aplique los permisos del perfil (aplicarRestriccionPaginas), que lo oculta a quien no tenga la página.

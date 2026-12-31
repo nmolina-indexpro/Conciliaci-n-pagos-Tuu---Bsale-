@@ -242,11 +242,18 @@ avisan si la configuración guardada no se cumpliría. Al agregar o cambiar un c
 (calcular las fechas a partir de hoy en Chile).
 
 ## Atención en mesón (ficha del equipo del cliente)
-`public/atencion-meson.html` (Comercial > Atención en mesón; perfil propio) + `?recurso=atencion-meson` (`lib/atencion-meson.js`): el vendedor escribe el modelo y ve cargador, batería, pantalla y mantención
+`public/atencion-meson.html` (Comercial > Atención en mesón) + `?recurso=atencion-meson` (`lib/atencion-meson.js`). **Mientras se prueba es privada del dueño** (`lib/acceso-privado.js`:
+middleware, API y enlace del menú; fuera de `PAGINAS_DISPONIBLES`/`GRUPOS_PAGINAS`). Para abrirla a los vendedores hay que sacarla de ahí, sumarla a los perfiles, dejar «Configurar» y la tabla por
+persona solo para admin y que cada uno vea lo suyo. El vendedor escribe el modelo y ve cargador, batería, pantalla y mantención
 compatibles, con precio, stock (Bsale en vivo; si no responde, el de la tienda, avisado) y qué ofrecer. La compatibilidad sale de las fichas «por modelo» de la tienda (título + `producto_real_bsale` o
 `sku_base*`); si hay varios modelos parecidos obliga a elegir antes de mostrar repuestos. El año no está en el catálogo: Gemini lo estima una vez por modelo (tabla `equipo_anio`) y el vendedor lo corrige.
 Sugerencias y reconocimiento del modelo, puros y probados, en `public/atencion-calculo.js` (incluye lo que ya no se trabaja; el mismo criterio está en `lib/whatsapp-bot.js`).
 Los enlaces de menú se agregan en `menu-herramientas.js`. Pruebas: `tests/atencion-meson/`.
+La ficha suma además lo aprobado en «Modelos compatibles» (`notebook_compatibilidad`).
+**Metas por agregados** (`lib/atencion-metas.js`, `public/atencion-metas.js`; tablas `meson_atenciones` y `meson_config`): porcentaje sobre lo cobrado por cada agregado + bono mensual por nivel (no se
+acumulan) + bono por modelos nuevos. Todo monto, porcentaje y meta se edita en la pestaña Configurar y vive en `meson_config`; los valores de arranque están en `CONFIG_METAS`. Lo que el cliente vino a
+buscar no cuenta; un agregado solo paga si aparece en la boleta o factura de Bsale (fecha de la atención o 7 días siguientes, un documento por atención) y la nota de crédito lo descuenta. Un modelo cuenta
+cuando la misma persona propuso cargador, batería y pantalla en `compat_propuestas` y las tres están aprobadas. Falta: exigir que el vendedor del documento sea quien registra.
 Fase siguiente (pedida, sin construir): cerrar la atención con «Imprimir recibo» = boleta o factura de Bsale (ver `lib/bsale-emision.js`) más una hoja con los repuestos alternativos de ese modelo, la opción
 de agregarlos y por qué conviene (`POR_QUE` en `atencion-calculo.js`).
 

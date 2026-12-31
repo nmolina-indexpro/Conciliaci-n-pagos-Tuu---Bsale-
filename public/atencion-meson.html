@@ -95,6 +95,46 @@
   .total{display:flex;justify-content:space-between;font-weight:700;font-size:18px;padding:10px 0;}
   .nota-ficha{font-size:12px;color:var(--muted);margin-bottom:10px;}
 
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto;}
+  .tabs button{background:none;color:var(--muted);border-radius:0;border-bottom:3px solid transparent;padding:10px 16px;white-space:nowrap;}
+  .tabs button[aria-pressed="true"]{color:var(--primary);border-bottom-color:var(--primary);}
+  .linea small{display:block;font-size:11px;color:var(--muted);}
+  small.gana,.e-confirmado{color:var(--green);font-weight:700;}
+  .e-devuelto,.e-no_esta{color:var(--red);}
+  .e-por_confirmar{color:var(--amber);}
+  .ganas{display:flex;justify-content:space-between;background:var(--green-bg);color:var(--green);border-radius:9px;padding:9px 12px;margin-bottom:10px;font-weight:700;}
+  .barra{height:8px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin:8px 0 6px;}
+  .barra i{display:block;height:100%;background:var(--primary);}
+  .falta{color:var(--amber);font-weight:700;}
+  .doc{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;}
+  .doc input{width:100px;flex:1;min-width:80px;}
+  .acciones{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+  .acciones button{flex:1;}
+  .btn-link{background:none;color:var(--primary);padding:4px 6px;font-size:12px;text-decoration:underline;}
+  .fila-mes{margin-bottom:14px;}
+  .cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px;}
+  .cifra{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);}
+  .cifra b{display:block;font-family:'IBM Plex Mono',monospace;font-size:22px;}
+  .cifra small{font-size:12px;color:var(--muted);}
+  .niveles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:8px;font-size:13px;}
+  .nivel{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;}
+  .nivel.logrado{border-color:var(--green);background:var(--green-bg);}
+  #vistaMes > .panel,#vistaConfig > .panel{margin-bottom:14px;}
+  #vistaConfig .reglas{margin-top:16px;}
+  .lista{font-size:13px;padding-left:18px;margin:8px 0;}
+  .lista a{color:var(--primary);}
+  .modelo-nuevo,.campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;margin:10px 0;}
+  .modelo-nuevo input,.campos input{width:100%;}
+  .scroll{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0;}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;}
+  .num{text-align:right;font-family:'IBM Plex Mono',monospace;white-space:nowrap;}
+  td input{width:100%;min-width:70px;}
+  td .doc{flex-wrap:nowrap;}
+  td .doc input{min-width:70px;}
+  td .doc button{padding:7px 10px;}
+
   .cliente{background:var(--surface);border:2px solid var(--primary);border-radius:18px;padding:30px 22px;text-align:center;}
   .cliente h2{font-size:36px;margin-bottom:6px;}
   .cliente > p{color:var(--muted);margin:0 0 22px;font-size:15px;}
@@ -230,6 +270,13 @@
   <h1>Atención en mesón</h1>
   <div class="sub">Parte por el equipo del cliente: sus repuestos compatibles, su mantención, el stock y qué ofrecerle.</div>
 
+  <div class="tabs" id="tabs">
+    <button type="button" data-tab="atencion" aria-pressed="true">Atención</button>
+    <button type="button" data-tab="mes" aria-pressed="false">Mi mes</button>
+    <button type="button" data-tab="config" aria-pressed="false">Configurar</button>
+  </div>
+
+  <div id="vistaAtencion">
   <div class="panel" id="panelBusqueda">
     <label class="lbl" for="modelo">¿Qué equipo tienes?</label>
     <form class="buscar" id="formBuscar">
@@ -253,12 +300,17 @@
   <div id="estado" role="status"></div>
   <div class="chips" id="modelos"></div>
   <div id="resultado"></div>
+  </div>
+  <div id="vistaMes" hidden></div>
+  <div id="vistaConfig" hidden></div>
 </div>
 
 <script src="restriccion-usuario.js"></script>
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
 <script src="atencion-calculo.js"></script>
+<script src="atencion-metas.js"></script>
 <script src="atencion-meson.js"></script>
+<script src="tablas-ordenables.js"></script>
 </body>
 </html>
