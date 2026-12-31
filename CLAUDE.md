@@ -264,7 +264,10 @@ La app de la tienda del ERP no está leyendo los metaobjetos (permiso `read_meta
 (la clave del formulario), así Bsale no lo duplica al reintentar; un corte queda «incierto» y se reenvía idéntico. No se modifica un cliente que ya existe en Bsale. **Las pruebas usan un Bsale simulado: nunca emitir
 documentos reales para probar.**
 **Hoja para el cliente** (`public/atencion-hoja.js`): los repuestos en stock del modelo con su calidad, precio, por qué convienen (`POR_QUE`) y la mantención. Se abre desde «Esta atención» (ahí se puede agregar) y se
-imprime sola (`#hojaImpresion` + `@media print`), también después de emitir. Solo existe por el camino «Por modelo» (necesita la ficha del equipo). Los datos de contacto del pie están en `CONTACTO`.
+imprime sola (`#hojaImpresion` + `@media print`), también después de emitir. Necesita la ficha del equipo (se escribe el modelo, en cualquiera de los dos caminos). Los datos de contacto del pie están en `CONTACTO`.
+**Ofrecer en los dos caminos:** la misma lógica, solo cambia cómo se busca. Por características, el bloque «Ofrécele también» muestra las mismas sugerencias, repuestos y mantención; sin el equipo no se ofrecen repuestos: se pide el modelo
+(proponiendo los que usan el SKU elegido) y si lo elegido no está entre sus compatibles se avisa. El bloque se pliega al seguir buscando.
+**Previsualización** (`public/atencion-buscador.js`, `puntaje` puro y probado; `accion=modelos`): las 5 opciones más parecidas bajo cada buscador. La lista de modelos sale de `modelos_notebook_cache` (se renueva a diario) y de `notebook_compatibilidad`.
 
 ## Mis notas (página privada del dueño)
 `public/notas.html` (+ `public/notas-calculo.js`) y `?recurso=notas` (`lib/notas.js`, tablas `notas` y `notas_config`): notas y pendientes personales con checklist, categorías, prioridad,

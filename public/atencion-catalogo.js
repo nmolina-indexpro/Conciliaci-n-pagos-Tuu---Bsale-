@@ -67,8 +67,16 @@
         <button type="button" data-agregar="${esc(id)}" data-nombre="${esc(i.nombre)}" data-precio="${Number(i.precio) || 0}" aria-pressed="${puesto}" ${(!(i.stock > 0) || !i.precio) && !puesto ? 'disabled' : ''}>${puesto ? 'Agregado' : 'Agregar'}</button></div></div>`;
   }
 
-  // Contenido de #resultado en este camino. caja = la caja «Esta atención».
-  function html(lista, caja) {
+  // Previsualización del buscador: los productos del tipo elegido que más se parecen.
+  function sugerir(texto) {
+    const items = S.datos[S.tipo]?.items || [];
+    return window.BUSCADOR.mejores(texto, items, { texto: (i) => `${i.titulo} ${i.sku}`, completo: true, extra: (i) => (i.stock > 0 ? 500 : 0) })
+      .map((i) => ({ valor: { sku: i.sku }, titulo: i.titulo, imagen: urlSegura(i.imagen), nota: `${i.sku} · ${i.precio ? A.pesos(i.precio) : 'sin precio'} · ${i.stock > 0 ? `${i.stock} en stock` : 'sin stock'}` }));
+  }
+  function ver(sku) { S.sel = {}; S.buscado = sku; S.limite = PASO; $('buscarCatalogo').value = sku; cambiar(); }
+
+  // Contenido de #resultado en este camino. caja = la caja «Esta atención»; arriba = lo que se le puede ofrecer además.
+  function html(lista, caja, arriba = '') {
     const tipo = S.tipo, datos = S.datos[tipo];
     let cuerpo;
     if (S.errores[tipo]) cuerpo = `<div class="avisos">${esc(S.errores[tipo])} <button type="button" class="btn-ghost" data-reintentar="1">Reintentar</button></div>`;
@@ -86,7 +94,7 @@
     // En pantallas angostas la caja queda bajo la lista: un acceso fijo evita bajar hasta el final.
     const total = lista.reduce((a, x) => a + x.precio, 0);
     const atajo = lista.length ? `<button type="button" class="btn-primary ir-carro" data-ir-carro="1">Ver atención (${lista.length}) · ${A.pesos(total)}</button>` : '';
-    return `<div class="cuerpo"><div>${cuerpo}${atajo}</div>${caja}</div>`;
+    return `<div class="cuerpo"><div>${arriba}${cuerpo}${atajo}</div>${caja}</div>`;
   }
 
   // Devuelve true si el clic era de este camino.
@@ -109,5 +117,5 @@
     $('resultado').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
   }
 
-  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
+  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
 })();

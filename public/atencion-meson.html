@@ -44,7 +44,8 @@
   .lbl{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:700;margin-bottom:6px;}
   input,select{font-family:'Plus Jakarta Sans',sans-serif;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);padding:9px 12px;font-size:14px;}
   .buscar{display:flex;gap:8px;}
-  .buscar input{flex:1;min-width:0;font-size:18px;border-color:var(--primary);}
+  .buscar .con-sug{flex:1;min-width:0;}
+  .buscar input{width:100%;font-size:18px;border-color:var(--primary);}
   .fila{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-top:14px;}
   .chips{display:flex;gap:6px;flex-wrap:wrap;}
   .chip{background:var(--surface);border:1.5px solid var(--line);color:var(--text);border-radius:999px;padding:8px 16px;font-size:13px;}
@@ -147,7 +148,29 @@
   .camino{display:inline-flex;gap:4px;background:var(--surface-2);border-radius:11px;padding:4px;margin-bottom:14px;flex-wrap:wrap;}
   .camino button{background:none;color:var(--muted);padding:9px 16px;}
   .camino button[aria-pressed="true"]{background:var(--primary);color:#fff;}
-  #porCaracteristicas input{display:block;width:100%;max-width:420px;margin-top:10px;}
+  #porCaracteristicas .con-sug{max-width:420px;margin-top:10px;}
+  #porCaracteristicas input{display:block;width:100%;}
+  #porCaracteristicas + #porModelo{margin-top:14px;}
+  /* Previsualización de los buscadores (atencion-buscador.js). */
+  .con-sug{position:relative;}
+  .sug{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;background:var(--surface);border:1.5px solid var(--primary);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.18);max-height:min(360px,55vh);overflow-y:auto;}
+  .sug[hidden]{display:none;}
+  .sug [role="option"]{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;}
+  .sug [role="option"] + [role="option"]{border-top:1px solid var(--line);}
+  .sug [role="option"]:hover,.sug [aria-selected="true"]{background:var(--primary-dim);}
+  .sug img{width:40px;height:40px;object-fit:contain;flex:none;}
+  .sug span{min-width:0;}
+  .sug b{display:block;font-size:13px;}
+  .sug small{display:block;font-size:11.5px;color:var(--muted);}
+  /* Lo que se ofrece además en el camino «Por características». */
+  .ofrecer{border:2px solid var(--primary);border-radius:16px;padding:14px;margin-bottom:16px;font-size:13px;}
+  .ofrecer-cab{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+  .ofrecer-cab h3{font-size:17px;}
+  .ofrecer .chips{margin:8px 0 10px;}
+  .ofrecer > p{margin-bottom:8px;}
+  .ofrecer .mant{margin-top:10px;}
+  .ofrecer .mant summary{cursor:pointer;color:var(--primary);font-weight:700;}
+  .ofrecer .mant .panel{margin-top:10px;}
   .filtros{margin-bottom:14px;}
   .grupo + .grupo{margin-top:12px;}
   .opciones{display:flex;gap:6px;flex-wrap:wrap;}
@@ -354,17 +377,17 @@
       <button type="button" data-camino="modelo" aria-pressed="true">Por modelo del equipo</button>
       <button type="button" data-camino="caracteristicas" aria-pressed="false">Por características</button>
     </div>
-    <div id="porModelo">
-      <label class="lbl" for="modelo">¿Qué equipo tienes?</label>
-      <form class="buscar" id="formBuscar">
-        <input type="text" id="modelo" autocomplete="off" maxlength="80" placeholder="Marca y modelo, por ejemplo HP 240 G6">
-        <button type="submit" class="btn-primary">Buscar</button>
-      </form>
-    </div>
     <div id="porCaracteristicas" hidden>
       <span class="lbl">¿Qué repuesto?</span>
       <div class="chips" id="tiposCatalogo"></div>
-      <input type="search" id="buscarCatalogo" autocomplete="off" maxlength="60" placeholder="Buscar por código o nombre" aria-label="Buscar por código o nombre">
+      <div class="con-sug"><input type="search" id="buscarCatalogo" autocomplete="off" maxlength="60" placeholder="Buscar por código o nombre" aria-label="Buscar por código o nombre"></div>
+    </div>
+    <div id="porModelo">
+      <label class="lbl" for="modelo" id="lblModelo">¿Qué equipo tienes?</label>
+      <form class="buscar" id="formBuscar">
+        <div class="con-sug"><input type="text" id="modelo" autocomplete="off" maxlength="80" placeholder="Marca y modelo, por ejemplo HP 240 G6"></div>
+        <button type="submit" class="btn-primary">Buscar</button>
+      </form>
     </div>
     <div class="fila">
       <div>
@@ -404,6 +427,7 @@
 <script src="menu-herramientas.js"></script>
 <script src="atencion-calculo.js"></script>
 <script src="atencion-filtros.js"></script>
+<script src="atencion-buscador.js"></script>
 <script src="atencion-hoja.js"></script>
 <script src="atencion-metas.js"></script>
 <script src="atencion-catalogo.js"></script>

@@ -12,7 +12,8 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const urlSegura = (u) => (/^https:\/\//i.test(String(u || '')) ? u : null);
   const VINO = [['cargador', 'Cargador'], ['bateria', 'Batería'], ['pantalla', 'Pantalla'], ['servicio', 'Mantención']];
-  const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], cliente: false, pedido: 0, estimando: false };
+  const B = window.BUSCADOR;
+  const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], cliente: false, pedido: 0, estimando: false, ofrecer: true, indice: { modelos: [], servicios: [] } };
   try { const u = Number(localStorage.getItem('atencionUmbral')); if (u >= 3 && u <= 6) E.umbral = u; } catch { /* almacenamiento bloqueado */ }
 
   function estado(texto, error) { $('estado').textContent = texto || ''; $('estado').className = error ? 'err' : ''; }
@@ -30,15 +31,16 @@
     const n = ++E.pedido;
     $('modelo').value = q;
     estado('Buscando lo compatible con ese equipo…');
-    $('modelos').innerHTML = ''; $('resultado').innerHTML = '';
+    $('modelos').innerHTML = '';
+    if (E.camino === 'modelo') $('resultado').innerHTML = ''; // por características el catálogo queda a la vista mientras se busca
     let r;
     try { r = await api('buscar', { query: '&q=' + encodeURIComponent(q) }); } catch { r = { error: 'No hay conexión. Intenta de nuevo.' }; }
     if (n !== E.pedido) return; // ya se buscó otra cosa
     if (r.error) { E.datos = null; estado(r.error, true); return; }
-    // Cambiar de equipo vacía la atención; lo agregado por características antes de buscar el modelo se conserva.
-    if (r.modelo && E.modelo && E.modelo !== r.modelo) { E.lista = []; E.cliente = false; }
+    // Cambiar de equipo saca lo agregado por el equipo anterior; lo elegido por sus características se conserva.
+    if (r.modelo && E.modelo && E.modelo !== r.modelo) { E.lista = E.lista.filter((x) => x.catalogo); E.cliente = false; }
     if (r.modelo) E.modelo = r.modelo;
-    E.datos = r; E.estimando = false;
+    E.datos = r; E.estimando = false; E.ofrecer = true;
     if (!r.modelo && r.modelos.length) estado('Hay varios modelos parecidos. ¿Cuál es exactamente? Confírmalo en la etiqueta del equipo.');
     else if (!r.modelo) { estado('No hay fichas para ese modelo en la tienda. Prueba con menos palabras o revisa el número de parte.', true); $('modelos').innerHTML = `<button type="button" class="chip" data-nuevo-modelo="${esc(q)}">Enlazar este modelo</button>`; }
     else estado(r.incompleta ? 'La búsqueda es muy amplia: puede faltar información. Escribe el modelo más completo.' : '');
@@ -91,9 +93,9 @@
     return `<div class="panel cat ${E.vino === cat ? 'pedida' : ''}"><h3><span>${A.NOMBRE_CATEGORIA[cat]}</span>${E.vino === cat ? '<span class="tag">Lo que pide</span>' : ''}</h3>${filas || nada}</div>`;
   }
 
-  function tarjetaServicios() {
-    const marca = A.marcaDe(E.datos.modelo);
-    const filas = E.datos.servicios.map((s) => `<div class="item"><div><b>${esc(s.nombre)}</b><div class="det"><span class="sku">${esc(s.sku)}</span></div></div>
+  function tarjetaServicios(servicios = E.datos.servicios, modelo = E.datos.modelo) {
+    const marca = A.marcaDe(modelo);
+    const filas = servicios.map((s) => `<div class="item"><div><b>${esc(s.nombre)}</b><div class="det"><span class="sku">${esc(s.sku)}</span></div></div>
         <div class="der"><span class="precio">${A.pesos(s.precio)}</span>${boton('servicio|' + s.sku, s.nombre, s.precio)}</div></div>`).join('');
     return `<div class="panel cat ${E.vino === 'servicio' ? 'pedida' : ''}"><h3><span>Mantención ${esc(marca || 'del equipo')}</span>${E.vino === 'servicio' ? '<span class="tag">Lo que pide</span>' : ''}</h3>${filas || '<div class="vacio">No se pudieron leer los precios de servicios.</div>'}</div>`;
   }
@@ -125,23 +127,79 @@
     document.querySelector('.sub').hidden = E.cliente; // habla del cliente en tercera persona: no va en la vista que ve él
     const porCaracteristicas = E.camino === 'caracteristicas';
     document.querySelectorAll('[data-camino]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.camino === E.camino)));
-    $('porModelo').hidden = porCaracteristicas;
-    $('campoUmbral').hidden = porCaracteristicas;
     $('porCaracteristicas').hidden = !porCaracteristicas;
-    $('estado').hidden = E.cliente || porCaracteristicas;
-    $('modelos').hidden = E.cliente || porCaracteristicas;
-    if (porCaracteristicas) { $('tiposCatalogo').innerHTML = C.chipsTipo(); $('resultado').innerHTML = C.html(E.lista, M.cajaLista(E)); return; }
-    if (d && !d.modelo && !d.modelos.length) { $('resultado').innerHTML = E.lista.length ? M.cajaLista(E) : ''; return; } // queda el botón «Enlazar este modelo»
-    $('modelos').innerHTML = d && d.modelos.length > 1 ? d.modelos.map((m) => `<button type="button" class="chip" data-modelo="${esc(m)}" aria-pressed="${m === d.modelo}">${esc(m)}</button>`).join('') : '';
-    if (!d || !d.modelo || !d.ficha) { $('resultado').innerHTML = E.lista.length ? M.cajaLista(E) : ''; return; }
-    if (E.cliente) { $('resultado').innerHTML = cabecera() + vistaCliente(); return; }
-    const tips = E.estimando ? [] : A.sugerencias({ modelo: d.modelo, edad: edad(), umbral: E.umbral, vino: E.vino, ficha: d.ficha, servicios: d.servicios });
+    $('lblModelo').textContent = porCaracteristicas ? '¿Qué equipo tiene? Para ofrecerle lo compatible' : '¿Qué equipo tienes?';
+    $('estado').hidden = E.cliente;
+    $('modelos').hidden = E.cliente;
+    if (porCaracteristicas) $('tiposCatalogo').innerHTML = C.chipsTipo();
+    // Si no se encontró el modelo, en #modelos queda el botón «Enlazar este modelo».
+    if (!(d && !d.modelo && !d.modelos.length)) $('modelos').innerHTML = d && d.modelos.length > 1 ? d.modelos.map((m) => `<button type="button" class="chip" data-modelo="${esc(m)}" aria-pressed="${m === d.modelo}">${esc(m)}</button>`).join('') : '';
+    const conFicha = !!(d && d.modelo && d.ficha);
+    if (conFicha && E.cliente) { $('resultado').innerHTML = cabecera() + vistaCliente(); return; }
     const escribiendo = document.activeElement?.id === 'anioEquipo' ? document.activeElement.value : null;
-    $('resultado').innerHTML = cabecera()
-      + (d.avisos.length ? `<div class="avisos">${d.avisos.map((a) => `<div>${esc(a)}</div>`).join('')}</div>` : '')
-      + `<div class="tips">${tips.map((t) => `<div class="tip ${t.nota ? 'nota' : ''}"><h3>${esc(t.titulo)}</h3><div class="frase">${t.nota ? esc(t.frase) : '«' + esc(t.frase) + '»'}</div>${t.porque ? `<div class="porque">${esc(t.porque)}</div>` : ''}</div>`).join('')}</div>`
-      + `<div class="cuerpo"><div class="cats">${A.CATEGORIAS.filter((c) => !(c === 'pantalla' && A.reglasCatalogo(d.modelo).sinPantalla)).map(tarjetaRepuesto).join('')}${tarjetaServicios()}</div>${M.cajaLista(E)}</div>`;
+    if (porCaracteristicas) $('resultado').innerHTML = C.html(E.lista, M.cajaLista(E), ofrecer());
+    else if (!conFicha) $('resultado').innerHTML = E.lista.length ? M.cajaLista(E) : '';
+    else $('resultado').innerHTML = equipoArriba() + `<div class="cuerpo">${tarjetasEquipo()}${M.cajaLista(E)}</div>`;
     if (escribiendo != null) { const campo = $('anioEquipo'); if (campo) { campo.value = escribiendo; campo.focus(); } }
+  }
+
+  // Lo mismo en los dos caminos: equipo, avisos, qué ofrecer y sus repuestos compatibles.
+  function equipoArriba() {
+    const d = E.datos;
+    // Si todavía no se marcó qué vino a buscar, las sugerencias parten de lo primero que se agregó.
+    const vino = E.vino || E.lista[0]?.id.split('|')[0] || '';
+    const tips = E.estimando ? [] : A.sugerencias({ modelo: d.modelo, edad: edad(), umbral: E.umbral, vino, ficha: d.ficha, servicios: d.servicios });
+    const avisos = noCompatibles().concat(d.avisos);
+    return cabecera()
+      + (avisos.length ? `<div class="avisos">${avisos.map((a) => `<div>${esc(a)}</div>`).join('')}</div>` : '')
+      + `<div class="tips">${tips.map((t) => `<div class="tip ${t.nota ? 'nota' : ''}"><h3>${esc(t.titulo)}</h3><div class="frase">${t.nota ? esc(t.frase) : '«' + esc(t.frase) + '»'}</div>${t.porque ? `<div class="porque">${esc(t.porque)}</div>` : ''}</div>`).join('')}</div>`;
+  }
+  const tarjetasEquipo = () => `<div class="cats">${A.CATEGORIAS.filter((c) => !(c === 'pantalla' && A.reglasCatalogo(E.datos.modelo).sinPantalla)).map(tarjetaRepuesto).join('')}${tarjetaServicios()}</div>`;
+
+  // Cuántos de los repuestos ya agregados sirven para ese modelo.
+  function calzan(m) {
+    return E.lista.filter((x) => { const [tipo, sku] = x.id.split('|'); return A.CATEGORIAS.includes(tipo) && m.s.includes(sku.toUpperCase()); }).length;
+  }
+
+  // Lo elegido por características puede no servir para el equipo que se escribió después: se avisa antes de venderlo.
+  function noCompatibles() {
+    return E.lista.filter((x) => {
+      const [tipo, sku] = x.id.split('|');
+      return x.catalogo && A.CATEGORIAS.includes(tipo) && !E.datos.ficha[tipo].some((i) => i.sku === sku.toUpperCase());
+    }).map((x) => `Ojo: ${x.nombre} (${x.id.split('|')[1]}) no aparece entre los compatibles de ${E.datos.modelo}. Confírmalo antes de venderlo.`);
+  }
+
+  // Por características: lo que se le puede ofrecer además. Sin el modelo no se sabe qué es compatible, así que primero se pide (proponiendo los que calzan).
+  function ofrecer() {
+    const d = E.datos;
+    const conFicha = !!(d && d.modelo && d.ficha);
+    if (!conFicha && !E.lista.length) return '';
+    // Plegado mientras se sigue buscando en el catálogo, para que los resultados queden a la vista.
+    if (!E.ofrecer) return `<div class="ofrecer plegado"><div class="ofrecer-cab"><h3>Ofrécele también${conFicha ? ' · ' + esc(d.modelo) : ''}</h3><button type="button" class="btn-ghost" data-ver-ofrecer="1">Ver</button></div></div>`;
+    const cabeza = (texto) => `<div class="ofrecer-cab"><h3>${texto}</h3><button type="button" class="btn-link" data-seguir="1">Seguir buscando repuestos</button></div>`;
+    if (conFicha) return `<div class="ofrecer">${cabeza('Ofrécele también')}${equipoArriba()}${tarjetasEquipo()}</div>`;
+    const posibles = E.indice.modelos.filter(calzan).sort((a, b) => calzan(b) - calzan(a) || a.n.localeCompare(b.n, 'es', { numeric: true }));
+    const opciones = !posibles.length ? ''
+      : posibles.length > 12 ? `<p class="det">Lo que elegiste calza con ${posibles.length} modelos: al escribir el suyo aparecen primero.</p>`
+        : `<p class="det">Lo que elegiste calza con estos equipos. ¿Cuál es el suyo?</p><div class="chips">${posibles.map((m) => `<button type="button" class="chip" data-modelo="${esc(m.n)}">${esc(m.n)}</button>`).join('')}</div>`;
+    return `<div class="ofrecer">${cabeza('Ofrécele también')}<p><b>Pregunta qué equipo es</b> para ofrecerle cargador, batería y pantalla compatibles.</p>${opciones}
+      <button type="button" class="btn-ghost" data-escribir="1">Escribir el modelo</button>
+      ${mantencionSinEquipo()}</div>`;
+  }
+
+  // Sin el modelo la mantención va plegada, para que no tape el catálogo.
+  function mantencionSinEquipo() {
+    if (!E.indice.servicios.length) return '';
+    const abierta = E.vino === 'servicio' || E.lista.some((x) => x.id.startsWith('servicio|'));
+    return `<details class="mant" ${abierta ? 'open' : ''}><summary>Ofrecer también una mantención</summary>${tarjetaServicios(E.indice.servicios, '')}</details>`;
+  }
+
+  // Previsualización de modelos: los más parecidos, primero los que calzan con lo agregado.
+  const sugerirModelos = (texto, n = 5) => B.mejores(texto, E.indice.modelos, { texto: (m) => m.n, extra: (m) => calzan(m) * 1500, n })
+    .map((m) => ({ valor: { modelo: m.n }, titulo: m.n, nota: calzan(m) ? 'calza con lo elegido' : 'equipo' }));
+
+  async function cargarIndice() {
+    try { const r = await api('modelos'); if (r.modelos) { E.indice = r; if (E.lista.length) pintar(); } } catch { /* sin la lista se busca igual, solo no hay previsualización */ }
   }
 
   $('formBuscar').addEventListener('submit', (e) => { e.preventDefault(); buscar($('modelo').value); });
@@ -164,19 +222,29 @@
     else if (b.dataset.hoja) H.abrir(E.datos, () => E.lista);
     else if (b.dataset.cliente) { E.cliente = !E.cliente; pintar(); }
     else if (b.dataset.anio) guardarAnio().catch(() => estado('No se pudo guardar el año.', true));
-    else if (b.dataset.agregar) alternar(b.dataset.agregar, b.dataset.nombre, Number(b.dataset.precio));
+    else if (b.dataset.agregar) alternar(b.dataset.agregar, b.dataset.nombre, Number(b.dataset.precio), !!b.closest('.prods'));
+    else if (b.dataset.modelo) buscar(b.dataset.modelo);
+    else if (b.dataset.escribir) { $('modelo').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('modelo').focus({ preventScroll: true }); }
+    else if (b.dataset.seguir) { plegar(); pintar(); document.querySelector('#resultado .filtros')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (b.dataset.verOfrecer) { E.ofrecer = true; pintar(); }
     else if (b.dataset.venta || b.dataset.nocompro) cerrar(!!b.dataset.nocompro);
     else if (b.dataset.nueva) nueva('');
   });
 
   // Agrega o quita un producto de «Esta atención» (desde las tarjetas o desde la hoja del equipo).
-  function alternar(id, nombre, precio) {
-    E.lista = E.lista.some((x) => x.id === id) ? E.lista.filter((x) => x.id !== id) : E.lista.concat([{ id, nombre, precio }]);
+  function alternar(id, nombre, precio, catalogo = false) {
+    const quitar = E.lista.some((x) => x.id === id);
+    E.lista = quitar ? E.lista.filter((x) => x.id !== id) : E.lista.concat([{ id, nombre, precio, catalogo }]);
+    const mostrar = !quitar && catalogo; // se eligió algo en el catálogo: toca ofrecerle lo demás
+    if (mostrar) E.ofrecer = true;
     pintar();
+    if (mostrar) document.querySelector('#resultado .ofrecer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  const plegar = () => { E.ofrecer = false; };
+
   function nueva(mensaje) {
-    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false;
+    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true;
     M.limpiarDocumento(); C.reiniciar(); D.reiniciar();
     $('modelo').value = ''; estado(mensaje); pintar();
     if (E.camino === 'modelo') $('modelo').focus();
@@ -211,8 +279,19 @@
     if (E.camino === 'caracteristicas') C.abrir();
     pintar();
   });
+  // Van antes de C.iniciar: al seguir buscando se pliega y después se repinta el catálogo.
+  $('buscarCatalogo').addEventListener('input', plegar);
+  $('tiposCatalogo').addEventListener('click', plegar);
   C.iniciar(pintar);
   H.iniciar(alternar);
+  const sugModelo = B.sugeridor($('modelo'), { opciones: (t) => sugerirModelos(t), elegir: (v) => buscar(v.modelo) });
+  $('formBuscar').addEventListener('submit', sugModelo.cerrar);
+  // Por características se muestran productos y, si lo escrito parece un equipo, también modelos.
+  B.sugeridor($('buscarCatalogo'), {
+    opciones: (t) => (/\d/.test(t) ? sugerirModelos(t, 3) : []).concat(C.sugerir(t)).slice(0, 5),
+    elegir: (v) => { if (v.sku) { plegar(); return C.ver(v.sku); } C.reiniciar(); buscar(v.modelo); pintar(); },
+  });
+  cargarIndice();
   D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); });
   pintar();
   M.iniciar(pintar);
