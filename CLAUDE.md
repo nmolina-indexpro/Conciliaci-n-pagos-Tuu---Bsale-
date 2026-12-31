@@ -241,6 +241,15 @@ ciertos días (o es instantánea), debe figurar en `PROGRAMACION_NOTIFICACION` (
 avisan si la configuración guardada no se cumpliría. Al agregar o cambiar un cron de una notificación, actualizar esa lista. Nunca asumir en un handler que corre un día fijo
 (calcular las fechas a partir de hoy en Chile).
 
+## Atención en mesón (ficha del equipo del cliente)
+`public/atencion-meson.html` (Comercial > Atención en mesón; perfil propio) + `?recurso=atencion-meson` (`lib/atencion-meson.js`): el vendedor escribe el modelo y ve cargador, batería, pantalla y mantención
+compatibles, con precio, stock (Bsale en vivo; si no responde, el de la tienda, avisado) y qué ofrecer. La compatibilidad sale de las fichas «por modelo» de la tienda (título + `producto_real_bsale` o
+`sku_base*`); si hay varios modelos parecidos obliga a elegir antes de mostrar repuestos. El año no está en el catálogo: Gemini lo estima una vez por modelo (tabla `equipo_anio`) y el vendedor lo corrige.
+Sugerencias y reconocimiento del modelo, puros y probados, en `public/atencion-calculo.js` (incluye lo que ya no se trabaja; el mismo criterio está en `lib/whatsapp-bot.js`).
+Los enlaces de menú se agregan en `menu-herramientas.js`. Pruebas: `tests/atencion-meson/`.
+Fase siguiente (pedida, sin construir): cerrar la atención con «Imprimir recibo» = boleta o factura de Bsale (ver `lib/bsale-emision.js`) más una hoja con los repuestos alternativos de ese modelo, la opción
+de agregarlos y por qué conviene (`POR_QUE` en `atencion-calculo.js`).
+
 ## Mis notas (página privada del dueño)
 `public/notas.html` (+ `public/notas-calculo.js`) y `?recurso=notas` (`lib/notas.js`, tablas `notas` y `notas_config`): notas y pendientes personales con checklist, categorías, prioridad,
 fecha límite, papelera e importación de texto pegado. Solo el dueño (`esDuenoProyeccion`), en `middleware.ts`, en la API y en el enlace del menú (`menu-herramientas.js`); fuera de perfiles y de

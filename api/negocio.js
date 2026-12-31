@@ -93,6 +93,7 @@ import { META_LIMPIEZAS_MENSUAL, limpiezasPorVendedor, vincularVendedor as vincu
 import { resolverPeriodo as resolverPeriodoMeta, leerConfigsMeta, configDePeriodo, guardarConfigMeta, quitarConfigMes, evaluarBono, META_ACCESORIOS_DEFECTO, META_SERVICIOS_DEFECTO, BONO_DEFECTO, LIMITES_META } from '../lib/metas-ventas.js';
 import { DIAS_ESTIMADOS_DEFECTO as DIAS_PEDIDO_PANTALLA, listarPedidos as listarPedidosPP, leerPedido as leerPedidoPP, resumirPedidos as resumirPedidosPP, aplicarCambios as aplicarCambiosPP, crearPedido as crearPedidoPP, reclamarAviso as reclamarAvisoPP, reclamarAvisoPrecio as reclamarAvisoPrecioPP, asegurarTablaPedidosPantalla, pedidosParaRecordar as pedidosParaRecordarPP, reclamarRecordatorios as reclamarRecordatoriosPP, soltarRecordatorios as soltarRecordatoriosPP } from '../lib/pedidos-pantalla.js';
 import { buscarProductos as buscarProductosCatalogoPP } from '../lib/pedidos-pantalla-catalogo.js';
+import { manejarAtencionMeson } from '../lib/atencion-meson.js';
 import { armarCorreoPedidoPantalla, armarCorreoRecordatorioPedidosPantalla, armarCorreoConsultaPrecio, armarCorreoCambioPedido } from '../lib/correo-pedido-pantalla.js';
 import { leerFotoPedido } from '../lib/pedidos-pantalla-foto.js';
 import { armarCorreoInsumosCriticos } from '../lib/correo-insumo.js';
@@ -520,6 +521,8 @@ export default async function handler(req, res) {
   if (recurso === 'senaletica-tv') return manejarSenaleticaTv(req, res, sesion);
   if (recurso === 'envios-express') return manejarEnviosExpress(req, res, sesion, { getSql, gql: descuentosWebGql });
   if (recurso === 'pedidos-pantalla') return manejarPedidosPantalla(req, res, sesion);
+  // Atención en mesón: ficha del equipo del cliente (repuestos compatibles, stock, servicios y año). Ver lib/atencion-meson.js.
+  if (recurso === 'atencion-meson') return manejarAtencionMeson(req, res, sesion, { getSql, gql: descuentosWebGql, stockDeSku: stockBsaleDeSku, generar: (sistema, texto) => llamarGeminiTexto(sistema, texto, { maxTokens: 1024, timeoutMs: 15000 }) });
   if (recurso === 'cotizacion-resumen-clientes') return manejarCotizacionResumenClientes(req, res, sesion);
   if (recurso === 'cotizacion-detalle') return manejarCotizacionDetalle(req, res, sesion);
   if (recurso === 'cotizacion-correo-contenido') return manejarCotizacionCorreoContenido(req, res, sesion);

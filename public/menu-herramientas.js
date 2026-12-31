@@ -72,6 +72,19 @@ document.addEventListener('DOMContentLoaded', () => {
   if(activo && activo.scrollIntoView) activo.scrollIntoView({ block:'nearest', inline:'center' });
 });
 
+// Enlace "Atención en mesón" (ficha del equipo del cliente) al comienzo del desplegable Comercial. Se crea apenas carga este script, así las
+// restricciones por perfil que cada página aplica sobre el menú también lo alcanzan.
+function agregarEnlaceAtencionMeson(){
+  const comercial = document.getElementById('navComercial');
+  if(!comercial || comercial.querySelector('a[href="atencion-meson.html"]')) return;
+  const a = document.createElement('a');
+  a.href = 'atencion-meson.html';
+  a.textContent = 'Atención en mesón';
+  if(/atencion-meson\.html$/.test(location.pathname)){ comercial.querySelectorAll('a.active').forEach(x => x.classList.remove('active')); a.classList.add('active'); }
+  comercial.prepend(a);
+}
+agregarEnlaceAtencionMeson();
+
 // Enlace "Bot WhatsApp" (entrenamiento y pruebas) en el desplegable Comercial, junto a WhatsApp. Se agrega acá, una sola vez, y no en el nav de
 // cada página. Corre antes de que la página aplique los permisos del perfil (aplicarRestriccionPaginas), que lo oculta a quien no tenga la página.
 function agregarEnlaceBotWhatsapp(){
