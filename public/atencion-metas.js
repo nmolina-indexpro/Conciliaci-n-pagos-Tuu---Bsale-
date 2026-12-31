@@ -69,7 +69,9 @@
       <div class="nota-ficha">Hoy: ${agregadosDeHoy()} de ${cfg.metaDia} agregados.</div>
       ${notas.map((t) => `<div class="nota-ficha">${esc(t)}</div>`).join('')}
       ${!pidio ? '<div class="nota-ficha falta">Marca arriba qué vino a buscar el cliente.</div>' : ''}
-      <div class="acciones"><button type="button" class="btn-primary" data-emitir="1" ${!pidio || !items.length || S.ocupado ? 'disabled' : ''}>Emitir boleta, factura o cotización</button></div>
+      ${E.datos?.ficha ? '<div class="acciones"><button type="button" class="btn-ghost" data-hoja="1">Hoja para el cliente</button></div>'
+        : E.lista.length ? '<div class="nota-ficha">Para entregar la hoja de repuestos, busca su equipo en «Por modelo».</div>' : ''}
+      <div class="acciones"><button type="button" class="btn-primary" data-emitir="1"${!pidio || !items.length || S.ocupado ? 'disabled' : ''}>Emitir boleta, factura o cotización</button></div>
       <details class="manual" ${S.manual ? 'open' : ''}><summary>Ya lo emití en Bsale</summary>
         <div class="doc"><select id="docTipo" aria-label="Tipo de documento"><option value="boleta">Boleta</option><option value="factura" ${S.doc.tipo === 'factura' ? 'selected' : ''}>Factura</option></select>
           <input id="docNumero" inputmode="numeric" maxlength="10" placeholder="N°" aria-label="Número del documento" value="${esc(S.doc.numero)}"></div>

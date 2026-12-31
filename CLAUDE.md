@@ -263,7 +263,8 @@ La app de la tienda del ERP no está leyendo los metaobjetos (permiso `read_meta
 (`dispatch`) y solo salen con el interruptor de Configurar encendido (arranca APAGADO, `meson_config` clave `emision`); la cotización funciona siempre y no cuenta como venta. Cada documento viaja con `salesId`
 (la clave del formulario), así Bsale no lo duplica al reintentar; un corte queda «incierto» y se reenvía idéntico. No se modifica un cliente que ya existe en Bsale. **Las pruebas usan un Bsale simulado: nunca emitir
 documentos reales para probar.**
-Pendiente (pedido): hoja junto al documento con los repuestos alternativos del modelo, la opción de agregarlos y por qué conviene (`POR_QUE` en `atencion-calculo.js`).
+**Hoja para el cliente** (`public/atencion-hoja.js`): los repuestos en stock del modelo con su calidad, precio, por qué convienen (`POR_QUE`) y la mantención. Se abre desde «Esta atención» (ahí se puede agregar) y se
+imprime sola (`#hojaImpresion` + `@media print`), también después de emitir. Solo existe por el camino «Por modelo» (necesita la ficha del equipo). Los datos de contacto del pie están en `CONTACTO`.
 
 ## Mis notas (página privada del dueño)
 `public/notas.html` (+ `public/notas-calculo.js`) y `?recurso=notas` (`lib/notas.js`, tablas `notas` y `notas_config`): notas y pendientes personales con checklist, categorías, prioridad,

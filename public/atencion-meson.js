@@ -7,6 +7,7 @@
   const M = window.METAS_UI;
   const C = window.CATALOGO_UI;
   const D = window.EMISION_UI;
+  const H = window.HOJA;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const urlSegura = (u) => (/^https:\/\//i.test(String(u || '')) ? u : null);
@@ -159,16 +160,20 @@
     const b = e.target.closest('button');
     if (!b) return;
     if (E.camino === 'caracteristicas' && C.clic(b)) return;
-    if (b.dataset.emitir) D.abrir({ lista: E.lista, pidio: E.vino, equipo: E.datos?.modelo });
+    if (b.dataset.emitir) D.abrir({ lista: E.lista, pidio: E.vino, equipo: E.datos?.modelo, hoja: E.datos?.ficha ? { equipo: E.datos, lista: E.lista.slice() } : null });
+    else if (b.dataset.hoja) H.abrir(E.datos, () => E.lista);
     else if (b.dataset.cliente) { E.cliente = !E.cliente; pintar(); }
     else if (b.dataset.anio) guardarAnio().catch(() => estado('No se pudo guardar el año.', true));
-    else if (b.dataset.agregar) {
-      const id = b.dataset.agregar;
-      E.lista = E.lista.some((x) => x.id === id) ? E.lista.filter((x) => x.id !== id) : E.lista.concat([{ id, nombre: b.dataset.nombre, precio: Number(b.dataset.precio) }]);
-      pintar();
-    } else if (b.dataset.venta || b.dataset.nocompro) cerrar(!!b.dataset.nocompro);
+    else if (b.dataset.agregar) alternar(b.dataset.agregar, b.dataset.nombre, Number(b.dataset.precio));
+    else if (b.dataset.venta || b.dataset.nocompro) cerrar(!!b.dataset.nocompro);
     else if (b.dataset.nueva) nueva('');
   });
+
+  // Agrega o quita un producto de «Esta atención» (desde las tarjetas o desde la hoja del equipo).
+  function alternar(id, nombre, precio) {
+    E.lista = E.lista.some((x) => x.id === id) ? E.lista.filter((x) => x.id !== id) : E.lista.concat([{ id, nombre, precio }]);
+    pintar();
+  }
 
   function nueva(mensaje) {
     E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false;
@@ -207,6 +212,7 @@
     pintar();
   });
   C.iniciar(pintar);
+  H.iniciar(alternar);
   D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); });
   pintar();
   M.iniciar(pintar);

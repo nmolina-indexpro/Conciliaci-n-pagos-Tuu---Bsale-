@@ -40,6 +40,8 @@
       };
       cargarDatos();
     }
+    // La hoja del equipo se guarda aparte: al emitir se limpia la atención y todavía hay que poder imprimirla.
+    if (S.firma === firma) S.hoja = pedido.hoja || null;
     pintar();
     if (!$('emision').open) $('emision').showModal();
   }
@@ -162,7 +164,7 @@
     const r = S.listo;
     return `<h4>${NOMBRES[r.tipo]} N° ${esc(r.numero)} emitida</h4><p>Total ${A.pesos(r.total)}.</p>
       ${r.aviso ? `<div class="avisos">${esc(r.aviso)}</div>` : ''}
-      <div class="acciones">${urlSegura(r.url) ? `<a class="btn-primary" href="${esc(r.url)}" target="_blank" rel="noopener">Ver e imprimir</a>` : ''}<button type="button" class="btn-ghost" data-em="cerrar">Nueva atención</button></div>`;
+      <div class="acciones">${urlSegura(r.url) ? `<a class="btn-primary" href="${esc(r.url)}" target="_blank" rel="noopener">Ver e imprimir</a>` : ''}${S.hoja ? '<button type="button" class="btn-ghost" data-em="hoja">Imprimir hoja del equipo</button>' : ''}<button type="button" class="btn-ghost" data-em="cerrar">Nueva atención</button></div>`;
   }
 
   function pintar() {
@@ -230,6 +232,7 @@
       else if (accion === 'revisar') { if (!faltaAlgo()) { S.paso = 'confirmar'; S.error = ''; pintar(); } }
       else if (accion === 'volver') { S.paso = 'formulario'; pintar(); }
       else if (accion === 'emitir') { if (!S.ocupado) emitir(); }
+      else if (accion === 'hoja') window.HOJA.imprimir(S.hoja.equipo, S.hoja.lista, 'Lo llevas');
       else if (accion === 'cerrar') d.close();
     });
     d.addEventListener('cancel', (e) => { if (S?.ocupado) e.preventDefault(); });

@@ -185,11 +185,39 @@
   .em-linea label{font-size:11px;color:var(--muted);}
   .em-linea input{width:100%;padding:6px 8px;}
 
+  /* Hoja del equipo para el cliente (atencion-hoja.js): se ve en una ventana y se imprime sola. */
+  dialog#hoja{border:1px solid var(--line);border-radius:16px;padding:0 20px 20px;width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 24px);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.25);}
+  dialog#hoja::backdrop{background:rgba(31,42,36,.45);}
+  .hoja-botones{display:flex;gap:12px;align-items:center;}
+  #hojaImpresion{display:none;}
+  .hoja{color:#14201b;background:#fff;font-size:13px;line-height:1.4;text-align:left;}
+  .hoja-cab{display:flex;gap:14px;align-items:center;background:#0b2a5b;color:#fff;border-radius:10px;padding:12px 16px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .hoja-cab img{width:120px;height:auto;flex:none;}
+  .hoja-cab h2{margin:0;font-family:'Space Grotesk',sans-serif;font-size:18px;color:#fff;}
+  .hoja-cab .hoja-det{color:#dbe4f3;}
+  .hoja h3{margin:16px 0 2px;font-family:'Space Grotesk',sans-serif;font-size:15px;border-bottom:2px solid #0b2a5b;padding-bottom:3px;}
+  .hoja-porque{margin:6px 0;}
+  .hoja-fila{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #dfe6e2;break-inside:avoid;}
+  .hoja-fila > div:first-child{min-width:0;}
+  .hoja-det{font-size:11.5px;color:#56655e;}
+  .hoja-marca{display:inline-block;border:1px solid #0f766e;color:#0f766e;border-radius:99px;padding:0 8px;font-size:11px;font-weight:700;}
+  .hoja-der{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none;}
+  .hoja-der .precio{font-weight:700;font-size:15px;}
+  .hoja-der button{border:1px solid var(--primary);background:#fff;color:var(--primary);border-radius:8px;padding:6px 14px;font-weight:700;font-size:12px;cursor:pointer;}
+  .hoja-der button[aria-pressed="true"]{background:var(--primary);color:#fff;}
+  .hoja-pie{margin-top:16px;padding-top:8px;border-top:2px solid #0b2a5b;font-size:12px;break-inside:avoid;}
+  @media print{
+    body.imprimiendo-hoja{background:#fff;padding:0;margin:0;}
+    body.imprimiendo-hoja > *:not(#hojaImpresion){display:none !important;}
+    body.imprimiendo-hoja #hojaImpresion{display:block;}
+  }
+
   @media (max-width:1000px){.cuerpo{grid-template-columns:1fr;}.ficha{position:static;}.ir-carro{display:block;width:100%;position:sticky;bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);}}
   @media (max-width:640px){body{padding:16px 14px 40px;}.cats,.prods{grid-template-columns:1fr;}.equipo h2{font-size:23px;}.cliente h2{font-size:26px;}
     .prod{grid-template-columns:64px minmax(0,1fr);}.prod > img,.sin-foto{width:64px;height:64px;}.prod .der{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:10px;}.prod .der .precio{margin:0;}
     .em-linea{grid-template-columns:1fr 1fr;}.em-linea > div{grid-column:1/-1;}.em-bloque .doc{flex-wrap:wrap;}.em-bloque .doc select{flex:1 0 100%;width:100%;}
-    .camino{display:flex;}.camino button{flex:1;}}
+    .camino{display:flex;}.camino button{flex:1;}
+    .hoja-cab{flex-direction:column;align-items:flex-start;gap:8px;}}
 </style>
 <meta name="theme-color" content="#0F766E">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -363,13 +391,20 @@
     <div class="em-cabeza"><h3 id="emTitulo">Emitir documento</h3><button type="button" class="btn-link" data-em-cerrar="1">Cerrar</button></div>
     <div id="emisionCuerpo"></div>
   </dialog>
+
+  <dialog id="hoja" aria-labelledby="hojaTitulo">
+    <div class="em-cabeza"><h3 id="hojaTitulo">Hoja para el cliente</h3><div class="hoja-botones"><button type="button" class="btn-primary" data-hoja-imprimir="1">Imprimir</button><button type="button" class="btn-link" data-hoja-cerrar="1">Cerrar</button></div></div>
+    <div id="hojaCuerpo"></div>
+  </dialog>
 </div>
+<div id="hojaImpresion"></div>
 
 <script src="restriccion-usuario.js"></script>
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
 <script src="atencion-calculo.js"></script>
 <script src="atencion-filtros.js"></script>
+<script src="atencion-hoja.js"></script>
 <script src="atencion-metas.js"></script>
 <script src="atencion-catalogo.js"></script>
 <script src="atencion-emision.js"></script>
