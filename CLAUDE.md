@@ -254,8 +254,14 @@ La ficha suma además lo aprobado en «Modelos compatibles» (`notebook_compatib
 acumulan) + bono por modelos nuevos. Todo monto, porcentaje y meta se edita en la pestaña Configurar y vive en `meson_config`; los valores de arranque están en `CONFIG_METAS`. Lo que el cliente vino a
 buscar no cuenta; un agregado solo paga si aparece en la boleta o factura de Bsale (fecha de la atención o 7 días siguientes, un documento por atención) y la nota de crédito lo descuenta. Un modelo cuenta
 cuando la misma persona propuso cargador, batería y pantalla en `compat_propuestas` y las tres están aprobadas. Falta: exigir que el vendedor del documento sea quien registra.
-Fase siguiente (pedida, sin construir): cerrar la atención con «Imprimir recibo» = boleta o factura de Bsale (ver `lib/bsale-emision.js`) más una hoja con los repuestos alternativos de ese modelo, la opción
-de agregarlos y por qué conviene (`POR_QUE` en `atencion-calculo.js`).
+**Dos caminos:** por modelo del equipo, o **por características** (`public/atencion-catalogo.js` + `public/atencion-filtros.js`, cálculo puro; `lib/atencion-catalogo.js`, `accion=catalogo`): los filtros de las
+colecciones de cargadores, baterías y pantallas de la tienda, con las fotos de las puntas (mismos archivos que la tienda; si allá cambian, cambiar `FOTO_PLANA`). Stock y precio de las tarjetas son los de la tienda web.
+Ambos caminos comparten la caja «Esta atención». Si cambia cómo filtra una colección en el tema, revisar `atencion-filtros.js`.
+**Emisión** (`lib/atencion-emision.js`, `public/atencion-emision.js`, tabla `meson_emisiones`): boleta, factura o cotización en Bsale desde la atención. Boleta y factura quedan declaradas al SII, rebajan stock
+(`dispatch`) y solo salen con el interruptor de Configurar encendido (arranca APAGADO, `meson_config` clave `emision`); la cotización funciona siempre y no cuenta como venta. Cada documento viaja con `salesId`
+(la clave del formulario), así Bsale no lo duplica al reintentar; un corte queda «incierto» y se reenvía idéntico. No se modifica un cliente que ya existe en Bsale. **Las pruebas usan un Bsale simulado: nunca emitir
+documentos reales para probar.**
+Pendiente (pedido): hoja junto al documento con los repuestos alternativos del modelo, la opción de agregarlos y por qué conviene (`POR_QUE` en `atencion-calculo.js`).
 
 ## Mis notas (página privada del dueño)
 `public/notas.html` (+ `public/notas-calculo.js`) y `?recurso=notas` (`lib/notas.js`, tablas `notas` y `notas_config`): notas y pendientes personales con checklist, categorías, prioridad,

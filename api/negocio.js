@@ -522,7 +522,14 @@ export default async function handler(req, res) {
   if (recurso === 'envios-express') return manejarEnviosExpress(req, res, sesion, { getSql, gql: descuentosWebGql });
   if (recurso === 'pedidos-pantalla') return manejarPedidosPantalla(req, res, sesion);
   // Atención en mesón: ficha del equipo del cliente (repuestos compatibles, stock, servicios y año). Ver lib/atencion-meson.js.
-  if (recurso === 'atencion-meson') return manejarAtencionMeson(req, res, sesion, { getSql, gql: descuentosWebGql, stockDeSku: stockBsaleDeSku, generar: (sistema, texto) => llamarGeminiTexto(sistema, texto, { maxTokens: 1024, timeoutMs: 15000 }), bsaleGet: lectorBsaleTickets() });
+  if (recurso === 'atencion-meson') {
+    const tokenMeson = process.env.BSALE_ACCESS_TOKEN;
+    return manejarAtencionMeson(req, res, sesion, {
+      getSql, gql: descuentosWebGql, stockDeSku: stockBsaleDeSku, generar: (sistema, texto) => llamarGeminiTexto(sistema, texto, { maxTokens: 1024, timeoutMs: 15000 }), bsaleGet: lectorBsaleTickets(),
+      bsale: tokenMeson ? (ruta, init = {}) => fetchConTimeout(BSALE_BASE + ruta, { ...init, headers: { access_token: tokenMeson, ...(init.headers || {}) } }, 25000) : null,
+      emisionContexto: () => configSombraBsale(tokenMeson), // sucursal Casa Matriz y lista de precios base
+    });
+  }
   if (recurso === 'cotizacion-resumen-clientes') return manejarCotizacionResumenClientes(req, res, sesion);
   if (recurso === 'cotizacion-detalle') return manejarCotizacionDetalle(req, res, sesion);
   if (recurso === 'cotizacion-correo-contenido') return manejarCotizacionCorreoContenido(req, res, sesion);

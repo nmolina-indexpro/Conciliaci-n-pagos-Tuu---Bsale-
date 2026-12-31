@@ -1,14 +1,17 @@
 // /public/atencion-meson.js
 // Pantalla "Atención en mesón": busca el equipo del cliente (?recurso=atencion-meson), muestra lo compatible y las sugerencias (atencion-calculo.js).
-// La venta se cierra y se registra para las metas en atencion-metas.js (window.METAS_UI). No emite documentos ni guarda datos del cliente.
+// Dos caminos para llegar al repuesto: por el modelo del equipo (esta página) o por sus características (atencion-catalogo.js, window.CATALOGO_UI).
+// La boleta, factura o cotización se emite en atencion-emision.js (window.EMISION_UI) y las metas están en atencion-metas.js (window.METAS_UI).
 (function () {
   const A = window.ATENCION;
   const M = window.METAS_UI;
+  const C = window.CATALOGO_UI;
+  const D = window.EMISION_UI;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const urlSegura = (u) => (/^https:\/\//i.test(String(u || '')) ? u : null);
   const VINO = [['cargador', 'Cargador'], ['bateria', 'Batería'], ['pantalla', 'Pantalla'], ['servicio', 'Mantención']];
-  const E = { datos: null, vino: '', umbral: 6, lista: [], cliente: false, pedido: 0, estimando: false };
+  const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], cliente: false, pedido: 0, estimando: false };
   try { const u = Number(localStorage.getItem('atencionUmbral')); if (u >= 3 && u <= 6) E.umbral = u; } catch { /* almacenamiento bloqueado */ }
 
   function estado(texto, error) { $('estado').textContent = texto || ''; $('estado').className = error ? 'err' : ''; }
@@ -31,7 +34,9 @@
     try { r = await api('buscar', { query: '&q=' + encodeURIComponent(q) }); } catch { r = { error: 'No hay conexión. Intenta de nuevo.' }; }
     if (n !== E.pedido) return; // ya se buscó otra cosa
     if (r.error) { E.datos = null; estado(r.error, true); return; }
-    if (E.datos?.modelo !== r.modelo) { E.lista = []; E.cliente = false; }
+    // Cambiar de equipo vacía la atención; lo agregado por características antes de buscar el modelo se conserva.
+    if (r.modelo && E.modelo && E.modelo !== r.modelo) { E.lista = []; E.cliente = false; }
+    if (r.modelo) E.modelo = r.modelo;
     E.datos = r; E.estimando = false;
     if (!r.modelo && r.modelos.length) estado('Hay varios modelos parecidos. ¿Cuál es exactamente? Confírmalo en la etiqueta del equipo.');
     else if (!r.modelo) { estado('No hay fichas para ese modelo en la tienda. Prueba con menos palabras o revisa el número de parte.', true); $('modelos').innerHTML = `<button type="button" class="chip" data-nuevo-modelo="${esc(q)}">Enlazar este modelo</button>`; }
@@ -117,11 +122,17 @@
     $('panelBusqueda').hidden = E.cliente;
     $('tabs').hidden = E.cliente; // las metas no van en la pantalla que ve el cliente
     document.querySelector('.sub').hidden = E.cliente; // habla del cliente en tercera persona: no va en la vista que ve él
-    $('estado').hidden = E.cliente;
-    $('modelos').hidden = E.cliente;
-    if (d && !d.modelo && !d.modelos.length) return; // queda el botón «Enlazar este modelo»
+    const porCaracteristicas = E.camino === 'caracteristicas';
+    document.querySelectorAll('[data-camino]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.camino === E.camino)));
+    $('porModelo').hidden = porCaracteristicas;
+    $('campoUmbral').hidden = porCaracteristicas;
+    $('porCaracteristicas').hidden = !porCaracteristicas;
+    $('estado').hidden = E.cliente || porCaracteristicas;
+    $('modelos').hidden = E.cliente || porCaracteristicas;
+    if (porCaracteristicas) { $('tiposCatalogo').innerHTML = C.chipsTipo(); $('resultado').innerHTML = C.html(E.lista, M.cajaLista(E)); return; }
+    if (d && !d.modelo && !d.modelos.length) { $('resultado').innerHTML = E.lista.length ? M.cajaLista(E) : ''; return; } // queda el botón «Enlazar este modelo»
     $('modelos').innerHTML = d && d.modelos.length > 1 ? d.modelos.map((m) => `<button type="button" class="chip" data-modelo="${esc(m)}" aria-pressed="${m === d.modelo}">${esc(m)}</button>`).join('') : '';
-    if (!d || !d.modelo || !d.ficha) { $('resultado').innerHTML = ''; return; }
+    if (!d || !d.modelo || !d.ficha) { $('resultado').innerHTML = E.lista.length ? M.cajaLista(E) : ''; return; }
     if (E.cliente) { $('resultado').innerHTML = cabecera() + vistaCliente(); return; }
     const tips = E.estimando ? [] : A.sugerencias({ modelo: d.modelo, edad: edad(), umbral: E.umbral, vino: E.vino, ficha: d.ficha, servicios: d.servicios });
     const escribiendo = document.activeElement?.id === 'anioEquipo' ? document.activeElement.value : null;
@@ -147,7 +158,9 @@
   $('resultado').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.cliente) { E.cliente = !E.cliente; pintar(); }
+    if (E.camino === 'caracteristicas' && C.clic(b)) return;
+    if (b.dataset.emitir) D.abrir({ lista: E.lista, pidio: E.vino, equipo: E.datos?.modelo });
+    else if (b.dataset.cliente) { E.cliente = !E.cliente; pintar(); }
     else if (b.dataset.anio) guardarAnio().catch(() => estado('No se pudo guardar el año.', true));
     else if (b.dataset.agregar) {
       const id = b.dataset.agregar;
@@ -158,9 +171,10 @@
   });
 
   function nueva(mensaje) {
-    E.pedido++; E.datos = null; E.lista = []; E.vino = ''; E.cliente = false;
-    M.limpiarDocumento();
-    $('modelo').value = ''; estado(mensaje); pintar(); $('modelo').focus();
+    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false;
+    M.limpiarDocumento(); C.reiniciar(); D.reiniciar();
+    $('modelo').value = ''; estado(mensaje); pintar();
+    if (E.camino === 'modelo') $('modelo').focus();
   }
   async function cerrar(sinCompra) {
     estado(sinCompra ? 'Registrando…' : 'Registrando y revisando en Bsale…');
@@ -185,6 +199,15 @@
     location.href = '/login.html';
   };
 
+  $('camino').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-camino]');
+    if (!b) return;
+    E.camino = b.dataset.camino; E.cliente = false;
+    if (E.camino === 'caracteristicas') C.abrir();
+    pintar();
+  });
+  C.iniciar(pintar);
+  D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); });
   pintar();
   M.iniciar(pintar);
   cargarSesionUsuario();

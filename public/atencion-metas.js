@@ -6,9 +6,10 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const NOMBRE_TIPO = { cargador: 'cargador', bateria: 'batería', pantalla: 'pantalla' };
-  const ESTADOS = { confirmado: 'Confirmado', por_confirmar: 'Por confirmar', devuelto: 'Devuelto', no_esta: 'No está en el documento' };
+  const ESTADOS = { confirmado: 'Confirmado', por_confirmar: 'Por confirmar', devuelto: 'Devuelto', no_esta: 'No está en el documento', cotizado: 'Cotizado' };
+  const DOCUMENTOS = { boleta: 'Boleta', factura: 'Factura', cotizacion: 'Cotización' };
   // actual = mes en curso (lo usa la caja de la atención); vista = mes que se está mirando en «Mi mes».
-  const S = { actual: null, vista: null, ocupado: false, doc: { tipo: 'boleta', numero: '' }, modelo: { marca: '', modelo: '', cargador: '', bateria: '', pantalla: '' }, aviso: '', config: null };
+  const S = { actual: null, vista: null, ocupado: false, manual: false, doc: { tipo: 'boleta', numero: '' },modelo: { marca: '', modelo: '', cargador: '', bateria: '', pantalla: '' }, aviso: '', config: null };
   let cambiar = () => {}; // atencion-meson.js: volver a pintar la atención
 
   async function api(accion, { query = '', cuerpo, recurso = 'atencion-meson' } = {}) {
@@ -68,12 +69,14 @@
       <div class="nota-ficha">Hoy: ${agregadosDeHoy()} de ${cfg.metaDia} agregados.</div>
       ${notas.map((t) => `<div class="nota-ficha">${esc(t)}</div>`).join('')}
       ${!pidio ? '<div class="nota-ficha falta">Marca arriba qué vino a buscar el cliente.</div>' : ''}
-      <span class="lbl">Boleta o factura de Bsale</span>
-      <div class="doc"><select id="docTipo" aria-label="Tipo de documento"><option value="boleta">Boleta</option><option value="factura" ${S.doc.tipo === 'factura' ? 'selected' : ''}>Factura</option></select>
-        <input id="docNumero" inputmode="numeric" maxlength="10" placeholder="N°" aria-label="Número del documento" value="${esc(S.doc.numero)}"></div>
-      <div class="nota-ficha">Sin número queda «por confirmar»: lo completas después en «Mi mes».</div>
-      <div class="acciones"><button type="button" class="btn-primary" data-venta="1" ${!pidio || !items.length || S.ocupado ? 'disabled' : ''}>Registrar venta</button>
-        <button type="button" class="btn-ghost" data-nocompro="1" ${S.ocupado ? 'disabled' : ''}>No compró</button></div>
+      <div class="acciones"><button type="button" class="btn-primary" data-emitir="1" ${!pidio || !items.length || S.ocupado ? 'disabled' : ''}>Emitir boleta, factura o cotización</button></div>
+      <details class="manual" ${S.manual ? 'open' : ''}><summary>Ya lo emití en Bsale</summary>
+        <div class="doc"><select id="docTipo" aria-label="Tipo de documento"><option value="boleta">Boleta</option><option value="factura" ${S.doc.tipo === 'factura' ? 'selected' : ''}>Factura</option></select>
+          <input id="docNumero" inputmode="numeric" maxlength="10" placeholder="N°" aria-label="Número del documento" value="${esc(S.doc.numero)}"></div>
+        <div class="nota-ficha">Sin número queda «por confirmar»: lo completas después en «Mi mes».</div>
+        <div class="acciones"><button type="button" class="btn-ghost" data-venta="1" ${!pidio || !items.length || S.ocupado ? 'disabled' : ''}>Registrar venta</button></div>
+      </details>
+      <div class="acciones"><button type="button" class="btn-ghost" data-nocompro="1" ${S.ocupado ? 'disabled' : ''}>No compró</button></div>
       <button type="button" class="btn-link" data-nueva="1">Limpiar y empezar de nuevo</button></div>`;
   }
 
@@ -131,10 +134,11 @@
     const extras = a.items.filter((i) => !i.base);
     const gana = extras.reduce((t, i) => t + (i.estado === 'confirmado' ? A.comision(i.monto, cfg.porcentaje) : 0), 0);
     const detalle = a.estado === 'sin_compra' ? 'No compró' : a.items.map((i) => `${esc(i.nombre)}${i.base ? ' <small>pedido</small>' : ` <small class="e-${i.estado}">${ESTADOS[i.estado] || ''}</small>`}`).join('<br>');
-    const documento = a.doc_numero ? `${a.doc_tipo === 'factura' ? 'Factura' : 'Boleta'} ${esc(a.doc_numero)}`
-      : a.estado === 'pendiente' ? `<div class="doc"><select data-doc-tipo="${a.id}" aria-label="Tipo de documento"><option value="boleta">Boleta</option><option value="factura">Factura</option></select><input data-doc-num="${a.id}" inputmode="numeric" maxlength="10" placeholder="N°" aria-label="Número"><button type="button" class="btn-ghost" data-confirmar="${a.id}">Confirmar</button></div>` : '—';
+    // Una cotizada puede haber comprado después: se confirma con su boleta o factura igual que una pendiente.
+    const confirmar = a.estado === 'pendiente' || a.estado === 'cotizada' ? `<div class="doc"><select data-doc-tipo="${a.id}" aria-label="Tipo de documento"><option value="boleta">Boleta</option><option value="factura">Factura</option></select><input data-doc-num="${a.id}" inputmode="numeric" maxlength="10" placeholder="N°" aria-label="Número"><button type="button" class="btn-ghost" data-confirmar="${a.id}">Confirmar</button></div>` : '';
+    const documento = (a.doc_numero ? `<div>${DOCUMENTOS[a.doc_tipo] || ''} ${esc(a.doc_numero)}</div>` : '') + confirmar || '—';
     return `<tr><td>${esc(a.fecha.slice(8, 10) + '-' + a.fecha.slice(5, 7))}</td><td>${esc(a.vendedor)}</td><td>${esc(a.equipo || '—')}</td><td>${detalle}</td><td>${documento}</td><td class="num">${gana ? A.pesos(gana) : '—'}</td>
-      <td class="botones">${a.doc_numero ? `<button type="button" class="btn-link" data-revisar="${a.id}">Revisar devolución</button>` : ''}<button type="button" class="btn-link" data-borrar="${a.id}">Borrar</button></td></tr>`;
+      <td class="botones">${a.doc_numero && a.doc_tipo !== 'cotizacion' ? `<button type="button" class="btn-link" data-revisar="${a.id}">Revisar devolución</button>` : ''}<button type="button" class="btn-link" data-borrar="${a.id}">Borrar</button></td></tr>`;
   }
 
   function pintarMes() {
@@ -201,8 +205,10 @@
     const caja = $('vistaConfig');
     if (!S.config) { caja.innerHTML = '<div class="nota-ficha">Cargando…</div>'; return; }
     const c = S.config;
-    const num = (id, etiqueta, valor, paso = 1) => `<div><label class="lbl" for="${id}">${etiqueta}</label><input type="number" id="${id}" min="0" step="${paso}" value="${esc(valor)}"></div>`;
-    caja.innerHTML = `<div class="panel"><h3>Pago por cada agregado</h3><div class="campos">${num('cfgPorcentaje', '% sobre lo cobrado', c.porcentaje, 0.1)}${num('cfgMetaDia', 'Meta diaria (agregados)', c.metaDia)}</div></div>
+    setTimeout(() => window.EMISION_UI.interruptor($('cfgEmision'))); // va aparte: lo suyo se guarda solo
+    const num =(id, etiqueta, valor, paso = 1) => `<div><label class="lbl" for="${id}">${etiqueta}</label><input type="number" id="${id}" min="0" step="${paso}" value="${esc(valor)}"></div>`;
+    caja.innerHTML = `<div class="panel"><h3>Emisión de documentos</h3><div id="cfgEmision" class="nota-ficha">Cargando…</div></div>
+      <div class="panel"><h3>Pago por cada agregado</h3><div class="campos">${num('cfgPorcentaje', '% sobre lo cobrado', c.porcentaje, 0.1)}${num('cfgMetaDia', 'Meta diaria (agregados)', c.metaDia)}</div></div>
       <div class="panel"><h3>Bonos por nivel (mensual)</h3><div class="scroll"><table data-sin-orden><thead><tr><th>Nivel</th><th>Desde (agregados)</th><th>Bono $</th><th>Beneficio</th><th></th></tr></thead><tbody>${c.niveles.map(filaNivel).join('')}</tbody></table></div>
         ${c.niveles.length < 6 ? '<button type="button" class="btn-ghost" data-nuevo-nivel="1">Agregar nivel</button>' : ''}</div>
       <div class="panel"><h3>Bono por modelos nuevos (mensual)</h3><div class="campos">${num('cfgModelosMeta', 'Modelos completos', c.modelos.meta)}${num('cfgModelosBono', 'Bono $', c.modelos.bono)}</div>
@@ -254,6 +260,7 @@
       if (e.target.id === 'docNumero') S.doc.numero = e.target.value;
       if (e.target.id === 'docTipo') S.doc.tipo = e.target.value;
     });
+    $('resultado').addEventListener('toggle', (e) => { if (e.target.classList?.contains('manual')) S.manual = e.target.open; }, true);
     $('vistaMes').addEventListener('input', (e) => { const k = e.target.dataset.modeloCampo; if (k) S.modelo[k] = e.target.value; });
     $('vistaMes').addEventListener('change', async (e) => { if (e.target.id === 'mes' && e.target.value) { await cargar(e.target.value); pintarMes(); } });
     $('vistaMes').addEventListener('submit', (e) => { e.preventDefault(); if (!S.ocupado) enviarModelo(); });
@@ -276,5 +283,5 @@
     cargar().then((r) => { if (!r.error) cambiar(); });
   }
 
-  window.METAS_UI = { iniciar, cajaLista, registrar, prepararModelo, limpiarDocumento: () => { S.doc = { tipo: 'boleta', numero: '' }; } };
+  window.METAS_UI = { iniciar, cajaLista, registrar, prepararModelo, refrescar: () => cargar().then(() => cambiar()), limpiarDocumento: () => { S.doc = { tipo: 'boleta', numero: '' }; S.manual = false; } };
 })();

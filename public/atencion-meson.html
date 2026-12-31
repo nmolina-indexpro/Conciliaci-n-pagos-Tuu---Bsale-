@@ -144,8 +144,52 @@
   .tarjeta .precio{font-size:24px;color:var(--primary);margin:8px 0;}
   .tarjeta p{font-size:13.5px;margin:0;}
 
-  @media (max-width:1000px){.cuerpo{grid-template-columns:1fr;}.ficha{position:static;}}
-  @media (max-width:640px){body{padding:16px 14px 40px;}.cats{grid-template-columns:1fr;}.equipo h2{font-size:23px;}.cliente h2{font-size:26px;}}
+  .camino{display:inline-flex;gap:4px;background:var(--surface-2);border-radius:11px;padding:4px;margin-bottom:14px;flex-wrap:wrap;}
+  .camino button{background:none;color:var(--muted);padding:9px 16px;}
+  .camino button[aria-pressed="true"]{background:var(--primary);color:#fff;}
+  #porCaracteristicas input{display:block;width:100%;max-width:420px;margin-top:10px;}
+  .filtros{margin-bottom:14px;}
+  .grupo + .grupo{margin-top:12px;}
+  .opciones{display:flex;gap:6px;flex-wrap:wrap;}
+  .opcion{background:var(--surface);border:1.5px solid var(--line);color:var(--text);padding:7px 12px;display:inline-flex;align-items:center;gap:7px;}
+  .opcion.con-foto{flex-direction:column;gap:3px;min-width:86px;padding:8px;}
+  .opcion img{width:56px;height:40px;object-fit:contain;}
+  .opcion small{font-size:11px;font-weight:500;color:var(--muted);}
+  .opcion[aria-pressed="true"]{background:var(--primary-dim);border-color:var(--primary);color:var(--primary);}
+  .opcion.sin{opacity:.45;}
+  .cabeza{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+  .cabeza h2{font-size:17px;}
+  .prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px;margin-bottom:12px;}
+  .prod{display:grid;grid-template-columns:80px minmax(0,1fr) auto;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;}
+  .prod > img,.sin-foto{width:80px;height:80px;object-fit:contain;display:block;}
+  .prod-titulo{font-size:13px;font-weight:600;margin:3px 0;}
+  .prod .det{font-size:12px;color:var(--muted);overflow-wrap:anywhere;}
+  .prod .det a{color:var(--primary);}
+
+  .ir-carro{display:none;}
+  details.manual{margin-bottom:10px;}
+  details.manual summary{cursor:pointer;color:var(--primary);font-size:12px;text-decoration:underline;margin-bottom:8px;}
+  a.btn-primary,a.btn-ghost{display:inline-block;text-decoration:none;text-align:center;border-radius:9px;padding:10px 18px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;}
+  dialog#emision{border:1px solid var(--line);border-radius:16px;padding:0 20px 20px;width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 24px);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.25);}
+  dialog#emision::backdrop{background:rgba(31,42,36,.45);}
+  .em-cabeza{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:var(--surface);padding:16px 0 10px;z-index:1;}
+  #emisionCuerpo{font-size:13px;}
+  #emisionCuerpo h4{font-family:'Space Grotesk',sans-serif;font-size:18px;margin:6px 0 10px;}
+  .em-bloque{margin-top:14px;}
+  .em-bloque .campos{margin:8px 0 0;}
+  .em-bloque select{flex:1;min-width:0;width:100%;}
+  .em-bloque .doc select{width:auto;}
+  .ficha-cliente{background:var(--primary-dim);border-radius:10px;padding:10px 12px;margin-top:6px;}
+  .det{font-size:12px;color:var(--muted);}
+  .em-linea{display:grid;grid-template-columns:minmax(0,1fr) 72px 120px;gap:10px;align-items:end;padding:9px 0;border-bottom:1px solid var(--line);}
+  .em-linea label{font-size:11px;color:var(--muted);}
+  .em-linea input{width:100%;padding:6px 8px;}
+
+  @media (max-width:1000px){.cuerpo{grid-template-columns:1fr;}.ficha{position:static;}.ir-carro{display:block;width:100%;position:sticky;bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);}}
+  @media (max-width:640px){body{padding:16px 14px 40px;}.cats,.prods{grid-template-columns:1fr;}.equipo h2{font-size:23px;}.cliente h2{font-size:26px;}
+    .prod{grid-template-columns:64px minmax(0,1fr);}.prod > img,.sin-foto{width:64px;height:64px;}.prod .der{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:10px;}.prod .der .precio{margin:0;}
+    .em-linea{grid-template-columns:1fr 1fr;}.em-linea > div{grid-column:1/-1;}.em-bloque .doc{flex-wrap:wrap;}.em-bloque .doc select{flex:1 0 100%;width:100%;}
+    .camino{display:flex;}.camino button{flex:1;}}
 </style>
 <meta name="theme-color" content="#0F766E">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -268,7 +312,7 @@
   </header>
 
   <h1>Atención en mesón</h1>
-  <div class="sub">Parte por el equipo del cliente: sus repuestos compatibles, su mantención, el stock y qué ofrecerle.</div>
+  <div class="sub">Parte por el equipo del cliente o por las características del repuesto, y cierra con su boleta, factura o cotización.</div>
 
   <div class="tabs" id="tabs">
     <button type="button" data-tab="atencion" aria-pressed="true">Atención</button>
@@ -278,17 +322,28 @@
 
   <div id="vistaAtencion">
   <div class="panel" id="panelBusqueda">
-    <label class="lbl" for="modelo">¿Qué equipo tienes?</label>
-    <form class="buscar" id="formBuscar">
-      <input type="text" id="modelo" autocomplete="off" maxlength="80" placeholder="Marca y modelo, por ejemplo HP 240 G6">
-      <button type="submit" class="btn-primary">Buscar</button>
-    </form>
+    <div class="camino" id="camino">
+      <button type="button" data-camino="modelo" aria-pressed="true">Por modelo del equipo</button>
+      <button type="button" data-camino="caracteristicas" aria-pressed="false">Por características</button>
+    </div>
+    <div id="porModelo">
+      <label class="lbl" for="modelo">¿Qué equipo tienes?</label>
+      <form class="buscar" id="formBuscar">
+        <input type="text" id="modelo" autocomplete="off" maxlength="80" placeholder="Marca y modelo, por ejemplo HP 240 G6">
+        <button type="submit" class="btn-primary">Buscar</button>
+      </form>
+    </div>
+    <div id="porCaracteristicas" hidden>
+      <span class="lbl">¿Qué repuesto?</span>
+      <div class="chips" id="tiposCatalogo"></div>
+      <input type="search" id="buscarCatalogo" autocomplete="off" maxlength="60" placeholder="Buscar por código o nombre" aria-label="Buscar por código o nombre">
+    </div>
     <div class="fila">
       <div>
         <span class="lbl">¿Qué vienes a buscar?</span>
         <div class="chips" id="vino"></div>
       </div>
-      <div>
+      <div id="campoUmbral">
         <label class="lbl" for="umbral">Ofrecer batería desde</label>
         <select id="umbral">
           <option value="3">3 años</option><option value="4">4 años</option><option value="5">5 años</option><option value="6">6 años</option>
@@ -303,13 +358,21 @@
   </div>
   <div id="vistaMes" hidden></div>
   <div id="vistaConfig" hidden></div>
+
+  <dialog id="emision" aria-labelledby="emTitulo">
+    <div class="em-cabeza"><h3 id="emTitulo">Emitir documento</h3><button type="button" class="btn-link" data-em-cerrar="1">Cerrar</button></div>
+    <div id="emisionCuerpo"></div>
+  </dialog>
 </div>
 
 <script src="restriccion-usuario.js"></script>
 <script src="etiquetas-botones.js"></script>
 <script src="menu-herramientas.js"></script>
 <script src="atencion-calculo.js"></script>
+<script src="atencion-filtros.js"></script>
 <script src="atencion-metas.js"></script>
+<script src="atencion-catalogo.js"></script>
+<script src="atencion-emision.js"></script>
 <script src="atencion-meson.js"></script>
 <script src="tablas-ordenables.js"></script>
 </body>
