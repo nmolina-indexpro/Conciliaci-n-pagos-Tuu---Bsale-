@@ -265,8 +265,8 @@ La app de la tienda del ERP no está leyendo los metaobjetos (permiso `read_meta
 documentos reales para probar.**
 **Hoja para el cliente** (`public/atencion-hoja.js`): los repuestos en stock del modelo con su calidad, precio, por qué convienen (`POR_QUE`) y la mantención. Se abre desde «Esta atención» (ahí se puede agregar) y se
 imprime sola (`#hojaImpresion` + `@media print`), también después de emitir. Necesita la ficha del equipo (se escribe el modelo, en cualquiera de los dos caminos). Los datos de contacto del pie están en `CONTACTO`.
-**Ofrecer en los dos caminos:** la misma lógica, solo cambia cómo se busca. Por características, el bloque «Ofrécele también» muestra las mismas sugerencias, repuestos y mantención; sin el equipo no se ofrecen repuestos: se pide el modelo
-(proponiendo los que usan el SKU elegido) y si lo elegido no está entre sus compatibles se avisa. El bloque se pliega al seguir buscando.
+**Ofrecer en los dos caminos:** la misma lógica, solo cambia cómo se busca. Por características, el bloque «Ofrécele también» (entre filtros y productos) sale apenas se filtra o se agrega algo y muestra las mismas sugerencias, repuestos y mantención; sin el equipo no se ofrecen repuestos: se sugiere qué preguntar (`sugerenciasSinEquipo`) y se pide el modelo
+(proponiendo los que usan el SKU visto o elegido) y si lo elegido no está entre sus compatibles se avisa. Al seguir filtrando se pliegan solo las tarjetas de repuestos; las sugerencias quedan a la vista.
 **Previsualización** (`public/atencion-buscador.js`, `puntaje` puro y probado; `accion=modelos`): las 5 opciones más parecidas bajo cada buscador. La lista de modelos sale de `modelos_notebook_cache` (se renueva a diario) y de `notebook_compatibilidad`.
 
 ## Mis notas (página privada del dueño)

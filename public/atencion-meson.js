@@ -45,6 +45,7 @@
     else if (!r.modelo) { estado('No hay fichas para ese modelo en la tienda. Prueba con menos palabras o revisa el número de parte.', true); $('modelos').innerHTML = `<button type="button" class="chip" data-nuevo-modelo="${esc(q)}">Enlazar este modelo</button>`; }
     else estado(r.incompleta ? 'La búsqueda es muy amplia: puede faltar información. Escribe el modelo más completo.' : '');
     pintar();
+    if (r.modelo && E.camino === 'caracteristicas') verOfrecer();
     if (r.modelo && !r.anio) estimarAnio(r.modelo, n);
   }
 
@@ -143,6 +144,9 @@
     if (escribiendo != null) { const campo = $('anioEquipo'); if (campo) { campo.value = escribiendo; campo.focus(); } }
   }
 
+  const tarjetasTips = (tips) => `<div class="tips">${tips.map((t) => `<div class="tip ${t.nota ? 'nota' : ''}"><h3>${esc(t.titulo)}</h3><div class="frase">${t.nota ? esc(t.frase) : '«' + esc(t.frase) + '»'}</div>${t.porque ? `<div class="porque">${esc(t.porque)}</div>` : ''}</div>`).join('')}</div>`;
+  const verOfrecer = () => document.querySelector('#resultado .ofrecer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
   // Lo mismo en los dos caminos: equipo, avisos, qué ofrecer y sus repuestos compatibles.
   function equipoArriba() {
     const d = E.datos;
@@ -152,14 +156,18 @@
     const avisos = noCompatibles().concat(d.avisos);
     return cabecera()
       + (avisos.length ? `<div class="avisos">${avisos.map((a) => `<div>${esc(a)}</div>`).join('')}</div>` : '')
-      + `<div class="tips">${tips.map((t) => `<div class="tip ${t.nota ? 'nota' : ''}"><h3>${esc(t.titulo)}</h3><div class="frase">${t.nota ? esc(t.frase) : '«' + esc(t.frase) + '»'}</div>${t.porque ? `<div class="porque">${esc(t.porque)}</div>` : ''}</div>`).join('')}</div>`;
+      + tarjetasTips(tips);
   }
   const tarjetasEquipo = () => `<div class="cats">${A.CATEGORIAS.filter((c) => !(c === 'pantalla' && A.reglasCatalogo(E.datos.modelo).sinPantalla)).map(tarjetaRepuesto).join('')}${tarjetaServicios()}</div>`;
 
-  // Cuántos de los repuestos ya agregados sirven para ese modelo.
-  function calzan(m) {
-    return E.lista.filter((x) => { const [tipo, sku] = x.id.split('|'); return A.CATEGORIAS.includes(tipo) && m.s.includes(sku.toUpperCase()); }).length;
+  // Los repuestos en juego: lo agregado y, si los filtros ya dejaron pocos, lo que se está viendo.
+  function skusEnJuego() {
+    const agregados = E.lista.map((x) => x.id.split('|')).filter(([tipo]) => A.CATEGORIAS.includes(tipo)).map(([, sku]) => sku);
+    const visibles = E.camino === 'caracteristicas' ? C.viendo().visibles : [];
+    return [...new Set(agregados.concat(visibles.length <= 6 ? visibles.map((i) => i.sku) : []).map((s) => String(s).toUpperCase()))];
   }
+  // Cuántos de esos repuestos sirven para ese modelo.
+  const calzan = (m, skus = skusEnJuego()) => skus.filter((s) => m.s.includes(s)).length;
 
   // Lo elegido por características puede no servir para el equipo que se escribió después: se avisa antes de venderlo.
   function noCompatibles() {
@@ -169,20 +177,28 @@
     }).map((x) => `Ojo: ${x.nombre} (${x.id.split('|')[1]}) no aparece entre los compatibles de ${E.datos.modelo}. Confírmalo antes de venderlo.`);
   }
 
-  // Por características: lo que se le puede ofrecer además. Sin el modelo no se sabe qué es compatible, así que primero se pide (proponiendo los que calzan).
+  // Por características: lo que se le puede ofrecer además, apenas se filtra o se agrega algo. Sin el modelo no se sabe qué es compatible: se sugiere
+  // qué preguntar y se pide el equipo (proponiendo los que calzan).
   function ofrecer() {
-    const d = E.datos;
+    const d = E.datos, viendo = C.viendo();
     const conFicha = !!(d && d.modelo && d.ficha);
-    if (!conFicha && !E.lista.length) return '';
-    // Plegado mientras se sigue buscando en el catálogo, para que los resultados queden a la vista.
-    if (!E.ofrecer) return `<div class="ofrecer plegado"><div class="ofrecer-cab"><h3>Ofrécele también${conFicha ? ' · ' + esc(d.modelo) : ''}</h3><button type="button" class="btn-ghost" data-ver-ofrecer="1">Ver</button></div></div>`;
-    const cabeza = (texto) => `<div class="ofrecer-cab"><h3>${texto}</h3><button type="button" class="btn-link" data-seguir="1">Seguir buscando repuestos</button></div>`;
-    if (conFicha) return `<div class="ofrecer">${cabeza('Ofrécele también')}${equipoArriba()}${tarjetasEquipo()}</div>`;
-    const posibles = E.indice.modelos.filter(calzan).sort((a, b) => calzan(b) - calzan(a) || a.n.localeCompare(b.n, 'es', { numeric: true }));
+    if (!conFicha && !E.lista.length && !viendo.buscando) return '';
+    const cabeza = (titulo, boton) => `<div class="ofrecer-cab"><h3>${titulo}</h3>${boton}</div>`;
+    if (conFicha) {
+      const titulo = `Ofrécele también · ${esc(d.modelo)}`;
+      // Plegado mientras se sigue buscando en el catálogo: quedan las sugerencias y los productos a la vista.
+      if (!E.ofrecer) return `<div class="ofrecer">${cabeza(titulo, '<button type="button" class="btn-ghost" data-ver-ofrecer="1">Ver repuestos compatibles</button>')}${equipoArriba()}</div>`;
+      return `<div class="ofrecer">${cabeza('Ofrécele también', '<button type="button" class="btn-link" data-seguir="1">Seguir buscando repuestos</button>')}${equipoArriba()}${tarjetasEquipo()}</div>`;
+    }
+    const skus = skusEnJuego();
+    const marcas = [...new Set(viendo.visibles.map((i) => A.marcaDe(i.titulo)))];
+    const tipo = E.vino || E.lista[0]?.id.split('|')[0] || viendo.tipo;
+    const tips = A.sugerenciasSinEquipo({ tipo, marca: marcas.length === 1 ? marcas[0] : null, servicios: E.indice.servicios });
+    const posibles = E.indice.modelos.filter((m) => calzan(m, skus)).sort((a, b) => calzan(b, skus) - calzan(a, skus) || a.n.localeCompare(b.n, 'es', { numeric: true }));
     const opciones = !posibles.length ? ''
-      : posibles.length > 12 ? `<p class="det">Lo que elegiste calza con ${posibles.length} modelos: al escribir el suyo aparecen primero.</p>`
-        : `<p class="det">Lo que elegiste calza con estos equipos. ¿Cuál es el suyo?</p><div class="chips">${posibles.map((m) => `<button type="button" class="chip" data-modelo="${esc(m.n)}">${esc(m.n)}</button>`).join('')}</div>`;
-    return `<div class="ofrecer">${cabeza('Ofrécele también')}<p><b>Pregunta qué equipo es</b> para ofrecerle cargador, batería y pantalla compatibles.</p>${opciones}
+      : posibles.length > 12 ? `<p class="det">Esto calza con ${posibles.length} modelos: al escribir el suyo aparecen primero.</p>`
+        : `<p class="det">Esto calza con estos equipos. ¿Cuál es el suyo?</p><div class="chips">${posibles.map((m) => `<button type="button" class="chip" data-modelo="${esc(m.n)}">${esc(m.n)}</button>`).join('')}</div>`;
+    return `<div class="ofrecer">${cabeza('Ofrécele también', '')}${tarjetasTips(tips)}<p><b>Pregunta qué equipo es</b> para ofrecerle cargador, batería y pantalla compatibles.</p>${opciones}
       <button type="button" class="btn-ghost" data-escribir="1">Escribir el modelo</button>
       ${mantencionSinEquipo()}</div>`;
   }
@@ -195,11 +211,14 @@
   }
 
   // Previsualización de modelos: los más parecidos, primero los que calzan con lo agregado.
-  const sugerirModelos = (texto, n = 5) => B.mejores(texto, E.indice.modelos, { texto: (m) => m.n, extra: (m) => calzan(m) * 1500, n })
-    .map((m) => ({ valor: { modelo: m.n }, titulo: m.n, nota: calzan(m) ? 'calza con lo elegido' : 'equipo' }));
+  function sugerirModelos(texto, n = 5) {
+    const skus = skusEnJuego();
+    return B.mejores(texto, E.indice.modelos, { texto: (m) => m.n, extra: (m) => calzan(m, skus) * 1500, n })
+      .map((m) => ({ valor: { modelo: m.n }, titulo: m.n, nota: calzan(m, skus) ? 'calza con lo elegido' : 'equipo' }));
+  }
 
   async function cargarIndice() {
-    try { const r = await api('modelos'); if (r.modelos) { E.indice = r; if (E.lista.length) pintar(); } } catch { /* sin la lista se busca igual, solo no hay previsualización */ }
+    try { const r = await api('modelos'); if (r.modelos) { E.indice = r; if (E.camino === 'caracteristicas' || E.lista.length) pintar(); } } catch { /* sin la lista se busca igual, solo no hay previsualización */ }
   }
 
   $('formBuscar').addEventListener('submit', (e) => { e.preventDefault(); buscar($('modelo').value); });
@@ -217,7 +236,10 @@
   $('resultado').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (E.camino === 'caracteristicas' && C.clic(b)) return;
+    if (E.camino === 'caracteristicas') {
+      if (b.dataset.filtro || b.dataset.limpiar) plegar();
+      if (C.clic(b)) return;
+    }
     if (b.dataset.emitir) D.abrir({ lista: E.lista, pidio: E.vino, equipo: E.datos?.modelo, hoja: E.datos?.ficha ? { equipo: E.datos, lista: E.lista.slice() } : null });
     else if (b.dataset.hoja) H.abrir(E.datos, () => E.lista);
     else if (b.dataset.cliente) { E.cliente = !E.cliente; pintar(); }
@@ -238,7 +260,7 @@
     const mostrar = !quitar && catalogo; // se eligió algo en el catálogo: toca ofrecerle lo demás
     if (mostrar) E.ofrecer = true;
     pintar();
-    if (mostrar) document.querySelector('#resultado .ofrecer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (mostrar) verOfrecer();
   }
 
   const plegar = () => { E.ofrecer = false; };

@@ -75,8 +75,15 @@
   }
   function ver(sku) { S.sel = {}; S.buscado = sku; S.limite = PASO; $('buscarCatalogo').value = sku; cambiar(); }
 
-  // Contenido de #resultado en este camino. caja = la caja «Esta atención»; arriba = lo que se le puede ofrecer además.
-  function html(lista, caja, arriba = '') {
+  // Qué se está viendo, para saber qué ofrecer además.
+  function viendo() {
+    const buscando = Object.keys(S.sel).length > 0 || !!S.buscado.trim();
+    return { tipo: S.tipo, buscando, visibles: buscando && S.datos[S.tipo] ? F.resultados(S.datos[S.tipo].items, S.sel, S.buscado) : [] };
+  }
+
+  // Contenido de #resultado en este camino. caja = la caja «Esta atención»; sugerencia = lo que se le puede ofrecer además (va entre filtros y productos,
+  // para que se vea junto a lo encontrado sin mover los botones de filtro).
+  function html(lista, caja, sugerencia = '') {
     const tipo = S.tipo, datos = S.datos[tipo];
     let cuerpo;
     if (S.errores[tipo]) cuerpo = `<div class="avisos">${esc(S.errores[tipo])} <button type="button" class="btn-ghost" data-reintentar="1">Reintentar</button></div>`;
@@ -85,7 +92,7 @@
       const hallados = F.resultados(datos.items, S.sel, S.buscado);
       const conStock = hallados.filter((i) => i.stock > 0).length;
       const filtrado = Object.keys(S.sel).length || S.buscado;
-      cuerpo = `<div class="panel filtros">${F.opciones(tipo, datos.items, S.sel, S.buscado).map(grupo).join('')}</div>
+      cuerpo = `<div class="panel filtros">${F.opciones(tipo, datos.items, S.sel, S.buscado).map(grupo).join('')}</div>${sugerencia}
         <div class="cabeza"><h2>${!hallados.length ? 'Sin resultados' : conStock === 1 ? '1 disponible' : `${conStock} disponibles`}</h2>${filtrado ? '<button type="button" class="btn-link" data-limpiar="1">Quitar filtros</button>' : ''}</div>
         ${datos.incompleto ? '<div class="avisos">El catálogo es muy grande: puede faltar algún producto.</div>' : ''}
         <div class="prods">${hallados.slice(0, S.limite).map((i) => tarjeta(tipo, i, lista)).join('')}</div>
@@ -94,7 +101,7 @@
     // En pantallas angostas la caja queda bajo la lista: un acceso fijo evita bajar hasta el final.
     const total = lista.reduce((a, x) => a + x.precio, 0);
     const atajo = lista.length ? `<button type="button" class="btn-primary ir-carro" data-ir-carro="1">Ver atención (${lista.length}) · ${A.pesos(total)}</button>` : '';
-    return `<div class="cuerpo"><div>${arriba}${cuerpo}${atajo}</div>${caja}</div>`;
+    return `<div class="cuerpo"><div>${datos ? '' : sugerencia}${cuerpo}${atajo}</div>${caja}</div>`;
   }
 
   // Devuelve true si el clic era de este camino.
@@ -117,5 +124,5 @@
     $('resultado').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
   }
 
-  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
+  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, viendo, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
 })();

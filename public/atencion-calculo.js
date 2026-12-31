@@ -124,6 +124,18 @@
     return salida.slice(0, 2).concat(notas);
   }
 
+  // Sin saber el equipo (camino «Por características») no se puede afirmar qué es compatible ni que haya stock: se sugiere qué preguntar según lo que
+  // vino a buscar. tipo = 'cargador' | 'bateria' | 'pantalla' | 'servicio'; marca = la del repuesto, si se sabe.
+  function sugerenciasSinEquipo({ tipo, marca = null, servicios = [] }) {
+    const reglas = reglasCatalogo(marca || ''), salida = [];
+    const limpieza = servicios.find((s) => s.clave === 'limpieza');
+    if (tipo === 'cargador' && !reglas.sinEncargo.bateria) salida.push({ id: 'bateria', titulo: 'Pregunta por la batería', frase: '¿Cuánto te está durando la batería? ¿Hace cuánto tienes el equipo?', porque: 'Con el modelo te decimos si tenemos la compatible' });
+    if (tipo === 'bateria' && !reglas.sinEncargo.cargador) salida.push({ id: 'cargador', titulo: 'Pregunta por el cargador', frase: '¿Tu cargador carga bien? ¿Tiene el cable dañado?', porque: 'Una batería nueva necesita un cargador en buen estado' });
+    if (tipo === 'pantalla') salida.push({ id: 'bisagra', titulo: 'Revisa las bisagras', frase: 'Antes de instalar miremos las bisagras, para que no se vuelva a quebrar.', porque: 'La pantalla suele romperse con bisagras duras' });
+    salida.push({ id: 'mantencion', titulo: `Ofrece mantención para su ${marca || 'equipo'}`, frase: `También hacemos la mantención de tu ${marca || 'equipo'}${limpieza ? ': limpieza interna por ' + pesos(limpieza.precio) : ''}.`, porque: POR_QUE.mantencion });
+    return salida.slice(0, 2);
+  }
+
   // ── Metas por agregados (modelo B) ──────────────────────────────
   // Cada agregado confirmado en una boleta o factura paga un porcentaje de lo que se cobró por él; además hay un bono según cuántos se junten en el mes
   // (no se acumulan: se paga el del nivel alcanzado). Los montos de arranque son de ejemplo y se cambian en la pestaña Configurar.
@@ -234,5 +246,5 @@
     return { atenciones: (atenciones || []).length, conAgregado, confirmados, porConfirmar, venta, porAgregado, bono, total: porAgregado + bono, nivel, siguiente };
   }
 
-  return { CONFIG_METAS, modelosDelMes, bonoModelos, marcarPedido,comision, nivelDe, siguienteNivel, cruzarBoleta, aplicarDevoluciones, resumenMetas, CATEGORIAS,NOMBRE_CATEGORIA, NOMBRE_CALIDAD, ORDEN_CALIDAD, POR_QUE, palabras, claveModelo, palabrasDeBusqueda, coincideModelo, nombreModelo, esVarios, marcaDe, calidadDe, reglasCatalogo, sugerencias, conStock, precioDesde, pesos };
+  return { CONFIG_METAS, modelosDelMes, bonoModelos, marcarPedido,comision, nivelDe, siguienteNivel, cruzarBoleta, aplicarDevoluciones, resumenMetas, CATEGORIAS,NOMBRE_CATEGORIA, NOMBRE_CALIDAD, ORDEN_CALIDAD, POR_QUE, palabras, claveModelo, palabrasDeBusqueda, coincideModelo, nombreModelo, esVarios, marcaDe, calidadDe, reglasCatalogo, sugerencias, sugerenciasSinEquipo, conStock, precioDesde, pesos };
 });

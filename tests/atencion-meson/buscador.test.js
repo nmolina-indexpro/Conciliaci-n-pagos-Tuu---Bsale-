@@ -1,6 +1,7 @@
 // Atención en mesón: previsualización del buscador y lista de modelos. Datos inventados.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import A from '../../public/atencion-calculo.js';
 import B from '../../public/atencion-buscador.js';
 import { modelosDeTienda } from '../../lib/atencion-meson.js';
 
@@ -35,4 +36,14 @@ test('la lista de modelos junta el catálogo guardado y la compatibilidad aproba
 test('si una de las dos fuentes falla, la otra igual sirve', async () => {
   const sql = { query: async (consulta) => { if (consulta.includes('modelos_notebook_cache')) throw new Error('sin tabla'); return { rows: [{ marca: 'Acme', modelo: 'Acme 14 X', sku_cargador: 'CAR3' }] }; } };
   assert.deepEqual(await modelosDeTienda(sql), [{ n: 'Acme 14 X', s: ['CAR3'] }]);
+});
+
+test('sin saber el equipo se sugiere qué preguntar, según lo que vino a buscar', () => {
+  const servicios = [{ clave: 'limpieza', sku: 'SER009', precio: 500 }];
+  const ids = (datos) => A.sugerenciasSinEquipo({ servicios, ...datos }).map((t) => t.id);
+  assert.deepEqual(ids({ tipo: 'cargador', marca: 'Asus' }), ['bateria', 'mantencion']);
+  assert.deepEqual(ids({ tipo: 'bateria', marca: 'HP' }), ['cargador', 'mantencion']);
+  assert.deepEqual(ids({ tipo: 'pantalla' }), ['bisagra', 'mantencion']);
+  assert.deepEqual(ids({ tipo: 'cargador', marca: 'Lenovo' }), ['mantencion']); // batería Lenovo ya no se trabaja
+  assert.match(A.sugerenciasSinEquipo({ tipo: 'cargador', marca: 'Asus', servicios })[1].frase, /tu Asus: limpieza interna por \$500/);
 });
