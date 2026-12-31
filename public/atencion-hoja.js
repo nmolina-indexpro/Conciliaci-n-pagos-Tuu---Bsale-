@@ -26,7 +26,7 @@
           id: `${c}|${i.sku}`, sku: i.sku, precio: i.precio, detalle: sinSigla(i.repuesto),
           nombre: c === 'pantalla' ? 'Pantalla compatible' : A.NOMBRE_CALIDAD[i.calidad],
           carro: c === 'pantalla' ? 'Pantalla' : `${A.NOMBRE_CATEGORIA[c]} ${A.NOMBRE_CALIDAD[i.calidad]}`,
-          elegido: elegidos.has(`${c}|${i.sku}`), imagen: i.imagen || null,
+          elegido: elegidos.has(`${c}|${i.sku}`), imagen: i.imagen || null, calidad: i.calidad, stock: i.stock, // los usa la vista del cliente
         })),
     })).filter((s) => s.opciones.length);
 

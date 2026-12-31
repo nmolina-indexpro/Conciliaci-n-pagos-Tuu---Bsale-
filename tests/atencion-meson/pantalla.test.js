@@ -28,24 +28,34 @@ test('con el equipo se muestra lo que hay en stock, lo elegido y el total, sin d
   assert.equal(v.secciones.find((s) => s.clave === 'cargador').opciones[0].elegido, true);
   assert.equal(v.total, 30000);
   const enviado = JSON.stringify(v);
-  for (const interno of ['"stock"', 'aviso interno', 'CAR1"', '"sku"', '"id"']) assert.ok(!enviado.includes(interno), interno);
+  for (const interno of ['aviso interno', 'CAR1"', '"sku"', '"id"']) assert.ok(!enviado.includes(interno), interno);
   assert.match(P.html(v), /Para tu Acme 240/);
+  assert.match(P.html(v), /En stock \(7\)/); // las existencias se muestran como en la tienda
 });
 
-test('mientras se filtra se muestran los productos con stock y las puntas, escapando los textos', () => {
-  const producto = (sku, stock) => ({ sku, stock, precio: 10000, titulo: '<b>Cargador</b> Acme - DM', imagen: 'javascript:alert(1)', filtros: { calidad: 'alternativo' } });
+test('mientras se filtra se ven los filtros y las tarjetas de la tienda, con stock y sin textos sin escapar', () => {
+  const producto = (sku, stock) => ({ sku, stock, precio: 10000, antes: 12000, titulo: '<i>Cargador</i> Acme 19V Plug 4.5X3.0mm - DM', imagen: 'javascript:alert(1)', especificaciones: ['19V', 'punta 4,5 × 3,0'], filtros: { calidad: 'alternativo', marca: ['hp'] } });
+  const opcion = (v, texto, extra = {}) => ({ v, texto, nota: '', activo: false, hay: true, imagen: null, ...extra });
   const catalogo = {
-    tipo: 'cargador', filtros: ['19,5V'], puntas: [{ texto: '4,5 × 3,0', nota: 'con pin', imagen: 'https://cdn.shopify.com/p.jpg', activa: false }, { texto: 'USB-C', nota: '', imagen: null, activa: false }],
-    productos: [producto('X0', 0), ...['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7'].map((s) => producto(s, 3))],
+    tipo: 'cargador',
+    grupos: [
+      { f: 'marca', titulo: 'Marca', opciones: [opcion('hp', 'HP', { activo: true })] },
+      { f: 'punta', titulo: '¿Cómo es la punta de tu cargador?', opciones: [opcion('4-5', '4,5 × 3,0', { nota: 'con pin', imagen: 'https://cdn.shopify.com/p.jpg' })] },
+    ],
+    productos: [producto('X0', 0), ...['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10'].map((s) => producto(s, 3))],
   };
   const v = P.vista({ catalogo, lista: [] });
-  assert.equal(v.productos.length, 6);
+  assert.equal(v.cantidad, 10); // los agotados no salen
+  assert.equal(v.productos.length, 9);
   assert.equal(v.hayMas, 1);
-  assert.equal(v.productos[0].calidad, 'Alternativo');
+  assert.equal(v.productos[0].stock, 'Solo quedan 3');
+  assert.equal(v.productos[0].antes, 12000);
   assert.equal(v.productos[0].imagen, null);
   const html = P.html(v);
   assert.match(html, /punta de tu cargador/);
-  assert.doesNotMatch(html, /<b>Cargador|javascript:| - DM/);
+  assert.match(html, /Hp-sf\.webp/);
+  assert.match(html, />Alternativo</);
+  assert.doesNotMatch(html, /<i>Cargador|javascript:| - DM|Plug 4/);
 });
 
 test('la pantalla del cliente es privada y la cámara solo se permite en la página del vendedor', () => {

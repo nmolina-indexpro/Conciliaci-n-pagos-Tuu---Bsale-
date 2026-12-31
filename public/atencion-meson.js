@@ -111,17 +111,8 @@
     return `<div class="equipo"><div><h2>${esc(d.modelo)}</h2>${interno}</div><button type="button" class="btn-ghost" data-cliente="1">${E.cliente ? 'Volver a la vista vendedor' : 'Vista cliente'}</button></div>`;
   }
 
-  function vistaCliente() {
-    const d = E.datos;
-    const tarjeta = (titulo, precio, texto) => `<div class="tarjeta"><h3>${titulo}</h3><span class="precio">${precio}</span><p>${esc(texto)}</p></div>`;
-    const tarjetas = A.CATEGORIAS.map((c) => {
-      const hay = A.conStock(d.ficha[c]).filter((i) => i.precio);
-      return hay.length ? tarjeta(A.NOMBRE_CATEGORIA[c], (hay.length > 1 ? 'desde ' : '') + A.precioDesde(hay), A.POR_QUE[c]) : '';
-    });
-    const limpieza = d.servicios.find((s) => s.clave === 'limpieza');
-    if (limpieza) tarjetas.push(tarjeta('Mantención', A.pesos(limpieza.precio), A.POR_QUE.mantencion));
-    return `<div class="cliente"><h2>Para tu ${esc(d.modelo)}</h2><p>Trabajamos los repuestos de tu equipo y también su mantención.</p><div class="tarjetas">${tarjetas.join('')}</div></div>`;
-  }
+  // «Vista cliente» en esta misma pantalla: la misma que sale en el segundo monitor.
+  const vistaCliente = () => `<div class="cliente">${P.html(P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista }))}</div>`;
 
   // Segundo monitor (atencion-cliente.html): cada vez que se repinta se le manda lo que el cliente puede ver.
   const canal = window.BroadcastChannel ? new BroadcastChannel(P.CANAL) : null;

@@ -6,7 +6,8 @@
 <link rel="icon" type="image/png" href="/favicon.png">
 <title>Atención en mesón — IndexStore</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="atencion-pantalla.css" rel="stylesheet">
 <style>
   :root{
     --bg:#F7F8F3; --surface:#FFFFFF; --surface-2:#F1F3EC; --line:#E3E7DC;
@@ -148,14 +149,7 @@
   td .doc input{min-width:70px;}
   td .doc button{padding:7px 10px;}
 
-  .cliente{background:var(--surface);border:2px solid var(--primary);border-radius:18px;padding:30px 22px;text-align:center;}
-  .cliente h2{font-size:36px;margin-bottom:6px;}
-  .cliente > p{color:var(--muted);margin:0 0 22px;font-size:15px;}
-  .tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;}
-  .tarjeta{background:var(--primary-dim);border-radius:14px;padding:18px 16px;}
-  .tarjeta h3{font-size:21px;}
-  .tarjeta .precio{font-size:24px;color:var(--primary);margin:8px 0;}
-  .tarjeta p{font-size:13.5px;margin:0;}
+  .cliente{border-radius:14px;overflow:hidden;background:#fff;} /* el interior lo da atencion-pantalla.css */
 
   .camino{display:inline-flex;gap:4px;background:var(--surface-2);border-radius:11px;padding:4px;margin-bottom:14px;flex-wrap:wrap;}
   .camino button{background:none;color:var(--muted);padding:9px 16px;}
@@ -248,7 +242,7 @@
   }
 
   @media (max-width:1000px){.cuerpo{grid-template-columns:1fr;}.ficha{position:static;}.ir-carro{display:block;width:100%;position:sticky;bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);}}
-  @media (max-width:640px){body{padding:16px 14px 40px;}.cats,.prods{grid-template-columns:1fr;}.equipo h2{font-size:23px;}.cliente h2{font-size:26px;}
+  @media (max-width:640px){body{padding:16px 14px 40px;}.cats,.prods{grid-template-columns:1fr;}.equipo h2{font-size:23px;}
     .buscar{flex-wrap:wrap;}#leerEtiqueta{flex:1 0 100%;}.etq-acciones button{flex:1 0 100%;}
     .prod{grid-template-columns:64px minmax(0,1fr);}.prod > img,.sin-foto{width:64px;height:64px;}.prod .der{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:10px;}.prod .der .precio{margin:0;}
     .em-linea{grid-template-columns:1fr 1fr;}.em-linea > div{grid-column:1/-1;}.em-bloque .doc{flex-wrap:wrap;}.em-bloque .doc select{flex:1 0 100%;width:100%;}

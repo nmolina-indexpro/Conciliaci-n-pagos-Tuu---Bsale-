@@ -92,15 +92,13 @@
     return { tipo: S.tipo, buscando, visibles: buscando && S.datos[S.tipo] ? F.resultados(S.datos[S.tipo].items, S.sel, S.buscado) : [] };
   }
 
-  // Lo que puede ver el cliente en su pantalla (atencion-pantalla.js): lo filtrado y, en cargadores, las puntas para que señale la suya.
+  // Lo que ve el cliente en su pantalla (atencion-pantalla.js): los mismos filtros, para que señale su punta, y los productos que van quedando.
   function paraCliente() {
     const items = S.datos[S.tipo]?.items || [];
-    const punta = F.opciones(S.tipo, items, S.sel, S.buscado).find((g) => g.f === 'punta');
     return {
       tipo: S.tipo,
-      filtros: Object.entries(S.sel).map(([f, v]) => F.texto(f, v)),
-      puntas: (punta?.opciones || []).filter((o) => o.hay || o.activo).map((o) => ({ texto: o.texto, nota: o.nota, imagen: fotoPunta(o.v), activa: o.activo })),
-      productos: viendo().visibles,
+      grupos: F.opciones(S.tipo, items, S.sel, S.buscado).map((g) => ({ f: g.f, titulo: g.titulo, opciones: g.opciones.map((o) => ({ ...o, imagen: g.f === 'punta' ? fotoPunta(o.v) : o.foto })) })),
+      productos: viendo().visibles.map((i) => ({ ...i, especificaciones: especificaciones(S.tipo, i.filtros).filter(Boolean) })),
     };
   }
 

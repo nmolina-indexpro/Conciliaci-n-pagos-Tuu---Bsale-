@@ -5,62 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pantalla del cliente — IndexStore</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="atencion-pantalla.css" rel="stylesheet">
 <style>
-  /* Segundo monitor del mesón: el cliente solo mira (no hay desplazamiento; si no cabe, se achica la letra). Medidas en rem a propósito. */
-  :root{--bg:#F7F8F3;--surface:#FFFFFF;--line:#E3E7DC;--text:#1F2A24;--muted:#5F6B5F;--primary:#0F766E;--primary-dim:#E3F2F0;--azul:#25304F;}
-  html{font-size:100%;}
-  *{box-sizing:border-box;margin:0;padding:0;}
-  body{height:100vh;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;}
-  h1,h2,.precio,.total{font-family:'Space Grotesk',sans-serif;}
-  header{background:var(--azul);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 2rem;}
-  header img{height:2.6rem;}
-  header span{font-size:.95rem;opacity:.85;text-align:right;}
-  #pantalla{flex:1;min-height:0;display:flex;gap:1.5rem;padding:1.5rem 2rem;}
-  main{flex:1;min-width:0;}
-  h1{font-size:2.3rem;line-height:1.15;}
-  h2{font-size:1.25rem;}
-  .bajada{font-size:1.1rem;color:var(--muted);margin:.3rem 0 1.2rem;}
-  .porque{color:var(--muted);font-size:.95rem;margin:.3rem 0 .8rem;}
-  .nota{font-size:.8rem;color:var(--muted);}
-  .secciones,.servicios{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1rem;align-items:start;}
-  .servicios{margin-top:1.5rem;}
-  section{background:var(--surface);border:2px solid var(--line);border-radius:1rem;padding:1rem;}
-  section.pedida{border-color:var(--primary);}
-  .opcion{display:flex;gap:.8rem;align-items:center;border-top:1px solid var(--line);padding:.7rem 0;}
-  .opcion img{width:5rem;height:5rem;object-fit:contain;flex-shrink:0;}
-  .opcion .texto{min-width:0;}
-  .opcion b{display:block;font-size:1.05rem;}
-  .opcion small{display:block;color:var(--muted);font-size:.78rem;line-height:1.3;}
-  .precio{display:block;font-size:1.5rem;font-weight:700;color:var(--primary);}
-  .elegido{background:var(--primary-dim);border-radius:.7rem;}
-  .opcion.elegido{padding-left:.5rem;padding-right:.5rem;}
-  .filtros{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0;}
-  .filtros span{background:var(--primary-dim);color:var(--primary);border-radius:2rem;padding:.3rem .9rem;font-weight:700;}
-  .puntas{margin:.8rem 0;}
-  .puntas > div{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.5rem;}
-  figure{background:var(--surface);border:2px solid var(--line);border-radius:.8rem;padding:.6rem .9rem;text-align:center;}
-  figure.elegido{border-color:var(--primary);background:var(--primary-dim);}
-  figure img{width:5.5rem;height:4rem;object-fit:contain;display:block;margin:0 auto .3rem;}
-  figcaption{font-weight:700;}
-  figcaption small{display:block;font-weight:400;color:var(--muted);}
-  .productos{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem;margin-top:1rem;}
-  .producto{background:var(--surface);border:2px solid var(--line);border-radius:1rem;padding:1rem;text-align:center;}
-  .producto.elegido{border-color:var(--primary);background:var(--primary-dim);}
-  .producto img{width:100%;height:9rem;object-fit:contain;}
-  .producto b{display:block;font-size:.92rem;margin:.4rem 0;}
-  .calidad{display:inline-block;border:1.5px solid var(--line);border-radius:2rem;padding:.1rem .7rem;font-size:.82rem;margin-top:.4rem;}
-  aside{width:21rem;flex-shrink:0;align-self:flex-start;background:var(--surface);border:2px solid var(--primary);border-radius:1rem;padding:1.2rem;}
-  .linea{display:flex;justify-content:space-between;gap:1rem;padding:.55rem 0;border-bottom:1px solid var(--line);font-size:1.02rem;}
-  .linea span:last-child{white-space:nowrap;font-weight:700;}
-  .total{display:flex;justify-content:space-between;font-size:1.7rem;font-weight:700;margin:.8rem 0 .2rem;}
-  aside small{color:var(--muted);}
-  #completa{position:fixed;right:1rem;bottom:1rem;font:700 .9rem 'Space Grotesk',sans-serif;background:var(--azul);color:#fff;border:0;border-radius:.6rem;padding:.7rem 1.1rem;cursor:pointer;}
-  @media (max-width:800px){body{height:auto;overflow:auto;}#pantalla{flex-direction:column;padding:1rem;}aside{width:100%;}header span{display:none;}}
+  /* Segundo monitor del mesón: el cliente solo mira (no hay desplazamiento; si no cabe, se achica la letra). */
+  html{font-size:112%;}
+  body{margin:0;height:100vh;overflow:hidden;background:#fff;}
+  #pantalla{height:100%;overflow:hidden;}
+  #completa{position:fixed;right:1rem;bottom:1rem;font:700 .9rem 'DM Sans',sans-serif;background:#0b57d0;color:#fff;border:0;border-radius:.6rem;padding:.7rem 1.1rem;cursor:pointer;}
+  @media (max-width:760px){body{height:auto;overflow:auto;}#pantalla{height:auto;overflow:visible;}}
 </style>
 </head>
 <body>
-<header><img id="logo" alt="IndexStore"><span id="contacto"></span></header>
 <div id="pantalla"></div>
 <button type="button" id="completa">Pantalla completa</button>
 <script src="atencion-calculo.js"></script>
@@ -70,15 +26,13 @@
 (function () {
   const P = window.PANTALLA;
   const $ = (id) => document.getElementById(id);
-  $('logo').src = window.HOJA.LOGO;
-  $('contacto').textContent = window.HOJA.CONTACTO.join(' · ');
   let actual = P.vista();
 
   // Si no cabe en la pantalla se achica la letra (el cliente no puede desplazarse).
   function ajustar() {
     const raiz = document.documentElement, caja = $('pantalla');
     raiz.style.fontSize = '';
-    for (let t = 95; t >= 60 && caja.scrollHeight > caja.clientHeight + 1; t -= 5) raiz.style.fontSize = t + '%';
+    for (let t = 107; t >= 55 && caja.scrollHeight > caja.clientHeight + 1; t -= 4) raiz.style.fontSize = t + '%';
   }
   function pintar() {
     $('pantalla').innerHTML = P.html(actual);

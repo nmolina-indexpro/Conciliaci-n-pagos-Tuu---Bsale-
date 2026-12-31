@@ -274,7 +274,9 @@ amperaje se sueltan si no hay stock, avisando). La punta no sale en la etiqueta.
 En el computador del mesón muestra en vivo la cámara web (se elige cuál y queda guardada); en tablet o celular abre la cámara del equipo. La cámara solo está permitida en `atencion-meson.html`: en `vercel.json` esa página
 tiene su propio bloque de cabeceras (copia de la regla general salvo `camera=(self)`); si cambia la regla general, cambiar las dos.
 **Pantalla del cliente** (`public/atencion-cliente.html`, botón en la página del vendedor): segundo monitor en modo «extender». No llama a la API: la página del vendedor le manda por `BroadcastChannel` solo lo que el cliente puede
-ver (`public/atencion-pantalla.js`, `vista`, probada): equipo con repuestos en stock, o lo que se está filtrando con las puntas, y «Tu selección». Nunca agregar ahí stock, metas, comisiones ni frases para el vendedor.
+ver (`public/atencion-pantalla.js`, `vista`, probada): equipo con repuestos en stock, o lo que se está filtrando con las puntas, y «Tu selección». Nunca agregar ahí metas, comisiones, códigos ni frases para el vendedor.
+**La vista del cliente se ve como las colecciones de indexstore.cl** (pedido del usuario): menú, columna de filtros, logos de marca, etiquetas de calidad, tarjetas y aviso de existencias como en la tienda (`public/atencion-pantalla.css`,
+tomado de `coleccion-cargadores-v2.css` del tema; si la colección cambia, revisar). La misma vista sale en el segundo monitor y con el botón «Vista cliente». Todo va en `div`: `header` y `nav` heredan el estilo del panel.
 
 ## Mis notas (página privada del dueño)
 `public/notas.html` (+ `public/notas-calculo.js`) y `?recurso=notas` (`lib/notas.js`, tablas `notas` y `notas_config`): notas y pendientes personales con checklist, categorías, prioridad,

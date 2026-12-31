@@ -1,0 +1,87 @@
+/* Vista del cliente de "Atención en mesón": mismos colores, tipografía, filtros y tarjetas que las colecciones de indexstore.cl
+   (assets coleccion-cargadores-v2.css del tema). Medidas en rem: el segundo monitor achica la letra si no cabe. */
+.cl{font-family:'DM Sans',sans-serif;color:#1b2a41;background:#fff;line-height:1.3;}
+.cl *{box-sizing:border-box;margin:0;padding:0;}
+.cl h1,.cl h2{font-family:'DM Sans',sans-serif;}
+.cl-encabezado{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:1600px;margin:0 auto;padding:.9rem 1.25rem .7rem;}
+.cl-encabezado > img{height:3.4rem;max-width:45%;object-fit:contain;}
+.cl-encabezado div{text-align:right;color:#4a5a75;font-size:.82rem;}
+.cl-encabezado span{display:block;}
+.cl-menu{display:flex;gap:.4rem;width:calc(100% - 2.5rem);max-width:calc(1600px - 2.5rem);margin:0 auto;padding:.15rem;background:#f0f4f9;border-radius:.4rem;}
+.cl-menu span{flex:1;text-align:center;padding:.75rem .5rem;border-radius:.35rem;font-size:.95rem;font-weight:700;color:#0b2a41;}
+.cl-menu span.cl-on{background:#1757a8;color:#fff;}
+.cl-cuerpo{display:flex;gap:1.25rem;align-items:flex-start;max-width:1600px;margin:0 auto;padding:0 1.25rem 1.25rem;}
+.cl-cuerpo main{flex:1;min-width:0;}
+.cl-titulo{display:flex;align-items:baseline;flex-wrap:wrap;gap:.25rem .75rem;padding:1rem 0 .6rem;}
+.cl-titulo h1{font-size:1.75rem;font-weight:700;color:#0b2a6b;}
+.cl-titulo span{font-size:.875rem;color:#5b6b86;}
+
+/* Tarjetas */
+.cl-lista{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.625rem;align-content:start;}
+.cl-card{display:flex;gap:.5rem;padding:.625rem;border:1px solid #e0e5ea;border-radius:.75rem;background:#fff;min-width:0;}
+.cl-card.cl-elegida{border:2px solid #0b57d0;background:#f5f9ff;}
+.cl-foto{flex:none;width:5.6rem;align-self:flex-start;}
+.cl-foto img{display:block;width:100%;height:6rem;object-fit:contain;}
+.cl-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:.3rem;}
+.cl-tags{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .4rem;min-height:1rem;}
+.cl-logo{display:block;overflow:hidden;width:2.2rem;height:.95rem;flex:none;}
+.cl-logo img{display:block;width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply;}
+.cl-multi{font-size:.68rem;font-weight:700;color:#3d4453;}
+.cl-badge{font-size:.62rem;line-height:.8rem;font-weight:700;border-radius:999px;padding:.05rem .45rem;border:1px solid;white-space:nowrap;}
+.cl-badge--ori{color:#0b2a6b;border-color:#0b57d038;background:linear-gradient(90deg,#0b57d02e,#0b57d00d);}
+.cl-badge--dax{color:#0a4a86;border-color:#4290d547;background:linear-gradient(90deg,#4290d533,#4290d50a);}
+.cl-badge--alt{color:#3d4a63;border-color:#3d4a6333;background:linear-gradient(90deg,#3d4a631f,#3d4a6308);}
+.cl-nombre{font-size:.875rem;font-weight:600;line-height:1.3;}
+.cl-spec{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;}
+.cl-spec span{font-size:.69rem;line-height:.875rem;font-weight:700;padding:.06rem .35rem;border-radius:.375rem;background:#eef1f6;}
+.cl-spec em{font-style:normal;font-size:.69rem;color:#4a5a75;white-space:nowrap;}
+.cl-compra{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:.4rem;flex-wrap:wrap;}
+.cl-precios{display:flex;align-items:baseline;gap:.4rem;flex-wrap:wrap;}
+.cl-precio{font-size:1.15rem;font-weight:700;}
+.cl-precios s{font-size:.75rem;color:#5b6b86;}
+.cl-stock{font-size:.69rem;font-weight:700;color:#1f6b35;}
+.cl-stock.cl-poco{color:#8a4b00;}
+.cl-elegido{background:#0b57d0;color:#fff;font-size:.72rem;font-weight:700;border-radius:.45rem;padding:.4rem .6rem;margin-left:auto;}
+
+/* Columna de filtros */
+.cl-coleccion{display:grid;grid-template-columns:14.5rem minmax(0,1fr);gap:1.25rem;align-items:start;}
+.cl-filtros{display:flex;flex-direction:column;gap:.7rem;}
+.cl-rotulo{font-size:.75rem;font-weight:700;margin-bottom:.25rem;}
+.cl-opciones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;}
+.cl-grupo--amp .cl-opciones,.cl-grupo--watt .cl-opciones{grid-template-columns:repeat(5,minmax(0,1fr));}
+.cl-grupo--punta .cl-opciones{grid-template-columns:repeat(4,minmax(0,1fr));}
+.cl-grupo--calidad .cl-opciones,.cl-grupo--otro .cl-opciones{grid-template-columns:repeat(2,minmax(0,1fr));}
+.cl-f{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem;min-height:1.5rem;padding:.1rem;border:1px solid #dbe2ec;border-radius:.375rem;background:#fff;text-align:center;}
+.cl-f b{font-size:.69rem;font-weight:700;line-height:1.2;}
+.cl-f small{font-size:.56rem;color:#4a5a75;}
+.cl-f.cl-on{background:#0b57d0;border-color:#0b57d0;color:#fff;}
+.cl-f.cl-sin{opacity:.38;}
+.cl-grupo--marca .cl-f{height:2.15rem;border-width:2px;border-radius:.5rem;}
+.cl-grupo--marca .cl-logo{width:2.6rem;height:1.5rem;}
+.cl-grupo--marca .cl-f.cl-on,.cl-f--foto.cl-on,.cl-grupo--calidad .cl-f.cl-on{background:#e8f0fd;border-color:#0b57d0;color:#1b2a41;}
+.cl-f--foto{justify-content:flex-start;border-width:2px;border-radius:.5rem;padding:.25rem .05rem;min-height:4.9rem;}
+.cl-f--foto small{color:#4a5a75;}
+.cl-redonda{width:2.7rem;height:2.7rem;border-radius:50%;object-fit:cover;filter:brightness(1.2) contrast(1.05);}
+.cl-grupo--calidad .cl-f{min-height:2.25rem;border-width:2px;border-radius:.5rem;}
+
+/* Con el equipo del cliente: una fila por categoría */
+.cl-seccion{margin-bottom:.8rem;}
+.cl-cabeza{display:flex;align-items:baseline;gap:.25rem .75rem;flex-wrap:wrap;margin-bottom:.4rem;}
+.cl-cabeza h2{font-size:1rem;font-weight:700;}
+.cl-cabeza p{font-size:.8rem;color:#5b6b86;}
+.cl-nota{font-size:.8rem;color:#5b6b86;margin-top:.35rem;}
+.cl-bienvenida{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-top:.5rem;}
+.cl-bienvenida .cl-card{padding:1.4rem 1.1rem;}
+.cl-bienvenida h2{font-size:1.2rem;color:#0b2a6b;margin-bottom:.4rem;}
+.cl-bienvenida p{font-size:.9rem;color:#4a5a75;}
+
+/* Lo que lleva */
+.cl-carro{width:17rem;flex:none;margin-top:1rem;border:1px solid #e0e5ea;border-radius:.75rem;padding:1rem;background:#fff;box-shadow:0 .25rem 1rem #0b2a6b12;}
+.cl-carro h2{font-size:1.1rem;color:#0b2a6b;margin-bottom:.5rem;}
+.cl-linea{display:flex;justify-content:space-between;gap:.75rem;padding:.5rem 0;border-bottom:1px solid #e6ebf2;font-size:.9rem;}
+.cl-linea b,.cl-total b{white-space:nowrap;}
+.cl-total{display:flex;justify-content:space-between;font-size:1.45rem;font-weight:700;margin:.7rem 0 .15rem;}
+.cl-carro small{font-size:.75rem;color:#5b6b86;}
+
+@media (max-width:1100px){.cl-lista{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-bienvenida{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-coleccion{grid-template-columns:12rem minmax(0,1fr);}.cl-carro{width:13rem;}}
+@media (max-width:760px){.cl-cuerpo{flex-direction:column;align-items:stretch;}.cl-carro{width:auto;}.cl-coleccion{grid-template-columns:minmax(0,1fr);}.cl-lista,.cl-bienvenida{grid-template-columns:minmax(0,1fr);}.cl-encabezado div{display:none;}.cl-menu span{font-size:.72rem;padding:.5rem .2rem;}}
