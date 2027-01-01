@@ -76,10 +76,12 @@ test('la ficha trae la foto de la mantención y las fundas de la medida de la pa
   assert.deepEqual(H.armar(cuerpo).secciones.map((s) => s.clave), ['cargador', 'pantalla', 'mantencion', 'fundas']);
 
   const v = P.vista({ equipo: cuerpo, correo: true });
-  const mant = v.secciones.find((s) => s.clave === 'mantencion').opciones[0];
+  assert.deepEqual(v.secciones.map((s) => s.clave), ['cargador', 'pantalla']); // la mantención y las fundas van en la franja
+  assert.deepEqual(v.ofertas.map((o) => [o.clave, o.items.length]), [['mantencion', 2], ['fundas', 2]]);
+  const mant = v.ofertas[0].items[0];
   assert.ok(mant.imagen && mant.llena);
   const html = P.html(v);
-  assert.match(html, /cl-doble/);
+  assert.match(html, /cl-franja/);
   assert.match(html, /Te enviamos esta información/);
   assert.doesNotMatch(P.html(P.vista({ equipo: cuerpo })), /Te enviamos/);
 });

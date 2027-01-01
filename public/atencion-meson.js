@@ -160,7 +160,7 @@
     if (!canal) return;
     // El catálogo se muestra mientras el vendedor está filtrando; al volver a ofrecer lo compatible, se muestra el equipo.
     const filtrando = E.camino === 'caracteristicas' && C.viendo().buscando && !(E.datos?.ficha && E.ofrecer);
-    canal.postMessage({ tipo: 'vista', vista: P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, catalogo: filtrando ? C.paraCliente() : null, correo: yaEnviado() }) });
+    canal.postMessage({ tipo: 'vista', vista: P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, catalogo: filtrando ? C.paraCliente() : null, correo: yaEnviado(), servicios: E.indice.servicios }) });
   }
   if (canal) canal.onmessage = (e) => { if (e.data?.tipo === 'hola') publicar(); };
   window.addEventListener('pagehide', () => canal?.postMessage({ tipo: 'vista', vista: P.vista() }));

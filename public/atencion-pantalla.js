@@ -50,9 +50,40 @@
     return tarjeta({ titulo: o.detalle || o.nombre, marcas: [marca], calidad: clave === 'pantalla' ? '' : o.calidad, detalles: datosDeTitulo(o.detalle), precio: o.precio, stock: o.stock, imagen: o.imagen, elegido: o.elegido });
   }
 
+  // La franja de la pantalla del cliente: lo que el vendedor tiene para ofrecerle además de lo que vino a buscar (pedida). Solo lo que hay, a su precio:
+  // nada de descuentos ni urgencias que no existan. Sin el equipo no se sabe qué es compatible: queda la mantención.
+  function ofertas({ equipo = null, servicios = [], pedida = '', lista = [] }) {
+    const conEquipo = !!(equipo?.modelo && equipo.ficha);
+    const secciones = H.armar(conEquipo ? equipo : { modelo: '', ficha: {}, servicios }, lista).secciones;
+    const de = (clave) => secciones.find((s) => s.clave === clave)?.opciones || [];
+    const item = (o, nombre, extra = {}) => ({ nombre, precio: o.precio, desde: false, stock: o.stock > 0 && o.stock <= 5 ? existencias(o.stock) : '', imagen: foto(o.imagen), llena: false, elegido: !!o.elegido, ...extra });
+    const salida = [];
+    const repuesto = (clave, titulo, texto, nombre) => {
+      const opciones = de(clave);
+      if (pedida === clave || !opciones.length || A.reglasCatalogo(equipo.modelo).sinEncargo[clave]) return;
+      // Si ya eligió una se muestra esa; si no, la más económica («desde»).
+      const puesta = opciones.find((o) => o.elegido);
+      const o = puesta || opciones.reduce((a, b) => (b.precio < a.precio ? b : a));
+      salida.push({ clave, titulo, texto, items: [item(o, nombre, { desde: !puesta && opciones.some((x) => x.precio !== o.precio) })] });
+    };
+    if (conEquipo) {
+      // El año estimado por IA no se le afirma al cliente: solo el que confirmó el vendedor.
+      const anios = equipo.anio?.origen === 'manual' ? new Date().getFullYear() - equipo.anio.anio : 0;
+      repuesto('bateria', '¿Cuánto te dura la batería?', anios >= 3 ? `Tu equipo tiene cerca de ${anios} años y tenemos la compatible.` : 'Tenemos la batería compatible con tu equipo.', 'Batería compatible');
+      if (pedida === 'bateria') repuesto('cargador', 'Cuida tu batería nueva', 'Un cargador en buen estado la protege.', 'Cargador compatible');
+    }
+    const mantencion = de('mantencion').slice(0, 2);
+    if (pedida !== 'mantencion' && mantencion.length) {
+      salida.push({ clave: 'mantencion', titulo: 'Dale más vida a tu equipo', texto: 'La limpieza interna baja la temperatura.', items: mantencion.map((o) => item(o, o.nombre, { llena: true })) });
+    }
+    const fundas = de('fundas').slice(0, 2);
+    if (fundas.length) salida.push({ clave: 'fundas', titulo: 'Protege tu notebook', texto: `De la medida de tu pantalla (${equipo.pulgadas} pulgadas).`, items: fundas.map((o) => item(o, o.nombre)) });
+    return salida;
+  }
+
   // equipo = respuesta de la búsqueda; lista = lo agregado; catalogo = lo filtrado «por características» (solo si es lo que mira el vendedor);
-  // correo = ya se le envió esta información.
-  function vista({ equipo = null, vino = '', lista = [], catalogo = null, correo = false } = {}) {
+  // correo = ya se le envió esta información; servicios = los de la mantención, para cuando todavía no se sabe el equipo.
+  function vista({ equipo = null, vino = '', lista = [], catalogo = null, correo = false, servicios = [] } = {}) {
     const base = { lista: lista.map((x) => ({ nombre: x.nombre, precio: x.precio })), total: lista.reduce((a, x) => a + x.precio, 0) };
     const elegidos = new Set(lista.map((x) => x.id));
     if (catalogo) {
@@ -64,16 +95,18 @@
           titulo: i.titulo, marcas: i.filtros?.marca, calidad: catalogo.tipo === 'pantalla' ? '' : i.filtros?.calidad, detalles: i.especificaciones,
           precio: i.precio, antes: i.antes, stock: i.stock, imagen: i.imagen, elegido: elegidos.has(`${catalogo.tipo}|${i.sku}`),
         })),
+        equipo: equipo?.modelo || '', ofertas: ofertas({ equipo, servicios, pedida: catalogo.tipo, lista }),
       };
     }
     if (equipo?.modelo && equipo.ficha) {
       const pedida = vino === 'servicio' ? 'mantencion' : vino;
       const marca = String(A.marcaDe(equipo.modelo) || '').toLowerCase();
-      const secciones = H.armar(equipo, lista).secciones.map((s) => ({
+      // Arriba, los repuestos de su equipo (y la mantención si es lo que vino a buscar); lo demás va en la franja.
+      const secciones = H.armar(equipo, lista).secciones.filter((s) => A.CATEGORIAS.includes(s.clave) || (s.clave === 'mantencion' && pedida === 'mantencion')).map((s) => ({
         clave: s.clave, titulo: s.titulo, porque: s.porque, nota: s.nota, pedida: s.clave === pedida,
         opciones: s.opciones.slice(0, MAX_OPCIONES).map((o) => opcion(s.clave, o, marca)),
       })).sort((a, b) => Number(b.pedida) - Number(a.pedida));
-      return { ...base, modo: 'equipo', equipo: equipo.modelo, secciones, correo: !!correo };
+      return { ...base, modo: 'equipo', equipo: equipo.modelo, secciones, ofertas: ofertas({ equipo, pedida, lista }), correo: !!correo };
     }
     return { ...base, modo: 'bienvenida' };
   }
@@ -108,23 +141,31 @@
     }).join('');
   }
 
+  const oferta = (i) => `<div class="cl-of-item ${i.elegido ? 'cl-elegida' : ''}">${i.imagen ? `<div class="cl-foto ${i.llena ? 'cl-foto--llena' : ''}">${img(i.imagen)}</div>` : ''}<div class="cl-info">
+    <div class="cl-nombre">${esc(i.nombre)}</div><div class="cl-precios">${i.desde ? '<small>desde</small>' : ''}<b class="cl-precio">${A.pesos(i.precio)}</b></div>
+    ${i.stock ? `<div class="cl-stock cl-poco">${esc(i.stock)}</div>` : ''}${i.elegido ? '<span class="cl-elegido">Agregado</span>' : ''}</div></div>`;
+  function franja(v) {
+    if (!v.ofertas?.length) return '';
+    return `<section class="cl-franja"><div class="cl-franja-cab"><b>Aprovecha tu visita</b><h2>Además, para tu ${esc(v.equipo || 'notebook')}</h2></div>
+      <div class="cl-ofertas">${v.ofertas.map((o) => `<article class="cl-oferta cl-oferta--${o.items.length}"><h3>${esc(o.titulo)}</h3><p>${esc(o.texto)}</p>
+        <div class="cl-of-items">${o.items.map(oferta).join('')}</div></article>`).join('')}</div></section>`;
+  }
+
   function cuerpo(v) {
     if (v.modo === 'equipo') {
       const seccion = (s) => `<section class="cl-seccion"><div class="cl-cabeza"><h2>${esc(s.titulo)}</h2><p>${esc(s.porque)}</p></div>
         <div class="cl-lista">${s.opciones.map(producto).join('')}</div>${s.nota ? `<p class="cl-nota">${esc(s.nota)}</p>` : ''}</section>`;
-      // Para no alargar la pantalla, la funda va al lado de la mantención (salvo que la mantención sea lo que vino a buscar y vaya arriba).
-      const mant = v.secciones.find((s) => s.clave === 'mantencion' && !s.pedida), fundas = v.secciones.find((s) => s.clave === 'fundas');
-      const juntas = mant && fundas ? [mant, fundas] : [];
-      const secciones = v.secciones.filter((s) => !juntas.includes(s)).map(seccion).join('') + (juntas.length ? `<div class="cl-doble">${juntas.map(seccion).join('')}</div>` : '');
       return `<div class="cl-titulo"><h1>Para tu ${esc(v.equipo)}</h1><span>Trabajamos los repuestos de tu equipo y también su mantención</span></div>
         ${v.correo ? '<p class="cl-enviado">Te enviamos esta información a tu correo para que la guardes.</p>' : ''}
-        ${secciones || '<p class="cl-nota">Pregúntanos por los repuestos de este modelo.</p>'}`;
+        ${v.secciones.map(seccion).join('') || '<p class="cl-nota">Pregúntanos por los repuestos de este modelo.</p>'}
+        ${franja(v)}`;
     }
     if (v.modo === 'catalogo') {
       return `<div class="cl-titulo"><h1>${esc(TITULOS[v.tipo] || 'Repuestos para notebook')}</h1><span>${v.cantidad} producto${v.cantidad === 1 ? '' : 's'}</span></div>
         <div class="cl-coleccion"><div class="cl-filtros">${filtros(v)}</div><div>
           ${v.productos.length ? `<div class="cl-lista">${v.productos.map(producto).join('')}</div>` : '<p class="cl-nota">Pregúntanos: te ayudamos a encontrar el tuyo.</p>'}
-          ${v.hayMas ? `<p class="cl-nota">Y ${v.hayMas} opciones más.</p>` : ''}</div></div>`;
+          ${v.hayMas ? `<p class="cl-nota">Y ${v.hayMas} opciones más.</p>` : ''}</div></div>
+        ${franja(v)}`;
     }
     const servicios = [['Cargadores', A.POR_QUE.cargador], ['Pantallas', A.POR_QUE.pantalla], ['Baterías', A.POR_QUE.bateria], ['Servicio técnico', A.POR_QUE.mantencion]];
     return `<div class="cl-titulo"><h1>Bienvenido a IndexStore</h1><span>Cuéntanos qué equipo tienes y te mostramos lo compatible</span></div>

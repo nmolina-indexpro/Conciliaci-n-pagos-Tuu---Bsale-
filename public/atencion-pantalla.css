@@ -2,7 +2,7 @@
    (assets coleccion-cargadores-v2.css del tema). Medidas en rem: el segundo monitor achica la letra si no cabe. */
 .cl{font-family:'DM Sans',sans-serif;color:#1b2a41;background:#fff;line-height:1.3;}
 .cl *{box-sizing:border-box;margin:0;padding:0;}
-.cl h1,.cl h2{font-family:'DM Sans',sans-serif;}
+.cl h1,.cl h2,.cl h3{font-family:'DM Sans',sans-serif;text-transform:none;letter-spacing:normal;}
 .cl-encabezado{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:1600px;margin:0 auto;padding:.9rem 1.25rem .7rem;}
 .cl-encabezado > img{height:3.4rem;max-width:45%;object-fit:contain;}
 .cl-encabezado div{text-align:right;color:#4a5a75;font-size:.82rem;}
@@ -71,13 +71,28 @@
 .cl-cabeza p{font-size:.8rem;color:#5b6b86;}
 .cl-nota{font-size:.8rem;color:#5b6b86;margin-top:.35rem;}
 .cl-foto--llena img{object-fit:cover;border-radius:.5rem;}
-.cl-doble{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.25rem;align-items:start;}
-.cl-doble .cl-lista{grid-template-columns:repeat(2,minmax(0,1fr));}
 .cl-enviado{font-size:.85rem;font-weight:700;color:#1f6b35;background:#e9f6ee;border-radius:.5rem;padding:.5rem .75rem;margin-bottom:.6rem;}
 .cl-bienvenida{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-top:.5rem;}
 .cl-bienvenida .cl-card{padding:1.4rem 1.1rem;}
 .cl-bienvenida h2{font-size:1.2rem;color:#0b2a6b;margin-bottom:.4rem;}
 .cl-bienvenida p{font-size:.9rem;color:#4a5a75;}
+
+/* Franja de lo que además se le ofrece */
+.cl-franja{margin-top:.5rem;padding:.75rem;border-radius:.9rem;background:linear-gradient(110deg,#0b2a6b,#1757a8);color:#fff;box-shadow:0 .35rem 1rem #0b2a6b33;}
+.cl-franja-cab{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .75rem;margin-bottom:.55rem;}
+.cl-franja-cab b{background:#ffcb3d;color:#0b2a41;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-radius:999px;padding:.25rem .8rem;}
+.cl-franja-cab h2{font-size:1.25rem;font-weight:700;color:#fff;}
+.cl-ofertas{display:flex;flex-wrap:wrap;gap:.625rem;}
+.cl-oferta{flex:1 1 13rem;min-width:0;background:#fff;color:#1b2a41;border-radius:.7rem;padding:.6rem .7rem;}
+.cl-oferta--2{flex:2 1 23rem;}
+.cl-oferta h3{font-size:.98rem;font-weight:700;color:#0b2a6b;}
+.cl-oferta p{font-size:.76rem;color:#5b6b86;margin-bottom:.45rem;}
+.cl-of-items{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.6rem;}
+.cl-of-item{display:flex;gap:.5rem;min-width:0;border-radius:.5rem;}
+.cl-of-item.cl-elegida{background:#f5f9ff;outline:2px solid #0b57d0;outline-offset:2px;}
+.cl-of-item .cl-nombre{font-size:.82rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
+.cl-of-item .cl-precios small{font-size:.72rem;color:#5b6b86;}
+.cl-of-item .cl-elegido{margin-left:0;align-self:flex-start;}
 
 /* Lo que lleva */
 .cl-carro{width:17rem;flex:none;margin-top:1rem;border:1px solid #e0e5ea;border-radius:.75rem;padding:1rem;background:#fff;box-shadow:0 .25rem 1rem #0b2a6b12;}
@@ -87,5 +102,5 @@
 .cl-total{display:flex;justify-content:space-between;font-size:1.45rem;font-weight:700;margin:.7rem 0 .15rem;}
 .cl-carro small{font-size:.75rem;color:#5b6b86;}
 
-@media (max-width:1100px){.cl-lista{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-bienvenida{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-coleccion{grid-template-columns:12rem minmax(0,1fr);}.cl-carro{width:13rem;}.cl-doble{grid-template-columns:minmax(0,1fr);}}
-@media (max-width:760px){.cl-cuerpo{flex-direction:column;align-items:stretch;}.cl-carro{width:auto;}.cl-coleccion{grid-template-columns:minmax(0,1fr);}.cl-lista,.cl-doble .cl-lista,.cl-bienvenida{grid-template-columns:minmax(0,1fr);}.cl-encabezado div{display:none;}.cl-menu span{font-size:.72rem;padding:.5rem .2rem;}}
+@media (max-width:1100px){.cl-lista{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-bienvenida{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-coleccion{grid-template-columns:12rem minmax(0,1fr);}.cl-carro{width:13rem;}}
+@media (max-width:760px){.cl-cuerpo{flex-direction:column;align-items:stretch;}.cl-carro{width:auto;}.cl-coleccion{grid-template-columns:minmax(0,1fr);}.cl-lista,.cl-bienvenida{grid-template-columns:minmax(0,1fr);}.cl-oferta,.cl-oferta--2{flex-basis:100%;}.cl-of-items{grid-auto-flow:row;}.cl-encabezado div{display:none;}.cl-menu span{font-size:.72rem;padding:.5rem .2rem;}}
