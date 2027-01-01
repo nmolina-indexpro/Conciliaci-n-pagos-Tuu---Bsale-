@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Reseñas y puntos — IndexStore</title>
+<style>
+  :root{--line:#E3E7DC;--muted:#6B7568;--primary:#0F766E;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:#F7F8F3;color:#1F2A24;font-family:'Segoe UI',Arial,sans-serif;padding:24px 32px 50px;}
+  h1{font-size:24px;margin:0 0 4px;} h2{font-size:16px;margin:0 0 10px;}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 16px;}
+  .volver{font-size:12.5px;color:var(--primary);text-decoration:none;display:inline-block;margin-bottom:10px;}
+  .seccion,.cifra{background:#fff;border:1px solid var(--line);border-radius:14px;}
+  .seccion{padding:18px 20px;margin-bottom:20px;}
+  .cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px;}
+  .cifra{padding:14px 16px;} .cifra span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;} .cifra b{font-size:24px;}
+  .campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;}
+  .campos label{font-size:12.5px;display:block;} .campos input[type=number],.campos input[type=email]{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;margin-top:4px;}
+  button{background:#fff;color:var(--primary);border:1px solid var(--primary);border-radius:8px;padding:8px 14px;font:600 13px 'Segoe UI',Arial;cursor:pointer;white-space:nowrap;}
+  button.principal{background:var(--primary);color:#fff;} button:disabled{opacity:.5;cursor:default;}
+  .botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+  .tabla-wrap{overflow-x:auto;} table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;padding:8px;border-bottom:1.5px solid var(--line);white-space:nowrap;}
+  td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;}
+  td.largo{min-width:220px;white-space:normal;}
+  .baja{color:#b45309;font-weight:700;} .nota{color:var(--muted);font-size:12px;}
+  #msg{position:sticky;top:0;z-index:2;} #msg div{background:#FDF0DC;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:12px;}
+  @media (max-width:600px){body{padding:16px 12px 40px;}}
+</style>
+<script src="indicador-carga.js"></script>
+<link rel="stylesheet" href="responsive.css">
+</head>
+<body>
+<a class="volver" href="home.html">← Inicio</a>
+<h1>Reseñas y puntos</h1>
+<p class="sub">Después de cada compra facturada en Bsale, un correo pide la reseña. El premio es el mismo con cualquier nota.</p>
+<div id="msg"></div>
+<div class="cifras" id="cifras"></div>
+<div class="seccion" id="ajustes" hidden>
+  <h2>Ajustes</h2>
+  <div class="campos">
+    <label>Días después de la compra<input type="number" id="diasEspera" min="1" max="60"></label>
+    <label>Puntos por reseña (0 = sin premio)<input type="number" id="puntos" min="0"></label>
+    <label>Correos por día como máximo<input type="number" id="topeDiario" min="1" max="200"></label>
+    <label>Días entre correos a la misma persona<input type="number" id="diasEntreCorreos" min="7" max="365"></label>
+    <label>Avisar notas de 3 o menos a<input type="email" id="avisoCorreo"></label>
+    <label><input type="checkbox" id="sumarPuntos"> Sumar los puntos en Bsale automáticamente</label>
+    <label><input type="checkbox" id="activo"> <b>Envío activado</b> (revisa cada día a las 11:00)</label>
+  </div>
+  <div class="botones">
+    <button class="principal" id="guardar">Guardar ajustes</button>
+    <button id="preparar">Ver a quién se escribiría (no envía)</button>
+    <button id="prueba">Enviarme una prueba</button>
+  </div>
+</div>
+<div class="seccion">
+  <h2>Invitaciones y reseñas</h2>
+  <div class="tabla-wrap" id="tabla">Cargando…</div>
+</div>
+<script src="tablas-ordenables.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var dia = function (v) { return v ? String(v).slice(8, 10) + '-' + String(v).slice(5, 7) : '—'; };
+  var NUM = ['diasEspera', 'puntos', 'topeDiario', 'diasEntreCorreos'], SI = ['sumarPuntos', 'activo'];
+  var ESTADO = { pendiente: 'Por enviar', enviada: 'Sin respuesta', respondida: 'Respondida', omitida: 'Omitida' };
+  var PUNTOS = { pendiente: 'por sumar', sumando: 'revisar en Bsale', sumados: 'sumados', error: 'falló', revisar: 'revisar en Bsale' };
+  var activoAntes = false;
+  function aviso(t) { $('msg').innerHTML = t ? '<div>' + esc(t) + '</div>' : ''; }
+  function api(accion, cuerpo) {
+    var op = { credentials: 'same-origin' };
+    if (cuerpo) { op.method = 'POST'; op.headers = { 'Content-Type': 'application/json' }; op.body = JSON.stringify(cuerpo); }
+    return fetch('/api/negocio?recurso=resenas-clientes' + (accion ? '&accion=' + accion : ''), op).then(function (r) {
+      if (r.status === 401) location.href = '/login.html';
+      return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d; });
+    });
+  }
+  function boton(accion, id, texto) { return '<button data-a="' + accion + '" data-id="' + id + '">' + texto + '</button> '; }
+  function cargar() {
+    return api('').then(function (d) {
+      var r = d.resumen, c = d.config;
+      $('cifras').innerHTML = [['Por enviar', r.pendientes], ['Enviados', r.enviadas], ['Reseñas', r.respondidas], ['Nota promedio', r.promedio || '—'], ['Por publicar', r.por_publicar]]
+        .map(function (x) { return '<div class="cifra"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('');
+      activoAntes = c.activo;
+      if (d.admin) {
+        $('ajustes').hidden = false;
+        NUM.forEach(function (k) { $(k).value = c[k]; }); $('avisoCorreo').value = c.avisoCorreo;
+        SI.forEach(function (k) { $(k).checked = c[k]; });
+      }
+      if (!d.filas.length) { $('tabla').innerHTML = '<p class="nota">Todavía no hay invitaciones. Usa «Ver a quién se escribiría».</p>'; return; }
+      $('tabla').innerHTML = '<table><thead><tr><th>Cliente</th><th>Producto</th><th>Compra</th><th>Estado</th><th>Nota</th><th>Comentario</th><th>Puntos</th><th>Acciones</th></tr></thead><tbody>'
+        + d.filas.map(function (f) {
+          var acc = '';
+          if (d.admin && f.estado === 'pendiente') acc += boton('omitir', f.id, 'No escribir');
+          if (d.admin && f.estado === 'respondida' && !f.publicada_at) acc += boton('publicar', f.id, 'Publicar en la tienda');
+          if (d.admin && f.estado === 'respondida' && (f.puntos_estado === 'pendiente' || f.puntos_estado === 'error')) acc += boton('puntos', f.id, 'Sumar puntos');
+          if (f.publicada_at) acc += '<span class="nota">Publicada ' + dia(f.publicada_at) + '</span>';
+          return '<tr><td>' + esc(f.nombre || '') + '<br><span class="nota">' + esc(f.email) + '</span></td><td class="largo">' + esc(f.producto) + '</td><td data-orden="' + esc(f.fecha_compra) + '">' + dia(f.fecha_compra) + '</td><td>' + (ESTADO[f.estado] || esc(f.estado))
+            + (f.detalle ? '<br><span class="nota">' + esc(f.detalle) + '</span>' : '') + '</td><td class="' + (f.nota && f.nota <= 3 ? 'baja' : '') + '">' + (f.nota || '—') + '</td><td class="largo">' + esc(f.comentario || '') + '</td><td>'
+            + (f.puntos && f.estado === 'respondida' ? f.puntos + '<br><span class="nota">' + (PUNTOS[f.puntos_estado] || '') + '</span>' : '—') + '</td><td>' + acc + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }).catch(function (e) { aviso(e.message); $('tabla').textContent = ''; });
+  }
+  function hacer(btn, promesa, listo) {
+    btn.disabled = true; aviso('Procesando…');
+    promesa.then(function (d) { return cargar().then(function () { aviso(listo(d)); }); }).catch(function (e) { aviso(e.message); }).then(function () { btn.disabled = false; });
+  }
+  $('guardar').onclick = function () {
+    var c = { avisoCorreo: $('avisoCorreo').value };
+    NUM.forEach(function (k) { c[k] = $(k).value; }); SI.forEach(function (k) { c[k] = $(k).checked; });
+    if (c.activo && !activoAntes && !confirm('Se empezarán a enviar correos a clientes reales. ¿Activar?')) return;
+    hacer(this, api('config', c), function () { return 'Ajustes guardados.'; });
+  };
+  $('preparar').onclick = function () {
+    hacer(this, api('preparar', {}), function (d) { return d.documentos + ' documentos revisados (' + dia(d.desde) + ' a ' + dia(d.hasta) + '): ' + d.nuevas + ' nuevas en la lista, ' + d.repetidas + ' repetidas, ' + d.excluidas + ' excluidas, ' + d.sin_producto + ' sin producto en la tienda. No se envió nada.'; });
+  };
+  $('prueba').onclick = function () { hacer(this, api('prueba', {}), function (d) { return 'Prueba enviada a ' + d.para + '. Las estrellas de la prueba no abren una reseña real.'; }); };
+  $('tabla').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-a]'); if (!b) return;
+    var a = b.dataset.a;
+    if (a === 'publicar' && !confirm('La reseña se publicará en la tienda y no se puede borrar desde el ERP. ¿Publicar?')) return;
+    if (a === 'puntos' && !confirm('Se sumarán los puntos en Bsale y se avisará al cliente por correo. ¿Continuar?')) return;
+    hacer(b, api(a, { id: Number(b.dataset.id) }), function () { return 'Listo.'; });
+  });
+  cargar();
+})();
+</script>
+</body>
+</html>

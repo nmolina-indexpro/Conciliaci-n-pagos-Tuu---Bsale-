@@ -33,6 +33,7 @@ const RUTAS_PUBLICAS = new Set([
   '/wa-widget.js', // widget flotante de WhatsApp (Análisis > Widget WhatsApp) que carga indexstore.cl
   '/formulario.html', // página pública de un formulario del ERP (enlace para compartir)
   '/mi-devolucion.html', // página pública «Mi devolución» (lib/devolucion-publica.js)
+  '/resena.html', // página pública donde el cliente deja su reseña (lib/resenas.js)
   '/orden-servicio.html', // formulario público de la orden de servicio técnico (ficha de ingreso), también incrustado en indexstore.cl
 ]);
 
@@ -81,6 +82,11 @@ function esFormulariosPublico(pathname, searchParams) {
 // Correo entrante de Soporte TI: lo llama un Google Apps Script (sin sesión). La seguridad la hace el handler con TICKETS_CORREO_KEY (x-api-key).
 function esTicketsCorreoPublico(pathname, searchParams) {
   return pathname === '/api/negocio' && searchParams.get('recurso') === 'tickets-correo';
+}
+
+// Reseñas: el cliente responde con el token de su correo; el cron diario lleva CRON_SECRET (lib/resenas.js).
+function esResenasPublico(pathname, searchParams) {
+  return pathname === '/api/negocio' && ['resenas-publico', 'resenas-cron'].includes(searchParams.get('recurso'));
 }
 
 // getSql también sirve en Edge (@vercel/postgres es fetch-based, sin nada
@@ -344,6 +350,7 @@ export default async function middleware(req) {
     esWaWidgetPublico(pathname, url.searchParams) ||
     esFormulariosPublico(pathname, url.searchParams) ||
     esOrdenServicioPublico(pathname, url.searchParams) ||
+    esResenasPublico(pathname, url.searchParams) ||
     esAuthRecuperarPasswordPublico(pathname, url.searchParams) ||
     esAuthResetearPasswordPublico(pathname, url.searchParams)
   ) return; // deja pasar sin exigir sesión

@@ -94,6 +94,9 @@ import { resolverPeriodo as resolverPeriodoMeta, leerConfigsMeta, configDePeriod
 import { DIAS_ESTIMADOS_DEFECTO as DIAS_PEDIDO_PANTALLA, listarPedidos as listarPedidosPP, leerPedido as leerPedidoPP, resumirPedidos as resumirPedidosPP, aplicarCambios as aplicarCambiosPP, crearPedido as crearPedidoPP, reclamarAviso as reclamarAvisoPP, reclamarAvisoPrecio as reclamarAvisoPrecioPP, asegurarTablaPedidosPantalla, pedidosParaRecordar as pedidosParaRecordarPP, reclamarRecordatorios as reclamarRecordatoriosPP, soltarRecordatorios as soltarRecordatoriosPP } from '../lib/pedidos-pantalla.js';
 import { buscarProductos as buscarProductosCatalogoPP } from '../lib/pedidos-pantalla-catalogo.js';
 import { manejarAtencionMeson } from '../lib/atencion-meson.js';
+import { manejarResenasPublico, manejarResenasAdmin, correrCron as correrCronResenas, asegurarTablasResenas } from '../lib/resenas.js';
+import { enviarCorreoSes as enviarSesResenas } from '../lib/mailing/ses.js';
+import { asegurarTablasMailing as asegurarMailingResenas } from '../lib/db.js';
 import { armarCorreoPedidoPantalla, armarCorreoRecordatorioPedidosPantalla, armarCorreoConsultaPrecio, armarCorreoCambioPedido } from '../lib/correo-pedido-pantalla.js';
 import { leerFotoPedido } from '../lib/pedidos-pantalla-foto.js';
 import { armarCorreoInsumosCriticos } from '../lib/correo-insumo.js';
@@ -236,6 +239,9 @@ export default async function handler(req, res) {
   // verificación (CRON_SECRET) adentro del handler. Ver también
   // middleware.ts (esAlertasSitioWebNotificarPublico).
   if (req.query.recurso === 'alertas-sitio-web-notificar') return manejarAlertasSitioWebNotificar(req, res);
+  // Reseñas y puntos después de la compra (lib/resenas.js): la página del cliente va con su token; el cron diario, con CRON_SECRET.
+  if (req.query.recurso === 'resenas-publico') return manejarResenasPublico(req, res, depsResenas());
+  if (req.query.recurso === 'resenas-cron') return manejarResenasCron(req, res);
   // Cron semanal (lunes) del resumen de Servicio Técnico -- mismo patrón
   // que el de arriba (CRON_SECRET, sin sesión). Ver vercel.json y
   // middleware.ts (esServicioTecnicoResumenSemanalPublico).
@@ -473,6 +479,7 @@ export default async function handler(req, res) {
   }
   if (recurso === 'alerta-conciliacion') return manejarAlertaConciliacion(req, res, sesion);
   if (recurso === 'facturas-compra') return manejarFacturasCompra(req, res, sesion);
+  if (recurso === 'resenas-clientes') return manejarResenasAdmin(req, res, sesion, depsResenas());
   if (recurso === 'clientes-puntos') return manejarClientesPuntos(req, res, sesion);
   if (recurso === 'sync-clientes-puntos') return manejarSyncClientesPuntos(req, res, sesion);
   if (recurso === 'clientes-empresa-correo-personal') return manejarClientesEmpresaCorreoPersonal(req, res, sesion);
@@ -22068,6 +22075,28 @@ async function descuentosWebInteres(sql, rango) {
     carroPorTramo: porTramo.rows.filter(r => r.tipo === 'carro').map(r => ({ tramo: r.tramo, veces: r.veces, personas: r.personas })),
     bots: bots.rows[0]?.eventos || 0,
   };
+}
+
+// ---------- Reseñas y puntos (lib/resenas.js) ----------
+function depsResenas() {
+  let gqlShopify = null;
+  return {
+    getSql, asegurarMailing: asegurarMailingResenas, enviar: enviarSesResenas, avisar: enviarCorreo, base: URL_BASE_APP,
+    gql: async (q, v) => (gqlShopify || (gqlShopify = await descuentosWebGql()))(q, v),
+  };
+}
+async function manejarResenasCron(req, res) {
+  const secreto = (process.env.CRON_SECRET || '').trim();
+  if (!secreto || req.headers.authorization !== `Bearer ${secreto}`) return res.status(401).json({ error: 'No autorizado' });
+  try {
+    const sql = await getSql();
+    await asegurarMailingResenas(sql);
+    await asegurarTablasResenas(sql);
+    return res.status(200).json(await correrCronResenas(sql, depsResenas()));
+  } catch (e) {
+    console.error('[resenas-cron]', e.message);
+    return res.status(500).json({ error: e.message });
+  }
 }
 
 // ===================== DESCUENTOS WEB (inicio) =====================

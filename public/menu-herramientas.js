@@ -89,6 +89,18 @@ function agregarEnlaceAtencionMeson(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceAtencionMeson); else agregarEnlaceAtencionMeson();
 
+// Enlace "Reseñas y puntos" en el desplegable Comercial, después de "Clientes recurrentes". Mismo criterio que arriba para las restricciones por perfil.
+function agregarEnlaceResenas(){
+  const comercial = document.getElementById('navComercial');
+  if(!comercial || comercial.querySelector('a[href="resenas-clientes.html"]')) return;
+  const a = document.createElement('a');
+  a.href = 'resenas-clientes.html';
+  a.textContent = 'Reseñas y puntos';
+  const antes = comercial.querySelector('a[href="clientes-recurrentes.html"]');
+  if(antes) antes.after(a); else comercial.append(a);
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agregarEnlaceResenas); else agregarEnlaceResenas();
+
 // Enlace "Bot WhatsApp" (entrenamiento y pruebas) en el desplegable Comercial, junto a WhatsApp. Se agrega acá, una sola vez, y no en el nav de
 // cada página. Corre antes de que la página aplique los permisos del perfil (aplicarRestriccionPaginas), que lo oculta a quien no tenga la página.
 function agregarEnlaceBotWhatsapp(){
