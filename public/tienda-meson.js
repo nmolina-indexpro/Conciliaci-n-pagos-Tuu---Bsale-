@@ -48,6 +48,34 @@
     pintarBoton(b);
     return b;
   }
+  // ---- En la ficha de un producto: el botón junto a «Añadir al carrito». El flotante queda para cuando este salga de la pantalla ----
+  let enFicha = null, fichaALaVista = false;
+  const vista = new IntersectionObserver((cambios) => {
+    const si = cambios[cambios.length - 1].isIntersecting;
+    if (si !== fichaALaVista) { fichaALaVista = si; pintar(); }
+  });
+  function pintarEnFicha() {
+    const si = !!puesto(enFicha.dataset.mesonFicha);
+    enFicha.textContent = si ? '✓ En la venta · quitar' : '+ Agregar a la venta';
+    enFicha.setAttribute('aria-pressed', String(si));
+    enFicha.style.background = si ? '#fff' : VERDE;
+    enFicha.style.color = si ? VERDE : '#fff';
+  }
+  function ponerEnFicha() {
+    const handle = handleDe(location.pathname);
+    const carro = handle && !enFicha?.isConnected && document.querySelector('main .product-block-product-form product-form');
+    if (!carro) return;
+    enFicha = document.createElement('button');
+    enFicha.type = 'button';
+    enFicha.dataset.mesonFicha = handle;
+    enFicha.style.cssText = `display:block;width:100%;min-height:52px;margin:12px 0 0;padding:0 16px;border:2px solid ${VERDE};border-radius:4px;font:700 16px/1.2 'DM Sans',system-ui,sans-serif;cursor:pointer;`;
+    enFicha.addEventListener('click', () => tocar(handle, { variante: variantePuesta() }));
+    pintarEnFicha();
+    carro.after(enFicha);
+    vista.disconnect();
+    vista.observe(enFicha);
+  }
+
   const FICHA = '.cc-card, .product-block, product-block, .product-card, .card, .grid__item, li';
   function marcar() {
     if (!montado) return;
@@ -57,6 +85,7 @@
       const e = document.getElementById(id);
       if (e && e.style.display !== 'none') e.style.setProperty('display', 'none', 'important');
     }
+    ponerEnFicha();
     for (const a of document.querySelectorAll('a[href*="/products/"]')) {
       const handle = handleDe(a.getAttribute('href'));
       const caja = handle && a.closest(FICHA);
@@ -90,9 +119,10 @@
     montado.innerHTML = `${abierto ? `<div class="caja"><div class="cab"><b>Venta del mesón</b><button type="button" class="cerrar" data-abrir="0" aria-label="Ocultar la lista">✕</button></div>
         <div class="lista">${lineas || '<p>Todavía no hay productos.</p>'}</div>${nota}${opciones}
         <div class="total"><span>Total</span><span>${plata(total())}</span></div><button type="button" class="volver" data-volver="1">Volver a la atención</button></div>` : nota ? `<div class="suelto">${nota}</div>` : ''}
-      ${ficha ? `<button type="button" class="este" data-este="${esc(ficha)}">${puesto(ficha) ? '✓ En la venta · quitar' : '+ Agregar este producto'}</button>` : ''}
+      ${ficha && !fichaALaVista ? `<button type="button" class="este" data-este="${esc(ficha)}">${puesto(ficha) ? '✓ En la venta · quitar' : '+ Agregar este producto'}</button>` : ''}
       <button type="button" class="burbuja" data-abrir="${abierto ? 0 : 1}" aria-expanded="${abierto}">Venta: ${items.length} ${items.length === 1 ? 'producto' : 'productos'} · ${plata(total())}</button>`;
     for (const b of document.querySelectorAll('[data-meson-mas]')) pintarBoton(b);
+    if (enFicha?.isConnected) pintarEnFicha();
   }
   function mostrar(nuevo) { aviso = nuevo; if (nuevo?.opciones) abierto = true; pintar(); }
 
