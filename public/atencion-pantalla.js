@@ -52,8 +52,8 @@
   }
 
   // La franja de la pantalla del cliente: lo que el vendedor tiene para ofrecerle además de lo que vino a buscar (pedida). Solo lo que hay, a su precio:
-  // nada de descuentos ni urgencias que no existan. Sin el equipo no se sabe qué es compatible: se pide el modelo, y quedan la mantención y las fundas de la
-  // medida de la pantalla que haya elegido (`fundas` = { pulgadas, fundas }).
+  // nada de descuentos ni urgencias que no existan. Sin el equipo no se sabe qué es compatible: se pide el modelo, y quedan la mantención y las fundas (de la
+  // medida de la pantalla que haya elegido, o las dos más comunes; `fundas` = { pulgadas, fundas }).
   function ofertas({ equipo = null, servicios = [], pedida = '', lista = [], fundas: sueltas = null }) {
     const conEquipo = !!(equipo?.modelo && equipo.ficha);
     const origen = conEquipo ? equipo : { modelo: '', ficha: {}, servicios, pulgadas: sueltas?.pulgadas, fundas: sueltas?.fundas };
@@ -82,7 +82,7 @@
       salida.push({ clave: 'mantencion', titulo: 'Dale más vida a tu equipo', texto: 'La limpieza interna baja la temperatura.', items: mantencion.map((o) => item(o, o.nombre, { llena: true })) });
     }
     const fundas = de('fundas').slice(0, 2);
-    if (fundas.length) salida.push({ clave: 'fundas', titulo: 'Protege tu notebook', texto: `De la medida de tu pantalla (${origen.pulgadas} pulgadas).`, items: fundas.map((o) => item(o, o.nombre)) });
+    if (fundas.length) salida.push({ clave: 'fundas', titulo: 'Protege tu notebook', texto: origen.pulgadas ? `De la medida de tu pantalla (${origen.pulgadas} pulgadas).` : 'La mayoría de los notebooks es de 14 o 15,6 pulgadas.', items: fundas.map((o) => item(o, o.nombre)) });
     return salida;
   }
 

@@ -104,7 +104,7 @@
     if (!fundas.length) return '';
     const filas = fundas.map((f) => `<div class="item"><div><b>${esc(f.nombre)}</b><div class="det"><span class="sku">${esc(f.sku)}</span></div>${badge(f)}</div>
         <div class="der"><span class="precio">${A.pesos(f.precio)}</span>${boton('funda|' + f.sku, `Funda ${f.pulgadas}"`, f.precio, f.stock === 0)}</div></div>`).join('');
-    return `<div class="panel cat"><h3><span>Funda ${esc(datos.pulgadas)}"</span></h3>${filas}</div>`;
+    return `<div class="panel cat"><h3><span>${datos.pulgadas ? `Funda ${esc(datos.pulgadas)}"` : 'Fundas 14" y 15,6"'}</span></h3>${filas}</div>`;
   }
 
   function tarjetaServicios(servicios = E.datos.servicios, modelo = E.datos.modelo) {
@@ -157,13 +157,25 @@
     const igual = (x) => String(x.sku).toUpperCase() === String(sku).toUpperCase();
     const d = E.datos;
     if (tipo === 'servicio') { const s = (d?.servicios || []).concat(E.indice.servicios).find(igual); return { titulo: s?.nombre, imagen: s?.imagen }; }
-    if (tipo === 'funda') { const f = (d?.fundas || []).concat(E.fundasPantalla?.fundas || []).find(igual); return { titulo: f?.nombre, imagen: f?.imagen }; }
+    if (tipo === 'funda') { const f = (d?.fundas || []).concat(E.fundasPantalla?.fundas || [], E.fundasComunes?.fundas || []).find(igual); return { titulo: f?.nombre, imagen: f?.imagen }; }
     const p = d?.ficha?.[tipo]?.find(igual), c = C.detalle(tipo, sku);
     return { titulo: p?.repuesto || c?.titulo, imagen: p?.imagen || c?.imagen };
   }
-  // Sin modelo escrito, la medida para sugerir fundas sale del título de la pantalla que eligió.
+  // Sin modelo escrito, la medida para sugerir fundas sale del título de la pantalla que eligió; si no, una de cada medida común.
   const pantallaPuesta = () => E.lista.find((x) => x.id.startsWith('pantalla|'));
-  const fundasSueltas = () => (!E.datos?.ficha && E.fundasPantalla && E.fundasPantalla.id === pantallaPuesta()?.id ? E.fundasPantalla : null);
+  const fundasSueltas = () => {
+    if (E.datos?.ficha) return null;
+    const propia = E.fundasPantalla && E.fundasPantalla.id === pantallaPuesta()?.id && E.fundasPantalla.pulgadas ? E.fundasPantalla : null;
+    return propia || E.fundasComunes || null;
+  };
+  async function cargarFundasComunes() {
+    try {
+      const r = await api('fundas');
+      if (r.error) return;
+      E.fundasComunes = { pulgadas: null, fundas: r.fundas || [] };
+      if (E.lista.length || E.vino) pintar();
+    } catch { /* las fundas son un agregado: sin ellas se atiende igual */ }
+  }
   async function buscarFundas() {
     const p = pantallaPuesta();
     if (!p || E.datos?.ficha || E.fundasPantalla?.id === p.id || !E.detalles[p.id]?.titulo) return;
@@ -216,7 +228,8 @@
     if (conFicha && E.cliente) { $('resultado').innerHTML = cabecera() + vistaCliente(); return; }
     const escribiendo = document.activeElement?.id === 'anioEquipo' ? document.activeElement.value : null;
     if (porCaracteristicas) $('resultado').innerHTML = C.html(E.lista, M.cajaLista(E), ofrecer());
-    else if (!conFicha) $('resultado').innerHTML = E.lista.length ? M.cajaLista(E) : '';
+    // Sin el equipo igual se ofrecen las fundas, apenas se sabe qué vino a buscar o se agrega algo.
+    else if (!conFicha) $('resultado').innerHTML = (E.lista.length || E.vino ? tarjetaFundas(fundasSueltas()) : '') + (E.lista.length ? M.cajaLista(E) : '');
     else $('resultado').innerHTML = equipoArriba() + `<div class="cuerpo">${tarjetasEquipo()}${M.cajaLista(E)}</div>`;
     if (escribiendo != null) { const campo = $('anioEquipo'); if (campo) { campo.value = escribiendo; campo.focus(); } }
   }
@@ -389,7 +402,7 @@
   }
 
   function nueva(mensaje) {
-    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true; E.detalles = {}; E.fundasPantalla = null; E.busqueda = []; E.datosCliente = null;
+    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true; E.detalles = {}; E.fundasPantalla = null; E.busqueda = []; E.datosCliente = null; cargarFundasComunes();
     hallados.clear(); $('otroProducto').value = ''; avisoOtro('');
     M.limpiarDocumento(); C.reiniciar(); D.reiniciar(); Q.limpiar(); limpiarCorreo();
     $('modelo').value = ''; estado(mensaje); pintar();
@@ -451,6 +464,7 @@
     aviso: (texto) => estado(texto, true),
   });
   cargarIndice();
+  cargarFundasComunes();
   Q.iniciar({
     api,
     buscar,

@@ -37,7 +37,12 @@ test('manda el stock de Bsale sobre el de la tienda', async () => {
   const gql = async () => ({ data: { products: { nodes: TIENDA } } });
   const r = await fundasPara(14, { gql, stockDeSku: async (s) => (s === 'F146' ? 0 : null) });
   assert.deepEqual(r.map((f) => f.sku), ['F14', 'F14B']);
-  assert.deepEqual(await fundasPara(null, { gql }), []);
+});
+
+test('sin saber la medida se ofrece una de 14" y una de 15,6", las más económicas con stock', async () => {
+  const gql = async () => ({ data: { products: { nodes: TIENDA } } });
+  assert.deepEqual((await fundasPara(null, { gql })).map((f) => f.sku), ['F146', 'F156']);
+  assert.deepEqual((await fundasPara(null, { gql, stockDeSku: async (s) => (s === 'F146' ? 0 : null) })).map((f) => f.sku), ['F14', 'F156']);
 });
 
 // ── Ficha completa y correo ──
@@ -121,5 +126,12 @@ test('sin modelo, las fundas salen de la medida de la pantalla elegida', async (
   assert.equal(codigo, 200);
   assert.equal(cuerpo.pulgadas, 14);
   assert.deepEqual(cuerpo.fundas.map((f) => f.sku), ['F146', 'F14B']);
-  assert.deepEqual((await pedir({ method: 'GET', query: { accion: 'fundas', pantalla: 'sin medida' } })).cuerpo.fundas, []);
+  for (const query of [{ accion: 'fundas', pantalla: 'sin medida' }, { accion: 'fundas' }]) {
+    const comunes = (await pedir({ method: 'GET', query })).cuerpo;
+    assert.equal(comunes.pulgadas, null);
+    assert.deepEqual(comunes.fundas.map((f) => f.sku), ['F146', 'F156']);
+    const franja = P.vista({ lista: [{ id: 'cargador|CARAC1', nombre: 'Cargador', precio: 30000 }], fundas: comunes }).ofertas.find((o) => o.clave === 'fundas');
+    assert.equal(franja.items.length, 2);
+    assert.match(franja.texto, /14 o 15,6 pulgadas/);
+  }
 });
