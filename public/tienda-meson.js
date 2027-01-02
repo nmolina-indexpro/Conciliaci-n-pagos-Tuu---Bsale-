@@ -51,6 +51,12 @@
   const FICHA = '.cc-card, .product-block, product-block, .product-card, .card, .grid__item, li';
   function marcar() {
     if (!montado) return;
+    // En la pestaña del vendedor sobran el chat y el WhatsApp para clientes: quedaban debajo de la burbuja. El chat fija su «display» en la
+    // propia etiqueta, así que hay que cambiarlo ahí (y volver a mirar si se carga después).
+    for (const id of ['erp-chat-raiz', 'erp-wa-raiz']) {
+      const e = document.getElementById(id);
+      if (e && e.style.display !== 'none') e.style.setProperty('display', 'none', 'important');
+    }
     for (const a of document.querySelectorAll('a[href*="/products/"]')) {
       const handle = handleDe(a.getAttribute('href'));
       const caja = handle && a.closest(FICHA);
@@ -114,10 +120,6 @@
     const sombra = anfitrion.attachShadow({ mode: 'open' });
     sombra.innerHTML = `<style>${ESTILO}</style><div class="raiz"></div>`;
     document.body.append(anfitrion);
-    // En la pestaña del vendedor sobran los botones para clientes (chat y WhatsApp): quedaban debajo de la burbuja.
-    const sinChats = document.createElement('style');
-    sinChats.textContent = '#erp-chat-raiz,#erp-wa-raiz{display:none!important}';
-    document.head.append(sinChats);
     montado = sombra.querySelector('.raiz');
     montado.addEventListener('click', (e) => {
       const b = e.target.closest('button');
