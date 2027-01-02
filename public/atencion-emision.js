@@ -25,6 +25,8 @@
   let alEmitir = () => {}; // atencion-meson.js: limpiar la atención
   let alCliente = () => {}; // atencion-meson.js: lo que el cliente revisa en su pantalla
   let relojCliente = 0;
+  let alQuitar = () => {}; // atencion-meson.js: sacarlo también de «Esta atención»
+  const BASURA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>';
 
   async function api(accion, { query = '', cuerpo } = {}) {
     try {
@@ -159,6 +161,7 @@
 
   function faltaAlgo() {
     if (!S.datos) return 'Cargando los datos de Bsale…';
+    if (!S.lineas.length) return 'No quedan productos en el documento.';
     if (S.lineas.some((l) => l.enBsale === false)) return `Hay un código que no existe en Bsale: emite este documento allá.`;
     if (S.lineas.some((l) => !(l.precio >= 1) || !(l.cantidad >= 1))) return 'Revisa precios y cantidades.';
     const cliente = faltaCliente();
@@ -211,7 +214,8 @@
     ].filter(Boolean).join(' ');
     return `<div class="em-linea"><div class="em-prod">${foto(l.imagen)}<div><b>${esc(l.nombre)}</b> <span class="sku">${esc(l.sku)}</span><div>${notas}</div></div></div>
       <label>Cant.<input type="number" min="1" max="50" value="${esc(l.cantidad)}" data-linea="${n}" data-k="cantidad"></label>
-      <label>Precio c/u<input type="number" min="1" value="${esc(l.precio)}" data-linea="${n}" data-k="precio"></label></div>`;
+      <label>Precio c/u<input type="number" min="1" value="${esc(l.precio)}" data-linea="${n}" data-k="precio"></label>
+      <button type="button" class="em-borrar" data-em="borrar-linea" data-n="${n}" title="Eliminar producto" aria-label="Eliminar ${esc(l.nombre)}">${BASURA}</button></div>`;
   }
 
   function bloquePagos() {
@@ -219,7 +223,7 @@
     const medios = S.datos?.medios || [];
     const filas = montos().map((p, n) => `<div class="doc"><select data-pago="${n}" data-k="medioId" aria-label="Medio de pago"><option value="">Elige el medio de pago</option>${medios.map((m) => `<option value="${m.id}" ${String(p.medioId) === String(m.id) ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select>
       <input type="number" min="1" value="${esc(p.monto)}" data-pago="${n}" data-k="monto" aria-label="Monto" ${S.pagos.length === 1 ? 'readonly' : ''}>${S.pagos.length > 1 ? `<button type="button" class="btn-link" data-em="quitar-pago" data-n="${n}">Quitar</button>` : ''}</div>`).join('');
-    return `<div class="em-bloque"><span class="lbl">Forma de pago</span>${filas}${S.pagos.length < 4 ? '<button type="button" class="btn-link" data-em="dividir">Dividir el pago</button>' : ''}</div>`;
+    return `<div class="em-bloque"><span class="lbl">Forma de pago</span>${filas}${S.pagos.length < 4 ? '<button type="button" class="btn-link" data-em="dividir">Dividir el pago</button>' : ''}${S.datos?.mediosFaltan?.length ? `<p class="det">No encontré en Bsale: ${esc(S.datos.mediosFaltan.join(', '))}.</p>` : ''}</div>`;
   }
 
   function formulario() {
@@ -298,8 +302,21 @@
     pintar();
   }
 
-  function iniciar(callback, verCliente) {
+  // Quita un producto del documento. La firma se actualiza para que, al reabrir, se conserve lo ya escrito.
+  function borrarLinea(n) {
+    const [l] = S.lineas.splice(n, 1);
+    if (!l) return;
+    const id = `${l.tipo}|${l.sku}`;
+    S.firma = JSON.stringify([S.lineas.map((x) => `${x.tipo}|${x.sku}`), S.pidio]);
+    if (S.hoja) S.hoja.lista = S.hoja.lista.filter((x) => x.id !== id);
+    S.error = '';
+    alQuitar(id);
+    pintar();
+  }
+
+  function iniciar(callback, verCliente, quitar) {
     alEmitir = callback;
+    alQuitar = quitar || alQuitar;
     alCliente = verCliente || alCliente;
     const d = $('emision');
     d.addEventListener('close', avisarCliente);
@@ -346,6 +363,7 @@
       else if (accion === 'persona') { S.persona = b.dataset.v; pintar(); }
       else if (accion === 'direccion') S.verDireccion = !S.verDireccion;
       else if (accion === 'dividir') { S.pagos = montos().concat({ medioId: '', monto: 0 }); pintar(); }
+      else if (accion === 'borrar-linea') borrarLinea(Number(b.dataset.n));
       else if (accion === 'quitar-pago') { S.pagos.splice(Number(b.dataset.n), 1); pintar(); }
       else if (accion === 'recargar') { cargarDatos(); pintar(); }
       else if (accion === 'revisar') { if (!faltaAlgo()) { S.paso = 'confirmar'; S.error = ''; pintar(); } }

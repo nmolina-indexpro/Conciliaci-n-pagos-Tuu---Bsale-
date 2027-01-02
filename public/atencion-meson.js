@@ -453,7 +453,7 @@
       return sin;
     },
   });
-  D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); }, (datos) => { E.datosCliente = datos; publicar(); });
+  D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); }, (datos) => { E.datosCliente = datos; publicar(); }, (id) => { if (E.lista.some((x) => x.id === id)) alternar(id); });
   pintar();
   M.iniciar(pintar);
   cargarSesionUsuario();

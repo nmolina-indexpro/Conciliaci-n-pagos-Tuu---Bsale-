@@ -180,6 +180,8 @@
   @media (max-width:820px){
     #modalCotizar .modal.previa{width:100%;display:block;}
   }
+  .cot-varios{display:flex;flex-direction:column;gap:6px;margin-top:6px;max-height:180px;overflow:auto;}
+  .cot-varios button{text-align:left;}
   .cot-previas{margin-bottom:12px;font-size:12.5px;}
   .cot-previas div{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line);}
   @media (max-width:700px){ .cot-linea{grid-template-columns:72px minmax(0,1fr) 28px;} .cot-linea .sub-t,.cot-linea.cab{display:none;} .cot-linea .l-sku,.cot-linea .l-desc{grid-column:1 / -1;} }
@@ -3136,21 +3138,49 @@ function cotElegir(i){
   cotAgregar({ sku: p.sku, descripcion: p.descripcion, cantidad: 1, precio: p.precio || '' });
   $('cotResultados').innerHTML = ''; $('cotBuscar').value = '';
 }
+// En Bsale un RUT puede ser de varios clientes: cuando pasa, se listan y la persona elige cuál es (nunca se toma el primero).
+const cotSoloRut = r => String(r || '').replace(/[^0-9kK]/g, '').toUpperCase();
+function cotAvisoRut(info, j){
+  const c = E.cot;
+  E.cotVarios = j.varios || [];
+  if(!j.valido){ info.textContent = 'RUT no válido: revisa el dígito verificador.'; return; }
+  if(j.varios){
+    const sinCliente = 'en Bsale queda sin cliente y el PDF lleva los datos que escribas';
+    info.innerHTML = !j.varios.length ? `RUT genérico: ${sinCliente}.`
+      : `Varios clientes de Bsale usan este RUT: elige cuál es.${j.generico ? ` Si no es ninguno, sigue así: ${sinCliente}.` : ''}<div class="cot-varios">${j.varios.map((v, k) => `<button type="button" class="btn-ghost btn-compact" onclick="cotElegirCliente(${k})"><b>${esc(v.nombre)}</b>${v.email ? ' · ' + esc(v.email) : ''}</button>`).join('')}</div>`;
+    return;
+  }
+  info.textContent = j.existe ? `Ya es cliente en Bsale: ${j.nombre || 'sin nombre'}. Se completan sus datos (en Bsale no se modifican).` : 'Cliente nuevo: Bsale lo crea con estos datos.';
+  if(j.existe && c.elegidoDeLista) info.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-ghost btn-compact" onclick="cotOtroCliente()">Elegir otro</button>');
+}
+function cotElegirCliente(k){
+  const c = E.cot, v = (E.cotVarios || [])[k];
+  if(!v) return;
+  c.cliente.id = v.id; c.idRut = cotSoloRut(c.cliente.rut); c.elegidoDeLista = true;
+  cotRevisarRut();
+}
+function cotOtroCliente(){ delete E.cot.cliente.id; E.cot.elegidoDeLista = false; cotRevisarRut(); }
 async function cotRevisarRut(){
   const info = $('cotRutInfo'), rut = (E.cot.cliente.rut || '').trim();
   if(!info) return;
   if(!rut){ info.textContent = ''; return; }
   try{
-    const c = E.cot, j = await api(COT_API + '&rut=' + encodeURIComponent(rut));
-    if($('cotRutInfo') !== info || (c.cliente.rut || '').trim() !== rut) return;
-    info.textContent = !j.valido ? 'RUT no válido: revisa el dígito verificador.' : j.existe ? `Ya es cliente en Bsale: ${j.nombre || 'sin nombre'}. Se completan sus datos (en Bsale no se modifican).` : 'Cliente nuevo: Bsale lo crea con estos datos.';
+    const c = E.cot;
+    if(c.cliente.id && c.idRut !== cotSoloRut(rut)){ delete c.cliente.id; c.elegidoDeLista = false; }
+    const id = c.cliente.id || null, j = await api(COT_API + '&rut=' + encodeURIComponent(rut) + (id ? '&cliente=' + id : ''));
+    if($('cotRutInfo') !== info || (c.cliente.rut || '').trim() !== rut || (c.cliente.id || null) !== id) return;
+    if(id && j.valido && !j.existe){ delete c.cliente.id; c.elegidoDeLista = false; return cotRevisarRut(); }
+    c.debeElegir = !!(j.varios && j.varios.length && !j.generico);
+    cotAvisoRut(info, j);
     if(!j.valido) return;
     const poner = (k, v) => { c.cliente[k] = v; const i = $('cot_' + k); if(i) i.value = v; };
     poner('rut', cotRutBonito(rut));
-    if(c.rutCargado === c.cliente.rut) return; // lo que la persona corrija después no se pisa
-    // Al cambiar de RUT se quitan los datos que había puesto el cliente anterior
+    if(j.existe && j.id){ c.cliente.id = j.id; c.idRut = cotSoloRut(rut); }
+    const cargado = c.cliente.rut + '|' + (c.cliente.id || '');
+    if(c.rutCargado === cargado) return; // lo que la persona corrija después no se pisa
+    // Al cambiar de cliente se quitan los datos que había puesto el anterior
     for(const [k, v] of Object.entries(c.deBsale || {})) if(c.cliente[k] === v.puesto) poner(k, v.antes);
-    c.deBsale = {}; c.rutCargado = c.cliente.rut;
+    c.deBsale = {}; c.rutCargado = cargado;
     if(!j.existe) return;
     for(const k of ['nombre', 'giro', 'direccion', 'comuna', 'email', 'telefono']){
       // correo y teléfono del ticket son más recientes: solo se completan si están vacíos
@@ -3161,10 +3191,11 @@ async function cotRevisarRut(){
 }
 async function cotPrevisualizar(){
   const c = E.cot, cl = c.cliente;
-  if((cl.rut || '').trim() && c.rutCargado !== cl.rut) await cotRevisarRut(); // por si no alcanzó a traer los datos de Bsale
+  if((cl.rut || '').trim() && c.rutCargado !== cl.rut + '|' + (cl.id || '')) await cotRevisarRut(); // por si no alcanzó a traer los datos de Bsale
   if(E.cot !== c || c.paso !== 'form') return;
   c.lineas = c.lineas.filter(l => l.descripcion || l.precio);
   const falta = !(cl.rut || '').trim() ? 'Escribe el RUT del cliente' : !(cl.nombre || '').trim() ? 'Falta el nombre del cliente'
+    : c.debeElegir && !cl.id ? 'Elige cuál de los clientes de Bsale es'
     : !c.lineas.length ? 'Agrega al menos un producto o servicio'
     : c.lineas.some(l => !String(l.descripcion).trim() || !(Number(l.precio) >= 1) || !Number.isInteger(Number(l.cantidad)) || Number(l.cantidad) < 1) ? 'Cada línea necesita descripción, cantidad y precio' : '';
   if(falta){ if(!c.lineas.length) c.lineas = [{ sku:'', descripcion:'', cantidad:1, precio:'' }]; cotPintarLineas(); $('cotError').textContent = falta; return; }

@@ -91,7 +91,8 @@ Common conventions to follow when adding/editing one:
   filtering compares in raw UTC, not Chile local time. Payment-method matching is by exact
   normalized name (`TARJETA CREDITO`, `TARJETA DEBITO`, ...), not substring, to avoid
   confusing similarly-named methods. Document `state !== 0` (voided) and Notas de
-  Crédito/Cotizaciones are excluded from sales sums.
+  Crédito/Cotizaciones are excluded from sales sums. **A client's RUT is not unique** (`55555555-5` and `66666666-6` are shared by many): never take the first match when
+  creating a document; use the chosen client's id or make the person pick (`lib/bsale-clientes.js`).
 - **TUU** (`api/tuu-report.js`): only `status: completed` transactions count. Debit/credit
   classification is inferred (`transactionType`, or >1 installment ⇒ credit) because TUU's
   API doesn't reliably report the type; unresolved cases land in `otras` rather than being
@@ -269,6 +270,7 @@ La app de la tienda del ERP no está leyendo los metaobjetos (permiso `read_meta
 (`dispatch`) y solo salen con el interruptor de Configurar encendido (arranca APAGADO, `meson_config` clave `emision`); la cotización funciona siempre y no cuenta como venta. Cada documento viaja con `salesId`
 (la clave del formulario), así Bsale no lo duplica al reintentar; un corte queda «incierto» y se reenvía idéntico. No se modifica un cliente que ya existe en Bsale. **Las pruebas usan un Bsale simulado: nunca emitir
 documentos reales para probar.**
+Formas de pago: solo las de `FORMAS_PAGO` (pedido del dueño); la que no calce por nombre con Bsale se avisa en el formulario.
 **Cualquier producto** (`lib/atencion-productos.js`, `accion=producto`; buscador al lado del de modelo): nombre o SKU en Shopify (la búsqueda por título distingue tildes: `conTildes` las prueba) y, si el código exacto no está,
 en Bsale («solo en Bsale», sin foto). Lo agregado entra a «Esta atención» con su miniatura y sigue hasta el documento; cargadores y baterías llevan su calidad (Original, Daxis o Alternativo).
 **Cliente del documento** (`lib/atencion-clientes.js`, `accion=clientes`): como en Bsale, se busca por nombre, RUT o correo (sobre la copia `bsale_clientes_puntos`) o se crea como persona o empresa. Boleta: RUT, nombres y

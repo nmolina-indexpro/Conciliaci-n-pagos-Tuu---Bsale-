@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { emitir, preparar, datosEmision, guardarEmisionActiva, limpiarCliente, limpiarLineas, armarCuerpo } from '../../lib/atencion-emision.js';
+import { emitir, preparar, datosEmision, guardarEmisionActiva, limpiarCliente, limpiarLineas, armarCuerpo, formasDePago } from '../../lib/atencion-emision.js';
 import { manejarMetas } from '../../lib/atencion-metas.js';
 import { reiniciarUnaVez } from '../../lib/una-vez.js';
 
@@ -42,10 +42,19 @@ const pedido = (extra = {}) => ({
   pagos: [{ medioId: 4, monto: 30000 }], ...extra,
 });
 
+test('solo se ofrecen las formas de pago del mesón, en su orden, aunque Bsale las escriba con signos o tildes', () => {
+  const items = ['TRANSFERENCIA BANCARIA', 'SHOPIFY', 'MERCADO PAGO', 'CHEQUE', 'Mercado Libre', 'LINK DE PAGO TUU', 'ABONO DE CLIENTE(ML)', 'ABONO DE CLIENTE', 'TARJETA CREDITO', 'TARJETA DÉBITO', 'EFECTIVO', 'CREDITO 30 DIAS']
+    .map((name, i) => ({ id: i + 1, name, state: 0 }));
+  const { medios, faltan } = formasDePago(items);
+  assert.deepEqual(medios.map((m) => m.id), [11, 10, 9, 7, 6, 5, 2, 1]);
+  assert.deepEqual(faltan, []);
+});
+
 test('datos del formulario: medios activos sin nota de crédito, vendedor reconocido y emisión apagada de entrada', async () => {
   const d = await datosEmision(await base(), bsaleFalso().bsale, sesion);
   assert.equal(d.activo, false);
-  assert.deepEqual(d.medios.map((m) => m.nombre), ['EFECTIVO', 'TRANSFERENCIA']);
+  assert.deepEqual(d.medios.map((m) => m.nombre), ['Efectivo', 'Transferencia bancaria']);
+  assert.ok(d.mediosFaltan.includes('Shopify'));
   assert.deepEqual([d.vendedores.length, d.vendedorId], [1, 31]);
 });
 

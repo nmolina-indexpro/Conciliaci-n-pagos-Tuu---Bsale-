@@ -177,3 +177,79 @@ test('propone el servicio y el presupuesto de la orden de servicio', () => {
   assert.equal(C.lineasSugeridas({ orden: { equipo_tipo: 'Notebook', marca: 'HP', presupuesto_clp: 15000 } })[0].descripcion, 'Servicio técnico: Notebook HP');
   assert.deepEqual(C.lineasSugeridas({}), []);
 });
+
+// Bsale simulado con un RUT repetido y otro genérico (datos ficticios): se puede buscar por RUT y pedir por id.
+const REPETIDOS = [
+  { id: 21, code: '11.111.111-1', firstName: 'Bruno', lastName: 'Soto', email: 'bruno@correo.cl', address: 'Calle Bruno 1' },
+  { id: 22, code: '11.111.111-1', firstName: 'Carla', lastName: 'Rojas', email: 'carla@correo.cl', address: 'Calle Carla 2' },
+  { id: 31, code: '55.555.555-5', firstName: 'Diego', lastName: 'Luna', email: 'diego@correo.cl', address: 'Calle Diego 3' },
+];
+function bsaleRepetidos() {
+  const base = bsaleSimulado();
+  const ok = (cuerpo) => ({ ok: true, status: 200, json: async () => cuerpo });
+  const bsale = async (ruta, init) => {
+    const uno = ruta.match(/^\/clients\/(\d+)\.json/);
+    if (uno) return ok(REPETIDOS.find((c) => c.id === Number(uno[1])) || {});
+    if (ruta.startsWith('/clients')) return ok({ items: REPETIDOS.filter((c) => c.code === decodeURIComponent(ruta.split('code=')[1].split('&')[0])) });
+    return base.bsale(ruta, init);
+  };
+  return { bsale, enviados: base.enviados };
+}
+const consultar = async (sql, bsale, query) => {
+  let cuerpo;
+  const res = { status: () => res, json: (c) => { cuerpo = c; return res; }, setHeader() {}, send() { return res; } };
+  await C.manejarTicketsCotizacion({ method: 'GET', query }, res, { nombre: 'Ejecutivo Prueba' }, { getSql: async () => sql, bsale });
+  return cuerpo;
+};
+
+test('RUT repetido: no se toma el primero, se listan y se cotiza al elegido', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql);
+  const { bsale, enviados } = bsaleRepetidos();
+  const lista = await consultar(sql, bsale, { rut: '11.111.111-1' });
+  assert.equal(lista.existe, false);
+  assert.equal(lista.nombre, undefined);
+  assert.deepEqual(lista.varios.map((v) => [v.id, v.email]), [[21, 'bruno@correo.cl'], [22, 'carla@correo.cl']]);
+  const elegido = await consultar(sql, bsale, { rut: '11.111.111-1', cliente: '22' });
+  assert.deepEqual([elegido.existe, elegido.id, elegido.nombre, elegido.direccion], [true, 22, 'Carla Rojas', 'Calle Carla 2']);
+
+  const sinElegir = await C.crearCotizacionTicket(sql, id, pedido(), yo, { bsale, descargar });
+  assert.equal(sinElegir.status, 400);
+  assert.match(sinElegir.error, /elige cuál/);
+  assert.equal(enviados.length, 0);
+
+  // la reserva no queda pegada: la misma solicitud, ya con el cliente elegido, se crea
+  const r = await C.crearCotizacionTicket(sql, id, pedido({ cliente: { rut: '11.111.111-1', id: 22, nombre: 'Carla Rojas' } }), yo, { bsale, descargar });
+  assert.equal(r.ok, true);
+  assert.equal(enviados[0].clientId, 22);
+  const { rows: [fila] } = await sql.query('SELECT cliente FROM tk_cotizaciones');
+  assert.equal(fila.cliente.direccion, 'Calle Carla 2');
+});
+
+test('RUT genérico: sin elegir no se usa la ficha de nadie', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql);
+  const { bsale, enviados } = bsaleRepetidos();
+  const lista = await consultar(sql, bsale, { rut: '55.555.555-5' });
+  assert.equal(lista.existe, false);
+  assert.equal(lista.generico, true);
+  assert.equal(lista.varios.length, 1, 'aunque haya uno solo, se elige');
+
+  const cliente = { rut: '55.555.555-5', nombre: 'Persona Extranjera', email: 'extranjera@correo.cl' };
+  assert.equal((await C.crearCotizacionTicket(sql, id, pedido({ cliente }), yo, { bsale, descargar })).ok, true);
+  assert.equal(enviados[0].clientId, undefined);
+  assert.equal(enviados[0].client, undefined);
+  const { rows: [fila] } = await sql.query('SELECT cliente FROM tk_cotizaciones');
+  assert.equal(fila.cliente.nombre, 'Persona Extranjera');
+  assert.equal(fila.cliente.direccion, '');
+  assert.equal((await T.leerTicket(sql, id)).cliente.rut || '', '', 'un RUT genérico no se guarda en la ficha del cliente');
+});
+
+test('un cliente elegido cuyo RUT ya no calza no se usa', async () => {
+  const { sql } = await crearBase();
+  const id = await crearTicket(sql);
+  const { bsale, enviados } = bsaleRepetidos();
+  const r = await C.crearCotizacionTicket(sql, id, pedido({ cliente: { rut: '11.111.111-1', id: 31, nombre: 'Ana' } }), yo, { bsale, descargar });
+  assert.equal(r.status, 400);
+  assert.equal(enviados.length, 0);
+});
