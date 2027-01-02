@@ -137,10 +137,21 @@
   }
 
   // ── Metas por agregados (modelo B) ──────────────────────────────
-  // Cada agregado confirmado en una boleta o factura paga un porcentaje de lo que se cobró por él; además hay un bono según cuántos se junten en el mes
-  // (no se acumulan: se paga el del nivel alcanzado). Los montos de arranque son de ejemplo y se cambian en la pestaña Configurar.
+  // Cada agregado confirmado en una boleta o factura paga un porcentaje de lo que se cobró por él, según lo que es; además hay un bono según cuántos se junten en
+  // el mes (no se acumulan: se paga el del nivel alcanzado). Los porcentajes los definió el dueño; todo se cambia en la pestaña Configurar.
+  // Un producto Daxis paga como Daxis aunque sea cargador. `porcentaje` es el de lo que no está en TARIFAS (baterías originales y alternativas, fundas y demás).
+  const TARIFAS = [
+    { clave: 'daxis', nombre: 'Productos Daxis', porcentaje: 2 },
+    { clave: 'pantalla', nombre: 'Pantallas', porcentaje: 1 },
+    { clave: 'cargador', nombre: 'Cargadores', porcentaje: 1 },
+    { clave: 'limpieza', nombre: 'Limpieza básica', porcentaje: 3 },
+    { clave: 'limpiezaAvanzada', nombre: 'Limpieza avanzada', porcentaje: 5 },
+    { clave: 'servicio', nombre: 'Otros servicios', porcentaje: 2 },
+  ];
+  const NOMBRE_OTROS = 'Lo demás (otras baterías, fundas y otros productos)';
+  const CODIGOS_LIMPIEZA = { SER009: 'limpieza', SER020: 'limpiezaAvanzada', SER010: 'limpiezaAvanzada' }; // SER010: avanzada de MacBook
   const CONFIG_METAS = {
-    porcentaje: 3, metaDia: 3,
+    porcentaje: 3, porcentajes: Object.fromEntries(TARIFAS.map((t) => [t.clave, t.porcentaje])), metaDia: 3,
     niveles: [{ n: 'Bronce', min: 10, bono: 10000, ben: 'Salir 1 hora antes un viernes' }, { n: 'Plata', min: 25, bono: 25000, ben: 'Medio día libre' }, { n: 'Oro', min: 40, bono: 50000, ben: 'Un día libre' }],
     modelos: { meta: 30, bono: 20000 }, // modelos nuevos con cargador, batería y pantalla enlazados y aprobados en el mes
   };
@@ -182,6 +193,20 @@
     return items.map((i, n) => ({ ...i, base: n === (base >= 0 ? base : 0) }));
   }
   const comision = (monto, porcentaje) => Math.round((Number(monto) || 0) * (Number(porcentaje) || 0) / 100);
+  // En qué tarifa cae un agregado ({ tipo, sku, nombre }); 'otros' si en ninguna.
+  function tarifaDe(item) {
+    const sku = String(item?.sku || '').toUpperCase();
+    if (item?.tipo === 'servicio' || /^SER\d/.test(sku)) return CODIGOS_LIMPIEZA[sku] || 'servicio';
+    if (calidadDe(sku, item?.nombre) === 'daxis') return 'daxis';
+    return item?.tipo === 'pantalla' || item?.tipo === 'cargador' ? item.tipo : 'otros';
+  }
+  function porcentajeDe(item, config) {
+    const cfg = config || CONFIG_METAS, clave = tarifaDe(item);
+    return Number(clave === 'otros' ? cfg.porcentaje : cfg.porcentajes?.[clave] ?? CONFIG_METAS.porcentajes[clave]) || 0;
+  }
+  // Para mostrar la tabla vigente: [{ clave, nombre, porcentaje }].
+  const tarifas = (config) => TARIFAS.map((t) => ({ ...t, porcentaje: config?.porcentajes?.[t.clave] ?? t.porcentaje }))
+    .concat({ clave: 'otros', nombre: NOMBRE_OTROS, porcentaje: config?.porcentaje ?? CONFIG_METAS.porcentaje });
   const ordenados = (niveles) => [...(niveles || [])].sort((a, b) => a.min - b.min);
   const nivelDe = (niveles, cantidad) => ordenados(niveles).filter((n) => cantidad >= n.min).pop() || null;
   const siguienteNivel = (niveles, cantidad) => ordenados(niveles).find((n) => cantidad < n.min) || null;
@@ -236,7 +261,7 @@
       const extras = (a.items || []).filter((i) => !i.base);
       let cuenta = false;
       for (const i of extras) {
-        if (i.estado === 'confirmado') { confirmados++; venta += i.monto || 0; porAgregado += comision(i.monto, cfg.porcentaje); cuenta = true; }
+        if (i.estado === 'confirmado') { confirmados++; venta += i.monto || 0; porAgregado += comision(i.monto, porcentajeDe(i, cfg)); cuenta = true; }
         else if (i.estado === 'por_confirmar') porConfirmar++;
       }
       if (cuenta) conAgregado++;
@@ -246,5 +271,5 @@
     return { atenciones: (atenciones || []).length, conAgregado, confirmados, porConfirmar, venta, porAgregado, bono, total: porAgregado + bono, nivel, siguiente };
   }
 
-  return { CONFIG_METAS, modelosDelMes, bonoModelos, marcarPedido,comision, nivelDe, siguienteNivel, cruzarBoleta, aplicarDevoluciones, resumenMetas, CATEGORIAS,NOMBRE_CATEGORIA, NOMBRE_CALIDAD, ORDEN_CALIDAD, POR_QUE, palabras, claveModelo, palabrasDeBusqueda, coincideModelo, nombreModelo, esVarios, marcaDe, calidadDe, reglasCatalogo, sugerencias, sugerenciasSinEquipo, conStock, precioDesde, pesos };
+  return { CONFIG_METAS, TARIFAS, tarifaDe, porcentajeDe, tarifas, modelosDelMes, bonoModelos, marcarPedido,comision, nivelDe, siguienteNivel, cruzarBoleta, aplicarDevoluciones, resumenMetas, CATEGORIAS,NOMBRE_CATEGORIA, NOMBRE_CALIDAD, ORDEN_CALIDAD, POR_QUE, palabras, claveModelo, palabrasDeBusqueda, coincideModelo, nombreModelo, esVarios, marcaDe, calidadDe, reglasCatalogo, sugerencias, sugerenciasSinEquipo, conStock, precioDesde, pesos };
 });

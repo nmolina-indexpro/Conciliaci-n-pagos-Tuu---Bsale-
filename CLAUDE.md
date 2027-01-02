@@ -257,7 +257,7 @@ compatibles, con precio, stock (Bsale en vivo; si no responde, el de la tienda, 
 Sugerencias y reconocimiento del modelo, puros y probados, en `public/atencion-calculo.js` (incluye lo que ya no se trabaja; el mismo criterio está en `lib/whatsapp-bot.js`).
 Los enlaces de menú se agregan en `menu-herramientas.js`. Pruebas: `tests/atencion-meson/`.
 La ficha suma además lo aprobado en «Modelos compatibles» (`notebook_compatibilidad`).
-**Metas por agregados** (`lib/atencion-metas.js`, `public/atencion-metas.js`; tablas `meson_atenciones` y `meson_config`): porcentaje sobre lo cobrado por cada agregado + bono mensual por nivel (no se
+**Metas por agregados** (`lib/atencion-metas.js`, `public/atencion-metas.js`; tablas `meson_atenciones` y `meson_config`): porcentaje sobre lo cobrado por cada agregado según lo que es (`TARIFAS` y `porcentajeDe` en `atencion-calculo.js`: Daxis, pantallas, cargadores, limpieza básica/avanzada, otros servicios y lo demás; pedido del dueño) + bono mensual por nivel (no se
 acumulan) + bono por modelos nuevos. Todo monto, porcentaje y meta se edita en la pestaña Configurar y vive en `meson_config`; los valores de arranque están en `CONFIG_METAS`. Lo que el cliente vino a
 buscar no cuenta; un agregado solo paga si aparece en la boleta o factura de Bsale (fecha de la atención o 7 días siguientes, un documento por atención) y la nota de crédito lo descuenta. Un modelo cuenta
 cuando la misma persona propuso cargador, batería y pantalla en `compat_propuestas` y las tres están aprobadas. Falta: exigir que el vendedor del documento sea quien registra.

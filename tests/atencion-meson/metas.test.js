@@ -35,6 +35,19 @@ test('porcentaje por agregado y bono del nivel más alto, sin acumular', () => {
   assert.deepEqual([r.confirmados, r.porConfirmar, r.porAgregado, r.bono, r.total, r.nivel.n, r.siguiente.n], [25, 1, 25 * 300, 25000, 32500, 'Plata', 'Oro']);
 });
 
+test('cada agregado paga según lo que es: Daxis, pantalla, cargador, limpiezas, otros servicios y lo demás', () => {
+  const items = [
+    ['cargador', 'CARDXHP01', 'Cargador Daxis', 2], ['bateria', 'XX1', 'Batería Hp - Daxis', 2], ['bateria', 'XX2', 'Batería Alternativa Premium', 2],
+    ['pantalla', 'P1', 'Pantalla', 1], ['cargador', 'C1', 'Cargador Original', 1], ['servicio', 'SER009', 'Limpieza interna estándar', 3],
+    ['servicio', 'SER020', 'Limpieza avanzada', 5], ['servicio', 'SER010', 'Limpieza MacBook', 5], ['servicio', 'SER003', 'Formateo', 2],
+    ['bateria', 'B1', 'Batería Original', 3], ['funda', 'F1', 'Funda 14"', 3], ['producto', 'X1', 'Mouse', 3],
+  ];
+  for (const [tipo, sku, nombre, pct] of items) assert.equal(A.porcentajeDe({ tipo, sku, nombre }), pct, sku);
+  assert.equal(A.porcentajeDe({ tipo: 'pantalla', sku: 'P1' }, { porcentaje: 3, porcentajes: { pantalla: 4 } }), 4);
+  const confirmados = items.map(([tipo, sku, nombre]) => ({ tipo, sku, nombre, base: false, estado: 'confirmado', monto: 10000 }));
+  assert.equal(A.resumenMetas([{ items: confirmados }]).porAgregado, items.reduce((a, i) => a + i[3] * 100, 0));
+});
+
 test('modelo completo: las tres categorías de la misma persona y aprobadas; cuenta el mes de la última', () => {
   const p = (tipo, modelo, quien, estado = 'aprobada', creado = '2027-01-10T15:00:00Z') => ({ tipo, marca: 'Acme', modelo, marca_norm: 'ACME', modelo_norm: modelo, creado_por: quien, estado, creado_en: creado });
   const filas = [
@@ -54,6 +67,9 @@ test('configuración: se guardan solo valores válidos', () => {
   assert.deepEqual(limpiarConfig(buena).niveles.map((n) => n.n), ['A', 'B']);
   assert.equal(limpiarConfig(buena).modelos.bono, 30000);
   assert.equal(limpiarConfig({ ...buena, porcentaje: 80 }), null);
+  assert.deepEqual(limpiarConfig(buena).porcentajes, A.CONFIG_METAS.porcentajes);
+  assert.equal(limpiarConfig({ ...buena, porcentajes: { pantalla: '1.5' } }).porcentajes.pantalla, 1.5);
+  assert.equal(limpiarConfig({ ...buena, porcentajes: { daxis: 80 } }), null);
   assert.equal(limpiarConfig({ ...buena, modelos: { meta: 0, bono: 1 } }), null);
   assert.equal(limpiarConfig({ ...buena, niveles: [] }), null);
 });
@@ -85,7 +101,7 @@ test('venta: se confirma contra Bsale, no se reutiliza el documento y la nota de
   assert.equal(sinNumero.body.vendedores[0].porConfirmar, 2);
   const id = sinNumero.body.atenciones[0].id;
   const ok = await pedir('confirmar', { id, doc: { tipo: 'boleta', numero: '100' } });
-  assert.deepEqual([ok.body.vendedores[0].confirmados, ok.body.vendedores[0].porAgregado], [1, 600]); // 3 % de lo cobrado por el cargador
+  assert.deepEqual([ok.body.vendedores[0].confirmados, ok.body.vendedores[0].porAgregado], [1, 200]); // 1 % de lo cobrado por el cargador
   assert.match(ok.body.aviso, /servicio SER1/);
   assert.equal((await pedir('venta', { pidio: 'pantalla', items, doc: { tipo: 'boleta', numero: '100' } })).code, 400);
   devoluciones = [{ reference_document: { id: 7 }, credit_note: { id: 8, state: 0 } }];

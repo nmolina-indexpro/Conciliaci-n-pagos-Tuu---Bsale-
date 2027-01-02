@@ -36,6 +36,9 @@
     return r;
   }
 
+  const conComa = (n) => String(n).replace('.', ',');
+  const resumenTarifas = (cfg) => A.tarifas(cfg).map((t) => `${t.clave === 'otros' ? 'lo demás' : t.clave === 'daxis' ? 'Daxis' : t.nombre.toLowerCase()} ${conComa(t.porcentaje)}%`).join(' · ');
+
   // ── Pestaña Atención: la caja «Esta atención» ───────────────────
   const itemsDe = (lista) => lista.map((x) => { const [tipo, sku] = x.id.split('|'); return { tipo, sku, nombre: x.nombre, precio: x.precio }; });
 
@@ -57,20 +60,19 @@
     const cfg = config(), items = itemsDe(E.lista), pidio = E.vino;
     const marcados = pidio && items.length ? A.marcarPedido(items, pidio) : items;
     const extras = pidio ? marcados.filter((i) => !i.base) : [];
-    const ganas = extras.reduce((a, i) => a + A.comision(i.precio, cfg.porcentaje), 0);
+    const ganaDe = (i) => A.comision(i.precio, A.porcentajeDe(i, cfg));
+    const ganas = extras.reduce((a, i) => a + ganaDe(i), 0);
     const total = E.lista.reduce((a, x) => a + x.precio, 0);
-    const pct = String(cfg.porcentaje).replace('.', ',');
-    const sumaAgregados = extras.reduce((a, i) => a + (Number(i.precio) || 0), 0);
     const lineas = marcados.map((i, n) => {
       const x = E.lista[n], imagen = E.detalles?.[x.id]?.imagen;
-      return `<div class="linea">${/^https:\/\//i.test(imagen || '') ? `<img src="${esc(imagen)}" alt="">` : '<i class="sin-foto-mini"></i>'}<div>${esc(i.nombre)}${pidio ? (i.base ? '<small>lo que pidió</small>' : `<small class="gana">agregado · ${pct}% = +${A.pesos(A.comision(i.precio, cfg.porcentaje))}</small>`) : ''}</div><span>${A.pesos(i.precio)}</span><button type="button" class="quitar" data-quitar="${esc(x.id)}" aria-label="Quitar ${esc(i.nombre)}">×</button></div>`;
+      return `<div class="linea">${/^https:\/\//i.test(imagen || '') ? `<img src="${esc(imagen)}" alt="">` : '<i class="sin-foto-mini"></i>'}<div>${esc(i.nombre)}${pidio ? (i.base ? '<small>lo que pidió</small>' : `<small class="gana">agregado · ${conComa(A.porcentajeDe(i, cfg))}% = +${A.pesos(ganaDe(i))}</small>`) : ''}</div><span>${A.pesos(i.precio)}</span><button type="button" class="quitar" data-quitar="${esc(x.id)}" aria-label="Quitar ${esc(i.nombre)}">×</button></div>`;
     }).join('');
     const notas = [E.lista.some((x) => x.id.startsWith('pantalla|')) && 'La instalación de la pantalla es gratis.', E.lista.some((x) => x.id.startsWith('bateria|')) && 'Instalación de batería: confirmar el precio.'].filter(Boolean);
     const hechos = yo(S.actual).confirmados;
     return `<div class="panel ficha"><h3>Esta atención</h3>${lineas || '<div class="nota-ficha">Todavía no hay productos. Usa «Agregar» o el buscador de la tienda.</div>'}
       <div class="total"><span>Total</span><span>${A.pesos(total)}</span></div>
       ${ganas ? `<div class="ganas"><span>Ganas al confirmarse</span><b>${A.pesos(ganas)}</b></div>
-        <div class="nota-ficha"><b>Cómo se calcula:</b> ${pct}% de lo cobrado por cada agregado (aquí, ${A.pesos(sumaAgregados)} en agregados). Lo que el cliente vino a buscar no suma. Se confirma con la boleta o factura de Bsale, del mismo día o de los 7 siguientes. El bono por nivel va aparte.</div>` : ''}
+        <div class="nota-ficha"><b>Cómo se calcula:</b> cada agregado paga un porcentaje de lo cobrado: ${esc(resumenTarifas(cfg))}. Lo que el cliente vino a buscar no suma. Se confirma con la boleta o factura de Bsale, del mismo día o de los 7 siguientes. El bono por nivel va aparte.</div>` : ''}
       ${progreso(hechos, cfg.niveles)}
       <div class="nota-ficha">Hoy: ${agregadosDeHoy()} de ${cfg.metaDia} agregados.</div>
       ${notas.map((t) => `<div class="nota-ficha">${esc(t)}</div>`).join('')}
@@ -140,7 +142,7 @@
 
   function filaAtencion(a, cfg) {
     const extras = a.items.filter((i) => !i.base);
-    const gana = extras.reduce((t, i) => t + (i.estado === 'confirmado' ? A.comision(i.monto, cfg.porcentaje) : 0), 0);
+    const gana = extras.reduce((t, i) => t + (i.estado === 'confirmado' ? A.comision(i.monto, A.porcentajeDe(i, cfg)) : 0), 0);
     const detalle = a.estado === 'sin_compra' ? 'No compró' : a.items.map((i) => `${esc(i.nombre)}${i.base ? ' <small>pedido</small>' : ` <small class="e-${i.estado}">${ESTADOS[i.estado] || ''}</small>`}`).join('<br>');
     // Una cotizada puede haber comprado después: se confirma con su boleta o factura igual que una pendiente.
     const confirmar = a.estado === 'pendiente' || a.estado === 'cotizada' ? `<div class="doc"><select data-doc-tipo="${a.id}" aria-label="Tipo de documento"><option value="boleta">Boleta</option><option value="factura">Factura</option></select><input data-doc-num="${a.id}" inputmode="numeric" maxlength="10" placeholder="N°" aria-label="Número"><button type="button" class="btn-ghost" data-confirmar="${a.id}">Confirmar</button></div>` : '';
@@ -154,7 +156,7 @@
     if (!d) { caja.innerHTML = '<div class="nota-ficha">Cargando…</div>'; return; }
     const cfg = d.config, mio = yo(d);
     caja.innerHTML = `<div class="fila-mes"><label class="lbl" for="mes">Mes</label><input type="month" id="mes" value="${d.mes}" max="${d.hoy.slice(0, 7)}"></div>
-      <div class="cifras">${cifra('Ganado', A.pesos(mio.total), 'agregados + bonos')}${cifra(`Por agregados (${String(cfg.porcentaje).replace('.', ',')}%)`, A.pesos(mio.porAgregado), `${mio.confirmados} confirmados · ${mio.porConfirmar} por confirmar`)}
+      <div class="cifras">${cifra('Ganado', A.pesos(mio.total), 'agregados + bonos')}${cifra('Por agregados', A.pesos(mio.porAgregado), `${mio.confirmados} confirmados · ${mio.porConfirmar} por confirmar`)}
         ${cifra('Bono por nivel', A.pesos(mio.bono), mio.nivel ? esc(mio.nivel.n) : 'sin nivel todavía')}${cifra('Bono por modelos', A.pesos(mio.bonoModelos), `${mio.modelos.completos.length} de ${cfg.modelos.meta}`)}
         ${cifra('Atenciones con agregado', (mio.atenciones ? Math.round((mio.conAgregado / mio.atenciones) * 100) : 0) + '%', `${mio.conAgregado} de ${mio.atenciones}`)}</div>
       ${niveles(mio, cfg)}
@@ -216,7 +218,8 @@
     setTimeout(() => window.EMISION_UI.interruptor($('cfgEmision'))); // va aparte: lo suyo se guarda solo
     const num =(id, etiqueta, valor, paso = 1) => `<div><label class="lbl" for="${id}">${etiqueta}</label><input type="number" id="${id}" min="0" step="${paso}" value="${esc(valor)}"></div>`;
     caja.innerHTML = `<div class="panel"><h3>Emisión de documentos</h3><div id="cfgEmision" class="nota-ficha">Cargando…</div></div>
-      <div class="panel"><h3>Pago por cada agregado</h3><div class="campos">${num('cfgPorcentaje', '% sobre lo cobrado', c.porcentaje, 0.1)}${num('cfgMetaDia', 'Meta diaria (agregados)', c.metaDia)}</div></div>
+      <div class="panel"><h3>Pago por cada agregado (% de lo cobrado)</h3><div class="campos">${A.tarifas(c).map((t) => num('cfgPct-' + t.clave, t.nombre, t.porcentaje, 0.1)).join('')}${num('cfgMetaDia', 'Meta diaria (agregados)', c.metaDia)}</div>
+        <div class="nota-ficha">Un producto Daxis paga como Daxis, sea cargador o batería.</div></div>
       <div class="panel"><h3>Bonos por nivel (mensual)</h3><div class="scroll"><table data-sin-orden><thead><tr><th>Nivel</th><th>Desde (agregados)</th><th>Bono $</th><th>Beneficio</th><th></th></tr></thead><tbody>${c.niveles.map(filaNivel).join('')}</tbody></table></div>
         ${c.niveles.length < 6 ? '<button type="button" class="btn-ghost" data-nuevo-nivel="1">Agregar nivel</button>' : ''}</div>
       <div class="panel"><h3>Bono por modelos nuevos (mensual)</h3><div class="campos">${num('cfgModelosMeta', 'Modelos completos', c.modelos.meta)}${num('cfgModelosBono', 'Bono $', c.modelos.bono)}</div>
@@ -232,7 +235,8 @@
 
   function leerCampos() {
     const c = S.config;
-    c.porcentaje = $('cfgPorcentaje').value; c.metaDia = $('cfgMetaDia').value;
+    c.porcentaje = $('cfgPct-otros').value; c.metaDia = $('cfgMetaDia').value;
+    c.porcentajes = Object.fromEntries(A.TARIFAS.map((t) => [t.clave, $('cfgPct-' + t.clave).value]));
     c.modelos = { meta: $('cfgModelosMeta').value, bono: $('cfgModelosBono').value };
     document.querySelectorAll('[data-nivel]').forEach((i) => { c.niveles[i.dataset.nivel][i.dataset.k] = i.value; });
   }
