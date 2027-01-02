@@ -145,7 +145,7 @@ test('cotización: funciona apagada, no se declara ni rebaja stock y no cuenta h
 
 test('factura: exige los datos de la empresa y no toca a un cliente que ya existe', async () => {
   assert.match(limpiarCliente('factura', { rut: RUT, razonSocial: 'Empresa Ficticia' }, null).error, /giro, dirección, comuna, ciudad/);
-  assert.match(limpiarCliente('factura', { rut: RUT }, { razonSocial: 'X', giro: '', direccion: 'Y', comuna: 'Z', ciudad: 'Z' }).error, /Complétalo en Bsale/);
+  assert.match(limpiarCliente('factura', { rut: RUT }, { razonSocial: 'X', giro: '', direccion: 'Y', comuna: 'Z', ciudad: 'Z' }).error, /Editar datos/);
   const b = pedido({ tipo: 'factura', cliente: { rut: RUT, razonSocial: 'Empresa Ficticia', giro: 'Pruebas', direccion: 'Calle 1', comuna: 'Comuna', ciudad: 'Ciudad' } });
   const nuevo = await armarCuerpo(bsaleFalso().bsale, contexto, b, b.clave);
   assert.deepEqual([nuevo.cuerpo.documentTypeId, nuevo.cuerpo.client.company, nuevo.cuerpo.client.activity, nuevo.cuerpo.client.code], [2, 'Empresa Ficticia', 'Pruebas', RUT]);

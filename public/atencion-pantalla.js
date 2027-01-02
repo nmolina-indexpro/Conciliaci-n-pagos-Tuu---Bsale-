@@ -108,7 +108,11 @@
     if (!c?.datos) return null;
     const d = { ...c.datos };
     // Cliente guardado: su nombre ya viene completo, sin repetir la razón social ni su dirección. Nuevo: nombres y apellidos juntos.
-    if (c.guardado) { delete d.razonSocial; delete d.giro; delete d.direccion; delete d.comuna; delete d.ciudad; d.email = tapar(d.email); d.telefono = tapar(d.telefono); }
+    if (c.guardado) { // lo que se está corrigiendo se muestra entero, para que lo revise
+      const nuevo = new Set(c.cambios || []);
+      for (const k of ['razonSocial', 'giro', 'direccion', 'comuna', 'ciudad']) if (!nuevo.has(k)) delete d[k];
+      for (const k of ['email', 'telefono']) if (!nuevo.has(k)) d[k] = tapar(d[k]);
+    }
     else if (d.apellido) d.nombre = `${d.nombre || ''} ${d.apellido}`.trim();
     const filas = DATOS.map(([k, etiqueta]) => [etiqueta, String(d[k] || '').trim().slice(0, 150)]).filter(([, v]) => v);
     return filas.length ? { documento: String(c.documento || 'Boleta').toLowerCase(), filas } : null;

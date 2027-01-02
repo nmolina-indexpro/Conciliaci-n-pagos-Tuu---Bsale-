@@ -50,7 +50,7 @@
     // Si quedó un documento en duda se retoma ese: reintentarlo no lo duplica.
     if (!S || (!S.duda && S.firma !== firma) || S.listo) {
       S = {
-        firma, clave: clave(), tipo: 'boleta', paso: 'formulario', pidio: pedido.pidio, equipo: pedido.equipo || '', cliente: clienteVacio(), existente: null, buscadoRut: '', elegidoId: null, varios: null,
+        firma, clave: clave(), tipo: 'boleta', paso: 'formulario', pidio: pedido.pidio, equipo: pedido.equipo || '', cliente: clienteVacio(), existente: null, buscadoRut: '', elegidoId: null, varios: null, edicion: null, cambiados: null, avisoEdicion: '', errorEdicion: '', guardando: false,
         persona: '', nuevo: false, sinDatos: false, busca: '', avisoRut: '', verDireccion: false,
         lineas: pedido.lista.map((x) => { const [tipo, sku] = x.id.split('|'); return { tipo, sku, nombre: x.nombre, imagen: urlSegura(x.imagen), precio: x.precio, cantidad: 1, precioCarro: x.precio, precioLista: null, stock: null, enBsale: null }; }),
         datos: null, pagos: [{ medioId: '', monto: 0 }], vendedorId: '', error: '', ocupado: false, duda: false, listo: null,
@@ -100,8 +100,49 @@
     clearTimeout(relojCliente);
     relojCliente = setTimeout(() => {
       const d = $('emision').open && S && S.paso !== 'listo' ? datosCliente() : null;
-      alCliente(d?.rut ? { documento: NOMBRES[S.tipo], guardado: !!S.existente, datos: S.existente ? { ...S.existente, rut: d.rut } : d } : null);
+      if (!d?.rut) { alCliente(null); return; }
+      if (!S.existente) { alCliente({ documento: NOMBRES[S.tipo], guardado: false, datos: d }); return; }
+      // Mientras se corrige, el cliente ve lo nuevo para revisarlo.
+      const ed = S.edicion, datos = { ...S.existente, ...(ed || {}), rut: d.rut };
+      const cambios = ed ? editados() : S.cambiados || [];
+      if (ed && cambios.some((k) => ['nombres', 'apellidos', 'razonSocial'].includes(k))) datos.nombre = datos.razonSocial || `${datos.nombres || ''} ${datos.apellidos || ''}`.trim();
+      alCliente({ documento: NOMBRES[S.tipo], guardado: true, datos, cambios });
     }, 300);
+  }
+
+  // ---- Corregir los datos de un cliente que ya está en Bsale ----
+  const editados = () => Object.keys(S.edicion || {}).filter((k) => S.edicion[k].trim() !== (S.existente?.[k] || ''));
+  const olvidarEdicion = () => { S.edicion = null; S.cambiados = null; S.avisoEdicion = ''; S.errorEdicion = ''; };
+  function empezarEdicion() {
+    const e = S.existente;
+    S.edicion = Object.fromEntries(['nombres', 'apellidos', 'razonSocial', 'giro', 'direccion', 'comuna', 'ciudad', 'email', 'telefono'].map((k) => [k, e[k] || '']));
+    // De una empresa no se tocan los nombres; de una persona, la razón social solo hace falta para facturar.
+    if (e.razonSocial) { delete S.edicion.nombres; delete S.edicion.apellidos; }
+    else if (S.tipo !== 'factura') delete S.edicion.razonSocial;
+    S.errorEdicion = ''; S.avisoEdicion = '';
+  }
+  async function guardarCliente() {
+    const doc = S;
+    if (doc.guardando || !doc.edicion) return;
+    doc.guardando = true; doc.errorEdicion = ''; pintar();
+    const r = await api('emision-cliente-editar', { cuerpo: { rut: doc.cliente.rut.trim(), id: doc.elegidoId, datos: doc.edicion } });
+    if (S !== doc) return;
+    doc.guardando = false;
+    if (r.error) doc.errorEdicion = r.error;
+    else { doc.existente = r.cliente; doc.edicion = null; doc.cambiados = r.cambios; doc.avisoEdicion = r.aviso || ''; doc.error = ''; }
+    pintar();
+  }
+  function formularioEdicion() {
+    const ed = S.edicion;
+    const campos = [['razonSocial', 'Razón social'], ['nombres', 'Nombres', 'maxlength="60"'], ['apellidos', 'Apellidos', 'maxlength="60"'], ['giro', 'Giro'], ['direccion', 'Dirección', 'maxlength="150"'],
+      ['comuna', 'Comuna', 'maxlength="60" list="emComunas" autocomplete="off"'], ['ciudad', 'Ciudad', 'maxlength="60"'], ['email', 'Correo', 'type="email" maxlength="120"'], ['telefono', 'Teléfono', 'type="tel" maxlength="30"']];
+    return `<div class="em-bloque"><div class="em-cliente-cab"><span class="lbl">Editar cliente · ${esc(S.cliente.rut)}</span></div>
+      <div class="campos">${campos.filter(([k]) => k in ed).map(([k, etiqueta, extra]) => `<div><label class="lbl" for="em-ed-${k}">${etiqueta}</label><input id="em-ed-${k}" data-edicion="${k}" value="${esc(ed[k])}" ${extra || 'maxlength="120"'}></div>`).join('')}</div>
+      <datalist id="emComunas">${(S.datos?.comunas || []).map(([c]) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <div class="nota-ficha">Al guardar cambia la ficha del cliente en Bsale.</div>
+      ${S.errorEdicion ? `<div class="avisos">${esc(S.errorEdicion)}</div>` : ''}
+      <div class="em-edicion"><button type="button" class="btn-primary" data-em="guardar-cliente" ${S.guardando ? 'disabled' : ''}>${S.guardando ? 'Guardando…' : 'Guardar en Bsale'}</button>
+        <button type="button" class="btn-ghost" data-em="cancelar-edicion" ${S.guardando ? 'disabled' : ''}>Cancelar</button></div></div>`;
   }
 
   function avisoRut(texto) { S.avisoRut = texto; if ($('emAvisoRut')) $('emAvisoRut').textContent = texto; }
@@ -135,6 +176,7 @@
   }
   function elegirCliente(c) {
     Object.assign(S.cliente, clienteVacio(), { rut: c.rut });
+    olvidarEdicion();
     S.busca = ''; S.buscadoRut = ''; S.persona = ''; S.elegidoId = c.id || null; S.varios = null;
     if (rutCompleto(c.rut)) buscarRut();
     else { S.nuevo = true; S.avisoRut = 'El RUT guardado no es válido: corrígelo.'; pintar(); }
@@ -149,7 +191,8 @@
 
   function faltaCliente() {
     const c = S.cliente, factura = S.tipo === 'factura';
-    if (sinCliente() || S.existente) return '';
+    if (sinCliente()) return '';
+    if (S.existente) return S.edicion ? 'Guarda o cancela los cambios del cliente.' : '';
     if (S.varios) return S.varios.length ? 'Elige cuál de los clientes es.' : `Con ese RUT genérico no se puede: busca al cliente por nombre o correo${factura ? '' : ', o marca que no entrega sus datos'}.`;
     if (!c.rut.trim()) return factura ? 'Busca o crea la empresa por su RUT.' : 'Busca o crea al cliente, o marca que no entrega sus datos.';
     if (!rutCompleto(c.rut)) return 'Revisa el RUT.';
@@ -183,11 +226,14 @@
     const cabeza = `<div class="em-cliente-cab"><span class="lbl">${factura ? 'Cliente (obligatorio)' : 'Cliente'}</span>${factura ? '' : `<label class="em-sin"><input type="checkbox" id="em-sin" ${S.sinDatos ? 'checked' : ''}> No entrega sus datos</label>`}</div>`;
     if (sinCliente()) return `<div class="em-bloque">${cabeza}<div class="nota-ficha">Sale sin datos del cliente.</div></div>`;
     const e = S.existente;
+    if (e && S.edicion) return formularioEdicion();
     if (e) {
       const faltan = factura ? [['razonSocial', 'razón social'], ['giro', 'giro'], ['direccion', 'dirección'], ['comuna', 'comuna'], ['ciudad', 'ciudad']].filter(([k]) => !e[k]).map(([, n]) => n) : [];
       return `<div class="em-bloque">${cabeza}<div class="ficha-cliente"><b>${esc(e.nombre)}</b> · ${esc(S.cliente.rut)}
-        <div class="det">${[e.giro, e.direccion, e.comuna, e.ciudad, e.email, e.telefono].filter(Boolean).map(esc).join(' · ')}</div><div class="det">Se usan los datos guardados en Bsale.</div>
-        ${faltan.length ? `<div class="det falta">En Bsale le falta: ${faltan.join(', ')}. Complétalo allá.</div>` : ''}</div><button type="button" class="btn-link" data-em="otro-cliente">Cambiar de cliente</button></div>`;
+        <div class="det">${[e.giro, e.direccion, e.comuna, e.ciudad, e.email, e.telefono].filter(Boolean).map(esc).join(' · ')}</div><div class="det">${S.cambiados?.length ? 'Datos actualizados en Bsale.' : 'Se usan los datos guardados en Bsale.'}</div>
+        ${S.avisoEdicion ? `<div class="det falta">${esc(S.avisoEdicion)}</div>` : ''}
+        ${faltan.length ? `<div class="det falta">Le falta: ${faltan.join(', ')}. Complétalo con «Editar datos».</div>` : ''}</div>
+        <div class="em-edicion"><button type="button" class="btn-link" data-em="editar-cliente">Editar datos</button><button type="button" class="btn-link" data-em="otro-cliente">Cambiar de cliente</button></div></div>`;
     }
     const buscador = `<div class="con-sug"><input type="search" id="emBusca" value="${esc(S.busca)}" maxlength="60" autocomplete="off" placeholder="Cliente: nombre, RUT o correo" aria-label="Buscar cliente por nombre, RUT o correo"></div>
       <div class="nota-ficha" id="emAvisoRut" role="status">${esc(S.avisoRut)}</div>`;
@@ -332,6 +378,12 @@
         const comuna = t.dataset.clienteCampo === 'comuna' && (S.datos?.comunas || []).find(([c]) => c.toLowerCase() === t.value.trim().toLowerCase());
         if (comuna) { S.cliente.ciudad = comuna[1]; if ($('em-ciudad')) $('em-ciudad').value = comuna[1]; }
       }
+      else if (t.dataset.edicion) {
+        if (!S.edicion) return;
+        S.edicion[t.dataset.edicion] = t.value;
+        const comuna = t.dataset.edicion === 'comuna' && (S.datos?.comunas || []).find(([c]) => c.toLowerCase() === t.value.trim().toLowerCase());
+        if (comuna) { S.edicion.ciudad = comuna[1]; if ($('em-ed-ciudad')) $('em-ed-ciudad').value = comuna[1]; }
+      }
       else if (t.dataset.linea != null) S.lineas[t.dataset.linea][t.dataset.k] = Math.round(Number(t.value)) || 0;
       else if (t.dataset.pago != null && t.dataset.k === 'monto') S.pagos[t.dataset.pago].monto = Math.round(Number(t.value)) || 0;
       else if (t.dataset.pago != null) S.pagos[t.dataset.pago].medioId = t.value;
@@ -359,7 +411,10 @@
         S.nuevo = true; S.busca = ''; S.avisoRut = ''; S.buscadoRut = ''; S.elegidoId = null; S.varios = null; pintar(); $('em-rut')?.focus(); buscarRut();
       }
       else if (accion === 'vario') elegirCliente({ rut: S.cliente.rut.trim(), id: S.varios[Number(b.dataset.n)].id });
-      else if (accion === 'otro-cliente') { S.cliente = clienteVacio(); S.existente = null; S.elegidoId = null; S.varios = null; S.buscadoRut = ''; S.nuevo = false; S.persona = ''; S.avisoRut = ''; pintar(); $('emBusca')?.focus(); }
+      else if (accion === 'editar-cliente') { empezarEdicion(); pintar(); $('emision').querySelector('[data-edicion]')?.focus(); }
+      else if (accion === 'cancelar-edicion') { S.edicion = null; S.errorEdicion = ''; pintar(); }
+      else if (accion === 'guardar-cliente') guardarCliente();
+      else if (accion === 'otro-cliente') { olvidarEdicion(); S.cliente = clienteVacio(); S.existente = null; S.elegidoId = null; S.varios = null; S.buscadoRut = ''; S.nuevo = false; S.persona = ''; S.avisoRut = ''; pintar(); $('emBusca')?.focus(); }
       else if (accion === 'persona') { S.persona = b.dataset.v; pintar(); }
       else if (accion === 'direccion') S.verDireccion = !S.verDireccion;
       else if (accion === 'dividir') { S.pagos = montos().concat({ medioId: '', monto: 0 }); pintar(); }

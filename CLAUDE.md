@@ -268,7 +268,8 @@ La app de la tienda del ERP no está leyendo los metaobjetos (permiso `read_meta
 («Cargador HP 19.5V 2.31A 45W Plug 4.5X3.0mm - Original»).
 **Emisión** (`lib/atencion-emision.js`, `public/atencion-emision.js`, tabla `meson_emisiones`): boleta, factura o cotización en Bsale desde la atención. Boleta y factura quedan declaradas al SII, rebajan stock
 (`dispatch`) y solo salen con el interruptor de Configurar encendido (arranca APAGADO, `meson_config` clave `emision`); la cotización funciona siempre y no cuenta como venta. Cada documento viaja con `salesId`
-(la clave del formulario), así Bsale no lo duplica al reintentar; un corte queda «incierto» y se reenvía idéntico. No se modifica un cliente que ya existe en Bsale. **Las pruebas usan un Bsale simulado: nunca emitir
+(la clave del formulario), así Bsale no lo duplica al reintentar; un corte queda «incierto» y se reenvía idéntico. Un cliente que ya existe en Bsale solo se modifica cuando el vendedor toca «Editar datos» y «Guardar en Bsale»
+(`editarCliente`: `PUT clients/{id}.json` reenviando lo que ya tenía, y relee la ficha; el RUT no se cambia). **Las pruebas usan un Bsale simulado: nunca emitir
 documentos reales para probar.**
 Formas de pago: solo las de `FORMAS_PAGO` (pedido del dueño); la que no calce por nombre con Bsale se avisa en el formulario.
 **Cualquier producto** (`lib/atencion-productos.js`, `accion=producto`; buscador al lado del de modelo): nombre o SKU en Shopify (la búsqueda por título distingue tildes: `conTildes` las prueba) y, si el código exacto no está,

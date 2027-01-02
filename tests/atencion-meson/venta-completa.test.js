@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { buscarProductos, consultasDe, conTildes, tipoDe } from '../../lib/atencion-productos.js';
 import { buscarClientes } from '../../lib/atencion-clientes.js';
-import { limpiarCliente, limpiarLineas, armarCuerpo, buscarCliente } from '../../lib/atencion-emision.js';
+import { limpiarCliente, limpiarLineas, armarCuerpo, buscarCliente, editarCliente } from '../../lib/atencion-emision.js';
 import P from '../../public/atencion-pantalla.js';
 
 const foto = (n) => ({ preview: { image: { url: `https://cdn.shopify.com/${n}.jpg` } } });
@@ -178,4 +178,54 @@ test('por RUT nunca se toma el primero: si lo comparten varios hay que elegir', 
 test('si el cliente elegido ya no calza con el RUT del formulario, no se emite', async () => {
   const bsale = bsaleConRepetidos(repetidos('11111111-1'));
   assert.match((await armarCon(bsale, { rut: '22222222-2', id: 42 })).error, /búscalo de nuevo/);
+});
+
+// Bsale simulado que guarda el PUT: corregir datos cambia solo lo pedido y conserva lo demás.
+function bsaleEditable({ ignorar = [], status = 200 } = {}) {
+  const ficha = { id: 42, code: '11.111.111-1', firstName: 'Ana', lastName: 'Prueba', activity: 'Giro antiguo', address: 'Calle 1', municipality: 'Ñuñoa', city: 'Santiago', email: 'ana@ejemplo.test', phone: '900000000', accumulatePoints: 1, maxCredit: 0, points: 50 };
+  const enviados = [];
+  const bsale = async (ruta, init) => {
+    if (init?.method === 'PUT') {
+      const c = JSON.parse(init.body);
+      enviados.push({ ruta, c });
+      if (status === 200) for (const [k, v] of Object.entries(c)) if (k !== 'id' && !ignorar.includes(k)) ficha[k] = v;
+      return { ok: status === 200, status, json: async () => ficha };
+    }
+    return { ok: true, status: 200, json: async () => ({ ...ficha }) };
+  };
+  return { bsale, enviados, ficha };
+}
+
+test('editar el cliente: cambia lo pedido en Bsale y conserva el resto', async () => {
+  const b = bsaleEditable();
+  const r = await editarCliente(b.bsale, { id: 42, rut: '11111111-1', datos: { nombres: 'Ana', apellidos: 'Prueba', giro: 'Venta de repuestos', direccion: 'Calle 2', email: 'ANA@ejemplo.test' } });
+  assert.deepEqual(r.cambios, ['giro', 'direccion']);
+  assert.equal(r.aviso, undefined);
+  assert.deepEqual([r.cliente.giro, r.cliente.direccion, r.cliente.comuna], ['Venta de repuestos', 'Calle 2', 'Ñuñoa']);
+  assert.equal(b.enviados[0].ruta, '/clients/42.json');
+  const { c } = b.enviados[0];
+  assert.deepEqual([c.id, c.activity, c.address, c.firstName, c.phone, c.accumulatePoints, c.maxCredit], [42, 'Venta de repuestos', 'Calle 2', 'Ana', '900000000', 1, 0]);
+  assert.equal(c.code, undefined, 'el RUT no se envía');
+});
+
+test('editar el cliente: sin cambios no escribe, y valida antes de escribir', async () => {
+  const b = bsaleEditable();
+  assert.deepEqual((await editarCliente(b.bsale, { id: 42, rut: '11111111-1', datos: { giro: 'Giro antiguo' } })).cambios, []);
+  assert.match((await editarCliente(b.bsale, { id: 42, rut: '11111111-1', datos: { email: 'malo' } })).error, /correo/);
+  assert.match((await editarCliente(b.bsale, { id: 42, rut: '11111111-1', datos: { nombres: ' ' } })).error, /vacío/);
+  assert.match((await editarCliente(b.bsale, { id: 42, rut: '22.222.222-2', datos: { giro: 'X' } })).error, /cambió en Bsale/);
+  assert.match((await editarCliente(b.bsale, { rut: '11111111-1', datos: { giro: 'X' } })).error, /elegir/);
+  assert.equal(b.enviados.length, 0);
+});
+
+test('editar el cliente: avisa lo que Bsale no guardó y el rechazo', async () => {
+  const r = await editarCliente(bsaleEditable({ ignorar: ['activity'] }).bsale, { id: 42, rut: '11111111-1', datos: { giro: 'Otro' } });
+  assert.match(r.aviso, /giro/);
+  assert.equal(r.cliente.giro, 'Giro antiguo');
+  assert.match((await editarCliente(bsaleEditable({ status: 400 }).bsale, { id: 42, rut: '11111111-1', datos: { giro: 'Otro' } })).error, /HTTP 400/);
+});
+
+test('lo que se está corrigiendo se le muestra entero al cliente', () => {
+  const v = P.vista({ cliente: { documento: 'Boleta', guardado: true, cambios: ['direccion', 'telefono'], datos: { rut: '11111111-1', nombre: 'Ana', giro: 'Oculto', direccion: 'Calle 2', email: 'ana@ejemplo.test', telefono: '900001234' } } });
+  assert.deepEqual(v.datos.filas, [['Nombre', 'Ana'], ['RUT', '11111111-1'], ['Dirección', 'Calle 2'], ['Correo', 'an•••@ejemplo.test'], ['Teléfono', '900001234']]);
 });
