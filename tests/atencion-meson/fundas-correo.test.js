@@ -115,3 +115,11 @@ test('si el correo falla se avisa sin mostrar el motivo interno', async () => {
   assert.match(r.cuerpo.error, /No se pudo enviar/);
   assert.ok(!JSON.stringify(r.cuerpo).includes('secreto'));
 });
+
+test('sin modelo, las fundas salen de la medida de la pantalla elegida', async () => {
+  const { codigo, cuerpo } = await pedir({ method: 'GET', query: { accion: 'fundas', pantalla: 'Pantalla Notebook Slim 14.0 HD 30 Pines' } });
+  assert.equal(codigo, 200);
+  assert.equal(cuerpo.pulgadas, 14);
+  assert.deepEqual(cuerpo.fundas.map((f) => f.sku), ['F146', 'F14B']);
+  assert.deepEqual((await pedir({ method: 'GET', query: { accion: 'fundas', pantalla: 'sin medida' } })).cuerpo.fundas, []);
+});

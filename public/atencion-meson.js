@@ -15,7 +15,7 @@
   const B = window.BUSCADOR;
   const Q = window.ETIQUETA; // «Leer etiqueta» con la cámara (atencion-etiqueta.js)
   const P = window.PANTALLA; // lo que ve el cliente en el segundo monitor (atencion-pantalla.js)
-  const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], cliente: false, pedido: 0, estimando: false, ofrecer: true, indice: { modelos: [], servicios: [] } };
+  const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], detalles: {}, fundasPantalla: null, cliente: false, pedido: 0, estimando: false, ofrecer: true, indice: { modelos: [], servicios: [] } };
   try { const u = Number(localStorage.getItem('atencionUmbral')); if (u >= 3 && u <= 6) E.umbral = u; } catch { /* almacenamiento bloqueado */ }
 
   function estado(texto, error) { $('estado').textContent = texto || ''; $('estado').className = error ? 'err' : ''; }
@@ -98,12 +98,12 @@
   }
 
   // Las dos fundas que sugiere el servidor, de la medida del equipo.
-  function tarjetaFundas() {
-    const fundas = E.datos.fundas || [];
+  function tarjetaFundas(datos = E.datos) {
+    const fundas = datos?.fundas || [];
     if (!fundas.length) return '';
     const filas = fundas.map((f) => `<div class="item"><div><b>${esc(f.nombre)}</b><div class="det"><span class="sku">${esc(f.sku)}</span></div>${badge(f)}</div>
         <div class="der"><span class="precio">${A.pesos(f.precio)}</span>${boton('funda|' + f.sku, `Funda ${f.pulgadas}"`, f.precio, f.stock === 0)}</div></div>`).join('');
-    return `<div class="panel cat"><h3><span>Funda ${esc(E.datos.pulgadas)}"</span></h3>${filas}</div>`;
+    return `<div class="panel cat"><h3><span>Funda ${esc(datos.pulgadas)}"</span></h3>${filas}</div>`;
   }
 
   function tarjetaServicios(servicios = E.datos.servicios, modelo = E.datos.modelo) {
@@ -150,17 +150,43 @@
     pintar();
   }
 
+  // ---- Lo que va en el carrito del cliente ----
+  function detalleDe(id) {
+    const [tipo, sku] = id.split('|');
+    const igual = (x) => String(x.sku).toUpperCase() === String(sku).toUpperCase();
+    const d = E.datos;
+    if (tipo === 'servicio') { const s = (d?.servicios || []).concat(E.indice.servicios).find(igual); return { titulo: s?.nombre, imagen: s?.imagen }; }
+    if (tipo === 'funda') { const f = (d?.fundas || []).concat(E.fundasPantalla?.fundas || []).find(igual); return { titulo: f?.nombre, imagen: f?.imagen }; }
+    const p = d?.ficha?.[tipo]?.find(igual), c = C.detalle(tipo, sku);
+    return { titulo: p?.repuesto || c?.titulo, imagen: p?.imagen || c?.imagen };
+  }
+  // Sin modelo escrito, la medida para sugerir fundas sale del título de la pantalla que eligió.
+  const pantallaPuesta = () => E.lista.find((x) => x.id.startsWith('pantalla|'));
+  const fundasSueltas = () => (!E.datos?.ficha && E.fundasPantalla && E.fundasPantalla.id === pantallaPuesta()?.id ? E.fundasPantalla : null);
+  async function buscarFundas() {
+    const p = pantallaPuesta();
+    if (!p || E.datos?.ficha || E.fundasPantalla?.id === p.id || !E.detalles[p.id]?.titulo) return;
+    const pedidas = (E.fundasPantalla = { id: p.id, pulgadas: null, fundas: [] });
+    let r;
+    try { r = await api('fundas', { query: '&pantalla=' + encodeURIComponent(E.detalles[p.id].titulo) }); } catch { r = null; }
+    if (E.fundasPantalla !== pedidas) return;
+    if (!r || r.error) { E.fundasPantalla = null; return; }
+    pedidas.pulgadas = r.pulgadas; pedidas.fundas = r.fundas || [];
+    pintar();
+  }
+
   // «Vista cliente» en esta misma pantalla: la misma que sale en el segundo monitor.
   const yaEnviado = () => !!E.enviado && E.enviado === E.datos?.modelo;
-  const vistaCliente = () => `<div class="cliente">${P.html(P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, correo: yaEnviado() }))}</div>`;
+  const vistaActual = (catalogo = null) => P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, detalles: E.detalles, catalogo, correo: yaEnviado(), servicios: E.indice.servicios, fundas: fundasSueltas() });
+  const vistaCliente = () => `<div class="cliente">${P.html(vistaActual())}</div>`;
 
   // Segundo monitor (atencion-cliente.html): cada vez que se repinta se le manda lo que el cliente puede ver.
   const canal = window.BroadcastChannel ? new BroadcastChannel(P.CANAL) : null;
   function publicar() {
     if (!canal) return;
-    // El catálogo se muestra mientras el vendedor está filtrando; al volver a ofrecer lo compatible, se muestra el equipo.
-    const filtrando = E.camino === 'caracteristicas' && C.viendo().buscando && !(E.datos?.ficha && E.ofrecer);
-    canal.postMessage({ tipo: 'vista', vista: P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, catalogo: filtrando ? C.paraCliente() : null, correo: yaEnviado(), servicios: E.indice.servicios }) });
+    // Por características el cliente ve lo que el vendedor está mirando, aunque todavía no marque un filtro; al volver a ofrecer lo compatible, ve el equipo.
+    const mirando = E.camino === 'caracteristicas' && !(E.datos?.ficha && E.ofrecer) && (C.viendo().buscando || !E.ofrecer || E.lista.length > 0);
+    canal.postMessage({ tipo: 'vista', vista: vistaActual(mirando ? C.paraCliente() : null) });
   }
   if (canal) canal.onmessage = (e) => { if (e.data?.tipo === 'hola') publicar(); };
   window.addEventListener('pagehide', () => canal?.postMessage({ tipo: 'vista', vista: P.vista() }));
@@ -250,7 +276,7 @@
         : `<p class="det">Esto calza con estos equipos. ¿Cuál es el suyo?</p><div class="chips">${posibles.map((m) => `<button type="button" class="chip" data-modelo="${esc(m.n)}">${esc(m.n)}</button>`).join('')}</div>`;
     return `<div class="ofrecer">${cabeza('Ofrécele también', '')}${tarjetasTips(tips)}<p><b>Pregunta qué equipo es</b> para ofrecerle cargador, batería y pantalla compatibles.</p>${opciones}
       <button type="button" class="btn-ghost" data-escribir="1">Escribir el modelo</button>
-      ${mantencionSinEquipo()}</div>`;
+      ${tarjetaFundas(fundasSueltas())}${mantencionSinEquipo()}</div>`;
   }
 
   // Sin el modelo la mantención va plegada, para que no tape el catálogo.
@@ -307,17 +333,19 @@
   // Agrega o quita un producto de «Esta atención» (desde las tarjetas o desde la hoja del equipo).
   function alternar(id, nombre, precio, catalogo = false) {
     const quitar = E.lista.some((x) => x.id === id);
+    if (!quitar) E.detalles[id] = detalleDe(id);
     E.lista = quitar ? E.lista.filter((x) => x.id !== id) : E.lista.concat([{ id, nombre, precio, catalogo }]);
     const mostrar = !quitar && catalogo; // se eligió algo en el catálogo: toca ofrecerle lo demás
     if (mostrar) E.ofrecer = true;
     pintar();
     if (mostrar) verOfrecer();
+    buscarFundas();
   }
 
   const plegar = () => { E.ofrecer = false; };
 
   function nueva(mensaje) {
-    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true;
+    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true; E.detalles = {}; E.fundasPantalla = null;
     M.limpiarDocumento(); C.reiniciar(); D.reiniciar(); Q.limpiar(); limpiarCorreo();
     $('modelo').value = ''; estado(mensaje); pintar();
     if (E.camino === 'modelo') $('modelo').focus();

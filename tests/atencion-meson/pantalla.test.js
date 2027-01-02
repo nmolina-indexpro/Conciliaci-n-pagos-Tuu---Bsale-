@@ -17,7 +17,7 @@ test('sin atención se da la bienvenida', () => {
   const v = P.vista();
   assert.equal(v.modo, 'bienvenida');
   assert.match(P.html(v), /Bienvenido/);
-  assert.doesNotMatch(P.html(v), /Tu selección/);
+  assert.doesNotMatch(P.html(v), /Tu carrito|cl-franja/);
 });
 
 test('con el equipo se muestra lo que hay en stock, lo elegido y el total, sin datos internos', () => {
@@ -70,10 +70,25 @@ test('la franja ofrece la batería compatible y la mantención, sin repetir lo q
   assert.deepEqual([puesta.precio, puesta.desde, puesta.elegido], [40000, false, true]);
   // Si vino por la batería, se le ofrece el cargador y no otra batería.
   assert.deepEqual(P.vista({ equipo: con, vino: 'bateria' }).ofertas.map((o) => o.clave), ['cargador', 'mantencion']);
-  // Filtrando sin saber el equipo no se afirma compatibilidad: solo la mantención.
+  // Filtrando sin saber el equipo no se afirma compatibilidad: se pide el modelo y queda la mantención.
   const sin = P.vista({ catalogo: { tipo: 'cargador', grupos: [], productos: [] }, servicios: equipo.servicios });
-  assert.deepEqual(sin.ofertas.map((o) => o.clave), ['mantencion']);
+  assert.deepEqual(sin.ofertas.map((o) => [o.clave, o.items.length]), [['bateria', 0], ['mantencion', 1]]);
   assert.match(P.html(sin), /Además, para tu notebook/);
+  assert.match(P.html(sin), /Dinos el modelo/);
+});
+
+test('con algo en el carrito no vuelve la bienvenida: se ve lo que lleva, con su foto, y lo demás que se le ofrece', () => {
+  const pantalla = [{ id: 'pantalla|P1', nombre: 'Pantalla', precio: 80000 }];
+  const detalles = { 'pantalla|P1': { titulo: 'Pantalla Notebook Slim 14.0 HD', imagen: 'https://cdn.shopify.com/p1.jpg' } };
+  const fundas = { pulgadas: 14, fundas: [{ sku: 'F1', nombre: 'Funda Notebook 14"', pulgadas: 14, precio: 5000, stock: 8, imagen: 'https://cdn.shopify.com/f1.jpg' }] };
+  const v = P.vista({ lista: pantalla, detalles, fundas, servicios: equipo.servicios });
+  assert.deepEqual(v.ofertas.map((o) => o.clave), ['bateria', 'mantencion', 'fundas']);
+  const html = P.html(v);
+  assert.match(html, /Tu carrito/);
+  assert.match(html, /p1\.jpg/);
+  assert.match(html, /Slim 14\.0 HD/);
+  assert.match(html, /14 pulgadas/);
+  assert.doesNotMatch(html, /Bienvenido|pantalla\|P1/);
 });
 
 test('la pantalla del cliente es privada y la cámara solo se permite en la página del vendedor', () => {

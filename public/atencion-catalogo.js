@@ -94,12 +94,20 @@
 
   // Lo que ve el cliente en su pantalla (atencion-pantalla.js): los mismos filtros, para que señale su punta, y los productos que van quedando.
   function paraCliente() {
-    const items = S.datos[S.tipo]?.items || [];
+    const items = S.datos[S.tipo]?.items;
+    if (!items) return null; // todavía cargando
     return {
       tipo: S.tipo,
       grupos: F.opciones(S.tipo, items, S.sel, S.buscado).map((g) => ({ f: g.f, titulo: g.titulo, opciones: g.opciones.map((o) => ({ ...o, imagen: g.f === 'punta' ? fotoPunta(o.v) : o.foto })) })),
-      productos: viendo().visibles.map((i) => ({ ...i, especificaciones: especificaciones(S.tipo, i.filtros).filter(Boolean) })),
+      // Sin nada marcado se muestran los de la colección, como en la tienda.
+      productos: (viendo().buscando ? viendo().visibles : F.resultados(items, S.sel, S.buscado)).map((i) => ({ ...i, especificaciones: especificaciones(S.tipo, i.filtros).filter(Boolean) })),
     };
+  }
+
+  // Título y foto de algo del catálogo, para mostrarlo en el carrito del cliente.
+  function detalle(tipo, sku) {
+    const i = S.datos[tipo]?.items.find((x) => String(x.sku).toUpperCase() === String(sku).toUpperCase());
+    return i ? { titulo: i.titulo, imagen: i.imagen } : null;
   }
 
   // Contenido de #resultado en este camino. caja = la caja «Esta atención»; sugerencia = lo que se le puede ofrecer además (va entre filtros y productos,
@@ -145,5 +153,5 @@
     $('resultado').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
   }
 
-  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, viendo, paraCliente, porEtiqueta, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
+  window.CATALOGO_UI = { iniciar, html, clic, chipsTipo, sugerir, ver, viendo, paraCliente, detalle, porEtiqueta, abrir: () => { cargar(S.tipo); }, reiniciar: () => { S.sel = {}; S.buscado = ''; S.limite = PASO; $('buscarCatalogo').value = ''; } };
 })();

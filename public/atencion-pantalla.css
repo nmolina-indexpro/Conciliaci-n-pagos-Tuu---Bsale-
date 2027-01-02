@@ -85,19 +85,24 @@
 .cl-ofertas{display:flex;flex-wrap:wrap;gap:.625rem;}
 .cl-oferta{flex:1 1 13rem;min-width:0;background:#fff;color:#1b2a41;border-radius:.7rem;padding:.6rem .7rem;}
 .cl-oferta--2{flex:2 1 23rem;}
+.cl-coleccion .cl-oferta--2{flex-basis:27rem;} /* junto a los filtros hay menos ancho: que baje de fila antes que cortar los nombres */
 .cl-oferta h3{font-size:.98rem;font-weight:700;color:#0b2a6b;}
 .cl-oferta p{font-size:.76rem;color:#5b6b86;margin-bottom:.45rem;}
 .cl-of-items{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.6rem;}
 .cl-of-item{display:flex;gap:.5rem;min-width:0;border-radius:.5rem;}
 .cl-of-item.cl-elegida{background:#f5f9ff;outline:2px solid #0b57d0;outline-offset:2px;}
-.cl-of-item .cl-nombre{font-size:.82rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
+.cl-of-item .cl-nombre{font-size:.82rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;}
 .cl-of-item .cl-precios small{font-size:.72rem;color:#5b6b86;}
 .cl-of-item .cl-elegido{margin-left:0;align-self:flex-start;}
 
 /* Lo que lleva */
 .cl-carro{width:17rem;flex:none;margin-top:1rem;border:1px solid #e0e5ea;border-radius:.75rem;padding:1rem;background:#fff;box-shadow:0 .25rem 1rem #0b2a6b12;}
 .cl-carro h2{font-size:1.1rem;color:#0b2a6b;margin-bottom:.5rem;}
-.cl-linea{display:flex;justify-content:space-between;gap:.75rem;padding:.5rem 0;border-bottom:1px solid #e6ebf2;font-size:.9rem;}
+.cl-linea{display:flex;align-items:center;gap:.55rem;padding:.45rem 0;border-bottom:1px solid #e6ebf2;font-size:.85rem;}
+.cl-linea img{flex:none;width:2.8rem;height:2.8rem;object-fit:contain;border-radius:.35rem;}
+.cl-linea-info{flex:1;min-width:0;}
+.cl-linea-info span{display:block;font-weight:700;}
+.cl-linea-info small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
 .cl-linea b,.cl-total b{white-space:nowrap;}
 .cl-total{display:flex;justify-content:space-between;font-size:1.45rem;font-weight:700;margin:.7rem 0 .15rem;}
 .cl-carro small{font-size:.75rem;color:#5b6b86;}
