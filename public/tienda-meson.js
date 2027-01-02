@@ -114,6 +114,10 @@
     const sombra = anfitrion.attachShadow({ mode: 'open' });
     sombra.innerHTML = `<style>${ESTILO}</style><div class="raiz"></div>`;
     document.body.append(anfitrion);
+    // En la pestaña del vendedor sobran los botones para clientes (chat y WhatsApp): quedaban debajo de la burbuja.
+    const sinChats = document.createElement('style');
+    sinChats.textContent = '#erp-chat-raiz,#erp-wa-raiz{display:none!important}';
+    document.head.append(sinChats);
     montado = sombra.querySelector('.raiz');
     montado.addEventListener('click', (e) => {
       const b = e.target.closest('button');
