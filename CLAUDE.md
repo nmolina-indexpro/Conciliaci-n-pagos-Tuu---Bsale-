@@ -241,6 +241,12 @@ ciertos días (o es instantánea), debe figurar en `PROGRAMACION_NOTIFICACION` (
 avisan si la configuración guardada no se cumpliría. Al agregar o cambiar un cron de una notificación, actualizar esa lista. Nunca asumir en un handler que corre un día fijo
 (calcular las fechas a partir de hoy en Chile).
 
+## Reseñas y puntos después de la compra
+`lib/resenas.js` + `public/resenas-clientes.html` (Comercial > Reseñas y puntos, `?recurso=resenas-clientes`) + página pública `public/resena.html` (`?recurso=resenas-publico`) + cron `resenas-cron`.
+Compra de Bsale → espera → correo con estrellas (SES) → reseña → puntos en Bsale (`PUT clients/points.json`, type 0 suma) → correo de premio. El envío arranca APAGADO. La reseña se publica en Judge.me solo a
+mano (la API no permite borrarla ni marcarla verificada; requiere `JUDGEME_PRIVATE_TOKEN`). Premio igual con cualquier nota. Un GET del enlace nunca cambia nada (escáneres de correo). Los correos automáticos de reseña de Judge.me
+deben apagarse al activar este envío para no escribir dos veces. Pruebas: `tests/resenas/` (Bsale, SES y Judge.me simulados).
+
 ## Atención en mesón (ficha del equipo del cliente)
 `public/atencion-meson.html` (Comercial > Atención en mesón) + `?recurso=atencion-meson` (`lib/atencion-meson.js`). **Mientras se prueba es privada del dueño** (`lib/acceso-privado.js`:
 middleware, API y enlace del menú; fuera de `PAGINAS_DISPONIBLES`/`GRUPOS_PAGINAS`). Para abrirla a los vendedores hay que sacarla de ahí, sumarla a los perfiles, dejar «Configurar» y la tabla por
