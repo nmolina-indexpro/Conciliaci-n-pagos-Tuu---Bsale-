@@ -276,7 +276,7 @@ Formas de pago: solo las de `FORMAS_PAGO` (pedido del dueño); la que no calce p
 en Bsale («solo en Bsale», sin foto). Lo agregado entra a «Esta atención» con su miniatura y sigue hasta el documento; cargadores y baterías llevan su calidad (Original, Daxis o Alternativo).
 **Vender desde la tienda web** (`public/atencion-tienda.js` en el ERP, `public/tienda-meson.js` en indexstore.cl, `accion=de-tienda`): «Buscar en la tienda web» abre la
 tienda con `?meson=1`; un cargador de pocas líneas en `layout/theme.liquid` trae el script del ERP solo en esa pestaña. La burbuja «Venta» y el «+» de cada producto aparecen
-recién cuando el ERP contesta (`postMessage` entre las dos pestañas, con el origen verificado en ambos lados): un cliente no ve nada. La tienda solo manda qué ficha se tocó;
+recién cuando el ERP contesta (`postMessage` entre las dos pestañas, con el origen verificado en ambos lados): un cliente no ve nada. En esa pestaña se esconde lo que es solo para el cliente (avisos de arriba, redes, mapa, guías, «foto por WhatsApp»; lista `SOBRAN`). La tienda solo manda qué ficha se tocó;
 nombre, precio y stock los resuelve el ERP (`productoDeTienda`, con las fichas por modelo apuntando a su repuesto real). La lista vive en la atención abierta, no en la tienda.
 **Cliente del documento** (`lib/atencion-clientes.js`, `accion=clientes`): como en Bsale, se busca por nombre, RUT o correo (sobre la copia `bsale_clientes_puntos`) o se crea como persona o empresa. Boleta: RUT, nombres y
 apellidos, salvo «No entrega sus datos»; factura: RUT, razón social, giro, dirección, comuna y ciudad.

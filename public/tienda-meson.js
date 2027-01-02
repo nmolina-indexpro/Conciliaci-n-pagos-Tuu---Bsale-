@@ -113,7 +113,22 @@
     .opcion{text-align:left;border:1px solid #cfd8e3;border-radius:8px;background:#fff;color:#1b2a41;font-size:12px;padding:8px 10px;min-height:44px}
     .volver{min-height:44px;border:0;border-radius:8px;background:${VERDE};color:#fff;font-size:13px;font-weight:700}`;
 
+  // En la pestaña del vendedor sobra lo que está para convencer o ubicar al cliente: los dos avisos de arriba, Instagram, mapa, guías, la franja
+  // de horario y los «mándanos una foto por WhatsApp». Del pie queda solo el bloque de enlaces. Si el tema cambia esos bloques, revisar esta lista.
+  const SOBRAN = [
+    '[id$="__barra_aviso_repuestos"]', '[id$="__ix_barra_util"]',
+    '.shopify-section-group-footer-group:not(.section-footer)',
+    '[id$="__custom_liquid_MJCr4B"]', '[id$="__home27_instagram"]', '[id$="__home27_tienda"]', '[id$="__blog"]',
+    '.cc-ayuda', '.cc-dialogo-wa',
+  ];
+  function limpiar() {
+    const hoja = document.createElement('style');
+    hoja.textContent = `${SOBRAN.join(',')}{display:none!important}`;
+    document.head.append(hoja);
+  }
+
   function montar() {
+    limpiar();
     // Etiqueta propia y display fijo: el tema esconde los «div» vacíos y se llevaba la burbuja entera.
     const anfitrion = document.createElement('meson-venta');
     anfitrion.style.cssText = 'display:block!important';
