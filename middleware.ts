@@ -31,6 +31,7 @@ const RUTAS_PUBLICAS = new Set([
   '/chat-widget.js', // widget del chat en vivo que carga indexstore.cl
   '/erp-formularios.js', // script de Formularios (Soporte > Formularios) que carga indexstore.cl
   '/wa-widget.js', // widget flotante de WhatsApp (Análisis > Widget WhatsApp) que carga indexstore.cl
+  '/tienda-meson.js', // burbuja «Venta» del mesón en indexstore.cl (solo actúa si la tienda se abrió desde el ERP)
   '/formulario.html', // página pública de un formulario del ERP (enlace para compartir)
   '/mi-devolucion.html', // página pública «Mi devolución» (lib/devolucion-publica.js)
   '/resena.html', // página pública donde el cliente deja su reseña (lib/resenas.js)

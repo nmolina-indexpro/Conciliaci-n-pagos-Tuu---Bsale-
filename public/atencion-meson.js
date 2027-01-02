@@ -15,6 +15,7 @@
   const B = window.BUSCADOR;
   const Q = window.ETIQUETA; // «Leer etiqueta» con la cámara (atencion-etiqueta.js)
   const P = window.PANTALLA; // lo que ve el cliente en el segundo monitor (atencion-pantalla.js)
+  const T = window.TIENDA_UI; // la tienda web abierta desde aquí, con su burbuja «Venta» (atencion-tienda.js)
   const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], detalles: {}, fundasPantalla: null, cliente: false, pedido: 0, estimando: false, ofrecer: true, busqueda: [], datosCliente: null, indice: { modelos: [], servicios: [] } };
   try { const u = Number(localStorage.getItem('atencionUmbral')); if (u >= 3 && u <= 6) E.umbral = u; } catch { /* almacenamiento bloqueado */ }
 
@@ -194,7 +195,7 @@
     if (!window.open('atencion-cliente.html', 'pantallaCliente', 'popup,width=1280,height=720')) estado('El navegador bloqueó la ventana. Permite las ventanas emergentes de esta página.', true);
   });
 
-  function pintar() { pintarPagina(); publicar(); }
+  function pintar() { pintarPagina(); publicar(); T.publicar(); }
 
   function pintarPagina() {
     $('vino').innerHTML = VINO.map(([k, v]) => `<button type="button" class="chip" data-vino="${k}" aria-pressed="${E.vino === k}">${v}</button>`).join('');
@@ -372,16 +373,19 @@
     if ((p.tipo === 'cargador' || p.tipo === 'bateria') && !/original|daxis|alternativ/i.test(nombre)) {
       nombre += ' - ' + { original: 'Original', daxis: 'Daxis', alternativo: 'Alternativo' }[A.calidadDe(p.sku, p.titulo)];
     }
-    if (E.lista.some((x) => x.id.split('|')[1].toUpperCase() === p.sku)) return avisoOtro('Ya está en la atención. La cantidad se cambia al emitir.', true);
-    if (!(p.precio > 0)) return avisoOtro('Ese producto no tiene precio publicado: revísalo en Bsale.', true);
-    E.detalles[id] = { titulo: nombre, imagen: p.imagen };
+    const responder = (texto, falta) => { avisoOtro(texto, falta); return { texto, falta: !!falta }; };
+    if (E.lista.some((x) => x.id.split('|')[1].toUpperCase() === p.sku)) return responder('Ya está en la atención. La cantidad se cambia al emitir.', true);
+    if (!(p.precio > 0)) return responder('Ese producto no tiene precio publicado: revísalo en Bsale.', true);
+    E.detalles[id] = { titulo: nombre, imagen: p.imagen, handle: p.handle };
     E.lista = E.lista.concat([{ id, nombre, precio: p.precio, catalogo: true }]);
     // Si no había marcado qué vino a buscar, se toma lo primero que agrega (se cambia arriba).
     if (!E.vino) E.vino = ['cargador', 'bateria', 'pantalla', 'servicio'].includes(p.tipo) ? p.tipo : 'producto';
     if (E.camino === 'caracteristicas') E.ofrecer = true;
-    avisoOtro(`Agregado: ${nombre}${p.stock === 0 && p.tipo !== 'servicio' ? ' (sin stock en la tienda: revísalo)' : ''}`, p.stock === 0 && p.tipo !== 'servicio');
+    const agotado = p.stock === 0 && p.tipo !== 'servicio';
+    const respuesta = responder(`Agregado: ${nombre}${agotado ? ' (sin stock en la tienda: revísalo)' : ''}`, agotado);
     pintar();
     buscarFundas();
+    return respuesta;
   }
 
   function nueva(mensaje) {
@@ -440,6 +444,12 @@
     exacta: (p, texto) => p.sku === texto.toUpperCase(),
     alCambiar: (opciones) => { E.busqueda = opciones.map((o) => o.valor); publicar(); },
   });
+  const quitarDeAtencion = (id) => { if (E.lista.some((x) => x.id === id)) alternar(id); };
+  T.iniciar({
+    api, agregar: agregarProducto, quitar: quitarDeAtencion,
+    lista: () => E.lista.map((x) => ({ id: x.id, nombre: x.nombre, precio: x.precio, imagen: E.detalles[x.id]?.imagen || null, handle: E.detalles[x.id]?.handle || null })),
+    aviso: (texto) => estado(texto, true),
+  });
   cargarIndice();
   Q.iniciar({
     api,
@@ -453,7 +463,7 @@
       return sin;
     },
   });
-  D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); }, (datos) => { E.datosCliente = datos; publicar(); }, (id) => { if (E.lista.some((x) => x.id === id)) alternar(id); });
+  D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); }, (datos) => { E.datosCliente = datos; publicar(); }, quitarDeAtencion);
   pintar();
   M.iniciar(pintar);
   cargarSesionUsuario();
