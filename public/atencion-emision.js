@@ -48,7 +48,7 @@
     // Si quedó un documento en duda se retoma ese: reintentarlo no lo duplica.
     if (!S || (!S.duda && S.firma !== firma) || S.listo) {
       S = {
-        firma, clave: clave(), tipo: 'boleta', paso: 'formulario', pidio: pedido.pidio, equipo: pedido.equipo || '', cliente: clienteVacio(), existente: null, buscadoRut: '',
+        firma, clave: clave(), tipo: 'boleta', paso: 'formulario', pidio: pedido.pidio, equipo: pedido.equipo || '', cliente: clienteVacio(), existente: null, buscadoRut: '', elegidoId: null, varios: null,
         persona: '', nuevo: false, sinDatos: false, busca: '', avisoRut: '', verDireccion: false,
         lineas: pedido.lista.map((x) => { const [tipo, sku] = x.id.split('|'); return { tipo, sku, nombre: x.nombre, imagen: urlSegura(x.imagen), precio: x.precio, cantidad: 1, precioCarro: x.precio, precioLista: null, stock: null, enBsale: null }; }),
         datos: null, pagos: [{ medioId: '', monto: 0 }], vendedorId: '', error: '', ocupado: false, duda: false, listo: null,
@@ -88,7 +88,7 @@
   function datosCliente() {
     const c = S.cliente;
     if (sinCliente()) return { rut: '' };
-    if (S.existente) return { rut: c.rut.trim() };
+    if (S.existente) return { rut: c.rut.trim(), ...(S.elegidoId ? { id: S.elegidoId } : {}) };
     const empresa = esEmpresa();
     return { ...c, rut: c.rut.trim(), empresa, ...(empresa ? { nombre: '', apellido: '' } : { razonSocial: '', giro: '' }) };
   }
@@ -108,12 +108,18 @@
     const rut = S.cliente.rut.trim();
     if (!rutCompleto(rut) || rut === S.buscadoRut) return;
     const doc = S;
-    doc.buscadoRut = rut; doc.existente = null; doc.error = ''; avisoRut('Buscando en Bsale…');
-    const r = await api('emision-cliente', { query: '&rut=' + encodeURIComponent(rut) });
+    doc.buscadoRut = rut; doc.existente = null; doc.varios = null; doc.error = ''; avisoRut('Buscando en Bsale…');
+    const r = await api('emision-cliente', { query: '&rut=' + encodeURIComponent(rut) + (doc.elegidoId ? '&id=' + doc.elegidoId : '') });
     if (S !== doc || doc.cliente.rut.trim() !== rut) return;
     if (r.error) { doc.error = r.error; doc.buscadoRut = ''; avisoRut(''); pintar(); return; }
     doc.cliente.rut = r.rut; doc.buscadoRut = r.rut; doc.busca = '';
-    if (r.existe) { doc.existente = r.cliente; doc.nuevo = false; doc.avisoRut = ''; pintar(); return; }
+    if (r.existe) { doc.existente = r.cliente; doc.elegidoId = r.id; doc.nuevo = false; doc.avisoRut = ''; pintar(); return; }
+    // RUT compartido por varios clientes: no se adivina cuál es.
+    if (r.varios) {
+      doc.varios = r.varios; doc.nuevo = false;
+      doc.avisoRut = r.varios.length ? 'Varios clientes usan este RUT: elige cuál es.' : 'Es un RUT genérico: busca al cliente por nombre o correo.';
+      pintar(); return;
+    }
     const estaba = doc.nuevo;
     doc.nuevo = true; doc.avisoRut = 'No está en Bsale: completa sus datos.';
     // Si el formulario ya está a la vista no se repinta entero, para no sacarlo del campo donde está escribiendo.
@@ -127,7 +133,7 @@
   }
   function elegirCliente(c) {
     Object.assign(S.cliente, clienteVacio(), { rut: c.rut });
-    S.busca = ''; S.buscadoRut = ''; S.persona = '';
+    S.busca = ''; S.buscadoRut = ''; S.persona = ''; S.elegidoId = c.id || null; S.varios = null;
     if (rutCompleto(c.rut)) buscarRut();
     else { S.nuevo = true; S.avisoRut = 'El RUT guardado no es válido: corrígelo.'; pintar(); }
   }
@@ -142,6 +148,7 @@
   function faltaCliente() {
     const c = S.cliente, factura = S.tipo === 'factura';
     if (sinCliente() || S.existente) return '';
+    if (S.varios) return S.varios.length ? 'Elige cuál de los clientes es.' : `Con ese RUT genérico no se puede: busca al cliente por nombre o correo${factura ? '' : ', o marca que no entrega sus datos'}.`;
     if (!c.rut.trim()) return factura ? 'Busca o crea la empresa por su RUT.' : 'Busca o crea al cliente, o marca que no entrega sus datos.';
     if (!rutCompleto(c.rut)) return 'Revisa el RUT.';
     if (factura) { if (![c.razonSocial, c.giro, c.direccion, c.comuna, c.ciudad].every((x) => x.trim())) return 'Completa los datos de la factura.'; }
@@ -181,7 +188,8 @@
     }
     const buscador = `<div class="con-sug"><input type="search" id="emBusca" value="${esc(S.busca)}" maxlength="60" autocomplete="off" placeholder="Cliente: nombre, RUT o correo" aria-label="Buscar cliente por nombre, RUT o correo"></div>
       <div class="nota-ficha" id="emAvisoRut" role="status">${esc(S.avisoRut)}</div>`;
-    if (!S.nuevo) return `<div class="em-bloque">${cabeza}${buscador}<button type="button" class="btn-ghost" data-em="nuevo">Cliente nuevo</button></div>`;
+    const varios = S.varios?.length ? `<div class="em-varios">${S.varios.map((v, n) => `<button type="button" data-em="vario" data-n="${n}"><b>${esc(v.nombre)}</b>${v.email ? ` <span class="det">${esc(v.email)}</span>` : ''}</button>`).join('')}</div>` : '';
+    if (!S.nuevo) return `<div class="em-bloque">${cabeza}${buscador}${varios}<button type="button" class="btn-ghost" data-em="nuevo">Cliente nuevo</button></div>`;
     const empresa = (S.pintadoEmpresa = esEmpresa());
     const personas = factura ? '' : `<div class="chips">${[['persona', 'Persona'], ['empresa', 'Empresa']].map(([k, v]) => `<button type="button" class="chip" data-em="persona" data-v="${k}" aria-pressed="${empresa === (k === 'empresa')}">${v}</button>`).join('')}</div>`;
     const obligado = factura ? ' *' : '';
@@ -302,7 +310,7 @@
       if (t.id === 'em-sin') return;
       if (t.dataset.clienteCampo) {
         S.cliente[t.dataset.clienteCampo] = t.value;
-        if (t.dataset.clienteCampo === 'rut' && t.value.trim() !== S.buscadoRut) { S.existente = null; avisoRut(''); }
+        if (t.dataset.clienteCampo === 'rut' && t.value.trim() !== S.buscadoRut) { S.existente = null; S.elegidoId = null; S.varios = null; avisoRut(''); }
         // La comuna elegida de la lista completa la ciudad.
         const comuna = t.dataset.clienteCampo === 'comuna' && (S.datos?.comunas || []).find(([c]) => c.toLowerCase() === t.value.trim().toLowerCase());
         if (comuna) { S.cliente.ciudad = comuna[1]; if ($('em-ciudad')) $('em-ciudad').value = comuna[1]; }
@@ -330,9 +338,11 @@
         // Lo que ya escribió en el buscador pasa al formulario.
         const escrito = S.busca.trim(), arroba = escrito.includes('@'), numero = /^[\d.\s-]+[kK]?$/.test(escrito);
         if (escrito) { if (numero) S.cliente.rut = escrito; else if (arroba) S.cliente.email = escrito; else { const [primero, ...resto] = escrito.split(/\s+/); S.cliente.nombre = primero; S.cliente.apellido = resto.join(' '); } }
-        S.nuevo = true; S.busca = ''; S.avisoRut = ''; pintar(); $('em-rut')?.focus(); buscarRut();
+        if (S.varios) S.cliente.rut = '';
+        S.nuevo = true; S.busca = ''; S.avisoRut = ''; S.buscadoRut = ''; S.elegidoId = null; S.varios = null; pintar(); $('em-rut')?.focus(); buscarRut();
       }
-      else if (accion === 'otro-cliente') { S.cliente = clienteVacio(); S.existente = null; S.buscadoRut = ''; S.nuevo = false; S.persona = ''; S.avisoRut = ''; pintar(); $('emBusca')?.focus(); }
+      else if (accion === 'vario') elegirCliente({ rut: S.cliente.rut.trim(), id: S.varios[Number(b.dataset.n)].id });
+      else if (accion === 'otro-cliente') { S.cliente = clienteVacio(); S.existente = null; S.elegidoId = null; S.varios = null; S.buscadoRut = ''; S.nuevo = false; S.persona = ''; S.avisoRut = ''; pintar(); $('emBusca')?.focus(); }
       else if (accion === 'persona') { S.persona = b.dataset.v; pintar(); }
       else if (accion === 'direccion') S.verDireccion = !S.verDireccion;
       else if (accion === 'dividir') { S.pagos = montos().concat({ medioId: '', monto: 0 }); pintar(); }

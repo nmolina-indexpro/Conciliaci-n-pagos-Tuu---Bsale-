@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { buscarProductos, consultasDe, conTildes, tipoDe } from '../../lib/atencion-productos.js';
 import { buscarClientes } from '../../lib/atencion-clientes.js';
-import { limpiarCliente, limpiarLineas, armarCuerpo } from '../../lib/atencion-emision.js';
+import { limpiarCliente, limpiarLineas, armarCuerpo, buscarCliente } from '../../lib/atencion-emision.js';
 import P from '../../public/atencion-pantalla.js';
 
 const foto = (n) => ({ preview: { image: { url: `https://cdn.shopify.com/${n}.jpg` } } });
@@ -74,7 +74,7 @@ async function baseClientes() {
 
 test('el cliente se encuentra por nombre sin tildes, por correo o por el comienzo del RUT', async () => {
   const sql = await baseClientes();
-  assert.deepEqual((await buscarClientes(sql, 'nandu ana')).clientes, [{ rut: '11.111.111-1', nombre: 'Ana Ñandú Prueba', email: 'ana@ejemplo.test' }]);
+  assert.deepEqual((await buscarClientes(sql, 'nandu ana')).clientes, [{ id: 1, rut: '11.111.111-1', nombre: 'Ana Ñandú Prueba', email: 'ana@ejemplo.test' }]);
   assert.equal((await buscarClientes(sql, '11111111')).clientes.length, 1);
   assert.equal((await buscarClientes(sql, '76.000')).clientes[0].nombre, 'Comercial Inventada SpA');
   assert.deepEqual((await buscarClientes(sql, 'sin rut')).clientes, []);
@@ -137,4 +137,45 @@ test('sus datos se le muestran para revisarlos; los de un cliente guardado van m
   const guardado = P.vista({ cliente: { documento: 'Factura', guardado: true, datos: { rut: '11111111-1', nombre: 'Comercial Inventada', razonSocial: 'Comercial Inventada', direccion: 'Calle 1', email: 'compras@ejemplo.test', telefono: '900001234' } } });
   assert.deepEqual(guardado.datos.filas, [['Nombre', 'Comercial Inventada'], ['RUT', '11111111-1'], ['Correo', 'co•••@ejemplo.test'], ['Teléfono', '•••• 1234']]);
   assert.equal(P.vista().datos, null);
+});
+
+// Bsale simulado con varios clientes bajo el mismo RUT (en Bsale el RUT no es único).
+function bsaleConRepetidos(clientes) {
+  return async (ruta) => {
+    const id = /^\/clients\/(\d+)\.json/.exec(ruta)?.[1];
+    const cuerpo = id ? clientes.find((c) => c.id === Number(id)) || {}
+      : ruta.startsWith('/clients.json') ? { items: clientes.filter((c) => c.code === decodeURIComponent(/code=([^&]*)/.exec(ruta)[1])) }
+        : ruta.startsWith('/document_types') ? { items: [{ id: 1, name: 'BOLETA', codeSii: 39, state: 0 }] }
+          : ruta.startsWith('/variants') ? { items: [{ id: 7, code: 'AB1', state: 0 }] } : { items: [] };
+    return { ok: true, status: 200, json: async () => cuerpo };
+  };
+}
+const repetidos = (code) => [{ id: 41, code, firstName: 'Otra', lastName: 'Persona', email: 'otra@ejemplo.test' }, { id: 42, code, firstName: 'Ana', lastName: 'Prueba', email: 'ana@ejemplo.test' }];
+const venta = (cliente) => ({ tipo: 'boleta', cliente, lineas: [{ sku: 'AB1', nombre: 'X', tipo: 'producto', cantidad: 1, precio: 1000 }], pagos: [{ medioId: 1, monto: 1000 }] });
+const armarCon = (bsale, cliente) => armarCuerpo(bsale, { officeId: 1, listaId: null }, venta(cliente), 'clave-prueba-2');
+
+test('el cliente elegido en la lista es el de su id, aunque otros tengan el mismo RUT', async () => {
+  for (const code of ['55555555-5', '11111111-1']) {
+    const bsale = bsaleConRepetidos(repetidos(code));
+    const ficha = await buscarCliente(bsale, code, 42);
+    assert.deepEqual([ficha.id, ficha.cliente.nombre, ficha.cliente.email], [42, 'Ana Prueba', 'ana@ejemplo.test']);
+    assert.equal((await armarCon(bsale, { rut: code, id: 42 })).cuerpo.clientId, 42);
+  }
+});
+
+test('por RUT nunca se toma el primero: si lo comparten varios hay que elegir', async () => {
+  for (const code of ['55555555-5', '11111111-1']) {
+    const bsale = bsaleConRepetidos(repetidos(code));
+    const r = await buscarCliente(bsale, code);
+    assert.equal(r.existe, false);
+    assert.deepEqual(r.varios.map((c) => c.id), [41, 42]);
+    assert.match((await armarCon(bsale, { rut: code })).error, /varios clientes/);
+  }
+  // Un RUT genérico sin elegir a nadie tampoco sirve aunque en Bsale haya uno solo o ninguno.
+  assert.match((await armarCon(bsaleConRepetidos([]), { rut: '66666666-6', nombre: 'Ana', apellido: 'Prueba' })).error, /genérico/);
+});
+
+test('si el cliente elegido ya no calza con el RUT del formulario, no se emite', async () => {
+  const bsale = bsaleConRepetidos(repetidos('11111111-1'));
+  assert.match((await armarCon(bsale, { rut: '22222222-2', id: 42 })).error, /búscalo de nuevo/);
 });
