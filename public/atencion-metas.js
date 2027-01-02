@@ -59,10 +59,13 @@
     const extras = pidio ? marcados.filter((i) => !i.base) : [];
     const ganas = extras.reduce((a, i) => a + A.comision(i.precio, cfg.porcentaje), 0);
     const total = E.lista.reduce((a, x) => a + x.precio, 0);
-    const lineas = marcados.map((i) => `<div class="linea"><div>${esc(i.nombre)}${pidio ? (i.base ? '<small>lo que pidió</small>' : `<small class="gana">agregado · +${A.pesos(A.comision(i.precio, cfg.porcentaje))}</small>`) : ''}</div><span>${A.pesos(i.precio)}</span></div>`).join('');
+    const lineas = marcados.map((i, n) => {
+      const x = E.lista[n], imagen = E.detalles?.[x.id]?.imagen;
+      return `<div class="linea">${/^https:\/\//i.test(imagen || '') ? `<img src="${esc(imagen)}" alt="">` : '<i class="sin-foto-mini"></i>'}<div>${esc(i.nombre)}${pidio ? (i.base ? '<small>lo que pidió</small>' : `<small class="gana">agregado · +${A.pesos(A.comision(i.precio, cfg.porcentaje))}</small>`) : ''}</div><span>${A.pesos(i.precio)}</span><button type="button" class="quitar" data-quitar="${esc(x.id)}" aria-label="Quitar ${esc(i.nombre)}">×</button></div>`;
+    }).join('');
     const notas = [E.lista.some((x) => x.id.startsWith('pantalla|')) && 'La instalación de la pantalla es gratis.', E.lista.some((x) => x.id.startsWith('bateria|')) && 'Instalación de batería: confirmar el precio.'].filter(Boolean);
     const hechos = yo(S.actual).confirmados;
-    return `<div class="panel ficha"><h3>Esta atención</h3>${lineas || '<div class="nota-ficha">Todavía no hay productos. Usa «Agregar».</div>'}
+    return `<div class="panel ficha"><h3>Esta atención</h3>${lineas || '<div class="nota-ficha">Todavía no hay productos. Usa «Agregar» o el buscador de la tienda.</div>'}
       <div class="total"><span>Total</span><span>${A.pesos(total)}</span></div>
       ${ganas ? `<div class="ganas"><span>Ganas al confirmarse</span><b>${A.pesos(ganas)}</b></div>` : ''}
       ${progreso(hechos, cfg.niveles)}

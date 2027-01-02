@@ -43,36 +43,63 @@
   // ---- En la página ----
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  // opciones(texto) -> [{ valor, titulo, nota?, imagen? }]; elegir(valor). El campo va dentro de un contenedor .con-sug.
-  function sugeridor(campo, { opciones, elegir }) {
+  // opciones(texto) -> [{ valor, titulo, nota?, imagen? }] o una promesa con eso; elegir(valor). El campo va dentro de un contenedor .con-sug.
+  // pausa = milisegundos sin escribir antes de consultar; exacta(valor, texto) = «es justo ese» (Enter lo toma, p. ej. un código leído con pistola);
+  // alCambiar(lista) avisa qué se está mostrando; fotos = reservar el espacio de la foto aunque no haya.
+  function sugeridor(campo, { opciones, elegir, pausa = 0, exacta = null, alCambiar = () => {}, fotos = false }) {
     const caja = document.createElement('div');
-    caja.className = 'sug'; caja.id = campo.id + 'Sug'; caja.setAttribute('role', 'listbox'); caja.hidden = true;
+    caja.className = fotos ? 'sug grande' : 'sug'; caja.id = campo.id + 'Sug'; caja.setAttribute('role', 'listbox'); caja.hidden = true;
     campo.after(caja);
     campo.setAttribute('role', 'combobox'); campo.setAttribute('aria-controls', caja.id); campo.setAttribute('aria-expanded', 'false');
-    let lista = [], marcada = -1;
-    const cerrar = () => { caja.hidden = true; marcada = -1; campo.setAttribute('aria-expanded', 'false'); campo.removeAttribute('aria-activedescendant'); };
+    let lista = [], marcada = -1, vuelta = 0, reloj = 0, deTexto = '', conEnter = '';
+    function ocultar() {
+      const estaba = !caja.hidden;
+      caja.hidden = true; marcada = -1; campo.setAttribute('aria-expanded', 'false'); campo.removeAttribute('aria-activedescendant');
+      if (estaba) alCambiar([]);
+    }
+    const cerrar = () => { vuelta++; clearTimeout(reloj); conEnter = ''; ocultar(); };
+    const foto = (o) => (/^https:\/\//i.test(o.imagen || '') ? `<img src="${esc(o.imagen)}" alt="" width="40" height="40">` : fotos ? '<i class="sin-foto-mini"></i>' : '');
     function pintar() {
       caja.innerHTML = lista.map((o, i) => `<div role="option" id="${caja.id}-${i}" data-n="${i}" aria-selected="${i === marcada}">
-          ${/^https:\/\//i.test(o.imagen || '') ? `<img src="${esc(o.imagen)}" alt="" width="40" height="40">` : ''}
+          ${foto(o)}
           <span><b>${esc(o.titulo)}</b>${o.nota ? `<small>${esc(o.nota)}</small>` : ''}</span></div>`).join('');
       if (marcada >= 0) campo.setAttribute('aria-activedescendant', `${caja.id}-${marcada}`);
     }
+    const laExacta = (texto) => (exacta ? lista.findIndex((o) => exacta(o.valor, texto)) : -1);
+    function recibir(nuevas, texto) {
+      lista = nuevas || []; deTexto = texto; marcada = -1;
+      if (!lista.length) return ocultar();
+      pintar(); caja.hidden = false; campo.setAttribute('aria-expanded', 'true'); alCambiar(lista);
+      if (conEnter === texto && laExacta(texto) >= 0) tomar(laExacta(texto));
+    }
     function actualizar() {
-      lista = campo.value.trim().length >= 2 ? opciones(campo.value) : [];
-      marcada = -1;
-      if (!lista.length) return cerrar();
-      pintar(); caja.hidden = false; campo.setAttribute('aria-expanded', 'true');
+      const texto = campo.value.trim(), n = ++vuelta;
+      clearTimeout(reloj); conEnter = '';
+      if (texto.length < 2) return ocultar();
+      const consultar = () => {
+        const r = opciones(campo.value);
+        if (r && typeof r.then === 'function') r.then((x) => { if (n === vuelta) recibir(x, texto); }, () => {});
+        else recibir(r, texto);
+      };
+      if (pausa) reloj = setTimeout(consultar, pausa); else consultar();
     }
     function tomar(i) { const o = lista[i]; cerrar(); if (o) elegir(o.valor); }
     campo.addEventListener('input', actualizar);
     campo.addEventListener('focus', actualizar);
     campo.addEventListener('blur', cerrar);
     campo.addEventListener('keydown', (e) => {
-      if (caja.hidden) return;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); marcada = (marcada + (e.key === 'ArrowDown' ? 1 : marcada < 0 ? 0 : -1) + lista.length) % lista.length; pintar(); }
-      else if (e.key === 'Enter' && marcada >= 0) { e.preventDefault(); tomar(marcada); }
-      else if (e.key === 'Enter') cerrar(); // sin opción marcada se busca lo escrito
-      else if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
+      const abierta = !caja.hidden;
+      if (abierta && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); marcada = (marcada + (e.key === 'ArrowDown' ? 1 : marcada < 0 ? 0 : -1) + lista.length) % lista.length; pintar(); }
+      else if (abierta && e.key === 'Enter' && marcada >= 0) { e.preventDefault(); tomar(marcada); }
+      else if (e.key === 'Enter' && exacta) {
+        e.preventDefault();
+        const texto = campo.value.trim();
+        if (!abierta || deTexto !== texto) conEnter = texto; // todavía no llegan los resultados de lo escrito
+        else if (laExacta(texto) >= 0) tomar(laExacta(texto));
+        else { marcada = 0; pintar(); }
+      }
+      else if (abierta && e.key === 'Enter') cerrar(); // sin opción marcada se busca lo escrito
+      else if (abierta && e.key === 'Escape') { e.preventDefault(); cerrar(); }
     });
     caja.addEventListener('mousedown', (e) => e.preventDefault()); // que el campo no pierda el foco antes del clic
     caja.addEventListener('click', (e) => { const f = e.target.closest('[data-n]'); if (f) tomar(Number(f.dataset.n)); });

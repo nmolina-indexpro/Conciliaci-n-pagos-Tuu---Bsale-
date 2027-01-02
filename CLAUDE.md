@@ -269,6 +269,11 @@ La app de la tienda del ERP no está leyendo los metaobjetos (permiso `read_meta
 (`dispatch`) y solo salen con el interruptor de Configurar encendido (arranca APAGADO, `meson_config` clave `emision`); la cotización funciona siempre y no cuenta como venta. Cada documento viaja con `salesId`
 (la clave del formulario), así Bsale no lo duplica al reintentar; un corte queda «incierto» y se reenvía idéntico. No se modifica un cliente que ya existe en Bsale. **Las pruebas usan un Bsale simulado: nunca emitir
 documentos reales para probar.**
+**Cualquier producto** (`lib/atencion-productos.js`, `accion=producto`; buscador al lado del de modelo): nombre o SKU en Shopify (la búsqueda por título distingue tildes: `conTildes` las prueba) y, si el código exacto no está,
+en Bsale («solo en Bsale», sin foto). Lo agregado entra a «Esta atención» con su miniatura y sigue hasta el documento; cargadores y baterías llevan su calidad (Original, Daxis o Alternativo).
+**Cliente del documento** (`lib/atencion-clientes.js`, `accion=clientes`): como en Bsale, se busca por nombre, RUT o correo (sobre la copia `bsale_clientes_puntos`) o se crea como persona o empresa. Boleta: RUT, nombres y
+apellidos, salvo «No entrega sus datos»; factura: RUT, razón social, giro, dirección, comuna y ciudad.
+**Lo nuevo en la pantalla del cliente:** «Estamos buscando para ti» (lo que el vendedor escribe en el buscador) y «Revisa tus datos» mientras se emite; los datos de un cliente ya guardado van medio tapados.
 **Hoja para el cliente** (`public/atencion-hoja.js`): los repuestos en stock del modelo con su calidad, precio, por qué convienen (`POR_QUE`) y la mantención. Se abre desde «Esta atención» (ahí se puede agregar) y se
 imprime sola (`#hojaImpresion` + `@media print`), también después de emitir. Necesita la ficha del equipo (se escribe el modelo, en cualquiera de los dos caminos). Los datos de contacto del pie están en `CONTACTO`.
 **Fundas** (`lib/atencion-fundas.js`): la pulgada sale de los títulos de las pantallas compatibles y la ficha trae como máximo dos fundas con stock de esa medida o apenas mayor (una económica y una mejor; stock de

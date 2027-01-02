@@ -11,11 +11,11 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const urlSegura = (u) => (/^https:\/\//i.test(String(u || '')) ? u : null);
-  const VINO = [['cargador', 'Cargador'], ['bateria', 'Batería'], ['pantalla', 'Pantalla'], ['servicio', 'Mantención']];
+  const VINO = [['cargador', 'Cargador'], ['bateria', 'Batería'], ['pantalla', 'Pantalla'], ['servicio', 'Mantención'], ['producto', 'Otro']];
   const B = window.BUSCADOR;
   const Q = window.ETIQUETA; // «Leer etiqueta» con la cámara (atencion-etiqueta.js)
   const P = window.PANTALLA; // lo que ve el cliente en el segundo monitor (atencion-pantalla.js)
-  const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], detalles: {}, fundasPantalla: null, cliente: false, pedido: 0, estimando: false, ofrecer: true, indice: { modelos: [], servicios: [] } };
+  const E = { camino: 'modelo', modelo: null, datos: null, vino: '', umbral: 6, lista: [], detalles: {}, fundasPantalla: null, cliente: false, pedido: 0, estimando: false, ofrecer: true, busqueda: [], datosCliente: null, indice: { modelos: [], servicios: [] } };
   try { const u = Number(localStorage.getItem('atencionUmbral')); if (u >= 3 && u <= 6) E.umbral = u; } catch { /* almacenamiento bloqueado */ }
 
   function estado(texto, error) { $('estado').textContent = texto || ''; $('estado').className = error ? 'err' : ''; }
@@ -177,7 +177,7 @@
 
   // «Vista cliente» en esta misma pantalla: la misma que sale en el segundo monitor.
   const yaEnviado = () => !!E.enviado && E.enviado === E.datos?.modelo;
-  const vistaActual = (catalogo = null) => P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, detalles: E.detalles, catalogo, correo: yaEnviado(), servicios: E.indice.servicios, fundas: fundasSueltas() });
+  const vistaActual = (catalogo = null) => P.vista({ equipo: E.datos, vino: E.vino, lista: E.lista, detalles: E.detalles, catalogo, correo: yaEnviado(), servicios: E.indice.servicios, fundas: fundasSueltas(), busqueda: E.busqueda, cliente: E.datosCliente });
   const vistaCliente = () => `<div class="cliente">${P.html(vistaActual())}</div>`;
 
   // Segundo monitor (atencion-cliente.html): cada vez que se repinta se le manda lo que el cliente puede ver.
@@ -316,9 +316,10 @@
       if (b.dataset.filtro || b.dataset.limpiar) plegar();
       if (C.clic(b)) return;
     }
-    if (b.dataset.emitir) D.abrir({ lista: E.lista, pidio: E.vino, equipo: E.datos?.modelo, hoja: E.datos?.ficha ? { equipo: E.datos, lista: E.lista.slice() } : null });
+    if (b.dataset.emitir) D.abrir({ lista: E.lista.map((x) => ({ ...x, imagen: E.detalles[x.id]?.imagen })), pidio: E.vino, equipo: E.datos?.modelo, hoja: E.datos?.ficha ? { equipo: E.datos, lista: E.lista.slice() } : null });
     else if (b.dataset.hoja) H.abrir(E.datos, () => E.lista);
     else if (b.dataset.correo) abrirCorreo();
+    else if (b.dataset.quitar) alternar(b.dataset.quitar);
     else if (b.dataset.cliente) { E.cliente = !E.cliente; pintar(); }
     else if (b.dataset.anio) guardarAnio().catch(() => estado('No se pudo guardar el año.', true));
     else if (b.dataset.agregar) alternar(b.dataset.agregar, b.dataset.nombre, Number(b.dataset.precio), !!b.closest('.prods'));
@@ -344,8 +345,48 @@
 
   const plegar = () => { E.ofrecer = false; };
 
+  // ---- Cualquier otro producto de la tienda, por nombre o SKU ----
+  const AVISO_OTRO = 'Toca un resultado para agregarlo. Con el código exacto basta Enter.';
+  const hallados = new Map(); // lo ya consultado en esta atención
+  function avisoOtro(texto, error) { $('otroAviso').textContent = texto || AVISO_OTRO; $('otroAviso').classList.toggle('falta', !!error); }
+  async function buscarEnTienda(texto) {
+    const q = texto.trim();
+    if (!hallados.has(q)) {
+      let r;
+      try { r = await api('producto', { query: '&q=' + encodeURIComponent(q) }); } catch { r = { error: 'No hay conexión. Intenta de nuevo.' }; }
+      if (r.error) { avisoOtro(r.error, true); return []; }
+      hallados.set(q, r.productos || []);
+    }
+    const lista = hallados.get(q);
+    if ($('otroProducto').value.trim() === q) avisoOtro(lista.length ? '' : 'Nada con ese nombre o código.', !lista.length);
+    return lista.map((p) => ({
+      valor: p, titulo: H.sinSigla(p.titulo), imagen: p.imagen,
+      nota: [p.sku, p.precio ? A.pesos(p.precio) : 'sin precio', p.tipo === 'servicio' ? '' : p.stock == null ? 'stock sin dato' : p.stock > 0 ? `${p.stock} en stock` : 'sin stock', p.soloBsale && 'solo en Bsale'].filter(Boolean).join(' · '),
+    }));
+  }
+  function agregarProducto(p) {
+    $('otroProducto').value = '';
+    let nombre = H.sinSigla(p.titulo);
+    const id = `${p.tipo}|${p.sku}`;
+    // El cliente tiene que saber qué cargador o batería lleva: si el título no dice la calidad, se agrega.
+    if ((p.tipo === 'cargador' || p.tipo === 'bateria') && !/original|daxis|alternativ/i.test(nombre)) {
+      nombre += ' - ' + { original: 'Original', daxis: 'Daxis', alternativo: 'Alternativo' }[A.calidadDe(p.sku, p.titulo)];
+    }
+    if (E.lista.some((x) => x.id.split('|')[1].toUpperCase() === p.sku)) return avisoOtro('Ya está en la atención. La cantidad se cambia al emitir.', true);
+    if (!(p.precio > 0)) return avisoOtro('Ese producto no tiene precio publicado: revísalo en Bsale.', true);
+    E.detalles[id] = { titulo: nombre, imagen: p.imagen };
+    E.lista = E.lista.concat([{ id, nombre, precio: p.precio, catalogo: true }]);
+    // Si no había marcado qué vino a buscar, se toma lo primero que agrega (se cambia arriba).
+    if (!E.vino) E.vino = ['cargador', 'bateria', 'pantalla', 'servicio'].includes(p.tipo) ? p.tipo : 'producto';
+    if (E.camino === 'caracteristicas') E.ofrecer = true;
+    avisoOtro(`Agregado: ${nombre}${p.stock === 0 && p.tipo !== 'servicio' ? ' (sin stock en la tienda: revísalo)' : ''}`, p.stock === 0 && p.tipo !== 'servicio');
+    pintar();
+    buscarFundas();
+  }
+
   function nueva(mensaje) {
-    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true; E.detalles = {}; E.fundasPantalla = null;
+    E.pedido++; E.datos = null; E.modelo = null; E.lista = []; E.vino = ''; E.cliente = false; E.ofrecer = true; E.detalles = {}; E.fundasPantalla = null; E.busqueda = []; E.datosCliente = null;
+    hallados.clear(); $('otroProducto').value = ''; avisoOtro('');
     M.limpiarDocumento(); C.reiniciar(); D.reiniciar(); Q.limpiar(); limpiarCorreo();
     $('modelo').value = ''; estado(mensaje); pintar();
     if (E.camino === 'modelo') $('modelo').focus();
@@ -393,6 +434,12 @@
     opciones: (t) => (/\d/.test(t) ? sugerirModelos(t, 3) : []).concat(C.sugerir(t)).slice(0, 5),
     elegir: (v) => { if (v.sku) { plegar(); return C.ver(v.sku); } C.reiniciar(); buscar(v.modelo); pintar(); },
   });
+  // Lo que se está buscando en la tienda se le muestra también al cliente (con foto y sin códigos).
+  B.sugeridor($('otroProducto'), {
+    opciones: buscarEnTienda, elegir: agregarProducto, pausa: 250, fotos: true,
+    exacta: (p, texto) => p.sku === texto.toUpperCase(),
+    alCambiar: (opciones) => { E.busqueda = opciones.map((o) => o.valor); publicar(); },
+  });
   cargarIndice();
   Q.iniciar({
     api,
@@ -406,7 +453,7 @@
       return sin;
     },
   });
-  D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); });
+  D.iniciar((mensaje) => { nueva(mensaje); M.refrescar(); }, (datos) => { E.datosCliente = datos; publicar(); });
   pintar();
   M.iniciar(pintar);
   cargarSesionUsuario();

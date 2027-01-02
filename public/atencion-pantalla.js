@@ -10,6 +10,7 @@
   const CANAL = 'atencion-cliente';
   const MAX_PRODUCTOS = 9; // tres filas de tres, como la colección
   const MAX_OPCIONES = 3;
+  const MAX_BUSQUEDA = 3; // lo que el vendedor está buscando: una fila
   const ARCHIVOS = 'https://cdn.shopify.com/s/files/1/0522/7436/4595/files/';
   const LOGO = ARCHIVOS + 'logo_indexstore_2026-02_34769b59-10ae-4632-ba81-95b23b661c6d.png?width=500';
   const LOGOS_MARCA = { hp: 'Hp-sf.webp', asus: 'Asus-sf.webp', dell: 'dell-sf.webp', lenovo: 'Lenovo-sf.webp', acer: 'Acer-sf.webp', msi: 'MSI.webp' };
@@ -85,14 +86,42 @@
     return salida;
   }
 
+  // Lo que el vendedor está buscando en toda la tienda: solo lo que se puede llevar, sin códigos. Cargadores y baterías van con su etiqueta de calidad.
+  const deBusqueda = (productos) => (productos || []).filter((p) => p.precio > 0 && (p.stock > 0 || p.tipo === 'servicio')).slice(0, MAX_BUSQUEDA)
+    .map((p) => {
+      const calidad = p.tipo === 'cargador' || p.tipo === 'bateria' ? A.calidadDe(p.sku, p.titulo) : '';
+      const nombre = H.sinSigla(p.titulo);
+      return {
+        ...tarjeta({ titulo: p.titulo, calidad, precio: p.precio, stock: p.tipo === 'servicio' ? null : p.stock, imagen: p.imagen }),
+        nombre: calidad ? nombre.replace(/\s*[-–]\s*(Original|Daxis|Alternativ)[^-–]*$/i, '') : nombre,
+      };
+    });
+
+  // Sus datos para el documento, para que los revise. Los de un cliente que ya estaba guardado van medio tapados (hay más gente en la tienda).
+  const tapar = (v) => {
+    const s = String(v || '');
+    if (s.includes('@')) return s.replace(/^(.{2})[^@]*/, '$1•••');
+    return s.length > 4 ? '•••• ' + s.slice(-4) : s;
+  };
+  const DATOS = [['nombre', 'Nombre'], ['razonSocial', 'Razón social'], ['rut', 'RUT'], ['giro', 'Giro'], ['direccion', 'Dirección'], ['comuna', 'Comuna'], ['ciudad', 'Ciudad'], ['email', 'Correo'], ['telefono', 'Teléfono']];
+  function datosDeCliente(c) {
+    if (!c?.datos) return null;
+    const d = { ...c.datos };
+    // Cliente guardado: su nombre ya viene completo, sin repetir la razón social ni su dirección. Nuevo: nombres y apellidos juntos.
+    if (c.guardado) { delete d.razonSocial; delete d.giro; delete d.direccion; delete d.comuna; delete d.ciudad; d.email = tapar(d.email); d.telefono = tapar(d.telefono); }
+    else if (d.apellido) d.nombre = `${d.nombre || ''} ${d.apellido}`.trim();
+    const filas = DATOS.map(([k, etiqueta]) => [etiqueta, String(d[k] || '').trim().slice(0, 150)]).filter(([, v]) => v);
+    return filas.length ? { documento: String(c.documento || 'Boleta').toLowerCase(), filas } : null;
+  }
+
   // equipo = respuesta de la búsqueda; lista = lo agregado; catalogo = lo filtrado «por características» (solo si es lo que mira el vendedor);
   // correo = ya se le envió esta información; servicios = los de la mantención, para cuando todavía no se sabe el equipo; detalles = título y foto de lo agregado.
-  function vista({ equipo = null, vino = '', lista = [], catalogo = null, correo = false, servicios = [], detalles = {}, fundas = null } = {}) {
+  function vista({ equipo = null, vino = '', lista = [], catalogo = null, correo = false, servicios = [], detalles = {}, fundas = null, busqueda = [], cliente = null } = {}) {
     const enCarrito = (x) => {
       const titulo = detalles[x.id]?.titulo ? nombreCorto(detalles[x.id].titulo) : '';
-      return { nombre: x.nombre, precio: x.precio, titulo: titulo === x.nombre ? '' : titulo, imagen: foto(detalles[x.id]?.imagen) };
+      return { nombre: x.nombre, precio: x.precio, titulo: titulo === x.nombre || titulo === nombreCorto(x.nombre) ? '' : titulo, imagen: foto(detalles[x.id]?.imagen) };
     };
-    const base = { lista: lista.map(enCarrito), total: lista.reduce((a, x) => a + x.precio, 0) };
+    const base = { lista: lista.map(enCarrito), total: lista.reduce((a, x) => a + x.precio, 0), busqueda: deBusqueda(busqueda), datos: datosDeCliente(cliente) };
     const elegidos = new Set(lista.map((x) => x.id));
     if (catalogo) {
       const hay = catalogo.productos.filter((i) => i.stock > 0 && i.precio);
@@ -160,6 +189,13 @@
         <div class="cl-of-items">${o.items.map(oferta).join('')}</div></article>`).join('')}</div></section>`;
   }
 
+  // Arriba de todo: sus datos (si se está armando el documento) y lo que el vendedor está buscando.
+  function ahora(v) {
+    const datos = v.datos ? `<section class="cl-datos"><h2>Revisa tus datos para la ${esc(v.datos.documento)}</h2><div class="cl-datos-filas">${v.datos.filas.map(([k, x]) => `<div><small>${esc(k)}</small><b>${esc(x)}</b></div>`).join('')}</div></section>` : '';
+    const buscando = v.busqueda?.length ? `<section class="cl-buscando"><h2>Estamos buscando para ti</h2><div class="cl-lista">${v.busqueda.map(producto).join('')}</div></section>` : '';
+    return datos + buscando;
+  }
+
   function cuerpo(v) {
     if (v.modo === 'equipo') {
       const seccion = (s) => `<section class="cl-seccion"><div class="cl-cabeza"><h2>${esc(s.titulo)}</h2><p>${esc(s.porque)}</p></div>
@@ -179,6 +215,7 @@
     if (v.lista.length) {
       return `<div class="cl-titulo"><h1>Completa tu compra</h1><span>Mira lo que además tenemos para tu notebook</span></div>${franja(v)}`;
     }
+    if (v.busqueda?.length || v.datos) return ''; // lo de arriba ocupa el lugar de la bienvenida
     const servicios = [['Cargadores', A.POR_QUE.cargador], ['Pantallas', A.POR_QUE.pantalla], ['Baterías', A.POR_QUE.bateria], ['Servicio técnico', A.POR_QUE.mantencion]];
     return `<div class="cl-titulo"><h1>Bienvenido a IndexStore</h1><span>Cuéntanos qué equipo tienes y te mostramos lo compatible</span></div>
       <div class="cl-bienvenida">${servicios.map(([t, p]) => `<article class="cl-card"><div class="cl-info"><h2>${esc(t)}</h2><p>${esc(p)}</p></div></article>`).join('')}</div>`;
@@ -191,7 +228,7 @@
     return `<div class="cl">
       <div class="cl-encabezado"><img src="${LOGO}" alt="IndexStore — Expertos en repuestos y servicio técnico"><div>${H.CONTACTO.map((t) => `<span>${esc(t)}</span>`).join('')}</div></div>
       <div class="cl-menu">${MENU.map(([k, t]) => `<span class="${k === activo ? 'cl-on' : ''}">${t}</span>`).join('')}</div>
-      <div class="cl-cuerpo"><main>${cuerpo(v)}</main>${lista}</div></div>`;
+      <div class="cl-cuerpo"><main>${ahora(v)}${cuerpo(v)}</main>${lista}</div></div>`;
   }
 
   return { CANAL, vista, html, nombreCorto, datosDeTitulo };

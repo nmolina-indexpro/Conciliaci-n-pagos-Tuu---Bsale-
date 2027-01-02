@@ -47,6 +47,14 @@
   .buscar{display:flex;gap:8px;}
   .buscar .con-sug{flex:1;min-width:0;}
   .buscar input{width:100%;font-size:18px;border-color:var(--primary);}
+  /* Dos buscadores: el equipo del cliente a la izquierda y cualquier producto de la tienda a la derecha. */
+  .buscadores{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:start;}
+  .otro{border-left:1px solid var(--line);padding-left:24px;}
+  .otro input{display:block;width:100%;font-size:18px;border-color:var(--primary);}
+  .otro .nota-ficha{margin:8px 0 0;}
+  .sin-foto-mini{display:block;width:40px;height:40px;flex:none;border-radius:6px;background:var(--surface-2);}
+  .sug.grande{max-height:min(460px,62vh);}
+  .sug.grande img,.sug.grande .sin-foto-mini{width:56px;height:56px;}
   /* Lectura de la etiqueta con la cámara (atencion-etiqueta.js). */
   .etiqueta{border:2px solid var(--primary);border-radius:14px;padding:12px 14px;margin-top:10px;font-size:13px;}
   .etiqueta p{margin-bottom:6px;}
@@ -101,8 +109,12 @@
 
   .ficha{position:sticky;top:70px;font-size:13px;}
   .ficha h3{font-size:15px;margin-bottom:10px;}
-  .linea{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);}
-  .linea span:last-child{font-family:'IBM Plex Mono',monospace;white-space:nowrap;}
+  .linea{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);}
+  .linea img{width:40px;height:40px;object-fit:contain;flex:none;border-radius:6px;background:#fff;}
+  .linea > div{flex:1;min-width:0;overflow-wrap:anywhere;}
+  .linea > span{font-family:'IBM Plex Mono',monospace;white-space:nowrap;}
+  .linea .quitar{background:none;color:var(--muted);font-size:18px;line-height:1;padding:4px 6px;}
+  .linea .quitar:hover{color:var(--red);}
   .total{display:flex;justify-content:space-between;font-weight:700;font-size:18px;padding:10px 0;}
   .nota-ficha{font-size:12px;color:var(--muted);margin-bottom:10px;}
 
@@ -213,6 +225,18 @@
   .det{font-size:12px;color:var(--muted);}
   .em-linea{display:grid;grid-template-columns:minmax(0,1fr) 72px 120px;gap:10px;align-items:end;padding:9px 0;border-bottom:1px solid var(--line);}
   .em-linea label{font-size:11px;color:var(--muted);}
+  .em-prod{display:flex;gap:10px;align-items:center;min-width:0;}
+  .em-prod img,.em-prod .sin-foto-mini{width:46px;height:46px;object-fit:contain;flex:none;border-radius:6px;}
+  .em-prod > div{min-width:0;}
+  .em-resumen{list-style:none;padding-left:0;}
+  .em-resumen li + li{margin-top:6px;}
+  .em-cliente-cab{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+  .em-cliente-cab .lbl{margin:0 0 6px;}
+  .em-sin{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:6px;}
+  .em-sin input{width:16px;height:16px;}
+  .em-bloque .nota-ficha{margin:6px 0;}
+  .em-bloque .chips{margin-top:4px;}
+  .em-bloque .con-sug input{display:block;width:100%;}
   .em-linea input{width:100%;padding:6px 8px;}
 
   /* Hoja del equipo para el cliente (atencion-hoja.js): se ve en una ventana y se imprime sola. */
@@ -249,6 +273,7 @@
     body.imprimiendo-hoja #hojaImpresion{display:block;}
   }
 
+  @media (max-width:900px){.buscadores{grid-template-columns:1fr;gap:16px;}.otro{border-left:0;border-top:1px solid var(--line);padding:14px 0 0;}}
   @media (max-width:1000px){.cuerpo{grid-template-columns:1fr;}.ficha{position:static;}.ir-carro{display:block;width:100%;position:sticky;bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);}}
   @media (max-width:640px){body{padding:16px 14px 40px;}.cats,.prods{grid-template-columns:1fr;}.equipo h2{font-size:23px;}
     .buscar{flex-wrap:wrap;}#leerEtiqueta{flex:1 0 100%;}.etq-acciones button{flex:1 0 100%;}
@@ -390,6 +415,8 @@
 
   <div id="vistaAtencion">
   <div class="panel" id="panelBusqueda">
+    <div class="buscadores">
+    <div>
     <div class="camino" id="camino">
       <button type="button" data-camino="modelo" aria-pressed="true">Por modelo del equipo</button>
       <button type="button" data-camino="caracteristicas" aria-pressed="false">Por características</button>
@@ -408,6 +435,13 @@
         <input type="file" id="fotoEtiqueta" accept="image/*" capture="environment" hidden data-sin-arrastre>
       </form>
       <div id="etiqueta" role="status"></div>
+    </div>
+    </div>
+    <div class="otro">
+      <label class="lbl" for="otroProducto">Buscar otro producto en la tienda</label>
+      <div class="con-sug"><input type="search" id="otroProducto" autocomplete="off" maxlength="60" placeholder="SKU o nombre del producto"></div>
+      <p class="nota-ficha" id="otroAviso" role="status">Toca un resultado para agregarlo. Con el código exacto basta Enter.</p>
+    </div>
     </div>
     <div class="fila">
       <div>

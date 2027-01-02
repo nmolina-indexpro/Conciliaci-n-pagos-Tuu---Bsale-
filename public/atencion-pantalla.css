@@ -95,6 +95,14 @@
 .cl-of-item .cl-precios small{font-size:.72rem;color:#5b6b86;}
 .cl-of-item .cl-elegido{margin-left:0;align-self:flex-start;}
 
+/* Lo que el vendedor está buscando y los datos del cliente para su documento */
+.cl-buscando,.cl-datos{margin-top:1rem;border:2px solid #0b57d0;border-radius:.9rem;padding:.75rem;background:#f5f9ff;}
+.cl-buscando h2,.cl-datos h2{font-size:1.1rem;font-weight:700;color:#0b2a6b;margin-bottom:.5rem;}
+.cl-datos-filas{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.5rem .9rem;}
+.cl-datos-filas div{min-width:0;}
+.cl-datos-filas small{display:block;font-size:.72rem;color:#5b6b86;text-transform:uppercase;letter-spacing:.04em;}
+.cl-datos-filas b{display:block;font-size:1.05rem;overflow-wrap:anywhere;}
+
 /* Lo que lleva */
 .cl-carro{width:17rem;flex:none;margin-top:1rem;border:1px solid #e0e5ea;border-radius:.75rem;padding:1rem;background:#fff;box-shadow:0 .25rem 1rem #0b2a6b12;}
 .cl-carro h2{font-size:1.1rem;color:#0b2a6b;margin-bottom:.5rem;}
