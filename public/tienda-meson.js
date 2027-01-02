@@ -60,8 +60,12 @@
       const otros = [...caja.querySelectorAll('a[href*="/products/"]')].some((x) => handleDe(x.getAttribute('href')) !== handle);
       if (otros || !caja.querySelector('img') || !caja.offsetWidth) continue;
       caja.dataset.mesonCaja = handle;
-      if (getComputedStyle(caja).position === 'static') caja.style.position = 'relative';
-      caja.append(crearBoton(handle));
+      const estilo = getComputedStyle(caja);
+      if (estilo.position === 'static') caja.style.position = 'relative';
+      const boton = crearBoton(handle);
+      // Tarjeta acostada (foto al lado del texto): el «+» va sobre la esquina para no tapar el nombre.
+      if (caja.offsetWidth > caja.offsetHeight * 1.4 && estilo.overflow === 'visible') Object.assign(boton.style, { top: '-10px', right: '-8px', width: '38px', height: '38px' });
+      caja.append(boton);
     }
   }
 
@@ -104,7 +108,9 @@
     .volver{min-height:44px;border:0;border-radius:8px;background:${VERDE};color:#fff;font-size:13px;font-weight:700}`;
 
   function montar() {
-    const anfitrion = document.createElement('div');
+    // Etiqueta propia y display fijo: el tema esconde los «div» vacíos y se llevaba la burbuja entera.
+    const anfitrion = document.createElement('meson-venta');
+    anfitrion.style.cssText = 'display:block!important';
     const sombra = anfitrion.attachShadow({ mode: 'open' });
     sombra.innerHTML = `<style>${ESTILO}</style><div class="raiz"></div>`;
     document.body.append(anfitrion);
@@ -119,8 +125,10 @@
       // La pestaña la abrió el ERP: al cerrarla, el navegador vuelve a la atención.
       else if (b.dataset.volver) { enviar({ tipo: 'meson:volver' }); window.close(); }
     });
+    // Los filtros muestran y esconden tarjetas sin recargar. Se agrupa por tiempo: un carrusel que cambia sin parar no debe postergarlo para siempre.
     let pendiente = null;
-    new MutationObserver(() => { clearTimeout(pendiente); pendiente = setTimeout(marcar, 300); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { if (!pendiente) pendiente = setTimeout(() => { pendiente = null; marcar(); }, 300); })
+      .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
     marcar();
   }
 
